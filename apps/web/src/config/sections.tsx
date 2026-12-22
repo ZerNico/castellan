@@ -1,26 +1,15 @@
-// The config's pages, as the menu shows them. A new feature adds a line here.
+// The config's pages, as the menu shows them. A new feature goes on the page it belongs to.
 
-import {
-  ArmyIcon,
-  BuilderIcon,
-  CollectIcon,
-  FarmIcon,
-  HoursIcon,
-  ObstacleIcon,
-  RecoveryIcon,
-  ResearchIcon,
-  UpgradeIcon,
-} from "./icons";
 import type { ComponentType } from "react";
 import type { Choices, Config } from "../generated";
+import { clock } from "../ui/format";
+import { Army } from "./army";
+import { Attacks } from "./attacks";
 import { Builder } from "./builder";
-import { Collect } from "./collect";
-import { Deploying } from "./deploying";
-import { Farming } from "./farming";
-import { Obstacles } from "./obstacles";
-import { PlayingTimes } from "./playing-times";
-import { Recovery } from "./recovery";
-import { BuilderResearch, BuilderUpgrades, Research, Upgrades } from "./upgrades";
+import { ArmyIcon, AttackIcon, BuilderIcon, ScheduleIcon, UpgradeIcon, VillageIcon } from "./icons";
+import { Schedule } from "./schedule";
+import { Upgrades } from "./upgrades";
+import { Village } from "./village";
 
 export type SectionProps = {
   config: Config;
@@ -33,92 +22,62 @@ type Section = {
   name: string;
   Icon: ComponentType<{ className?: string }>;
   Page: ComponentType<SectionProps>;
-  /** Whether the bot does it. `null` if it can't be switched off. */
-  on: (config: Config) => boolean | null;
+  /** What's set there, in a word or two. `null` if it's off. */
+  state: (config: Config) => string | null;
 };
 
-export const GROUPS: { name: string; sections: Section[] }[] = [
+const list = (...parts: (string | false)[]) => parts.filter(Boolean).join(", ") || null;
+
+export const SECTIONS: Section[] = [
   {
-    name: "Home village",
-    sections: [
-      { id: "farming", name: "Farming", Icon: FarmIcon, Page: Farming, on: (c) => c.farming.on },
-      {
-        id: "deploying",
-        name: "Army",
-        Icon: ArmyIcon,
-        Page: Deploying,
-        on: () => null,
-      },
-      { id: "collect", name: "Collect", Icon: CollectIcon, Page: Collect, on: (c) => c.collect.on },
-      {
-        id: "obstacles",
-        name: "Obstacles",
-        Icon: ObstacleIcon,
-        Page: Obstacles,
-        on: (c) => c.obstacles.on,
-      },
-      {
-        id: "upgrades",
-        name: "Upgrades",
-        Icon: UpgradeIcon,
-        Page: Upgrades,
-        on: (c) => c.upgrades.buildings.on,
-      },
-      {
-        id: "research",
-        name: "Research",
-        Icon: ResearchIcon,
-        Page: Research,
-        on: (c) => c.upgrades.research.on,
-      },
-    ],
+    id: "attacks",
+    name: "Attacks",
+    Icon: AttackIcon,
+    Page: Attacks,
+    state: ({ farming }) => {
+      const rules = farming.rules.filter((rule) => rule.on).length;
+      if (!farming.on || !rules) return null;
+      return rules === 1 ? "1 rule" : `${rules} rules`;
+    },
   },
   {
+    id: "army",
+    name: "Army",
+    Icon: ArmyIcon,
+    Page: Army,
+    state: ({ farming }) => (farming.army === null ? "Current" : `Recipe ${farming.army}`),
+  },
+  {
+    id: "village",
+    name: "Village",
+    Icon: VillageIcon,
+    Page: Village,
+    state: ({ collect, obstacles }) => list(collect.on && "Collect", obstacles.on && "Obstacles"),
+  },
+  {
+    id: "upgrades",
+    name: "Upgrades",
+    Icon: UpgradeIcon,
+    Page: Upgrades,
+    state: ({ upgrades }) =>
+      list(upgrades.buildings.on && "Builders", upgrades.research.on && "Lab"),
+  },
+  {
+    id: "builder",
     name: "Builder Base",
-    sections: [
-      {
-        id: "builder",
-        name: "Visits",
-        Icon: BuilderIcon,
-        Page: Builder,
-        on: (c) => c.builder.on,
-      },
-      {
-        id: "builder-upgrades",
-        name: "Upgrades",
-        Icon: UpgradeIcon,
-        Page: BuilderUpgrades,
-        on: (c) => c.builder.upgrades.buildings.on,
-      },
-      {
-        id: "builder-research",
-        name: "Research",
-        Icon: ResearchIcon,
-        Page: BuilderResearch,
-        on: (c) => c.builder.upgrades.research.on,
-      },
-    ],
+    Icon: BuilderIcon,
+    Page: Builder,
+    state: ({ builder }) => (builder.on ? `Every ${builder.every} h` : null),
   },
   {
-    name: "Bot",
-    sections: [
-      {
-        id: "times",
-        name: "Playing times",
-        Icon: HoursIcon,
-        Page: PlayingTimes,
-        // Without any it plays all day, which isn't off.
-        on: (c) => c.playing.length > 0 || null,
-      },
-      {
-        id: "recovery",
-        name: "Recovery",
-        Icon: RecoveryIcon,
-        Page: Recovery,
-        on: () => null,
-      },
-    ],
+    id: "schedule",
+    name: "Schedule",
+    Icon: ScheduleIcon,
+    Page: Schedule,
+    state: ({ playing }) => {
+      const [first, ...more] = playing;
+      if (!first) return "All day";
+      return more.length ? `${playing.length} times` : `${clock(first.from)} to ${clock(first.to)}`;
+    },
   },
 ];
-
-export const SECTIONS = GROUPS.flatMap((group) => group.sections);

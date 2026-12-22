@@ -32,6 +32,9 @@ pub struct Named {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Setup {
+    /// What the user calls the device. `None` shows its serial.
+    #[schema(required)]
+    pub name: Option<String>,
     /// The config of accounts that don't have their own. `None` is the first.
     #[schema(required)]
     pub config: Option<String>,
@@ -56,6 +59,7 @@ pub struct Account {
 impl Default for Setup {
     fn default() -> Self {
         Self {
+            name: None,
             config: None,
             accounts: Vec::new(),
             minutes: 60,

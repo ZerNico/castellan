@@ -1,7 +1,7 @@
-// What's upgraded first, in order, and what never is.
+// What's upgraded first, in order, and what never is. The rest goes as the game suggests.
 
+import type { ReactNode } from "react";
 import type { Choice } from "../generated";
-import { Card } from "../ui/card";
 import { AddName, RemoveButton } from "../ui/controls";
 import { Sortable } from "../ui/sortable";
 
@@ -22,20 +22,17 @@ export function Names({
     .map((name) => ({ value: name, label: name }));
   return (
     <>
-      <Card title="First">
+      <Part title="First, in this order">
         <Sortable
           label="First"
           value={first}
           name={(name) => name}
           onChange={(next) => onChange({ ...choice, first: next })}
           render={(name) => (
-            <>
-              <span className="min-w-0 flex-1 truncate">{name}</span>
-              <RemoveButton
-                label={`Remove ${name}`}
-                onClick={() => onChange({ ...choice, first: without(first, name) })}
-              />
-            </>
+            <Name
+              name={name}
+              onRemove={() => onChange({ ...choice, first: without(first, name) })}
+            />
           )}
         />
         <AddName
@@ -43,18 +40,17 @@ export function Names({
           options={free}
           onAdd={(name) => onChange({ ...choice, first: [...first, name] })}
         />
-      </Card>
-      <Card title="Never">
+      </Part>
+      <Part title="Never">
         <ul>
           {never.map((name) => (
             <li
               key={name}
               className="flex min-h-11 items-center border-t border-line first:border-0"
             >
-              <span className="min-w-0 flex-1 truncate">{name}</span>
-              <RemoveButton
-                label={`Remove ${name}`}
-                onClick={() => onChange({ ...choice, never: without(never, name) })}
+              <Name
+                name={name}
+                onRemove={() => onChange({ ...choice, never: without(never, name) })}
               />
             </li>
           ))}
@@ -64,7 +60,25 @@ export function Names({
           options={free}
           onAdd={(name) => onChange({ ...choice, never: [...never, name] })}
         />
-      </Card>
+      </Part>
+    </>
+  );
+}
+
+function Part({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="border-t border-line py-3 first:border-0 last:pb-0">
+      <h3 className="text-muted">{title}</h3>
+      {children}
+    </div>
+  );
+}
+
+function Name({ name, onRemove }: { name: string; onRemove: () => void }) {
+  return (
+    <>
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+      <RemoveButton label={`Remove ${name}`} onClick={onRemove} />
     </>
   );
 }

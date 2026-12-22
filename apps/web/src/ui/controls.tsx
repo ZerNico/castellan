@@ -9,6 +9,11 @@ import {
   ComboboxList,
 } from "@ui-sdk/react/combobox";
 import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@ui-sdk/react/segmented-control";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -20,10 +25,10 @@ import { ChevronDownIcon, XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { clock, number } from "./format";
 
-const field = "h-9 rounded-lg border border-line bg-white px-2.5 text-base sm:text-sm";
-const popup =
+export const field = "h-9 rounded-lg border border-line bg-white px-2.5 text-base sm:text-sm";
+export const popup =
   "z-20 max-h-72 overflow-y-auto rounded-xl border border-line bg-card p-1 text-fg shadow-lg";
-const option = "cursor-default rounded-lg px-2.5 py-2 data-highlighted:bg-tint";
+export const option = "cursor-default rounded-lg px-2.5 py-2 data-highlighted:bg-tint";
 
 export function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -219,6 +224,41 @@ export function Choice({
         ))}
       </SelectContent>
     </Select>
+  );
+}
+
+/** A few choices side by side. */
+export function Segments({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: Option[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <SegmentedControl
+      aria-label={label}
+      value={value}
+      onValueChange={(next) => {
+        if (next) onChange(next);
+      }}
+      className="relative flex shrink-0 rounded-lg bg-page p-0.75"
+    >
+      <SegmentedControlIndicator className="absolute top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left) h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) rounded-md bg-card shadow-sm transition-all not-data-visible:hidden data-[activation-direction=none]:transition-none" />
+      {options.map(({ value: key, label: text }) => (
+        <SegmentedControlItem
+          key={key}
+          value={key}
+          className="relative grid h-7.5 min-w-9 cursor-default place-items-center rounded-md px-2.5 text-muted data-checked:font-semibold data-checked:text-fg"
+        >
+          {text}
+        </SegmentedControlItem>
+      ))}
+    </SegmentedControl>
   );
 }
 

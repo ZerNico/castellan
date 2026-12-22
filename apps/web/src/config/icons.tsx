@@ -1,11 +1,8 @@
 export {
-  CoinsIcon as CollectIcon,
-  ClockIcon as HoursIcon,
-  RotateCwIcon as RecoveryIcon,
-  ShipIcon as BuilderIcon,
-  FlaskConicalIcon as ResearchIcon,
+  CalendarClockIcon as ScheduleIcon,
   HammerIcon as UpgradeIcon,
-  ListOrderedIcon as ArmyIcon,
-  SwordsIcon as FarmIcon,
-  TreePineIcon as ObstacleIcon,
+  HouseIcon as VillageIcon,
+  ShieldIcon as ArmyIcon,
+  ShipIcon as BuilderIcon,
+  SwordsIcon as AttackIcon,
 } from "lucide-react";

@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { botStatus, deviceName, useDevice } from "../device";
+import { botStatus, useDevice, useNames } from "../device";
 import type { Device } from "../generated";
 import { attacksOptions, logOptions } from "../generated/@tanstack/react-query.gen";
 import { isToday, sum } from "../attacks/today";
@@ -34,6 +34,7 @@ export function LivePage() {
 }
 
 function Choice({ devices }: { devices: Device[] }) {
+  const nameOf = useNames();
   return (
     <Card title="Devices">
       <ul>
@@ -44,7 +45,7 @@ function Choice({ devices }: { devices: Device[] }) {
               params={{ serial }}
               className="-mx-2 flex min-h-11 items-center justify-between gap-4 rounded-lg px-2 hover:bg-tint"
             >
-              <span className="truncate font-semibold">{deviceName(serial)}</span>
+              <span className="truncate font-semibold">{nameOf(serial)}</span>
               <span className="shrink-0 text-muted">{ready ? botStatus(bot) : status}</span>
             </Link>
           </li>

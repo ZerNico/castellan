@@ -451,6 +451,7 @@ mod tests {
             config: None,
         };
         let mut setup = Setup {
+            name: None,
             accounts: vec![account("a", true), account("b", false), account("c", true)],
             minutes: 10,
             config: None,

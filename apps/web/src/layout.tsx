@@ -10,7 +10,7 @@ import {
   SelectValue,
 } from "@ui-sdk/react/select";
 import { ChevronDownIcon } from "lucide-react";
-import { botStatus, deviceName, useDevice } from "./device";
+import { botStatus, useDevice, useNames } from "./device";
 import type { Device } from "./generated";
 import { startMutation, stopMutation } from "./generated/@tanstack/react-query.gen";
 import { AccountName } from "./ui/account";
@@ -24,14 +24,14 @@ export function Layout() {
       <header className="bg-head text-head-fg">
         <div className="mx-auto flex min-h-16 max-w-6xl items-center gap-3 px-4 py-2.5">
           <div className="min-w-0 flex-1">
-            {device && <DevicePicker device={device} devices={devices} />}
+            {devices.length > 0 && <DevicePicker device={device} devices={devices} />}
             {device && (
               <p className="flex items-center gap-2 text-head-muted">
                 {botStatus(device.bot)}
                 {device.bot.account && <AccountName id={device.bot.account} />}
               </p>
             )}
-            {!device && <p className="text-base font-semibold">coc-bot</p>}
+            {!devices.length && <p className="text-base font-semibold">No device</p>}
           </div>
           {device?.bot.stored && (
             <div className="grid shrink-0 justify-items-end leading-5">
@@ -73,14 +73,17 @@ function Tab({ exact = false, ...props }: LinkProps & { exact?: boolean }) {
   );
 }
 
-function DevicePicker({ device, devices }: { device: Device; devices: Device[] }) {
+function DevicePicker({ device, devices }: { device: Device | undefined; devices: Device[] }) {
   const navigate = useNavigate();
-  if (devices.length < 2) {
-    return <p className="truncate text-base font-semibold">{deviceName(device.serial)}</p>;
+  const nameOf = useNames();
+  if (device && devices.length < 2) {
+    return <p className="truncate text-base font-semibold">{nameOf(device.serial)}</p>;
   }
   return (
     <Select
-      value={device.serial}
+      value={device?.serial ?? null}
+      placeholder="Choose a device"
+      items={devices.map(({ serial }) => ({ value: serial, label: nameOf(serial) }))}
       onValueChange={(serial) => {
         if (serial) void navigate({ to: "/devices/$serial", params: { serial } });
       }}
@@ -97,10 +100,10 @@ function DevicePicker({ device, devices }: { device: Device; devices: Device[] }
           <SelectItem
             key={serial}
             value={serial}
-            label={deviceName(serial)}
+            label={nameOf(serial)}
             className="flex cursor-default items-center justify-between gap-6 rounded-lg px-2.5 py-2 data-highlighted:bg-tint"
           >
-            <span className="truncate">{deviceName(serial)}</span>
+            <span className="truncate">{nameOf(serial)}</span>
             <span className="text-muted">{ready ? botStatus(bot) : status}</span>
           </SelectItem>
         ))}

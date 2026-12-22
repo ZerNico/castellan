@@ -313,25 +313,22 @@ async fn settings(Shared(app): Shared<Arc<App>>) -> Json<Settings> {
 #[derive(Clone, Debug, PartialEq, Deserialize, ToSchema)]
 pub struct NewConfig {
     pub name: String,
-    /// The config it starts as a copy of. `None` starts with the defaults.
+    /// What's in it, like a copy or one that was shared. `None` starts with the defaults.
     #[schema(required)]
-    pub copy: Option<String>,
+    pub config: Option<Config>,
 }
 
 #[utoipa::path(post, path = "/api/configs", request_body = NewConfig, responses(
     (status = 200, body = Named), (status = 422, body = Problem)))]
 async fn add_config(
     Shared(app): Shared<Arc<App>>,
-    Json(NewConfig { name, copy }): Json<NewConfig>,
+    Json(NewConfig { name, config }): Json<NewConfig>,
 ) -> Result<Json<Named>, Failure> {
     let named = app.store.change(|settings| {
         let named = Named {
             id: store::id(),
             name,
-            config: match &copy {
-                Some(_) => settings.config(copy.as_ref()).clone(),
-                None => Config::default(),
-            },
+            config: config.unwrap_or_default(),
         };
         settings.configs.push(named.clone());
         Ok(named)

@@ -3,13 +3,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Alerts } from "./alerts";
-import { deviceName, useDevice } from "../device";
+import { nameOf, useDevice } from "../device";
 import type { Device, Named, Setup } from "../generated";
 import { findAccountsMutation, settingsOptions } from "../generated/@tanstack/react-query.gen";
 import { message, useSettings } from "../settings";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
-import { Choice, NumberField, RemoveButton, Row, Switch } from "../ui/controls";
+import { Choice, NumberField, RemoveButton, Row, Switch, TextField } from "../ui/controls";
 import { Sortable } from "../ui/sortable";
 
 export function DevicesPage() {
@@ -55,7 +55,13 @@ function DeviceCard({
   const options = configs.map(({ id, name }) => ({ value: id, label: name }));
   const fallback = options.find(({ value }) => value === setup.config) ?? options[0];
   return (
-    <Card title={deviceName(serial)}>
+    <Card title={nameOf(serial, undefined)}>
+      <Row label="Name">
+        <TextField
+          value={setup.name ?? nameOf(serial, undefined)}
+          onChange={(name) => onChange({ ...setup, name })}
+        />
+      </Row>
       <Row label="Config">
         <Choice
           value={fallback?.value ?? ""}

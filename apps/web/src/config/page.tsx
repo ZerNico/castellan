@@ -1,26 +1,14 @@
 // The configs: which one, a menu with its sections, and the open one.
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@ui-sdk/react/alert-dialog";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useParams } from "@tanstack/react-router";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import type { Named } from "../generated";
-import {
-  addConfigMutation,
-  choicesOptions,
-  settingsOptions,
-} from "../generated/@tanstack/react-query.gen";
+import { choicesOptions } from "../generated/@tanstack/react-query.gen";
 import { useSettings } from "../settings";
-import { Button, buttonClass } from "../ui/button";
-import { Choice, TextField } from "../ui/controls";
-import { GROUPS, SECTIONS } from "./sections";
+import { Header } from "./header";
+import { SECTIONS } from "./sections";
+import { UsedBy } from "./used-by";
 
 export function ConfigPage() {
   const { id, section: open } = useParams({ strict: false });
@@ -42,15 +30,18 @@ export function ConfigPage() {
           onRename={(name) => saveConfig(named.id, { name, config: named.config })}
           onRemove={() => removeConfig(named.id)}
         />
+        <UsedBy settings={settings} id={named.id} />
       </div>
       {problem && (
         <p role="alert" className="text-danger">
           {problem}
         </p>
       )}
-      <div className="grid items-start gap-5 md:grid-cols-[13rem_minmax(0,42rem)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 md:grid-cols-[13rem_minmax(0,42rem)]">
         <Menu named={named} section={section.id} chosen={chosen} />
-        <div className={`grid gap-3 ${chosen ? "" : "max-md:hidden"}`}>
+        <div
+          className={`grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 ${chosen ? "" : "max-md:hidden"}`}
+        >
           <div className="flex min-h-9 items-center gap-1">
             <Link
               to="/config/$id"
@@ -78,97 +69,26 @@ export function ConfigPage() {
 
 function Menu({ named, section, chosen }: { named: Named; section: string; chosen: boolean }) {
   return (
-    <nav aria-label="Config" className={`grid gap-4 ${chosen ? "max-md:hidden" : ""}`}>
-      {GROUPS.map((group) => (
-        <div key={group.name}>
-          <h2 className="mb-1 px-2.5 text-muted">{group.name}</h2>
-          <ul className="max-md:overflow-hidden max-md:rounded-xl max-md:border max-md:border-line max-md:bg-card">
-            {group.sections.map(({ id, name, Icon, on }) => {
-              const state = on(named.config);
-              return (
-                <li key={id} className="max-md:border-t max-md:border-line max-md:first:border-0">
-                  <Link
-                    to="/config/$id/$section"
-                    params={{ id: named.id, section: id }}
-                    aria-current={id === section ? "page" : undefined}
-                    className="flex h-10 items-center gap-2.5 rounded-lg px-2.5 hover:bg-card max-md:h-12 md:aria-[current=page]:bg-card md:aria-[current=page]:font-semibold"
-                  >
-                    <Icon className="size-4 shrink-0 text-muted" />
-                    <span className="flex-1">{name}</span>
-                    {state !== null && (
-                      <span className={state ? "text-accent-deep" : "text-muted"}>
-                        {state ? "On" : "Off"}
-                      </span>
-                    )}
-                    <ChevronRightIcon aria-hidden="true" className="size-4 text-muted md:hidden" />
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
+    <nav aria-label="Config" className={chosen ? "max-md:hidden" : ""}>
+      <ul className="max-md:overflow-hidden max-md:rounded-xl max-md:border max-md:border-line max-md:bg-card md:grid md:gap-0.5">
+        {SECTIONS.map(({ id, name, Icon, state }) => (
+          <li key={id} className="max-md:border-t max-md:border-line max-md:first:border-0">
+            <Link
+              to="/config/$id/$section"
+              params={{ id: named.id, section: id }}
+              aria-current={id === section ? "page" : undefined}
+              className="flex items-center gap-3 rounded-lg px-2.5 py-2 hover:bg-card max-md:min-h-14 md:aria-[current=page]:bg-card"
+            >
+              <Icon className="size-4.5 shrink-0 text-muted" />
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">{name}</span>
+                <span className="block truncate text-muted">{state(named.config) ?? "Off"}</span>
+              </span>
+              <ChevronRightIcon aria-hidden="true" className="size-4 text-muted md:hidden" />
+            </Link>
+          </li>
+        ))}
+      </ul>
     </nav>
-  );
-}
-
-function Header({
-  named,
-  section,
-  configs,
-  onRename,
-  onRemove,
-}: {
-  named: Named;
-  section: string;
-  configs: Named[];
-  onRename: (name: string) => void;
-  onRemove: () => Promise<unknown>;
-}) {
-  const navigate = useNavigate();
-  const queries = useQueryClient();
-  const add = useMutation(addConfigMutation());
-  const open = (id: string) => navigate({ to: "/config/$id/$section", params: { id, section } });
-  const copy = async () => {
-    const body = { name: `${named.name} copy`, copy: named.id };
-    const { id } = await add.mutateAsync({ body });
-    await queries.invalidateQueries({ queryKey: settingsOptions().queryKey });
-    await open(id);
-  };
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      {configs.length > 1 && (
-        <Choice
-          label="Config"
-          value={named.id}
-          options={configs.map(({ id, name }) => ({ value: id, label: name }))}
-          onChange={(id) => void open(id)}
-        />
-      )}
-      <div className="min-w-40 flex-1 sm:max-w-64">
-        <TextField label="Name" value={named.name} onChange={onRename} />
-      </div>
-      <Button onClick={copy}>Copy</Button>
-      {configs.length > 1 && (
-        <AlertDialog>
-          <AlertDialogTrigger className={buttonClass("plain")}>Delete</AlertDialogTrigger>
-          <AlertDialogContent className="m-auto w-80 max-w-[calc(100%-2rem)] rounded-xl bg-card p-4 text-fg shadow-xl backdrop:bg-black/40">
-            <AlertDialogTitle className="font-semibold">Delete {named.name}?</AlertDialogTitle>
-            <AlertDialogDescription className="mt-1 text-muted">
-              This can&apos;t be undone.
-            </AlertDialogDescription>
-            <div className="mt-4 flex justify-end gap-2">
-              <AlertDialogClose className={buttonClass("plain")}>Cancel</AlertDialogClose>
-              <AlertDialogClose
-                className={buttonClass("danger")}
-                onClick={() => void onRemove().catch(() => {})}
-              >
-                Delete
-              </AlertDialogClose>
-            </div>
-          </AlertDialogContent>
-        </AlertDialog>
-      )}
-    </div>
   );
 }

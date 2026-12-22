@@ -1,7 +1,7 @@
 // All attacks: today's loot, the last ones as bars, and a list.
 
 import { useQuery } from "@tanstack/react-query";
-import { deviceName, useDevice } from "../device";
+import { useDevice, useNames } from "../device";
 import type { Attack } from "../generated";
 import { attacksOptions } from "../generated/@tanstack/react-query.gen";
 import { AccountName } from "../ui/account";
@@ -22,6 +22,7 @@ const when = (at: number) =>
 export function AttacksPage() {
   const { data: attacks } = useQuery(attacksOptions());
   const { devices } = useDevice();
+  const nameOf = useNames();
   if (!attacks) return null;
   if (!attacks.length) return <p className="py-16 text-center text-muted">No attacks yet</p>;
   // The Builder Base has gold of its own, so it's only counted.
@@ -61,7 +62,7 @@ export function AttacksPage() {
           <Row
             key={`${attack.serial}-${attack.at}`}
             attack={attack}
-            device={devices.length > 1 ? deviceName(attack.serial) : null}
+            device={devices.length > 1 ? nameOf(attack.serial) : null}
           />
         ))}
       </ol>

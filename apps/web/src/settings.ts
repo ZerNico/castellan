@@ -15,7 +15,7 @@ const scope = { id: "settings" };
 const mutationKey = ["settings"];
 
 /** What a device without an entry is like. */
-const NEW_SETUP: Setup = { config: null, accounts: [], minutes: 60 };
+const NEW_SETUP: Setup = { name: null, config: null, accounts: [], minutes: 60 };
 
 export function useSettings() {
   const queries = useQueryClient();

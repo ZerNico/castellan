@@ -1,5 +1,7 @@
+// The army: which one, and how it's used.
+
 import type { Farming } from "../generated";
-import { Card } from "../ui/card";
+import { Card, SwitchCard } from "../ui/card";
 import { NumberField, Row, Switch } from "../ui/controls";
 import { DeployOrder } from "./deploy-order";
 import type { SectionProps } from "./sections";
@@ -7,20 +9,24 @@ import type { SectionProps } from "./sections";
 /** Below which health heroes use their abilities, if it's switched on again. */
 const HEALTH = 50;
 
-export function Deploying({ config: { farming }, choices, save }: SectionProps) {
+export function Army({ config: { farming }, choices, save }: SectionProps) {
   const set = (change: Partial<Farming>) => save({ farming: { ...farming, ...change } });
   return (
     <>
-      <Card title="Army">
-        <Row label="Load a saved recipe">
-          <Switch checked={farming.army !== null} onChange={(on) => set({ army: on ? 1 : null })} />
+      <SwitchCard
+        title="Load a recipe saved in the game"
+        on={farming.army !== null}
+        onChange={(on) => set({ army: on ? 1 : null })}
+      >
+        <Row label="Which one, from the top">
+          <NumberField
+            value={farming.army ?? 1}
+            min={1}
+            max={40}
+            onChange={(army) => set({ army })}
+          />
         </Row>
-        {farming.army !== null && (
-          <Row label="Which one, from the top">
-            <NumberField value={farming.army} min={1} max={40} onChange={(army) => set({ army })} />
-          </Row>
-        )}
-      </Card>
+      </SwitchCard>
       <Card title="Deploy order">
         <DeployOrder
           order={farming.order}
@@ -28,7 +34,7 @@ export function Deploying({ config: { farming }, choices, save }: SectionProps) 
           onChange={(order) => set({ order })}
         />
       </Card>
-      <Card title="After that">
+      <Card title="Spells and heroes">
         <Row label="Cast spells">
           <Switch checked={farming.spells} onChange={(spells) => set({ spells })} />
         </Row>
@@ -39,7 +45,7 @@ export function Deploying({ config: { farming }, choices, save }: SectionProps) 
           />
         </Row>
         {farming.ability_health !== null && (
-          <Row label="Below this health in percent">
+          <Row label="Below this health, in percent">
             <NumberField
               value={farming.ability_health}
               min={1}

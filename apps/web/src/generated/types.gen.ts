@@ -266,10 +266,7 @@ export type Named = {
 };
 
 export type NewConfig = {
-    /**
-     * The config it starts as a copy of. `None` starts with the defaults.
-     */
-    copy: string | null;
+    config: Config | null;
     name: string;
 };
 
@@ -385,6 +382,10 @@ export type Setup = {
      * How long each account plays before it's the next one's turn.
      */
     minutes: number;
+    /**
+     * What the user calls the device. `None` shows its serial.
+     */
+    name: string | null;
 };
 
 /**

@@ -2,10 +2,10 @@
 
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { useState } from "react";
-import type { End, Farming as Settings, Rule } from "../generated";
+import type { End, Farming, Rule } from "../generated";
 import { Button } from "../ui/button";
-import { Card } from "../ui/card";
-import { Add, NumberField, RemoveButton, Row, Switch, TextField } from "../ui/controls";
+import { SwitchCard } from "../ui/card";
+import { Add, NumberField, RemoveButton, Row, Segments, Switch, TextField } from "../ui/controls";
 import { number } from "../ui/format";
 import type { SectionProps } from "./sections";
 
@@ -41,13 +41,11 @@ const LOOT: Condition<
   },
   { key: "town_hall", name: "Town Hall at most", start: 10, max: 30 },
 ];
-const ENDS: Condition<"no_loot" | "no_damage" | "damage">[] = [
+const ENDS: Condition<"no_loot" | "no_damage" | "damage" | "not_before">[] = [
   { key: "no_loot", name: "No new loot for", unit: "s", start: 30, max: 180 },
   { key: "no_damage", name: "Damage unchanged for", unit: "s", start: 20, max: 180 },
   { key: "damage", name: "Damage reached", unit: "%", start: 50, max: 100 },
-];
-const FIRST: Condition<"not_before">[] = [
-  { key: "not_before", name: "Damage at least", unit: "%", start: 50, max: 100 },
+  { key: "not_before", name: "But never before damage of", unit: "%", start: 50, max: 100 },
 ];
 
 const NEW: Rule = {
@@ -64,10 +62,10 @@ const NEW: Rule = {
   end: { no_loot: 30, no_damage: null, damage: null, not_before: null },
 };
 
-export function Farming({ config: { farming }, save }: SectionProps) {
+export function Attacks({ config: { farming }, save }: SectionProps) {
   const { rules, rest } = farming;
   const [open, setOpen] = useState<number | null>(rules.length === 1 ? 0 : null);
-  const set = (change: Partial<Settings>) => save({ farming: { ...farming, ...change } });
+  const set = (change: Partial<Farming>) => save({ farming: { ...farming, ...change } });
   const setRules = (next: Rule[]) => set({ rules: next });
   const move = (from: number, to: number) => {
     const moved = rules[from];
@@ -77,10 +75,7 @@ export function Farming({ config: { farming }, save }: SectionProps) {
   };
   return (
     <>
-      <Card>
-        <Row label="Attack">
-          <Switch checked={farming.on} onChange={(on) => set({ on })} />
-        </Row>
+      <SwitchCard title="Attack bases" on={farming.on} onChange={(on) => set({ on })}>
         <Row label="Seconds between attacks">
           <span className="flex items-center gap-1.5">
             <NumberField
@@ -100,8 +95,8 @@ export function Farming({ config: { farming }, save }: SectionProps) {
             />
           </span>
         </Row>
-      </Card>
-      <h2 className="mt-2 font-semibold">Attack a base that fits one of these</h2>
+      </SwitchCard>
+      <h2 className="mt-2 font-semibold">Which bases, the first rule that fits counts</h2>
       {rules.map((rule, i) => (
         <RuleCard
           // Rules have no name of their own that stays, only their place.
@@ -194,17 +189,15 @@ function RuleCard({
               <TextField value={rule.name} onChange={(name) => set({ name })} />
             </span>
           </Row>
-          <Conditions title="The base has all of these" all={LOOT} values={rule} onChange={set} />
-          <div>
-            <h3 className="text-muted">Then</h3>
-            <Row label="Attack from this many sides">
-              <NumberField
-                value={rule.sides}
-                min={1}
-                max={4}
-                onChange={(sides) => set({ sides })}
-              />
-            </Row>
+          <Conditions title="The base has all of this" all={LOOT} values={rule} onChange={set} />
+          <div className="flex min-h-12 items-center justify-between gap-3">
+            Sides to attack from
+            <Segments
+              label="Sides to attack from"
+              value={String(rule.sides)}
+              options={["1", "2", "3", "4"].map((n) => ({ value: n, label: n }))}
+              onChange={(sides) => set({ sides: Number(sides) })}
+            />
           </div>
           <Conditions
             title="End the battle at the first of these"
@@ -212,7 +205,6 @@ function RuleCard({
             values={rule.end}
             onChange={setEnd}
           />
-          <Conditions title="But not before" all={FIRST} values={rule.end} onChange={setEnd} />
           <div>
             <Button onClick={onRemove}>Delete rule</Button>
           </div>
