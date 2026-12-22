@@ -28,6 +28,11 @@ impl Screen {
             View::Result => self.go(look, Word::Return).await,
             View::StarBonus => self.go(look, Word::Claim).await,
             View::Reward => self.go(look, Word::Continue).await,
+            View::Notice => self.go(look, Word::Okay).await,
+            View::Cart => {
+                self.go(look, Word::Collect).await?;
+                self.go(look, Word::Close).await
+            }
             View::SkipChest => self.go(look, Word::Yes).await,
             View::Chest => {
                 let (w, h) = (look.frame.width as f64, look.frame.height as f64);
@@ -60,6 +65,12 @@ impl Screen {
             let look = self.look().await?;
             match look.view {
                 View::Home => return Ok(()),
+                View::BuilderHome => {
+                    // Its own loop, so it isn't tried forever.
+                    if !Box::pin(self.sail(true)).await? {
+                        self.restart().await?;
+                    }
+                }
                 View::Scout => self.go(&look, Word::EndBattle).await?,
                 View::Battle => {}
                 View::Unknown => {

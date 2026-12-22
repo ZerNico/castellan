@@ -86,7 +86,7 @@ impl Screen {
         loop {
             let frame = self.device.frame().await?;
             let words = self.words.find(&frame);
-            let view = View::of(&words);
+            let view = View::seen(&frame, &words);
             if last == Some(view) || start.elapsed() > Duration::from_secs(3) {
                 return Ok(Look { view, words, frame });
             }

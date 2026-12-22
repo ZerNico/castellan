@@ -159,6 +159,9 @@ pub fn bubbles(assets: &Path, height: usize) -> Result<Bubbles, Error> {
         ("gold", Resource::Gold),
         ("elixir", Resource::Elixir),
         ("dark_elixir", Resource::DarkElixir),
+        ("gem", Resource::Gems),
+        ("gold2", Resource::BuilderGold),
+        ("elixir2", Resource::BuilderElixir),
     ] {
         for (end, full) in [("", false), ("_full", true)] {
             let name = format!("building_resources_{name}{end}");

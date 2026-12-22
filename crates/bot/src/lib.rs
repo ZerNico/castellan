@@ -10,6 +10,7 @@
 pub mod army;
 pub mod bar;
 pub mod bot;
+pub mod builder;
 pub mod camera;
 pub mod chores;
 pub mod config;

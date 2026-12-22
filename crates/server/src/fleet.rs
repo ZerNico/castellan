@@ -312,6 +312,8 @@ async fn play(
         }
         let config = config(account);
         player.chores(config).await?;
+        let village = account.map_or("", |account| &account.id);
+        player.builder(config, village).await?;
         player.attack(config).await?;
     }
 }

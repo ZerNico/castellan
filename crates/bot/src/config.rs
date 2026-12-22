@@ -14,6 +14,7 @@ pub struct Config {
     pub collect: Collect,
     pub upgrades: Upgrades,
     pub obstacles: Obstacles,
+    pub builder: Builder,
     /// When it plays. Always if there are none.
     pub playing: Vec<Hours>,
 }
@@ -105,6 +106,20 @@ pub struct Collect {
 #[serde(default, deny_unknown_fields)]
 pub struct Obstacles {
     pub on: bool,
+}
+
+/// Visits to the Builder Base.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Builder {
+    pub on: bool,
+    /// Hours between two visits.
+    #[schema(minimum = 1, maximum = 48)]
+    pub every: u32,
+    pub collect: bool,
+    /// How many battles in each visit. The star bonus takes two or three.
+    #[schema(maximum = 20)]
+    pub battles: u32,
 }
 
 /// Spends what can't be taken back, so all of it is off until the user wants it.
@@ -227,6 +242,17 @@ impl Config {
 impl Default for Collect {
     fn default() -> Self {
         Self { on: true }
+    }
+}
+
+impl Default for Builder {
+    fn default() -> Self {
+        Self {
+            on: false,
+            every: 8,
+            collect: true,
+            battles: 3,
+        }
     }
 }
 

@@ -211,6 +211,12 @@ New buildings are in the same list. The game finds a free place and the bot taps
 
 They look different in every season, so the bot doesn't look for trees and stones, but for anything that stands on open ground. It taps it and reads what the game says. Only if name, price and resource are those of an ordinary obstacle in the game's tables, it's removed. Those from events cost something else and are left, because they never come back.
 
+### Builder Base
+
+The boat's bubble is found by its colors, and dragging the map leads from one of its two villages into the other. A battle has one opponent and no loot to choose by. Every card is a whole camp, placed with one tap, and its rim tells whether it's ready, fighting or gone. So the bot places units at the map's side, and if the card stays blue it tries another place. The hero's ability charges again, so it's used every few seconds.
+
+It doesn't look at the opponent's base. For choosing a side the detector would have to learn the Builder Base's buildings.
+
 ### Alerts
 
 Discord, Telegram or ntfy. The bot writes when it has been stuck for 5 minutes, when it plays again, when it crashed, and a summary once a day if the user wants one. Trying again for a moment doesn't count as playing, only an attack does. Connecting sends a test first. The address or token is in a file of its own that only the user can read, and the API never sends it back.

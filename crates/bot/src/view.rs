@@ -1,10 +1,19 @@
 //! Which screen the game shows, told from the words on it.
 
-use coc_vision::{Seen, Word};
+use coc_game::Frame;
+use coc_vision::{Seen, Word, builder};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum View {
     Home,
+    /// Either village of the Builder Base.
+    BuilderHome,
+    /// Its window to start a battle, with Find Now.
+    BuilderMenu,
+    /// The elixir cart's window, with Collect.
+    Cart,
+    /// Something with only an Okay in the middle.
+    Notice,
     /// Multiplayer, with Find a Match.
     BattleMenu,
     /// The army, with Attack.
@@ -27,6 +36,20 @@ pub enum View {
 }
 
 impl View {
+    /// Like `of`, with what words alone don't tell.
+    pub fn seen(frame: &Frame, words: &[Seen]) -> Self {
+        // With a choice, Okay is on the right.
+        let middle = frame.width as i64 / 2;
+        let okay = |s: &Seen| {
+            s.word == Word::Okay && s.lit && (s.at.0 - middle).abs() < frame.height as i64 / 20
+        };
+        match Self::of(words) {
+            Self::Home if builder::shown(frame) => Self::BuilderHome,
+            Self::Unknown if words.iter().any(okay) => Self::Notice,
+            view => view,
+        }
+    }
+
     pub fn of(words: &[Seen]) -> Self {
         // Dim words are behind a window. Only the chest's blinks.
         let lit = |word| {
@@ -44,6 +67,8 @@ impl View {
             (Word::Attack, Self::Army),
             (Word::FindMatch, Self::BattleMenu),
             (Word::Return, Self::Result),
+            (Word::FindNow, Self::BuilderMenu),
+            (Word::Collect, Self::Cart),
             (Word::Next, Self::Scout),
             (Word::Surrender, Self::Battle),
             (Word::EndBattle, Self::Battle),

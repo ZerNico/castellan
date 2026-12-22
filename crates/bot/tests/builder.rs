@@ -1,0 +1,138 @@
+//! Screens of the Builder Base. Skipped without `data/`.
+
+use std::path::Path;
+
+use coc_bot::known;
+use coc_bot::view::View;
+use coc_game::Frame;
+use coc_vision::builder::{self, State};
+use coc_vision::{Lettering, Resource, Words};
+
+fn read(path: &Path) -> Frame {
+    let file = std::io::BufReader::new(std::fs::File::open(path).unwrap());
+    let mut reader = png::Decoder::new(file).read_info().unwrap();
+    let mut data = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut data).unwrap();
+    let pixels = data.chunks_exact(info.color_type.samples());
+    let pixels = pixels.flat_map(|p| [p[0], p[1], p[2]]).collect();
+    Frame::new(info.width as usize, info.height as usize, pixels)
+}
+
+#[test]
+fn reads_the_builder_base() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let screens = data.join("screens");
+    if !screens.join("builder").exists() {
+        eprintln!("skipped: no {}", screens.display());
+        return;
+    }
+    let open = |file: &str| read(&screens.join(format!("{file}.png")));
+    let font = std::fs::read(data.join("assets/font/Supercell-Magic.ttf")).unwrap();
+    let lettering = Lettering::new(font).unwrap();
+    let words = Words::new(&lettering, 720);
+
+    for (file, view) in [
+        ("village", View::BuilderHome),
+        ("second-village", View::BuilderHome),
+        ("boat", View::BuilderHome),
+        ("battle-menu", View::BuilderMenu),
+        ("cart", View::Cart),
+        ("star-bonus", View::Notice),
+        ("one-down", View::Battle),
+        ("second-stage", View::Battle),
+        ("result", View::Result),
+        ("home-th13", View::Home),
+    ] {
+        let frame = open(&format!("builder/{file}"));
+        assert_eq!(View::seen(&frame, &words.find(&frame)), view, "{file}");
+    }
+    for home in ["bubbles/th3", "bubbles/th13", "obstacles/th3-winter"] {
+        let frame = open(home);
+        assert_eq!(
+            View::seen(&frame, &words.find(&frame)),
+            View::Home,
+            "{home}"
+        );
+    }
+
+    // Ready, fighting and gone, without the hero, who's always first.
+    for (file, hero, ready, fighting, gone) in [
+        ("found2", State::Ready, 6, 0, 0),
+        ("one-down", State::Fighting, 6, 0, 0),
+        ("all-down", State::Fighting, 0, 6, 0),
+        ("second-stage", State::Ready, 7, 0, 1),
+        ("second-down", State::Gone, 0, 5, 3),
+        ("second-fighting", State::Gone, 0, 1, 7),
+    ] {
+        let cards = builder::cards(&open(&format!("builder/{file}")));
+        println!(
+            "{file}: {:?}",
+            cards.iter().map(|c| (c.state, c.hero)).collect::<Vec<_>>()
+        );
+        assert_eq!(cards[0].state, hero, "{file}");
+        assert!((cards[0].at.0 - 129.0).abs() < 8.0, "{file}");
+        let count = |state| cards[1..].iter().filter(|card| card.state == state).count();
+        let counts = [State::Ready, State::Fighting, State::Gone].map(count);
+        assert_eq!(counts, [ready, fighting, gone], "{file}");
+    }
+    // Anything else has no cards, so nothing is tapped there.
+    for file in [
+        "builder/village",
+        "builder/boat",
+        "builder/result",
+        "builder/cart",
+        "builder/star-bonus",
+        "builder/battle-menu",
+        "builder/home-th13",
+        "bubbles/th3",
+        "builder/second-corner",
+        "obstacles/tree-selected",
+    ] {
+        assert!(builder::cards(&open(file)).is_empty(), "{file}");
+    }
+    let result = open("builder/result");
+    assert_eq!(builder::damage(&result, &lettering), Some(200));
+
+    let near = |found: Option<(f64, f64)>, x: f64, y: f64| {
+        found.is_some_and(|(fx, fy)| (fx - x).hypot(fy - y) < 6.0)
+    };
+    let start = std::time::Instant::now();
+    let boat = |file: &str| builder::boat(&open(file));
+    for (file, x, y) in [
+        ("builder/home-th13", 310.0, 598.0),
+        ("bubbles/th13", 310.0, 598.0),
+        ("builder/boat", 975.0, 178.0),
+    ] {
+        let found = boat(file);
+        assert!(near(found, x, y), "{file}: {found:?}");
+    }
+    for file in [
+        "bubbles/th3",
+        "builder/second-village",
+        "builder/village",
+        "builder/zoomed-out",
+    ] {
+        assert_eq!(boat(file), None, "{file}");
+    }
+    println!("boats in {:?}", start.elapsed());
+
+    let bubbles = known::bubbles(&data.join("assets"), 720).unwrap();
+    let count = |file: &str| {
+        let found = bubbles.find(&open(file));
+        [
+            Resource::BuilderGold,
+            Resource::BuilderElixir,
+            Resource::Gems,
+        ]
+        .map(|resource| {
+            let own = found.iter().filter(|b| b.resource == resource);
+            (
+                own.clone().filter(|b| !b.full).count(),
+                own.filter(|b| b.full).count(),
+            )
+        })
+    };
+    // The cart has one, too.
+    assert_eq!(count("builder/boat"), [(0, 1), (2, 0), (1, 0)]);
+    assert_eq!(count("builder/second-village"), [(0, 2), (2, 0), (0, 0)]);
+}

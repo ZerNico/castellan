@@ -40,7 +40,7 @@ const CHARACTERS: [&str; 31] = [
 ];
 
 /// What the game draws over buildings.
-const OVERLAYS: [&str; 14] = [
+const OVERLAYS: [&str; 20] = [
     "building_clan_games_task",
     "building_generic_claim",
     "building_generic_notification",
@@ -48,8 +48,14 @@ const OVERLAYS: [&str; 14] = [
     "building_resources_dark_elixir",
     "building_resources_dark_elixir_full",
     "building_resources_elixir",
+    "building_resources_elixir2",
+    "building_resources_elixir2_full",
     "building_resources_elixir_full",
+    "building_resources_gem",
+    "building_resources_gem_full",
     "building_resources_gold",
+    "building_resources_gold2",
+    "building_resources_gold2_full",
     "building_resources_gold_full",
     "building_resources_villager_ready",
     "building_text_print",

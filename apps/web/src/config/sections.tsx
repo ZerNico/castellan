@@ -2,6 +2,7 @@
 
 import {
   ArmyIcon,
+  BuilderIcon,
   CollectIcon,
   FarmIcon,
   HoursIcon,
@@ -11,6 +12,7 @@ import {
 } from "./icons";
 import type { ComponentType } from "react";
 import type { Choices, Config } from "../generated";
+import { Builder } from "./builder";
 import { Collect } from "./collect";
 import { Deploying } from "./deploying";
 import { Farming } from "./farming";
@@ -38,7 +40,13 @@ export const GROUPS: { name: string; sections: Section[] }[] = [
     name: "Home village",
     sections: [
       { id: "farming", name: "Farming", Icon: FarmIcon, Page: Farming, on: (c) => c.farming.on },
-      { id: "deploying", name: "Army", Icon: ArmyIcon, Page: Deploying, on: () => null },
+      {
+        id: "deploying",
+        name: "Army",
+        Icon: ArmyIcon,
+        Page: Deploying,
+        on: () => null,
+      },
       { id: "collect", name: "Collect", Icon: CollectIcon, Page: Collect, on: (c) => c.collect.on },
       {
         id: "obstacles",
@@ -60,6 +68,18 @@ export const GROUPS: { name: string; sections: Section[] }[] = [
         Icon: ResearchIcon,
         Page: Research,
         on: (c) => c.upgrades.research.on,
+      },
+    ],
+  },
+  {
+    name: "Builder Base",
+    sections: [
+      {
+        id: "builder",
+        name: "Visits",
+        Icon: BuilderIcon,
+        Page: Builder,
+        on: (c) => c.builder.on,
       },
     ],
   },

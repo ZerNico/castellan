@@ -31,13 +31,17 @@ pub enum Word {
     Tap,
     /// Under what came out of a chest.
     Continue,
+    /// Starts a battle in the Builder Base.
+    FindNow,
+    /// Empties the elixir cart.
+    Collect,
 }
 
 /// What's written, in which sizes, and where on the screen its middle can be:
 /// left, top, right and bottom as parts of it.
 type Look = (Word, &'static str, &'static [f64], [f64; 4]);
 
-const LOOKS: [Look; 16] = [
+const LOOKS: [Look; 18] = [
     (Word::Battle, "Battle", &[15.0], [0.0, 0.88, 0.2, 1.0]),
     (Word::Build, "Build", &[15.0], [0.8, 0.88, 1.0, 1.0]),
     (
@@ -73,7 +77,19 @@ const LOOKS: [Look; 16] = [
         &[18.75],
         [0.35, 0.8, 0.65, 0.92],
     ),
-    (Word::Okay, "Okay", &[16.0, 22.0], [0.3, 0.6, 0.7, 1.0]),
+    (
+        Word::FindNow,
+        "Find Now!",
+        &[20.75],
+        [0.62, 0.55, 0.85, 0.75],
+    ),
+    (Word::Collect, "Collect", &[15.5], [0.62, 0.78, 0.85, 0.9]),
+    (
+        Word::Okay,
+        "Okay",
+        &[16.0, 18.0, 22.0],
+        [0.3, 0.6, 0.7, 1.0],
+    ),
 ];
 
 /// A word on the screen.

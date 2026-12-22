@@ -27,7 +27,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut player = Player::open(Server::new(None), serial, &data, report).await?;
     for _ in 0..attacks {
         player.chores(&config).await?;
+        player.builder(&config, "").await?;
         player.attack(&config).await?;
     }
-    player.chores(&config).await
+    player.chores(&config).await?;
+    player.builder(&config, "").await
 }

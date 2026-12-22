@@ -1,0 +1,250 @@
+//! Visits the Builder Base: collects in both of its villages and plays battles.
+
+use std::time::{Duration, Instant};
+
+use coc_device::Error;
+use coc_vision::builder::{self, Card, State};
+use coc_vision::{Resource, Word};
+use humantouch::Point;
+
+use crate::config::Builder;
+use crate::report::Doing;
+use crate::screen::Screen;
+use crate::view::View;
+
+/// Both villages of a battle take six minutes at most, with the time to look
+/// at them.
+const BATTLE: Duration = Duration::from_secs(8 * 60);
+/// Time between two uses of the hero's ability. It charges again.
+const ABILITY: Duration = Duration::from_secs(9);
+/// Places to put units, from the screen's middle in parts of its height. They
+/// have to be outside of the red line, but still on the map.
+const PLACES: [f64; 5] = [0.56, 0.48, 0.64, 0.72, 0.4];
+/// How far down that is.
+const DOWN: f64 = 0.52;
+
+impl Screen {
+    /// One visit, from home to home. Does nothing if there's no boat.
+    pub async fn visit_builder_base(&mut self, settings: &Builder) -> Result<(), Error> {
+        self.home().await?;
+        if !self.sail(false).await? {
+            self.log("There's no boat to the Builder Base");
+            return Ok(());
+        }
+        if settings.collect {
+            self.collect_builder().await?;
+        }
+        for _ in 0..settings.battles {
+            self.builder_battle().await?;
+        }
+        self.home().await
+    }
+
+    /// Takes the boat to the other side. `back` if it goes home. `false` if
+    /// there's no boat.
+    pub async fn sail(&mut self, back: bool) -> Result<bool, Error> {
+        self.zoom_out().await?;
+        // Where to drag until it's in view: it's at the bottom left at home. In
+        // the Builder Base it's at the top right, and the second village lies
+        // further to the left and above.
+        let drags: &[(f64, f64)] = if back {
+            &[
+                (-0.35, 0.3),
+                (-0.1, 0.2),
+                (-0.7, -0.42),
+                (-0.35, 0.14),
+                (-0.7, -0.42),
+                (-0.35, 0.3),
+            ]
+        } else {
+            &[(0.35, -0.3), (0.2, 0.2)]
+        };
+        let mut drags = drags.iter();
+        for _ in 0..12 {
+            if let Some((x, y)) = self.still_boat().await? {
+                self.tap(x, y, 0.02, 0.02).await?;
+                if self.arrived(back).await? {
+                    return Ok(true);
+                }
+            } else if let Some(by) = drags.next() {
+                self.drag_map(*by).await?;
+            } else {
+                break;
+            }
+        }
+        Ok(false)
+    }
+
+    /// Where the boat is, once the map doesn't roll any more.
+    async fn still_boat(&mut self) -> Result<Option<(f64, f64)>, Error> {
+        let mut last: Option<(f64, f64)> = None;
+        for _ in 0..8 {
+            let now = builder::boat(&self.device.frame().await?);
+            let (Some(now), before) = (now, last) else {
+                return Ok(None);
+            };
+            if before.is_some_and(|b| (b.0 - now.0).hypot(b.1 - now.1) < 2.0) {
+                return Ok(Some(now));
+            }
+            last = Some(now);
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+        Ok(None)
+    }
+
+    async fn arrived(&mut self, back: bool) -> Result<bool, Error> {
+        let there = if back { View::Home } else { View::BuilderHome };
+        let (start, mut left) = (Instant::now(), false);
+        // It takes a moment to leave, and then some seconds to load.
+        while start.elapsed() < Duration::from_secs(if left { 25 } else { 6 }) {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            let view = self.look().await?.view;
+            if view == there {
+                self.pause(0.8, 1.6).await;
+                return Ok(true);
+            }
+            left |= view == View::Unknown;
+        }
+        Ok(false)
+    }
+
+    /// Drags the map, in parts of the screen's height.
+    async fn drag_map(&mut self, (right, down): (f64, f64)) -> Result<(), Error> {
+        let (x, y) = (self.width() / 2.0, 0.47 * self.height());
+        let (dx, dy) = (right * self.height() / 2.0, down * self.height() / 2.0);
+        self.pull(Point::new(x - dx, y - dy), Point::new(x + dx, y + dy))
+            .await?;
+        self.pause(0.5, 0.9).await;
+        Ok(())
+    }
+
+    /// Taps every bubble in both villages, and empties the elixir cart.
+    async fn collect_builder(&mut self) -> Result<(), Error> {
+        self.doing(Doing::Collecting);
+        self.zoom_out().await?;
+        // So the cart at the shore is in view.
+        self.drag_map((-0.35, 0.35)).await?;
+        let mut count = self.tap_bubbles().await?;
+        // The second village, which not everyone has yet.
+        for _ in 0..2 {
+            self.drag_map((0.7, 0.42)).await?;
+        }
+        count += self.tap_bubbles().await?;
+        for _ in 0..2 {
+            self.drag_map((-0.7, -0.42)).await?;
+        }
+        if count > 0 {
+            self.log(format!("Collected from {count} in the Builder Base"));
+        }
+        Ok(())
+    }
+
+    async fn tap_bubbles(&mut self) -> Result<usize, Error> {
+        let frame = self.device.frame().await?;
+        let mut found = self.known.bubbles.find(&frame);
+        found.retain(|bubble| !bubble.full);
+        for bubble in &found {
+            let (x, y) = bubble.at;
+            self.tap(x as f64, y as f64, 0.03, 0.03).await?;
+            self.pause(0.4, 0.8).await;
+            // The cart has the same bubble, but opens a window.
+            if bubble.resource == Resource::BuilderElixir {
+                let look = self.look().await?;
+                if look.view != View::BuilderHome {
+                    self.clear(&look).await?;
+                }
+            }
+        }
+        Ok(found.len())
+    }
+
+    /// Plays one battle, both villages of it.
+    async fn builder_battle(&mut self) -> Result<(), Error> {
+        self.doing(Doing::Attacking);
+        let start = Instant::now();
+        let mut fought = false;
+        // Which place worked last in this village, and which side it's on.
+        let mut place = 0;
+        let mut side = if self.random(2) == 0 { -1.0 } else { 1.0 };
+        let mut ability = Instant::now();
+        while start.elapsed() < BATTLE {
+            let look = self.look().await?;
+            match look.view {
+                View::BuilderHome if fought => return Ok(()),
+                View::BuilderHome => self.go(&look, Word::Battle).await?,
+                View::BuilderMenu => {
+                    self.go(&look, Word::FindNow).await?;
+                    fought = true;
+                }
+                View::Result => {
+                    // The numbers count up.
+                    self.pause(2.5, 4.0).await;
+                    let frame = self.device.frame().await?;
+                    let damage = builder::damage(&frame, &self.known.lettering);
+                    let damage = damage.map_or("?".into(), |damage| damage.to_string());
+                    let seconds = start.elapsed().as_secs();
+                    self.log(format!("Builder Base: {damage}% in {seconds} s"));
+                    self.go(&look, Word::Return).await?;
+                }
+                View::Battle | View::Unknown => {
+                    let cards = builder::cards(&look.frame);
+                    if cards.is_empty() {
+                        // Loading.
+                        tokio::time::sleep(Duration::from_millis(400)).await;
+                        continue;
+                    }
+                    let ready = count(&cards, State::Ready);
+                    if ready == 0 {
+                        // For the second village anything can be right again.
+                        place = 0;
+                        let hero = cards.iter().find(|c| c.hero && c.state == State::Fighting);
+                        if let Some(hero) = hero.filter(|_| ability.elapsed() > ABILITY) {
+                            self.tap(hero.at.0, hero.at.1, 0.06, 0.06).await?;
+                            ability = Instant::now();
+                        }
+                        tokio::time::sleep(Duration::from_millis(600)).await;
+                        continue;
+                    }
+                    if !self.place_camps(&cards, side, PLACES[place]).await? {
+                        place = (place + 1) % PLACES.len();
+                        if place == 0 {
+                            side = -side;
+                        }
+                    }
+                    ability = Instant::now();
+                }
+                _ => self.clear(&look).await?,
+            }
+        }
+        Err(Error::Odd("a Builder Base battle that doesn't end".into()))
+    }
+
+    /// Places all that's ready at a distance from the middle. `false` if the
+    /// first one can't be placed there.
+    async fn place_camps(&mut self, cards: &[Card], side: f64, far: f64) -> Result<bool, Error> {
+        let ready: Vec<Card> = cards
+            .iter()
+            .filter(|c| c.state == State::Ready)
+            .copied()
+            .collect();
+        for (i, card) in ready.iter().enumerate() {
+            self.tap(card.at.0, card.at.1, 0.06, 0.06).await?;
+            self.pause(0.15, 0.4).await;
+            let h = self.height();
+            let (x, y) = (self.width() / 2.0 + side * far * h, DOWN * h);
+            self.tap(x, y, 0.05, 0.07).await?;
+            self.pause(0.2, 0.5).await;
+            if i == 0 {
+                let now = builder::cards(&self.device.frame().await?);
+                if count(&now, State::Ready) >= ready.len() {
+                    return Ok(false);
+                }
+            }
+        }
+        Ok(true)
+    }
+}
+
+fn count(cards: &[Card], state: State) -> usize {
+    cards.iter().filter(|card| card.state == state).count()
+}

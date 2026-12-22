@@ -4,6 +4,7 @@ pub mod accounts;
 pub mod base;
 pub mod battle;
 pub mod bubbles;
+pub mod builder;
 pub mod cards;
 mod cut;
 pub mod detector;

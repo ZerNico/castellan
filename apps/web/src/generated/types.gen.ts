@@ -47,6 +47,22 @@ export type Bot = {
 };
 
 /**
+ * Visits to the Builder Base.
+ */
+export type Builder = {
+    /**
+     * How many battles in each visit. The star bonus takes two or three.
+     */
+    battles: number;
+    collect: boolean;
+    /**
+     * Hours between two visits.
+     */
+    every: number;
+    on: boolean;
+};
+
+/**
  * What a config is changed to.
  */
 export type Change = {
@@ -87,6 +103,7 @@ export type Collect = {
 };
 
 export type Config = {
+    builder: Builder;
     collect: Collect;
     farming: Farming;
     obstacles: Obstacles;

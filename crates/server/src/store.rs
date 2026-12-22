@@ -86,11 +86,15 @@ impl Settings {
         let config_ok = |config: &Config| {
             let rules = &config.farming.rules;
             config.farming.army != Some(0)
+                && (1..=48).contains(&config.builder.every)
+                && config.builder.battles <= 20
                 && rules.iter().all(|rule| (1..=4).contains(&rule.sides))
                 && config.playing.iter().all(|h| h.from < 1440 && h.to < 1440)
         };
         if !self.configs.iter().all(|named| config_ok(&named.config)) {
-            Some("Armies count from 1, troops come from 1 to 4 sides, and a day has 24 hours")
+            Some(
+                "The Builder Base is visited every 1 to 48 hours for 20 battles at most, armies count from 1, troops come from 1 to 4 sides, and a day has 24 hours",
+            )
         } else if self.configs.is_empty() {
             Some("There has to be a config")
         } else if self

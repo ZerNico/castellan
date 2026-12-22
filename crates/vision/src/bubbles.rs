@@ -11,6 +11,8 @@ pub enum Resource {
     Elixir,
     DarkElixir,
     Gems,
+    BuilderGold,
+    BuilderElixir,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,7 +103,7 @@ impl Bubbles {
 
 /// How alike the colors are, whatever the brightness, because the game dims
 /// some bubbles.
-fn fit(frame: &Frame, places: &[(i32, i32, [f32; 3])], x: i32, y: i32) -> f32 {
+pub(crate) fn fit(frame: &Frame, places: &[(i32, i32, [f32; 3])], x: i32, y: i32) -> f32 {
     let n = places.len() as f32;
     let (mut a, mut b, mut aa, mut bb, mut ab) = ([0.0; 3], [0.0; 3], 0.0, 0.0, 0.0);
     for (dx, dy, color) in places {

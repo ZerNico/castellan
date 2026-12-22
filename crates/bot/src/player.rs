@@ -1,7 +1,8 @@
 //! Plays one device: opens it, and then collects, upgrades and attacks in turn.
 
+use std::collections::HashMap;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use coc_device::{Device, Server};
 use coc_game::Frame;
@@ -24,6 +25,8 @@ const IDLE: Duration = Duration::from_secs(5 * 60);
 
 pub struct Player {
     farm: Farm,
+    /// When which village was in the Builder Base last.
+    visited: HashMap<String, Instant>,
 }
 
 impl Player {
@@ -49,6 +52,7 @@ impl Player {
                 rng: Rng::new(seed),
                 army: None,
             },
+            visited: HashMap::new(),
         })
     }
 
@@ -92,6 +96,19 @@ impl Player {
             screen.clear_obstacles().await?;
         }
         Ok(())
+    }
+
+    /// Visits the Builder Base if it's time. `village` tells accounts apart.
+    pub async fn builder(&mut self, config: &Config, village: &str) -> Result<(), Error> {
+        let settings = &config.builder;
+        let every = Duration::from_secs(u64::from(settings.every) * 60 * 60);
+        let last = self.visited.get(village);
+        if !settings.on || last.is_some_and(|last| last.elapsed() < every) {
+            return Ok(());
+        }
+        // Also if something goes wrong, so it doesn't start over right away.
+        self.visited.insert(village.into(), Instant::now());
+        Ok(self.farm.screen.visit_builder_base(settings).await?)
     }
 
     /// One search and its attack, and a rest. Without farming it's a longer

@@ -1,0 +1,191 @@
+//! The Builder Base: whether it's shown, the boat that goes there and back, and
+//! the cards and results of its battles.
+
+use coc_game::Frame;
+
+use crate::bubbles::fit;
+use crate::lettering::{Lettering, UNITS, gray};
+use crate::upgrades::{pixel, width};
+
+/// The elixir's picture next to the storage: from the right and the top, in
+/// units. It's pink at home and purple here.
+const ELIXIR: (f64, f64) = (31.1, 77.3);
+/// The rim at the bottom of the cards, in units, and how wide it is at least.
+const RIM: f64 = 629.9;
+const RIM_WIDE: f64 = 48.0;
+/// Where to tap a card, in units.
+const CARD: f64 = 570.0;
+/// The bar over a fighting hero's card, in units.
+const HERO_BAR: f64 = 512.0;
+/// The damage in the result, which is centered: its line and size.
+const TOTAL: (f64, f64) = (297.8, 36.8);
+/// How well a text has to fit, from -1 to 1.
+const FIT: f32 = 0.75;
+/// The boat's bubble: its size in units and how well it has to fit.
+const BOAT: (f64, f64) = (29.6, 32.0);
+const BOAT_FIT: f32 = 0.72;
+
+/// Whether a village, or a window over it, is in the Builder Base.
+pub fn shown(frame: &Frame) -> bool {
+    let unit = frame.height as f64 / UNITS;
+    let x = frame.width.saturating_sub((ELIXIR.0 * unit) as usize);
+    let [r, _, b] = pixel(frame, x, (ELIXIR.1 * unit) as usize).map(f32::from);
+    r < 0.82 * b
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    /// Can be placed.
+    Ready,
+    Fighting,
+    Gone,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Card {
+    pub state: State,
+    pub hero: bool,
+    /// Where to tap it, in pixels.
+    pub at: (f64, f64),
+}
+
+/// From one card to the next, in units, at least and at most.
+const APART: std::ops::Range<f64> = 78.0..112.0;
+
+/// The cards from left to right. Every one is a whole camp, placed with one tap.
+/// Empty if it isn't a battle: then nothing stands side by side like cards do.
+pub fn cards(frame: &Frame) -> Vec<Card> {
+    let unit = frame.height as f64 / UNITS;
+    let kind = |x: usize| rim(pixel(frame, x, (RIM * unit) as usize));
+    let mut out = Vec::new();
+    let (mut start, mut last) = (0, None);
+    for x in 0..=frame.width {
+        let now = if x < frame.width { kind(x) } else { None };
+        if now == last {
+            continue;
+        }
+        if let Some((state, hero)) = last
+            && (x - start) as f64 > RIM_WIDE * unit
+        {
+            let middle = (start + x) as f64 / 2.0;
+            // A hero's rim stays the same, but there's a bar when fighting.
+            let fighting = hero && state == State::Ready && has_bar(frame, start, x);
+            out.push(Card {
+                state: if fighting { State::Fighting } else { state },
+                hero,
+                at: (middle, CARD * unit),
+            });
+        }
+        (start, last) = (x, now);
+    }
+    let apart = |two: &[Card]| APART.contains(&((two[1].at.0 - two[0].at.0) / unit));
+    let row = out.len() > 1 && out.windows(2).all(apart);
+    if row { out } else { Vec::new() }
+}
+
+/// What a card's rim says, and whether it's a hero's.
+fn rim(color: [u8; 3]) -> Option<(State, bool)> {
+    let [r, g, b] = color.map(i32::from);
+    if r > 225 && g > 225 && b > 225 {
+        // The selected one.
+        Some((State::Ready, false))
+    } else if (b > 160 && g - r > 30) && b > g + 60 {
+        Some((State::Ready, false))
+    } else if b > 115 && (r - g).abs() < 30 && b > g + 50 {
+        Some((State::Ready, true))
+    } else if (100..160).contains(&g) && g > r + 20 && r > b + 25 {
+        Some((State::Fighting, false))
+    } else if (52..112).contains(&g) && (r - g).abs() < 5 && (g - b).abs() < 5 {
+        Some((State::Gone, false))
+    } else {
+        None
+    }
+}
+
+fn has_bar(frame: &Frame, left: usize, right: usize) -> bool {
+    let unit = frame.height as f64 / UNITS;
+    let y = (HERO_BAR * unit) as usize;
+    let filled = |x: &usize| {
+        let [r, g, b] = pixel(frame, *x, y);
+        b < 60 && r.max(g) > 140
+    };
+    // Even a nearly empty one has some pixels.
+    (left..left + (right - left) / 3).filter(filled).count() as f64 > 2.0 * unit
+}
+
+/// The damage on a result, up to 200 for both villages.
+pub fn damage(frame: &Frame, lettering: &Lettering) -> Option<u32> {
+    let unit = frame.height as f64 / UNITS;
+    let gray = gray(frame);
+    let (line, size) = TOTAL;
+    let fits = (0..=200).map(|damage: u32| {
+        let text = format!("{damage}%");
+        let x = frame.width as f64 / 2.0 - width(lettering, &text) * size * unit / 2.0;
+        let shape = lettering.draw(&text, x, line * unit, size * unit, unit);
+        (shape.best(&gray, (-2, -2), (2, 2)).0, damage)
+    });
+    let (fit, damage) = fits.max_by(|a, b| a.0.total_cmp(&b.0))?;
+    (fit > FIT).then_some(damage)
+}
+
+/// Where the bubble over the boat is, in pixels, with the village zoomed out.
+/// It isn't among the game's pictures that can be found by name, but it's
+/// simple: pale at the top, red and white sails, a brown hull, blue water.
+pub fn boat(frame: &Frame) -> Option<(f64, f64)> {
+    let unit = frame.height as f64 / UNITS;
+    let (wide, high) = ((BOAT.0 * unit) as i32, (BOAT.1 * unit) as i32);
+    let mut places = Vec::new();
+    for y in 0..high {
+        for x in 0..wide {
+            let (u, v) = (
+                f64::from(x) / f64::from(wide),
+                f64::from(y) / f64::from(high),
+            );
+            if let Some(color) = drawn(u, v) {
+                places.push((x - wide / 2, y - high / 2, color));
+            }
+        }
+    }
+    // A few that are spread out are checked first.
+    let few: Vec<_> = places.iter().copied().step_by(places.len() / 14).collect();
+    let (w, h) = (frame.width as i32, frame.height as i32);
+    let mut best = (BOAT_FIT, None);
+    for y in high / 2 + 1..h - high / 2 - 1 {
+        for x in wide / 2 + 1..w - wide / 2 - 1 {
+            if fit(frame, &few, x, y) < BOAT_FIT - 0.25 {
+                continue;
+            }
+            let fit = fit(frame, &places, x, y);
+            if fit > best.0 {
+                best = (fit, Some((f64::from(x), f64::from(y))));
+            }
+        }
+    }
+    best.1
+}
+
+/// The colors of the boat's bubble in areas: left, top, right and bottom in
+/// parts of its size without the tip. Where it's outline or looks different at
+/// times there's none.
+const DRAWN: [([f64; 4], [f32; 3]); 9] = [
+    // Pale on both sides of the sails.
+    ([0.1, 0.1, 0.2, 0.3], [200.0, 202.0, 168.0]),
+    ([0.8, 0.1, 0.9, 0.4], [206.0, 210.0, 174.0]),
+    ([0.3, 0.0, 0.6, 0.3], [208.0, 150.0, 135.0]),
+    // The hull, darker to the right.
+    ([0.1, 0.5, 0.5, 0.6], [154.0, 102.0, 66.0]),
+    ([0.5, 0.4, 0.9, 0.6], [92.0, 78.0, 60.0]),
+    ([0.2, 0.3, 0.7, 0.4], [118.0, 79.0, 77.0]),
+    // Water, and what's left of it next to the tip.
+    ([0.1, 0.7, 0.9, 0.8], [135.0, 218.0, 239.0]),
+    ([0.4, 0.8, 0.6, 0.9], [134.0, 215.0, 239.0]),
+    ([0.1, 0.8, 0.3, 0.9], [66.0, 82.0, 86.0]),
+];
+
+fn drawn(u: f64, v: f64) -> Option<[f32; 3]> {
+    let within = |[left, top, right, bottom]: &[f64; 4]| {
+        (*left..*right).contains(&u) && (*top..*bottom).contains(&v)
+    };
+    let area = DRAWN.iter().find(|(area, _)| within(area));
+    area.map(|(_, color)| *color)
+}
