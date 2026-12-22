@@ -27,13 +27,15 @@ pub enum Word {
     Yes,
     Skip,
     Okay,
+    /// Over a chest that wants to be tapped open. It blinks.
+    Tap,
 }
 
 /// What's written, in which sizes, and where on the screen its middle can be:
 /// left, top, right and bottom as parts of it.
 type Look = (Word, &'static str, &'static [f64], [f64; 4]);
 
-const LOOKS: [Look; 14] = [
+const LOOKS: [Look; 15] = [
     (Word::Battle, "Battle", &[15.0], [0.0, 0.88, 0.2, 1.0]),
     (Word::Build, "Build", &[15.0], [0.8, 0.88, 1.0, 1.0]),
     (
@@ -57,6 +59,7 @@ const LOOKS: [Look; 14] = [
     (Word::Claim, "Claim", &[15.5], [0.35, 0.65, 0.7, 0.95]),
     (Word::Yes, "Yes", &[22.0], [0.45, 0.5, 0.75, 0.8]),
     (Word::Skip, "Skip", &[14.0], [0.85, 0.82, 1.0, 0.97]),
+    (Word::Tap, "Tap!", &[18.0], [0.4, 0.12, 0.6, 0.28]),
     (Word::Okay, "Okay", &[16.0], [0.3, 0.6, 0.7, 1.0]),
 ];
 

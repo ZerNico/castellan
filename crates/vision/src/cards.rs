@@ -1,5 +1,5 @@
-//! The troop cards at the bottom during an attack: where they are and how many
-//! troops each still has.
+//! The cards at the bottom during an attack: where they are, what kind of unit
+//! they have and how many are left.
 
 use coc_game::Frame;
 
@@ -9,8 +9,12 @@ use crate::numbers::Field;
 /// Where a row of pixels crosses the top of every card, below its edge, as a
 /// part of the screen's height.
 const ROW: f64 = 0.845;
-/// Units from a card to the next.
-const PITCH: f64 = 86.3;
+/// The same for the rim at the bottom, and for the one of a selected card,
+/// whose frame is white where the others' rim is.
+const RIMS: [f64; 2] = [0.984, 0.987];
+/// Units from a card to the next, and its own width.
+pub const PITCH: f64 = 86.3;
+pub const WIDTH: f64 = 78.0;
 /// Where the count ends, from the card's left edge, the line it stands on and
 /// its size, in units: on a card, on the selected one, which is larger, on one
 /// that's growing, and on one that bounces because a troop was just placed.
@@ -21,11 +25,21 @@ const COUNTS: [(f64, f64, f64); 4] = [
     (77.4, 540.8, 17.15),
 ];
 
-/// A card that still has troops.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Troop,
+    /// Sieges and heroes have no count.
+    Siege,
+    Hero,
+    Spell,
+}
+
+/// A card that can still be used.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Card {
     /// Its left edge in pixels.
     pub left: usize,
+    pub kind: Kind,
     /// How many are left, if it can be read.
     pub count: Option<u32>,
 }
@@ -38,50 +52,142 @@ impl Card {
     }
 }
 
-/// The cards with troops, from left to right. Their tops are blue, those of
-/// used up ones gray.
+/// The cards that can be used, from left to right. Those of used up units are
+/// gray. One that's cut off by the screen's edge can be missing or misread.
 pub fn read(frame: &Frame, lettering: &Lettering) -> Vec<Card> {
     let (w, h) = (frame.width, frame.height);
     let unit = h as f64 / UNITS;
     let top = (h as f64 * ROW) as usize;
     let rows = (h / 200).max(2);
-    let blue = |x: usize| {
+    // Troops and spells have a colored top with their count.
+    let header = |x: usize| {
         let mut sum = [0.0_f32; 3];
         for y in top..top + rows {
-            let at = (y * w + x) * 3;
-            for (sum, v) in sum.iter_mut().zip(&frame.pixels[at..at + 3]) {
-                *sum += f32::from(*v) / rows as f32;
+            for (sum, v) in sum.iter_mut().zip(pixel(frame, x, y)) {
+                *sum += v / rows as f32;
             }
         }
         let [r, g, b] = sum;
-        b > 120.0 && b - r > 0.47 * b && b > g && g - r > 0.35 * (b - r)
+        if b < 120.0 || b - r < 0.47 * b || g > 0.8 * b {
+            None
+        } else if g - r > 0.35 * (b - r) {
+            Some(Kind::Troop)
+        } else if r > g && r > 0.4 * b {
+            Some(Kind::Spell)
+        } else {
+            None
+        }
     };
     let gray = gray(frame);
     let mut out: Vec<Card> = Vec::new();
-    let mut start = None;
-    for x in 0..=w {
-        match (x < w && blue(x), start) {
-            (true, None) => start = Some(x),
-            (false, Some(left)) => {
-                start = None;
-                // The count's outline cuts a top in pieces. The first one has
-                // the card's edge.
-                let same = |card: &Card| ((left - card.left) as f64) < 0.8 * PITCH * unit;
-                if (x - left) as f64 > 0.03 * h as f64 && !out.last().is_some_and(same) {
-                    let count = COUNTS.iter().find_map(|(end, baseline, size)| {
-                        let field = Field {
-                            x: left as f64 / unit + end,
-                            baseline: *baseline,
-                            size: *size,
-                            from_right: true,
-                        };
-                        lettering.number(&gray, field)
-                    });
-                    out.push(Card { left, count });
-                }
-            }
-            _ => {}
+    for (left, right, kind) in runs(w, header) {
+        // The count's outline cuts a top in pieces. The first one has the
+        // card's edge, the others end where the card does, at most.
+        let same = |card: &Card| ((right - card.left) as f64) < 1.12 * WIDTH * unit;
+        if (right - left) as f64 <= 0.03 * h as f64 || out.last().is_some_and(same) {
+            continue;
+        }
+        let count = COUNTS.iter().find_map(|(end, baseline, size)| {
+            let field = Field {
+                x: left as f64 / unit + end,
+                baseline: *baseline,
+                size: *size,
+                from_right: true,
+            };
+            lettering.number(&gray, field)
+        });
+        out.push(Card { left, kind, count });
+    }
+    // The others are all picture, only their rim always looks the same.
+    for (left, right, kind) in runs(w, |x| rim(frame, x)) {
+        let over = |card: &Card| (card.left.abs_diff(left) as f64) < 0.6 * PITCH * unit;
+        if (right - left) as f64 > 0.8 * WIDTH * unit && !out.iter().any(over) {
+            // It's round, so it starts a little after the card does.
+            let left = left.saturating_sub((2.0 * unit) as usize);
+            out.push(Card {
+                left,
+                kind,
+                count: None,
+            });
+        }
+    }
+    out.sort_by_key(|card| card.left);
+    out
+}
+
+fn pixel(frame: &Frame, x: usize, y: usize) -> [f32; 3] {
+    let at = (y * frame.width + x) * 3;
+    [0, 1, 2].map(|i| f32::from(frame.pixels[at + i]))
+}
+
+/// Stretches of the same kind: from, to and what.
+fn runs(w: usize, kind: impl Fn(usize) -> Option<Kind>) -> Vec<(usize, usize, Kind)> {
+    let mut out: Vec<(usize, usize, Kind)> = Vec::new();
+    for x in 0..w {
+        let Some(kind) = kind(x) else { continue };
+        match out.last_mut() {
+            Some((_, to, last)) if *to == x && *last == kind => *to += 1,
+            _ => out.push((x, x + 1, kind)),
         }
     }
     out
+}
+
+/// Whether a siege machine's or hero's rim is at `x`.
+fn rim(frame: &Frame, x: usize) -> Option<Kind> {
+    RIMS.iter().find_map(|row| {
+        let [r, g, b] = pixel(frame, x, (frame.height as f64 * row) as usize);
+        if !(110.0..190.0).contains(&b) {
+            None
+        } else if g > 0.75 * b && r < 0.55 * b {
+            Some(Kind::Siege)
+        } else if r >= g && r < 0.52 * b && r > 0.35 * b {
+            Some(Kind::Hero)
+        } else {
+            None
+        }
+    })
+}
+
+/// Whether the card with its left edge at `left` is the selected one, which has
+/// a white frame.
+pub fn selected(frame: &Frame, left: usize) -> bool {
+    let unit = frame.height as f64 / UNITS;
+    let y = (frame.height as f64 * RIMS[0]) as usize;
+    let (from, to) = (left + (12.0 * unit) as usize, left + (66.0 * unit) as usize);
+    let white = |x: &usize| pixel(frame, *x, y).iter().all(|v| *v > 230.0);
+    to < frame.width && (from..to).filter(white).count() > (to - from) * 3 / 4
+}
+
+/// How many pixels the bar was pushed to the left between two frames, or
+/// `None` if they don't fit together.
+pub fn pushed(before: &Frame, after: &Frame) -> Option<i32> {
+    let (w, h) = (before.width as i32, before.height);
+    if (after.width, after.height) != (before.width, h) {
+        return None;
+    }
+    // Where the pictures are, without the arrows and shadows at the ends.
+    let rows: Vec<usize> = (h * 88 / 100..h * 96 / 100)
+        .step_by((h / 180).max(1))
+        .collect();
+    let end = h as i32 / 16;
+    let differ = |push: i32, step: usize| {
+        let (from, to) = (end.max(end - push), (w - end).min(w - end - push));
+        let (mut sum, mut n) = (0.0, 0.0);
+        for &y in &rows {
+            for x in (from..to).step_by(step) {
+                let a = pixel(after, x as usize, y);
+                let b = pixel(before, (x + push) as usize, y);
+                // A card that changed shouldn't count more than others.
+                sum += (0..3).map(|i| (a[i] - b[i]).abs()).sum::<f32>().min(120.0);
+                n += 1.0;
+            }
+        }
+        sum / n
+    };
+    let most = w * 8 / 10;
+    let (least, push) = (-most..=most)
+        .map(|push| (differ(push, 7), push))
+        .min_by(|a, b| a.0.total_cmp(&b.0))?;
+    (least < 40.0).then_some(push)
 }

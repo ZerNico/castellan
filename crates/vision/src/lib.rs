@@ -11,6 +11,7 @@ pub mod line;
 pub mod numbers;
 mod plane;
 mod resize;
+pub mod units;
 pub mod words;
 pub mod zone;
 
@@ -19,6 +20,7 @@ pub use cards::Card;
 pub use detector::{Detector, Found};
 pub use grid::Footprint;
 pub use lettering::{Lettering, gray};
-pub use numbers::Field;
+pub use numbers::{Field, Loot};
+pub use units::{Picture, Units};
 pub use words::{Seen, Word, Words};
 pub use zone::{Ground, Zone};

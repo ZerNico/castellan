@@ -18,7 +18,35 @@ pub struct Field {
     pub from_right: bool,
 }
 
+/// The loot a scouted base offers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Loot {
+    pub gold: u32,
+    pub elixir: u32,
+}
+
+/// Where the first digits of gold and elixir are while scouting.
+const GOLD: Field = Field {
+    x: 60.4,
+    baseline: 92.8,
+    size: 14.0,
+    from_right: false,
+};
+const ELIXIR: Field = Field {
+    x: 59.4,
+    baseline: 128.8,
+    ..GOLD
+};
+
 impl Lettering {
+    /// The loot on a gray picture of a scouted base, once the clouds are thin enough.
+    pub fn loot(&self, gray: &Plane) -> Option<Loot> {
+        Some(Loot {
+            gold: self.number(gray, GOLD)?,
+            elixir: self.number(gray, ELIXIR)?,
+        })
+    }
+
     /// The number in a field of a gray picture, or `None` if there's none.
     pub fn number(&self, gray: &Plane, field: Field) -> Option<u32> {
         // How many digits it has tells where the gaps between thousands are. The

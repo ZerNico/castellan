@@ -19,7 +19,9 @@ fn reads_the_troops_left() {
             serde_json::from_value(answer["cards"].clone()).unwrap();
         all += truth.len();
         let same = |(card, truth): (&cards::Card, &(usize, Option<u32>))| {
-            card.left.abs_diff(truth.0) <= 3 && card.count == truth.1
+            card.left.abs_diff(truth.0) <= 3
+                && card.count == truth.1
+                && card.kind == cards::Kind::Troop
         };
         if found.len() != truth.len() || !found.iter().zip(&truth).all(same) {
             wrong.push(format!("{file}: {found:?}, not {truth:?}"));
@@ -31,4 +33,42 @@ fn reads_the_troops_left() {
         frames.len()
     );
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A Town Hall 13 army with one of nearly everything, dragged along.
+#[test]
+fn reads_a_bar_longer_than_the_screen() {
+    use cards::Kind::{Hero, Siege, Spell, Troop};
+    let root = common::root().join("data/screens/bar");
+    if !root.exists() {
+        return;
+    }
+    let font = std::fs::read(common::root().join("data/assets/font/Supercell-Magic.ttf"));
+    let lettering = Lettering::new(font.unwrap()).unwrap();
+    let frames: Vec<_> = (0..5)
+        .map(|i| common::read(&root.join(format!("bar-{i}.png"))))
+        .collect();
+    let pushed: Vec<_> = (1..5)
+        .map(|i| cards::pushed(&frames[i - 1], &frames[i]))
+        .collect();
+    assert_eq!(pushed, [Some(523), Some(520), Some(532), Some(111)]);
+
+    let end = [(Siege, None), (Hero, None)];
+    let spells = [1, 3, 1, 1, 1, 1, 1, 1].map(|n| (Spell, Some(n)));
+    let whole = |frame: &coc_game::Frame| {
+        let cards = cards::read(frame, &lettering);
+        let whole = |c: &cards::Card| c.left > 60 && c.left + 86 < frame.width;
+        let cards = cards.into_iter().filter(whole);
+        cards.map(|c| (c.kind, c.count)).collect::<Vec<_>>()
+    };
+    let last = [&[(Troop, Some(1)); 2][..], &end, &spells].concat();
+    assert_eq!(whole(&frames[4]), last);
+    for i in 1..=4 {
+        let selected = common::read(&root.join(format!("selected-{i}.png")));
+        assert_eq!(whole(&selected), last, "selected {i}");
+        let cards = cards::read(&selected, &lettering);
+        let chosen = cards.iter().filter(|c| cards::selected(&selected, c.left));
+        let chosen: Vec<_> = chosen.map(|c| (c.kind, c.count)).collect();
+        assert_eq!(chosen, [last[i + 1]], "selected {i}");
+    }
 }
