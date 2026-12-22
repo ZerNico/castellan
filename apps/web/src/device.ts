@@ -39,6 +39,7 @@ const DOING: Record<Doing, string> = {
   searching: "Searching",
   attacking: "Attacking",
   switching: "Switching accounts",
+  resting: "Resting at home",
 };
 
 export function botStatus(bot: Bot): string {
@@ -49,6 +50,8 @@ export function botStatus(bot: Bot): string {
       return "Starting";
     case "looking":
       return "Looking up accounts";
+    case "resting":
+      return "Outside playing times";
     case "waiting":
       return "Trying again soon";
     case "playing":

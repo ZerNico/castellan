@@ -4,11 +4,11 @@ use std::time::{Duration, Instant};
 
 use coc_device::Error;
 use coc_vision::upgrades::{List, Offer};
-use coc_vision::{Resource, Word, upgrades};
+use coc_vision::{Resource, Word, gray, upgrades};
 use humantouch::Point;
 
 use crate::config::{Choice, Upgrades};
-use crate::report::Doing;
+use crate::report::{Doing, Event};
 use crate::screen::Screen;
 use crate::view::View;
 
@@ -20,6 +20,25 @@ const DRAG: (f64, f64, f64) = (150.0, 500.0, 180.0);
 const PAGES: usize = 12;
 
 impl Screen {
+    /// Reads what's in the storages and tells it.
+    pub async fn stored(&mut self) -> Result<(), Error> {
+        // The numbers count up after an attack, so two have to agree.
+        let mut last = None;
+        for _ in 0..6 {
+            let frame = self.device.frame().await?;
+            let now = self.known.lettering.stored(&frame, &gray(&frame));
+            if let Some(stored) = now
+                && now == last
+            {
+                self.report(Event::Stored(stored));
+                break;
+            }
+            last = now;
+            tokio::time::sleep(Duration::from_millis(400)).await;
+        }
+        Ok(())
+    }
+
     /// Taps every bubble over a mine, collector or drill that isn't red. How
     /// many.
     pub async fn collect(&mut self) -> Result<usize, Error> {
@@ -158,7 +177,8 @@ impl Screen {
                 }
             }
             // Nothing comes before what's at the front.
-            if choice.first.is_empty() && best.is_some() {
+            let front = best.as_ref().is_some_and(|(rank, _, _)| *rank == 0);
+            if front {
                 break;
             }
             last = offers;
@@ -218,16 +238,20 @@ impl Screen {
 /// How early an upgrade comes, or `None` if it shouldn't. Gems are never spent.
 fn rank(settings: &Upgrades, choice: &Choice, offer: &Offer) -> Option<usize> {
     let name = offer.name.as_str();
-    let allowed = if offer.new {
+    let allowed = match (name, offer.new) {
         // They'd be put wherever there's room.
-        settings.new_buildings && name != "Wall"
-    } else {
-        settings.town_hall || name != "Town Hall"
+        ("Wall", true) => false,
+        ("Wall", false) => settings.walls,
+        ("Town Hall", _) => settings.town_hall,
+        (_, true) => settings.new_buildings,
+        (_, false) => true,
     };
     let wanted = allowed && !choice.never.contains(&offer.name);
     let possible = offer.affordable && offer.resource != Resource::Gems;
     let first = choice.first.iter().position(|first| first == name);
-    (wanted && possible).then(|| first.unwrap_or(choice.first.len()))
+    // Walls take what's left.
+    let rest = choice.first.len() + usize::from(name == "Wall");
+    (wanted && possible).then(|| first.unwrap_or(rest))
 }
 
 #[cfg(test)]
@@ -251,7 +275,11 @@ mod tests {
             first: vec!["Laboratory".into(), "Cannon".into()],
             never: vec!["Mortar".into()],
         };
-        rank(&Upgrades::default(), &choice, offer)
+        let settings = Upgrades {
+            walls: true,
+            ..Upgrades::default()
+        };
+        rank(&settings, &choice, offer)
     }
 
     #[test]
@@ -271,7 +299,7 @@ mod tests {
         };
         assert_eq!(rank_of(&new("Cannon")), Some(1));
         assert_eq!(rank_of(&new("Wall")), None);
-        assert_eq!(rank_of(&offer("Wall")), Some(2));
+        assert_eq!(rank_of(&offer("Wall")), Some(3));
     }
 
     #[test]

@@ -43,7 +43,7 @@ export function DeployOrder({
       return (
         <>
           <Icon unit={entry.unit} />
-          <span className="min-w-0 truncate font-semibold">{name(key)}</span>
+          <span className="min-w-0 flex-1 truncate font-semibold">{name(key)}</span>
           <RemoveButton
             label={`Put ${name(key)} back in its group`}
             onClick={() => onChange(order.filter((other) => other !== entry))}

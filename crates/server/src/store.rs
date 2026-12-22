@@ -83,7 +83,14 @@ impl Settings {
         let setup_ok = |setup: &Setup| {
             known(&setup.config) && setup.accounts.iter().all(|account| known(&account.config))
         };
-        if self.configs.is_empty() {
+        let config_ok = |config: &Config| {
+            let rules = &config.farming.rules;
+            rules.iter().all(|rule| (1..=4).contains(&rule.sides))
+                && config.playing.iter().all(|h| h.from < 1440 && h.to < 1440)
+        };
+        if !self.configs.iter().all(|named| config_ok(&named.config)) {
+            Some("Troops come from 1 to 4 sides, and a day has 24 hours")
+        } else if self.configs.is_empty() {
             Some("There has to be a config")
         } else if self
             .configs
@@ -293,7 +300,7 @@ mod tests {
         let first = store.settings().configs[0].id.clone();
         store
             .change(|settings| {
-                settings.configs[0].config.farming.least_loot = 5;
+                settings.configs[0].config.farming.on = false;
                 let setup = settings.devices.entry("a".into()).or_default();
                 setup.config = Some(first);
                 Ok(())

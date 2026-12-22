@@ -19,6 +19,7 @@ use utoipa::{OpenApi, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use crate::history::{Attack, Loot};
 use crate::store::{self, Named, Refused, Settings, Setup};
 use crate::{App, live};
 
@@ -35,6 +36,7 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(start))
         .routes(routes!(stop))
         .routes(routes!(log))
+        .routes(routes!(attacks))
         .routes(routes!(find_accounts))
         .routes(routes!(save_setup))
         .routes(routes!(settings))
@@ -83,7 +85,9 @@ pub struct Bot {
     /// What went wrong last, if it hasn't played since.
     #[schema(required)]
     pub problem: Option<String>,
-    pub stats: Stats,
+    /// What the village had when it was last looked at.
+    #[schema(required)]
+    pub stored: Option<Loot>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, ToSchema)]
@@ -97,15 +101,8 @@ pub enum State {
     Playing,
     /// Tries again soon.
     Waiting,
-}
-
-/// Since the server started.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, ToSchema)]
-pub struct Stats {
-    pub attacks: u32,
-    /// What the attacked bases offered, together.
-    pub gold: u64,
-    pub elixir: u64,
+    /// It's outside the playing times, and the game is closed.
+    Resting,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
@@ -126,6 +123,9 @@ pub enum Event {
     Log {
         serial: String,
         line: Line,
+    },
+    Attack {
+        attack: Attack,
     },
     /// Some were missed, so everything has to be loaded again.
     Reload,
@@ -206,6 +206,12 @@ async fn stop(Shared(app): Shared<Arc<App>>, Path(serial): Path<String>) -> Stat
     params(("serial" = String, Path)), responses((status = 200, body = Vec<Line>)))]
 async fn log(Shared(app): Shared<Arc<App>>, Path(serial): Path<String>) -> Json<Vec<Line>> {
     Json(app.fleet.log(&serial))
+}
+
+/// The last attacks of all devices, the newest first.
+#[utoipa::path(get, path = "/api/attacks", responses((status = 200, body = Vec<Attack>)))]
+async fn attacks(Shared(app): Shared<Arc<App>>) -> Json<Vec<Attack>> {
+    Json(app.history.recent())
 }
 
 /// Looks up the accounts that are signed in on a device, and adds new ones to its

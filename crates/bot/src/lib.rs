@@ -12,6 +12,7 @@ pub mod bot;
 pub mod camera;
 pub mod chores;
 pub mod config;
+pub mod end;
 pub mod farm;
 pub mod frame;
 pub mod geom;

@@ -1,6 +1,8 @@
-// The routes: a device's live page, or `/` to choose one, the configs and the devices.
+// The routes: a device's live page, or `/` to choose one, the attacks, the configs and
+// the devices.
 
 import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
+import { AttacksPage } from "./attacks/page";
 import { ConfigPage } from "./config/page";
 import { DevicesPage } from "./devices/page";
 import { Layout } from "./layout";
@@ -13,6 +15,12 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: "/devices/$serial", component: LivePage }),
   createRoute({ getParentRoute: () => root, path: "/config", component: ConfigPage }),
   createRoute({ getParentRoute: () => root, path: "/config/$id", component: ConfigPage }),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/config/$id/$section",
+    component: ConfigPage,
+  }),
+  createRoute({ getParentRoute: () => root, path: "/attacks", component: AttacksPage }),
   createRoute({ getParentRoute: () => root, path: "/devices", component: DevicesPage }),
 ]);
 

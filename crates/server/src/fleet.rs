@@ -5,13 +5,15 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use chrono::Timelike;
 use coc_bot::player::{self, Player};
 use coc_bot::report::Event as Report;
 use coc_device::{Device, Server as Adb};
 use coc_game::Frame;
 use tokio::sync::{Notify, broadcast};
 
-use crate::api::{Bot, Event, Line, State, Stats};
+use crate::api::{Bot, Event, Line, State};
+use crate::history::{Attack, History};
 use crate::store::{Account, Setup, Store, read_picture};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -32,6 +34,7 @@ pub struct Fleet {
 struct Shared {
     bots: Mutex<BTreeMap<String, Entry>>,
     events: broadcast::Sender<Event>,
+    history: Arc<History>,
 }
 
 #[derive(Default)]
@@ -43,10 +46,11 @@ struct Entry {
 }
 
 impl Fleet {
-    pub fn new(adb: Adb, data: PathBuf, store: Arc<Store>) -> Self {
+    pub fn new(adb: Adb, data: PathBuf, store: Arc<Store>, history: Arc<History>) -> Self {
         let shared = Shared {
             bots: Mutex::default(),
             events: broadcast::Sender::new(256),
+            history,
         };
         Self {
             adb,
@@ -168,6 +172,7 @@ impl Drop for Stopped {
             entry.bot.state = State::Stopped;
             entry.bot.doing = None;
             entry.bot.account = None;
+            entry.bot.stored = None;
             if std::thread::panicking() {
                 entry.bot.problem = Some("The bot crashed".into());
             }
@@ -192,9 +197,7 @@ impl Shared {
     }
 
     fn log(&self, serial: &str, text: String) {
-        let since = SystemTime::now().duration_since(UNIX_EPOCH);
-        let at = since.unwrap_or_default().as_millis() as u64;
-        let line = Line { at, text };
+        let line = Line { at: now(), text };
         let mut bots = self.lock();
         let log = &mut bots.entry(serial.into()).or_default().log;
         if log.len() == LINES {
@@ -214,16 +217,25 @@ impl Shared {
                 entry.bot.doing = Some(doing);
                 entry.bot.problem = None;
             }),
-            Report::Attacked(loot) => self.change(serial, |entry| {
-                let Stats {
-                    attacks,
-                    gold,
-                    elixir,
-                } = &mut entry.bot.stats;
-                *attacks += 1;
-                *gold += u64::from(loot.gold);
-                *elixir += u64::from(loot.elixir);
+            Report::Stored(stored) => self.change(serial, |entry| {
+                entry.bot.stored = Some(stored.into());
             }),
+            Report::Attacked(attack) => {
+                let account = self.lock().get(serial).and_then(|e| e.bot.account.clone());
+                let attack = Attack {
+                    at: now(),
+                    serial: serial.into(),
+                    account,
+                    offered: attack.offered.into(),
+                    gained: attack.gained.into(),
+                    damage: attack.damage,
+                    seconds: attack.seconds,
+                };
+                if let Err(e) = self.history.add(attack.clone()) {
+                    self.log(serial, format!("Can't save the attack: {e}"));
+                }
+                let _ = self.events.send(Event::Attack { attack });
+            }
             Report::Log(text) => self.log(serial, text),
         }
     }
@@ -266,57 +278,104 @@ async fn play(
         // Changes count from the next round on.
         let settings = store.settings();
         let setup = settings.setup(serial);
+        let minute = chrono::Local::now().num_seconds_from_midnight() / 60;
+        let config = |account: Option<&Account>| {
+            let own = account.and_then(|account| account.config.as_ref());
+            settings.config(own.or(setup.config.as_ref()))
+        };
         let current = turn
             .as_ref()
             .map(|(id, since)| (id.as_str(), since.elapsed()));
-        let account = next_account(&setup, current)?;
-        if let Some(account) = account
-            && current.is_none_or(|(id, _)| id != account.id)
-        {
-            let picture: Frame = read_picture(&store.picture_file(&account.id))?;
-            player.switch_to(&picture).await?;
-            shared.change(serial, |entry| entry.bot.account = Some(account.id.clone()));
+        let plays = |account: Option<&Account>| config(account).plays_at(minute);
+        let account = match next(&setup, current, plays)? {
+            Next::Rest => {
+                rest(&mut player, serial, shared).await?;
+                turn = None;
+                continue;
+            }
+            Next::Open => None,
+            Next::Account(account) => Some(account),
+        };
+        if let Some(account) = account {
+            let new = current.is_none_or(|(id, _)| id != account.id);
+            if new {
+                let picture: Frame = read_picture(&store.picture_file(&account.id))?;
+                player.switch_to(&picture).await?;
+                shared.change(serial, |entry| {
+                    entry.bot.account = Some(account.id.clone());
+                    entry.bot.stored = None;
+                });
+            }
+            if new || current.is_some_and(|(_, since)| since > turn_length(&setup)) {
+                turn = Some((account.id.clone(), Instant::now()));
+            }
         }
-        if let Some(account) = account
-            && current.is_none_or(|(id, since)| id != account.id || since > turn_length(&setup))
-        {
-            turn = Some((account.id.clone(), Instant::now()));
-        }
-        let own = account.and_then(|account| account.config.as_ref());
-        let config = settings.config(own.or(setup.config.as_ref()));
+        let config = config(account);
         player.chores(config).await?;
         player.attack(config).await?;
     }
+}
+
+/// Closes the game and waits a minute.
+async fn rest(player: &mut Player, serial: &str, shared: &Arc<Shared>) -> Result<(), Error> {
+    let resting = |entry: &mut Entry| {
+        entry.bot.doing = None;
+        entry.bot.account = None;
+        std::mem::replace(&mut entry.bot.state, State::Resting) == State::Resting
+    };
+    if !shared.change(serial, resting) {
+        shared.log(serial, "Outside the playing times, closing the game".into());
+        player.close().await?;
+    }
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    Ok(())
 }
 
 fn turn_length(setup: &Setup) -> Duration {
     Duration::from_secs(u64::from(setup.minutes) * 60)
 }
 
-/// Whose turn it is, after who played and for how long. `None` plays the
-/// village that's open, which is only right if no accounts are known: otherwise
-/// it could be one the user doesn't want played.
-fn next_account<'a>(
+#[derive(Debug, PartialEq, Eq)]
+enum Next<'a> {
+    /// The village that's open.
+    Open,
+    Account(&'a Account),
+    /// Nobody plays at this time.
+    Rest,
+}
+
+/// Whose turn it is, after who played and for how long. The open village is
+/// only right if no accounts are known: otherwise it could be one the user
+/// doesn't want played.
+fn next<'a>(
     setup: &'a Setup,
     current: Option<(&str, Duration)>,
-) -> Result<Option<&'a Account>, Error> {
+    plays: impl Fn(Option<&Account>) -> bool,
+) -> Result<Next<'a>, Error> {
     if setup.accounts.is_empty() {
-        return Ok(None);
+        return Ok(if plays(None) { Next::Open } else { Next::Rest });
     }
+    if !setup.accounts.iter().any(|account| account.on) {
+        return Err("No account is switched on".into());
+    }
+    let now = |account: &&Account| account.on && plays(Some(account));
     let at = current.and_then(|(id, _)| setup.accounts.iter().position(|a| a.id == id));
     let goes_on = current.is_some_and(|(_, played)| played < turn_length(setup));
-    if let Some(account) = at.map(|at| &setup.accounts[at])
-        && account.on
+    if let Some(account) = at.map(|at| &setup.accounts[at]).filter(now)
         && goes_on
     {
-        return Ok(Some(account));
+        return Ok(Next::Account(account));
     }
-    // The next one after it that's on, which can be the same again.
-    let after = at.map_or(0, |at| at + 1);
-    let (before, rest) = setup.accounts.split_at(after);
-    let next = rest.iter().chain(before).find(|account| account.on);
-    next.map(Some)
-        .ok_or_else(|| "No account is switched on".into())
+    // The next one after it, which can be the same again.
+    let (before, rest) = setup.accounts.split_at(at.map_or(0, |at| at + 1));
+    let next = rest.iter().chain(before).find(now);
+    Ok(next.map_or(Next::Rest, Next::Account))
+}
+
+/// Milliseconds since 1970.
+fn now() -> u64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH);
+    since.unwrap_or_default().as_millis() as u64
 }
 
 #[cfg(test)]
@@ -335,26 +394,33 @@ mod tests {
             minutes: 10,
             config: None,
         };
-        let next = |setup: &Setup, current: Option<(&str, u64)>| {
+        // Who's next, if those in `asleep` don't play at this time.
+        let who = |setup: &Setup, current: Option<(&str, u64)>, asleep: &[&str]| {
             let current = current.map(|(id, minutes)| (id, Duration::from_secs(minutes * 60)));
-            let next = next_account(setup, current);
-            next.map(|a| a.map(|a| a.id.clone()))
-                .map_err(|e| e.to_string())
+            let plays = |a: Option<&Account>| !asleep.contains(&a.map_or("open", |a| &a.id));
+            match next(setup, current, plays) {
+                Ok(Next::Account(account)) => account.id.clone(),
+                Ok(other) => format!("{other:?}"),
+                Err(_) => "problem".into(),
+            }
         };
-        let is = |id: &str| Ok(Some(id.to_string()));
-        assert_eq!(next(&setup, None), is("a"));
-        assert_eq!(next(&setup, Some(("a", 9))), is("a"));
-        assert_eq!(next(&setup, Some(("a", 10))), is("c"));
-        assert_eq!(next(&setup, Some(("c", 10))), is("a"));
+        assert_eq!(who(&setup, None, &[]), "a");
+        assert_eq!(who(&setup, Some(("a", 9)), &[]), "a");
+        assert_eq!(who(&setup, Some(("a", 10)), &[]), "c");
+        assert_eq!(who(&setup, Some(("c", 10)), &[]), "a");
         // Switched off in the middle of its turn, or gone.
-        assert_eq!(next(&setup, Some(("b", 1))), is("c"));
-        assert_eq!(next(&setup, Some(("x", 1))), is("a"));
-        setup.accounts[2].on = false;
-        assert_eq!(next(&setup, Some(("a", 99))), is("a"));
+        assert_eq!(who(&setup, Some(("b", 1)), &[]), "c");
+        assert_eq!(who(&setup, Some(("x", 1)), &[]), "a");
+        // Outside its playing times.
+        assert_eq!(who(&setup, Some(("a", 1)), &["a"]), "c");
+        assert_eq!(who(&setup, Some(("c", 10)), &["a"]), "c");
+        assert_eq!(who(&setup, Some(("c", 10)), &["a", "c"]), "Rest");
         // Never a village nobody chose.
         setup.accounts[0].on = false;
-        assert!(next(&setup, None).is_err());
+        setup.accounts[2].on = false;
+        assert_eq!(who(&setup, None, &[]), "problem");
         setup.accounts.clear();
-        assert_eq!(next(&setup, None), Ok(None));
+        assert_eq!(who(&setup, None, &[]), "Open");
+        assert_eq!(who(&setup, None, &["open"]), "Rest");
     }
 }

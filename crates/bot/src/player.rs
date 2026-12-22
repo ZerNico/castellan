@@ -1,6 +1,7 @@
 //! Plays one device: opens it, and then collects, upgrades and attacks in turn.
 
 use std::path::Path;
+use std::time::Duration;
 
 use coc_device::{Device, Server};
 use coc_game::Frame;
@@ -10,7 +11,7 @@ use crate::config::Config;
 use crate::farm::Farm;
 use crate::home::GAME;
 use crate::known::Known;
-use crate::report::Report;
+use crate::report::{Doing, Report};
 use crate::rng::Rng;
 use crate::screen::Screen;
 
@@ -18,6 +19,8 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 
 /// How many bases to look at before going home for the chores again.
 const BASES: usize = 15;
+/// How often to do the chores without farming.
+const IDLE: Duration = Duration::from_secs(5 * 60);
 
 pub struct Player {
     farm: Farm,
@@ -57,9 +60,19 @@ impl Player {
         Ok(self.farm.screen.switch_to(account).await?)
     }
 
+    /// Closes the game, so the village isn't online.
+    pub async fn close(&mut self) -> Result<(), Error> {
+        Ok(self.farm.screen.device.stop(GAME).await?)
+    }
+
     /// Collects, upgrades and researches, as far as the config says so.
     pub async fn chores(&mut self, config: &Config) -> Result<(), Error> {
         let screen = &mut self.farm.screen;
+        if !screen.device.is_running(GAME).await? {
+            screen.device.start(GAME).await?;
+        }
+        screen.home().await?;
+        screen.stored().await?;
         if config.collect.on {
             screen.collect().await?;
         }
@@ -74,11 +87,21 @@ impl Player {
         Ok(())
     }
 
-    /// One search and its attack.
+    /// One search and its attack, and a rest. Without farming it's a longer
+    /// one, until there's something to do again.
     pub async fn attack(&mut self, config: &Config) -> Result<(), Error> {
-        if self.farm.once(&config.farming, BASES).await?.is_none() {
+        let farming = &config.farming;
+        if !farming.on {
+            self.farm.screen.doing(Doing::Resting);
+            tokio::time::sleep(IDLE).await;
+            return Ok(());
+        }
+        if self.farm.once(farming, BASES).await?.is_none() {
             self.farm.screen.log("Nothing worth attacking");
         }
+        let (from, to) = (farming.rest.from, farming.rest.to.max(farming.rest.from));
+        self.farm.screen.doing(Doing::Resting);
+        self.farm.screen.pause(from.into(), to.into()).await;
         Ok(())
     }
 }

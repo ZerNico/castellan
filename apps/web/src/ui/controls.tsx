@@ -27,7 +27,7 @@ const option = "cursor-default rounded-lg px-2.5 py-2 data-highlighted:bg-tint";
 
 export function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="flex min-h-11 items-center justify-between gap-3 border-t border-line first-of-type:border-0">
+    <label className="flex min-h-12 items-center justify-between gap-3 border-t border-line first-of-type:border-0">
       {label}
       {children}
     </label>
@@ -58,11 +58,14 @@ export function Switch({
 
 /** A whole number, saved when it's left or Enter is pressed. */
 export function NumberField({
+  label,
   value,
   min,
   max,
   onChange,
 }: {
+  /** Only if no `Row` around it has one. */
+  label?: string;
   value: number;
   min: number;
   max: number;
@@ -70,6 +73,7 @@ export function NumberField({
 }) {
   return (
     <TextField
+      label={label}
       value={number(value)}
       numeric
       onChange={(text) => {
@@ -112,8 +116,45 @@ export function TextField({
       onKeyDown={(event) => {
         if (event.key === "Enter") event.currentTarget.blur();
       }}
-      className={`${field} min-w-0 ${numeric ? "w-28 text-right" : "w-full"}`}
+      className={`${field} min-w-0 ${numeric ? "w-24 text-right" : "w-full"}`}
     />
+  );
+}
+
+/** Adds one of the options to something. Gone when there's nothing left to add. */
+export function Add({
+  label,
+  options,
+  onAdd,
+}: {
+  label: string;
+  options: Option[];
+  onAdd: (value: string) => void;
+}) {
+  if (!options.length) return null;
+  return (
+    <Select
+      value={null}
+      placeholder={label}
+      onValueChange={(next) => {
+        if (next !== null) onAdd(next);
+      }}
+    >
+      <SelectTrigger
+        aria-label={label}
+        className="flex h-11 items-center gap-1.5 rounded font-semibold text-accent-deep"
+      >
+        <SelectValue />
+        <ChevronDownIcon aria-hidden="true" className="size-4" />
+      </SelectTrigger>
+      <SelectContent className={popup}>
+        {options.map(({ value, label: text }) => (
+          <SelectItem key={value} value={value} label={text} className={option}>
+            {text}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -198,7 +239,7 @@ export function RemoveButton({ label, onClick }: { label: string; onClick: () =>
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="ml-auto grid size-9 shrink-0 place-items-center rounded-lg text-muted hover:bg-page hover:text-fg"
+      className="grid size-9 shrink-0 place-items-center rounded-lg text-muted hover:bg-page hover:text-fg"
     >
       <XIcon aria-hidden="true" className="size-4" />
     </button>

@@ -1,6 +1,7 @@
 //! What the user can choose. Everything has a default, and a file only needs
 //! what's different.
 
+use coc_vision::Loot;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -12,15 +13,68 @@ pub struct Config {
     pub farming: Farming,
     pub collect: Collect,
     pub upgrades: Upgrades,
+    /// When it plays. Always if there are none.
+    pub playing: Vec<Hours>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Farming {
-    /// The least gold and elixir together to attack for.
-    pub least_loot: u32,
+    pub on: bool,
+    /// A base is attacked by the first one it fits.
+    pub rules: Vec<Rule>,
     /// Which units go first.
     pub order: Order,
+    /// Seconds to rest at home after an attack, at least and at most.
+    pub rest: Range,
+}
+
+/// Which bases to attack, and how. `None` doesn't matter.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Rule {
+    pub name: String,
+    pub on: bool,
+    /// The least loot, all of what's given.
+    pub gold: Option<u32>,
+    pub elixir: Option<u32>,
+    pub gold_and_elixir: Option<u32>,
+    pub dark_elixir: Option<u32>,
+    /// From how many sides troops come.
+    #[schema(minimum = 1, maximum = 4)]
+    pub sides: u32,
+    pub end: End,
+}
+
+/// When to go home before a battle is over: at the first of these.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct End {
+    /// After this many seconds without new loot.
+    pub no_loot: Option<u32>,
+    /// After this many seconds without new damage.
+    pub no_damage: Option<u32>,
+    /// At this damage in percent.
+    pub damage: Option<u32>,
+    /// But not before this damage. 50 is a star.
+    pub not_before: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Range {
+    pub from: u32,
+    pub to: u32,
+}
+
+/// A part of the day, in minutes after midnight. It can go past midnight.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Hours {
+    #[schema(maximum = 1439)]
+    pub from: u32,
+    #[schema(maximum = 1439)]
+    pub to: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -34,8 +88,10 @@ pub struct Collect {
 #[serde(default, deny_unknown_fields)]
 pub struct Upgrades {
     pub buildings: Choice,
+    /// Whether walls are upgraded, once nothing else can be.
+    pub walls: bool,
     /// Whether buildings that aren't there yet are placed, too. The game picks
-    /// the place. Walls are left to the player.
+    /// the place. New walls are left to the player.
     pub new_buildings: bool,
     /// Whether the Town Hall may be upgraded, which makes stronger bases come up.
     pub town_hall: bool,
@@ -57,9 +113,59 @@ pub struct Choice {
 impl Default for Farming {
     fn default() -> Self {
         Self {
-            least_loot: 6000,
+            on: true,
+            rules: vec![Rule::default()],
             order: Order::default(),
+            rest: Range { from: 2, to: 8 },
         }
+    }
+}
+
+impl Default for Rule {
+    fn default() -> Self {
+        Self {
+            name: "Enough loot".into(),
+            on: true,
+            gold: None,
+            elixir: None,
+            gold_and_elixir: Some(6000),
+            dark_elixir: None,
+            sides: 2,
+            end: End::default(),
+        }
+    }
+}
+
+impl Default for End {
+    fn default() -> Self {
+        Self {
+            no_loot: Some(30),
+            no_damage: None,
+            damage: None,
+            not_before: None,
+        }
+    }
+}
+
+impl Rule {
+    pub fn fits(&self, loot: &Loot) -> bool {
+        let enough = |least: Option<u32>, has: u32| least.is_none_or(|least| has >= least);
+        self.on
+            && enough(self.gold, loot.gold)
+            && enough(self.elixir, loot.elixir)
+            && enough(self.gold_and_elixir, loot.gold.saturating_add(loot.elixir))
+            && enough(self.dark_elixir, loot.dark_elixir.unwrap_or(0))
+    }
+}
+
+impl Config {
+    /// Whether it plays at a minute of the day.
+    pub fn plays_at(&self, minute: u32) -> bool {
+        let within = |hours: &Hours| match hours.from <= hours.to {
+            true => (hours.from..hours.to).contains(&minute),
+            false => minute >= hours.from || minute < hours.to,
+        };
+        self.playing.is_empty() || self.playing.iter().any(within)
     }
 }
 
@@ -73,6 +179,7 @@ impl Default for Upgrades {
     fn default() -> Self {
         Self {
             buildings: Choice::default(),
+            walls: false,
             new_buildings: true,
             town_hall: false,
             research: Choice::default(),
@@ -90,9 +197,43 @@ mod tests {
         let config: Config = serde_json::from_str(some).unwrap();
         assert!(config.upgrades.research.on && config.collect.on);
         assert!(!config.upgrades.buildings.on && !config.upgrades.town_hall);
-        assert_eq!(config.farming.least_loot, 6000);
+        assert_eq!(config.farming.rules, [Rule::default()]);
         assert_eq!(config.farming.order.0.len(), 1);
         // A typo shouldn't be ignored.
         assert!(serde_json::from_str::<Config>(r#"{"upgrade": {}}"#).is_err());
+    }
+
+    #[test]
+    fn a_rule_needs_all_it_asks_for() {
+        let loot = |gold, elixir, dark_elixir| Loot {
+            gold,
+            elixir,
+            dark_elixir,
+        };
+        let rule = Rule {
+            gold: Some(100),
+            dark_elixir: Some(5),
+            gold_and_elixir: None,
+            ..Rule::default()
+        };
+        assert!(rule.fits(&loot(100, 0, Some(5))));
+        assert!(!rule.fits(&loot(99, 900, Some(5))));
+        assert!(!rule.fits(&loot(100, 0, None)));
+        let off = Rule { on: false, ..rule };
+        assert!(!off.fits(&loot(100, 0, Some(5))));
+    }
+
+    #[test]
+    fn hours_can_go_past_midnight() {
+        let mut config = Config::default();
+        assert!(config.plays_at(0));
+        config.playing = vec![Hours { from: 480, to: 720 }, Hours { from: 1320, to: 60 }];
+        let plays = [0, 59, 60, 479, 480, 719, 720, 1319, 1320, 1439].map(|m| config.plays_at(m));
+        assert_eq!(
+            plays,
+            [
+                true, true, false, false, true, true, false, false, true, true
+            ]
+        );
     }
 }

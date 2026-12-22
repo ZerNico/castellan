@@ -13,6 +13,8 @@ import { ChevronDownIcon } from "lucide-react";
 import { botStatus, deviceName, useDevice } from "./device";
 import type { Device } from "./generated";
 import { startMutation, stopMutation } from "./generated/@tanstack/react-query.gen";
+import { AccountName } from "./ui/account";
+import { Amount } from "./ui/amount";
 import { Button } from "./ui/button";
 
 export function Layout() {
@@ -31,6 +33,12 @@ export function Layout() {
             )}
             {!device && <p className="text-base font-semibold">coc-bot</p>}
           </div>
+          {device?.bot.stored && (
+            <div className="grid shrink-0 justify-items-end leading-5">
+              <Amount of="gold" value={device.bot.stored.gold} />
+              <Amount of="elixir" value={device.bot.stored.elixir} />
+            </div>
+          )}
           {device && <PlayButton device={device} />}
         </div>
         <nav className="mx-auto flex max-w-6xl gap-1 px-4">
@@ -41,6 +49,7 @@ export function Layout() {
           >
             Live
           </Tab>
+          <Tab to="/attacks">Attacks</Tab>
           <Tab to="/config">Config</Tab>
           <Tab to="/devices" exact>
             Devices
@@ -51,19 +60,6 @@ export function Layout() {
         <Outlet />
       </main>
     </div>
-  );
-}
-
-/** The part of an account's picture with its name, which can't be read as text. */
-function AccountName({ id }: { id: string }) {
-  return (
-    <span className="h-6 w-36 shrink-0 overflow-hidden rounded bg-white">
-      <img
-        src={`/api/accounts/${id}/picture`}
-        alt="Account"
-        className="-mt-3.5 -ml-24 h-26 w-auto max-w-none"
-      />
-    </span>
   );
 }
 

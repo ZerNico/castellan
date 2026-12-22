@@ -1,0 +1,65 @@
+// The config's pages, as the menu shows them. A new feature adds a line here.
+
+import { ArmyIcon, CollectIcon, FarmIcon, HoursIcon, ResearchIcon, UpgradeIcon } from "./icons";
+import type { ComponentType } from "react";
+import type { Choices, Config } from "../generated";
+import { Collect } from "./collect";
+import { Deploying } from "./deploying";
+import { Farming } from "./farming";
+import { PlayingTimes } from "./playing-times";
+import { Research, Upgrades } from "./upgrades";
+
+export type SectionProps = {
+  config: Config;
+  choices: Choices;
+  save: (change: Partial<Config>) => void;
+};
+
+type Section = {
+  id: string;
+  name: string;
+  Icon: ComponentType<{ className?: string }>;
+  Page: ComponentType<SectionProps>;
+  /** Whether the bot does it. `null` if it can't be switched off. */
+  on: (config: Config) => boolean | null;
+};
+
+export const GROUPS: { name: string; sections: Section[] }[] = [
+  {
+    name: "Home village",
+    sections: [
+      { id: "farming", name: "Farming", Icon: FarmIcon, Page: Farming, on: (c) => c.farming.on },
+      { id: "deploying", name: "Deploy order", Icon: ArmyIcon, Page: Deploying, on: () => null },
+      { id: "collect", name: "Collect", Icon: CollectIcon, Page: Collect, on: (c) => c.collect.on },
+      {
+        id: "upgrades",
+        name: "Upgrades",
+        Icon: UpgradeIcon,
+        Page: Upgrades,
+        on: (c) => c.upgrades.buildings.on,
+      },
+      {
+        id: "research",
+        name: "Research",
+        Icon: ResearchIcon,
+        Page: Research,
+        on: (c) => c.upgrades.research.on,
+      },
+    ],
+  },
+  {
+    name: "Bot",
+    sections: [
+      {
+        id: "times",
+        name: "Playing times",
+        Icon: HoursIcon,
+        Page: PlayingTimes,
+        // Without any it plays all day, which isn't off.
+        on: (c) => c.playing.length > 0 || null,
+      },
+    ],
+  },
+];
+
+export const SECTIONS = GROUPS.flatMap((group) => group.sections);

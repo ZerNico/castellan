@@ -1,7 +1,7 @@
-// The configs: which one, and everything it says.
+// The configs: which one, a menu with its sections, and the open one.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -10,7 +10,8 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@ui-sdk/react/alert-dialog";
-import type { Choices, Config, Named, Upgrades } from "../generated";
+import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import type { Named } from "../generated";
 import {
   addConfigMutation,
   choicesOptions,
@@ -18,45 +19,108 @@ import {
 } from "../generated/@tanstack/react-query.gen";
 import { useSettings } from "../settings";
 import { Button, buttonClass } from "../ui/button";
-import { Card } from "../ui/card";
-import { Choice, NumberField, Row, Switch, TextField } from "../ui/controls";
-import { DeployOrder } from "./deploy-order";
-import { Names } from "./names";
+import { Choice, TextField } from "../ui/controls";
+import { GROUPS, SECTIONS } from "./sections";
 
 export function ConfigPage() {
-  const { id } = useParams({ strict: false });
+  const { id, section: open } = useParams({ strict: false });
   const { settings, problem, saveConfig, removeConfig } = useSettings();
   const { data: choices } = useQuery(choicesOptions());
   const named = settings?.configs.find((c) => c.id === id) ?? settings?.configs[0];
   if (!settings || !named || !choices) return null;
 
-  const save = (change: Partial<Config>) =>
-    saveConfig(named.id, { name: named.name, config: { ...named.config, ...change } });
+  const section = SECTIONS.find((s) => s.id === open) ?? SECTIONS[0]!;
+  // A phone shows either the menu or a section, a wide screen both.
+  const chosen = SECTIONS.some((s) => s.id === open);
   return (
-    <div className="grid gap-3">
-      <Header
-        named={named}
-        configs={settings.configs}
-        onRename={(name) => saveConfig(named.id, { name, config: named.config })}
-        onRemove={() => removeConfig(named.id)}
-      />
+    <div className="grid gap-4">
+      <div className={chosen ? "max-md:hidden" : ""}>
+        <Header
+          named={named}
+          section={section.id}
+          configs={settings.configs}
+          onRename={(name) => saveConfig(named.id, { name, config: named.config })}
+          onRemove={() => removeConfig(named.id)}
+        />
+      </div>
       {problem && (
         <p role="alert" className="text-danger">
           {problem}
         </p>
       )}
-      <Sections key={named.id} config={named.config} choices={choices} save={save} />
+      <div className="grid items-start gap-5 md:grid-cols-[13rem_minmax(0,42rem)]">
+        <Menu named={named} section={section.id} chosen={chosen} />
+        <div className={`grid gap-3 ${chosen ? "" : "max-md:hidden"}`}>
+          <div className="flex min-h-9 items-center gap-1">
+            <Link
+              to="/config/$id"
+              params={{ id: named.id }}
+              aria-label="Back"
+              className="-ml-2 grid size-9 place-items-center rounded-lg md:hidden"
+            >
+              <ChevronLeftIcon aria-hidden="true" className="size-5" />
+            </Link>
+            <h1 className="text-lg font-semibold">{section.name}</h1>
+          </div>
+          <section.Page
+            key={`${named.id}-${section.id}`}
+            config={named.config}
+            choices={choices}
+            save={(change) =>
+              saveConfig(named.id, { name: named.name, config: { ...named.config, ...change } })
+            }
+          />
+        </div>
+      </div>
     </div>
+  );
+}
+
+function Menu({ named, section, chosen }: { named: Named; section: string; chosen: boolean }) {
+  return (
+    <nav aria-label="Config" className={`grid gap-4 ${chosen ? "max-md:hidden" : ""}`}>
+      {GROUPS.map((group) => (
+        <div key={group.name}>
+          <h2 className="mb-1 px-2.5 text-muted">{group.name}</h2>
+          <ul className="max-md:overflow-hidden max-md:rounded-xl max-md:border max-md:border-line max-md:bg-card">
+            {group.sections.map(({ id, name, Icon, on }) => {
+              const state = on(named.config);
+              return (
+                <li key={id} className="max-md:border-t max-md:border-line max-md:first:border-0">
+                  <Link
+                    to="/config/$id/$section"
+                    params={{ id: named.id, section: id }}
+                    aria-current={id === section ? "page" : undefined}
+                    className="flex h-10 items-center gap-2.5 rounded-lg px-2.5 hover:bg-card max-md:h-12 md:aria-[current=page]:bg-card md:aria-[current=page]:font-semibold"
+                  >
+                    <Icon className="size-4 shrink-0 text-muted" />
+                    <span className="flex-1">{name}</span>
+                    {state !== null && (
+                      <span className={state ? "text-accent-deep" : "text-muted"}>
+                        {state ? "On" : "Off"}
+                      </span>
+                    )}
+                    <ChevronRightIcon aria-hidden="true" className="size-4 text-muted md:hidden" />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </nav>
   );
 }
 
 function Header({
   named,
+  section,
   configs,
   onRename,
   onRemove,
 }: {
   named: Named;
+  section: string;
   configs: Named[];
   onRename: (name: string) => void;
   onRemove: () => Promise<unknown>;
@@ -64,7 +128,7 @@ function Header({
   const navigate = useNavigate();
   const queries = useQueryClient();
   const add = useMutation(addConfigMutation());
-  const open = (id: string) => navigate({ to: "/config/$id", params: { id } });
+  const open = (id: string) => navigate({ to: "/config/$id/$section", params: { id, section } });
   const copy = async () => {
     const body = { name: `${named.name} copy`, copy: named.id };
     const { id } = await add.mutateAsync({ body });
@@ -105,93 +169,6 @@ function Header({
           </AlertDialogContent>
         </AlertDialog>
       )}
-    </div>
-  );
-}
-
-function Sections({
-  config: { farming, collect, upgrades },
-  choices,
-  save,
-}: {
-  config: Config;
-  choices: Choices;
-  save: (change: Partial<Config>) => void;
-}) {
-  const upgrade = (change: Partial<Upgrades>) => save({ upgrades: { ...upgrades, ...change } });
-  const { buildings, research } = upgrades;
-  return (
-    <div className="grid items-start gap-3 lg:grid-cols-2">
-      <div className="grid gap-3">
-        <Card title="Farming">
-          <Row label="Attack from this much gold and elixir">
-            <NumberField
-              value={farming.least_loot}
-              min={0}
-              max={99_999_999}
-              onChange={(least_loot) => save({ farming: { ...farming, least_loot } })}
-            />
-          </Row>
-        </Card>
-        <Card title="Deploy order">
-          <DeployOrder
-            order={farming.order}
-            units={choices.units}
-            onChange={(order) => save({ farming: { ...farming, order } })}
-          />
-        </Card>
-        <Card title="Collect">
-          <Row label="Mines, collectors and drills">
-            <Switch checked={collect.on} onChange={(on) => save({ collect: { on } })} />
-          </Row>
-        </Card>
-      </div>
-      <div className="grid gap-3">
-        <Card title="Upgrades">
-          <Row label="Upgrade buildings, traps and heroes">
-            <Switch
-              checked={buildings.on}
-              onChange={(on) => upgrade({ buildings: { ...buildings, on } })}
-            />
-          </Row>
-          {buildings.on && (
-            <>
-              <Row label="Place new buildings, not walls">
-                <Switch
-                  checked={upgrades.new_buildings}
-                  onChange={(new_buildings) => upgrade({ new_buildings })}
-                />
-              </Row>
-              <Row label="Town Hall">
-                <Switch
-                  checked={upgrades.town_hall}
-                  onChange={(town_hall) => upgrade({ town_hall })}
-                />
-              </Row>
-              <Names
-                choice={buildings}
-                names={choices.buildings}
-                onChange={(next) => upgrade({ buildings: next })}
-              />
-            </>
-          )}
-        </Card>
-        <Card title="Research">
-          <Row label="Upgrade troops, spells and sieges">
-            <Switch
-              checked={research.on}
-              onChange={(on) => upgrade({ research: { ...research, on } })}
-            />
-          </Row>
-          {research.on && (
-            <Names
-              choice={research}
-              names={choices.army}
-              onChange={(next) => upgrade({ research: next })}
-            />
-          )}
-        </Card>
-      </div>
     </div>
   );
 }

@@ -1,0 +1,60 @@
+//! Numbers during and after battles, and the storages at home.
+
+mod common;
+
+use coc_vision::{Lettering, Loot, Outcome, Stored, gray};
+
+#[test]
+fn reads_battles_results_and_storages() {
+    let screens = common::root().join("data/screens");
+    if !screens.join("battle").exists() {
+        return;
+    }
+    let font = std::fs::read(common::root().join("data/assets/font/Supercell-Magic.ttf"));
+    let lettering = Lettering::new(font.unwrap()).unwrap();
+    let open = |file: &str| {
+        let frame = common::read(&screens.join(format!("{file}.png")));
+        let gray = gray(&frame);
+        (frame, gray)
+    };
+    let loot = |gold, elixir| Loot {
+        gold,
+        elixir,
+        dark_elixir: None,
+    };
+    for (file, left, damage) in [
+        ("start", loot(30381, 31823), 0),
+        ("early", loot(19541, 23840), 5),
+        ("other", loot(15532, 6327), 0),
+    ] {
+        let (_, gray) = open(&format!("battle/{file}"));
+        assert_eq!(lettering.loot(&gray), Some(left), "{file}");
+        assert_eq!(lettering.damage(&gray), Some(damage), "{file}");
+        assert_eq!(lettering.outcome(&gray), None, "{file}");
+    }
+    let (_, result) = open("battle/result");
+    let outcome = Outcome {
+        damage: 100,
+        loot: loot(30541, 31985),
+    };
+    assert_eq!(lettering.outcome(&result), Some(outcome));
+    let bonus = lettering.loot(&open("bonus/loot-4x").1).unwrap();
+    assert_eq!(bonus.dark_elixir, Some(28160));
+
+    let stored = |file: &str| {
+        let (frame, gray) = open(file);
+        lettering.stored(&frame, &gray)
+    };
+    let small = Stored {
+        gold: 17500,
+        elixir: 23500,
+        dark_elixir: None,
+    };
+    let large = Stored {
+        gold: 17_000_000,
+        elixir: 16_990_494,
+        dark_elixir: Some(49730),
+    };
+    assert_eq!(stored("bubbles/th3"), Some(small));
+    assert_eq!(stored("bubbles/th13"), Some(large));
+}

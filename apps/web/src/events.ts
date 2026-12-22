@@ -2,10 +2,11 @@
 
 import type { QueryClient } from "@tanstack/react-query";
 import type { Event } from "./generated";
-import { devicesOptions, logOptions } from "./generated/@tanstack/react-query.gen";
+import { attacksOptions, devicesOptions, logOptions } from "./generated/@tanstack/react-query.gen";
 
 /** The server keeps this many, too. */
 const LINES = 300;
+const ATTACKS = 1000;
 
 /** Until the returned function is called. */
 export function listen(queries: QueryClient): () => void {
@@ -35,6 +36,12 @@ function apply(queries: QueryClient, event: Event) {
       );
       break;
     }
+    case "attack":
+      queries.setQueryData(
+        attacksOptions().queryKey,
+        (attacks) => attacks && [event.attack, ...attacks].slice(0, ATTACKS),
+      );
+      break;
     case "reload":
       void queries.invalidateQueries();
   }

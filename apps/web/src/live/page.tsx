@@ -3,10 +3,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { botStatus, deviceName, useDevice } from "../device";
-import type { Device, Stats as Numbers } from "../generated";
-import { logOptions } from "../generated/@tanstack/react-query.gen";
+import type { Device } from "../generated";
+import { attacksOptions, logOptions } from "../generated/@tanstack/react-query.gen";
+import { isToday, sum } from "../attacks/today";
+import { Amount } from "../ui/amount";
 import { Card } from "../ui/card";
-import { number } from "../ui/format";
 import { Video } from "./video";
 
 export function LivePage() {
@@ -27,7 +28,7 @@ export function LivePage() {
         <Video key={device.serial} serial={device.serial} disabled={!device.ready} />
         <Log serial={device.serial} />
       </div>
-      <Stats stats={device.bot.stats} />
+      <Today serial={device.serial} />
     </div>
   );
 }
@@ -53,16 +54,23 @@ function Choice({ devices }: { devices: Device[] }) {
   );
 }
 
-function Stats({ stats: { attacks, gold, elixir } }: { stats: Numbers }) {
+function Today({ serial }: { serial: string }) {
+  const { data } = useQuery(attacksOptions());
+  const attacks = data?.filter((attack) => attack.serial === serial && isToday(attack.at)) ?? [];
+  const { gold, elixir, dark_elixir } = sum(attacks);
+  const last = attacks[0];
   return (
-    <Card title="Since start">
-      <dl className="grid grid-cols-[1fr_auto] gap-y-1.5 *:even:text-right *:even:font-semibold">
+    <Card title="Today">
+      <div className="grid gap-1 text-lg font-semibold">
+        <Amount of="gold" value={gold} />
+        <Amount of="elixir" value={elixir} />
+        {dark_elixir !== null && <Amount of="dark_elixir" value={dark_elixir} />}
+      </div>
+      <dl className="mt-3 grid grid-cols-[1fr_auto] gap-y-1.5 *:even:text-right *:even:font-semibold">
         <dt className="text-muted">Attacks</dt>
-        <dd>{attacks}</dd>
-        <dt className="text-muted">Gold offered</dt>
-        <dd className="text-gold">{number(gold)}</dd>
-        <dt className="text-muted">Elixir offered</dt>
-        <dd className="text-elixir">{number(elixir)}</dd>
+        <dd>{attacks.length}</dd>
+        <dt className="text-muted">Last damage</dt>
+        <dd>{last ? `${last.damage}%` : "–"}</dd>
       </dl>
     </Card>
   );

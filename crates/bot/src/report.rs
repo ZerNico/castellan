@@ -1,6 +1,6 @@
 //! What the bot tells about itself while it plays.
 
-use coc_vision::Loot;
+use coc_vision::{Loot, Stored};
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -12,13 +12,26 @@ pub enum Doing {
     Searching,
     Attacking,
     Switching,
+    /// Waits at home.
+    Resting,
+}
+
+/// An attack that's over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Attack {
+    pub offered: Loot,
+    pub gained: Loot,
+    /// In percent.
+    pub damage: u32,
+    pub seconds: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
     Doing(Doing),
-    /// An attack is over. The base offered this, not all of it was taken.
-    Attacked(Loot),
+    Attacked(Attack),
+    /// What the village has now.
+    Stored(Stored),
     Log(String),
 }
 

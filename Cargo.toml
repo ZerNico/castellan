@@ -18,6 +18,7 @@ coc-vision = { path = "crates/vision" }
 humantouch = { path = "crates/humantouch" }
 axum = { version = "0.8.9", features = ["ws"] }
 astc-decode = "0.3"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 csv = "1"
 getrandom = "0.4"
 hmac = "0.13"

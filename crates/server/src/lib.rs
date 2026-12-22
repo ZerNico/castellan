@@ -7,6 +7,7 @@ pub mod api;
 mod auth;
 mod fleet;
 mod guard;
+pub mod history;
 mod live;
 mod mp4;
 mod store;
@@ -22,11 +23,13 @@ use coc_device::Server as Adb;
 
 use crate::auth::Auth;
 use crate::fleet::Fleet;
+use crate::history::History;
 use crate::store::Store;
 
 pub struct App {
     pub(crate) fleet: Fleet,
     pub(crate) store: Arc<Store>,
+    pub(crate) history: Arc<History>,
     pub(crate) auth: Auth,
     pub(crate) choices: Choices,
     /// Units' icons by their names in the game's tables.
@@ -45,14 +48,16 @@ pub struct Config {
 }
 
 pub fn router(config: Config) -> Result<Router, Error> {
-    let store = Arc::new(Store::open(config.own)?);
+    let store = Arc::new(Store::open(config.own.clone())?);
+    let history = Arc::new(History::open(&config.own.join("attacks.jsonl"))?);
     let assets = config.data.join("assets");
     let app = Arc::new(App {
         auth: Auth::new(store.key()?, config.password),
         choices: known::choices(&assets)?,
         icons: known::icons(&assets)?,
-        fleet: Fleet::new(config.adb, config.data, store.clone()),
+        fleet: Fleet::new(config.adb, config.data, store.clone(), history.clone()),
         store,
+        history,
     });
     let (routes, _) = api::routes().split_for_parts();
     Ok(routes

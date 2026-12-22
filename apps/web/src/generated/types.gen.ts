@@ -13,6 +13,25 @@ export type Account = {
     on: boolean;
 };
 
+export type Attack = {
+    /**
+     * `None` if the device had no accounts.
+     */
+    account: string | null;
+    /**
+     * When it was over, in milliseconds since 1970.
+     */
+    at: number;
+    /**
+     * In percent.
+     */
+    damage: number;
+    gained: Loot;
+    offered: Loot;
+    seconds: number;
+    serial: string;
+};
+
 export type Bot = {
     /**
      * Whose village it plays, if there are accounts.
@@ -24,7 +43,7 @@ export type Bot = {
      */
     problem: string | null;
     state: State;
-    stats: Stats;
+    stored: Loot | null;
 };
 
 /**
@@ -70,6 +89,10 @@ export type Collect = {
 export type Config = {
     collect: Collect;
     farming: Farming;
+    /**
+     * When it plays. Always if there are none.
+     */
+    playing: Array<Hours>;
     upgrades: Upgrades;
 };
 
@@ -86,7 +109,29 @@ export type Device = {
     status: string;
 };
 
-export type Doing = 'collecting' | 'upgrading' | 'searching' | 'attacking' | 'switching';
+export type Doing = 'collecting' | 'upgrading' | 'searching' | 'attacking' | 'switching' | 'resting';
+
+/**
+ * When to go home before a battle is over: at the first of these.
+ */
+export type End = {
+    /**
+     * At this damage in percent.
+     */
+    damage: number | null;
+    /**
+     * After this many seconds without new damage.
+     */
+    no_damage: number | null;
+    /**
+     * After this many seconds without new loot.
+     */
+    no_loot: number | null;
+    /**
+     * But not before this damage. 50 is a star.
+     */
+    not_before: number | null;
+};
 
 /**
  * One entry of the order: a whole group, or a unit that's pulled out of its.
@@ -109,24 +154,40 @@ export type Event = {
     serial: string;
     type: 'log';
 } | {
+    attack: Attack;
+    type: 'attack';
+} | {
     type: 'reload';
 };
 
 export type Farming = {
-    /**
-     * The least gold and elixir together to attack for.
-     */
-    least_loot: number;
+    on: boolean;
     /**
      * Which units go first.
      */
     order: Order;
+    /**
+     * Seconds to rest at home after an attack, at least and at most.
+     */
+    rest: Range;
+    /**
+     * A base is attacked by the first one it fits.
+     */
+    rules: Array<Rule>;
 };
 
 /**
  * What a unit is for.
  */
 export type Group = 'tanks' | 'wall_breakers' | 'sieges' | 'damage' | 'heroes' | 'healers';
+
+/**
+ * A part of the day, in minutes after midnight. It can go past midnight.
+ */
+export type Hours = {
+    from: number;
+    to: number;
+};
 
 export type Line = {
     /**
@@ -138,6 +199,15 @@ export type Line = {
 
 export type Login = {
     password: string;
+};
+
+export type Loot = {
+    /**
+     * `None` if there's no such thing.
+     */
+    dark_elixir: number | null;
+    elixir: number;
+    gold: number;
 };
 
 export type Named = {
@@ -177,6 +247,31 @@ export type Problem = {
     message: string;
 };
 
+export type Range = {
+    from: number;
+    to: number;
+};
+
+/**
+ * Which bases to attack, and how. `None` doesn't matter.
+ */
+export type Rule = {
+    dark_elixir: number | null;
+    elixir: number | null;
+    end: End;
+    /**
+     * The least loot, all of what's given.
+     */
+    gold: number | null;
+    gold_and_elixir: number | null;
+    name: string;
+    on: boolean;
+    /**
+     * From how many sides troops come.
+     */
+    sides: number;
+};
+
 export type Session = 'out' | 'in';
 
 export type Settings = {
@@ -211,19 +306,7 @@ export type Setup = {
     minutes: number;
 };
 
-export type State = 'stopped' | 'starting' | 'looking' | 'playing' | 'waiting';
-
-/**
- * Since the server started.
- */
-export type Stats = {
-    attacks: number;
-    elixir: number;
-    /**
-     * What the attacked bases offered, together.
-     */
-    gold: number;
-};
+export type State = 'stopped' | 'starting' | 'looking' | 'playing' | 'waiting' | 'resting';
 
 /**
  * A finger on the picture. Places are parts of its width and height.
@@ -260,7 +343,7 @@ export type Upgrades = {
     buildings: Choice;
     /**
      * Whether buildings that aren't there yet are placed, too. The game picks
-     * the place. Walls are left to the player.
+     * the place. New walls are left to the player.
      */
     new_buildings: boolean;
     /**
@@ -271,7 +354,24 @@ export type Upgrades = {
      * Whether the Town Hall may be upgraded, which makes stronger bases come up.
      */
     town_hall: boolean;
+    /**
+     * Whether walls are upgraded, once nothing else can be.
+     */
+    walls: boolean;
 };
+
+export type AttacksData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/attacks';
+};
+
+export type AttacksResponses = {
+    200: Array<Attack>;
+};
+
+export type AttacksResponse = AttacksResponses[keyof AttacksResponses];
 
 export type ChoicesData = {
     body?: never;

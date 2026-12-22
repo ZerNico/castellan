@@ -2,6 +2,7 @@
 
 pub mod accounts;
 pub mod base;
+pub mod battle;
 pub mod bubbles;
 pub mod cards;
 mod cut;
@@ -19,6 +20,7 @@ pub mod words;
 pub mod zone;
 
 pub use base::{Base, Kind};
+pub use battle::{Outcome, Stored};
 pub use bubbles::{Bubble, Bubbles, Resource};
 pub use cards::Card;
 pub use detector::{Detector, Found};

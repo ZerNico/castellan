@@ -4,14 +4,15 @@ use std::time::{Duration, Instant};
 
 use coc_device::Error;
 use coc_vision::cards::Kind;
-use coc_vision::{Base, Loot, Word, base, gray};
+use coc_vision::{Base, Loot, Outcome, Word, base, gray};
 
 use crate::bar::{Bar, Slot};
-use crate::config::Farming;
+use crate::config::{End, Farming, Rule};
+use crate::end::Watch;
 use crate::plan;
-use crate::report::{Doing, Event};
+use crate::report::{Attack, Doing, Event};
 use crate::rng::Rng;
-use crate::screen::Screen;
+use crate::screen::{Look, Screen};
 use crate::view::View;
 
 /// The squares the detector looks at, in screen heights. Whole bases are small
@@ -19,8 +20,6 @@ use crate::view::View;
 const SIDE: f64 = 0.6;
 /// How sure the detector has to be to count at all.
 const LEAST: f32 = 0.5;
-/// Attacks come from this many edges.
-const WAVES: usize = 2;
 /// A battle takes three minutes at most, and half a minute to start.
 const BATTLE: Duration = Duration::from_secs(215);
 
@@ -33,9 +32,12 @@ pub struct Farm {
 }
 
 impl Farm {
-    /// One search and its attack, from home to home. The loot it went for, or
-    /// `None` if nothing good came within `bases`.
-    pub async fn once(&mut self, settings: &Farming, bases: usize) -> Result<Option<Loot>, Error> {
+    /// One search and its attack, from home to home. `None` if nothing good came within `bases`.
+    pub async fn once(
+        &mut self,
+        settings: &Farming,
+        bases: usize,
+    ) -> Result<Option<Attack>, Error> {
         self.screen.doing(Doing::Searching);
         self.screen.home().await?;
         self.screen.zoom_out().await?;
@@ -65,15 +67,18 @@ impl Farm {
                     let Some(loot) = loot else { continue };
                     unread = None;
                     seen += 1;
-                    let Loot { gold, elixir } = loot;
+                    let Loot { gold, elixir, .. } = loot;
+                    let dark = loot.dark_elixir.map(|dark| format!(", {dark} dark"));
+                    let dark = dark.unwrap_or_default();
                     self.screen
-                        .log(format!("Base {seen}: {gold} gold, {elixir} elixir"));
-                    if loot.gold + loot.elixir >= settings.least_loot
-                        && self.attack(settings).await?
+                        .log(format!("Base {seen}: {gold} gold, {elixir} elixir{dark}"));
+                    let rule = settings.rules.iter().find(|rule| rule.fits(&loot));
+                    if let Some(rule) = rule
+                        && let Some(attack) = self.attack(settings, rule, loot).await?
                     {
-                        self.screen.report(Event::Attacked(loot));
+                        self.screen.report(Event::Attacked(attack));
                         self.screen.home().await?;
-                        return Ok(Some(loot));
+                        return Ok(Some(attack));
                     }
                     if seen == bases {
                         self.screen.go(&look, Word::EndBattle).await?;
@@ -96,8 +101,13 @@ impl Farm {
     }
 
     /// Plans and plays an attack on the base in view, until its result shows.
-    /// `false` if there's no way to attack it.
-    async fn attack(&mut self, settings: &Farming) -> Result<bool, Error> {
+    /// `None` if there's no way to attack it.
+    async fn attack(
+        &mut self,
+        settings: &Farming,
+        rule: &Rule,
+        offered: Loot,
+    ) -> Result<Option<Attack>, Error> {
         self.screen.doing(Doing::Attacking);
         let start = Instant::now();
         let frame = self.screen.device.frame().await?;
@@ -105,7 +115,7 @@ impl Farm {
         let found = known.detector.find(&frame, LEAST, SIDE);
         let found = found.map_err(|e| Error::Odd(format!("no detector: {e}")))?;
         let Some(base) = base::read(&frame, &found, &known.kinds) else {
-            return Ok(false);
+            return Ok(None);
         };
         let mut bar = Bar::read(&mut self.screen).await?;
         // Farming works without spells.
@@ -119,13 +129,19 @@ impl Farm {
         let mut left: Vec<usize> = units.iter().map(count).collect();
         let troops = left.iter().sum();
         let known = &self.screen.known;
-        let waves = plan::plan(&base, troops, WAVES, &known.reach, &mut self.rng);
+        let waves = plan::plan(
+            &base,
+            troops,
+            rule.sides as usize,
+            &known.reach,
+            &mut self.rng,
+        );
         self.screen.log(format!(
             "Attacking {} buildings with {troops} units",
             base.buildings.len()
         ));
         if troops == 0 || waves.is_empty() {
-            return Ok(false);
+            return Ok(None);
         }
         for (i, wave) in waves.iter().enumerate() {
             let shares = share(&mut left, wave.len(), waves[i..].iter().map(Vec::len).sum());
@@ -153,17 +169,102 @@ impl Farm {
             let places: Vec<_> = waves[0].iter().copied().cycle().take(count).collect();
             self.screen.taps(&on_screen(&base, &places)).await?;
         }
+        self.see_through(start, &rule.end, offered).await.map(Some)
+    }
+
+    /// Follows the battle and ends it if the rule says so, until the result.
+    async fn see_through(
+        &mut self,
+        start: Instant,
+        end: &End,
+        offered: Loot,
+    ) -> Result<Attack, Error> {
+        let (mut watch, mut left, mut damage) = (Watch::default(), offered, 0);
+        // When it was last told to end.
+        let mut ended: Option<Instant> = None;
         while start.elapsed() < BATTLE {
             let look = self.screen.look().await?;
-            if matches!(look.view, View::Result | View::Home) {
-                let seconds = start.elapsed().as_secs();
-                self.screen.log(format!("Battle over after {seconds} s"));
-                self.screen.pause(1.0, 3.0).await;
-                return Ok(true);
+            let gray = gray(&look.frame);
+            let lettering = &self.screen.known.lettering;
+            match look.view {
+                View::Result | View::Home => {
+                    let seconds = start.elapsed().as_secs() as u32;
+                    // If the result can't be read, it's what was seen last.
+                    let taken = |before: u32, after: u32| before.saturating_sub(after);
+                    let mut outcome = Outcome {
+                        damage,
+                        loot: Loot {
+                            gold: taken(offered.gold, left.gold),
+                            elixir: taken(offered.elixir, left.elixir),
+                            dark_elixir: offered
+                                .dark_elixir
+                                .map(|dark| taken(dark, left.dark_elixir.unwrap_or(0))),
+                        },
+                    };
+                    if look.view == View::Result {
+                        outcome = self.outcome().await?.unwrap_or(outcome);
+                    }
+                    let Outcome { damage, loot } = outcome;
+                    self.screen.log(format!(
+                        "Got {} gold and {} elixir, {damage}% in {seconds} s",
+                        loot.gold, loot.elixir
+                    ));
+                    self.screen.pause(0.5, 2.0).await;
+                    return Ok(Attack {
+                        offered,
+                        gained: loot,
+                        damage,
+                        seconds,
+                    });
+                }
+                View::Battle => {
+                    let (now, done) = (lettering.loot(&gray), lettering.damage(&gray));
+                    left = now.unwrap_or(left);
+                    damage = done.unwrap_or(damage);
+                    let why = watch.over(end, start.elapsed(), now, done);
+                    let waited = ended.is_none_or(|at| at.elapsed() > Duration::from_secs(8));
+                    if let Some(why) = why.filter(|_| waited) {
+                        self.screen.log(format!("Ending the battle, {why}"));
+                        self.end(&look).await?;
+                        ended = Some(Instant::now());
+                    }
+                }
+                _ => {}
             }
-            tokio::time::sleep(Duration::from_millis(700)).await;
+            tokio::time::sleep(Duration::from_millis(500)).await;
         }
         Err(Error::Odd("a battle that doesn't end".into()))
+    }
+
+    /// The result, once its numbers stopped counting up.
+    async fn outcome(&mut self) -> Result<Option<Outcome>, Error> {
+        let (start, mut last) = (Instant::now(), None);
+        while start.elapsed() < Duration::from_secs(8) {
+            let frame = self.screen.device.frame().await?;
+            let now = self.screen.known.lettering.outcome(&gray(&frame));
+            if now.is_some() && now == last {
+                return Ok(now);
+            }
+            last = now;
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        Ok(None)
+    }
+
+    /// Leaves a running battle, which the game wants to have confirmed.
+    async fn end(&mut self, look: &Look) -> Result<(), Error> {
+        if !self.screen.press(look, Word::EndBattle).await? {
+            self.screen.press(look, Word::Surrender).await?;
+        }
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(4) {
+            self.screen.pause(0.4, 0.8).await;
+            let look = self.screen.look().await?;
+            if look.view == View::Result || self.screen.press(&look, Word::Okay).await? {
+                break;
+            }
+        }
+        Ok(())
     }
 }
 

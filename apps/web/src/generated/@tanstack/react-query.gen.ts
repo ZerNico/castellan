@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { addConfig, choices, devices, findAccounts, log, login, type Options, removeConfig, saveConfig, saveSetup, session, settings, start, stop } from '../sdk.gen';
-import type { AddConfigData, AddConfigError, AddConfigResponse, ChoicesData, ChoicesResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveSetupData, SaveSetupError, SaveSetupResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, StartData, StartError, StartResponse, StopData, StopResponse } from '../types.gen';
+import { addConfig, attacks, choices, devices, findAccounts, log, login, type Options, removeConfig, saveConfig, saveSetup, session, settings, start, stop } from '../sdk.gen';
+import type { AddConfigData, AddConfigError, AddConfigResponse, AttacksData, AttacksResponse, ChoicesData, ChoicesResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveSetupData, SaveSetupError, SaveSetupResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, StartData, StartError, StartResponse, StopData, StopResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -38,6 +38,24 @@ const createQueryKey = <TOptions extends Options>(id: string, options?: TOptions
     }
     return [params];
 };
+
+export const attacksQueryKey = (options?: Options<AttacksData>) => createQueryKey('attacks', options);
+
+/**
+ * The last attacks of all devices, the newest first.
+ */
+export const attacksOptions = (options?: Options<AttacksData>) => queryOptions<AttacksResponse, DefaultError, AttacksResponse, ReturnType<typeof attacksQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await attacks({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: attacksQueryKey(options)
+});
 
 export const choicesQueryKey = (options?: Options<ChoicesData>) => createQueryKey('choices', options);
 

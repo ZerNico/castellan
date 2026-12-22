@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddConfigData, AddConfigErrors, AddConfigResponses, ChoicesData, ChoicesResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveSetupData, SaveSetupErrors, SaveSetupResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, StartData, StartErrors, StartResponses, StopData, StopResponses } from './types.gen';
+import type { AddConfigData, AddConfigErrors, AddConfigResponses, AttacksData, AttacksResponses, ChoicesData, ChoicesResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveSetupData, SaveSetupErrors, SaveSetupResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, StartData, StartErrors, StartResponses, StopData, StopResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -17,6 +17,11 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
      */
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
+
+/**
+ * The last attacks of all devices, the newest first.
+ */
+export const attacks = <ThrowOnError extends boolean = false>(options?: Options<AttacksData, ThrowOnError>): RequestResult<AttacksResponses, unknown, ThrowOnError> => (options?.client ?? client).get<AttacksResponses, unknown, ThrowOnError>({ url: '/api/attacks', ...options });
 
 /**
  * What configs can name.

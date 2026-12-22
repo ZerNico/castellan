@@ -187,6 +187,12 @@ The order units are placed in is a setting of farming: a list of groups (tanks, 
 
 End conditions are a pure function over the history of `BattleState`, tested against recorded battles.
 
+### Farming
+
+A base is attacked by the first rule it fits. A rule has the least loot, from how many sides troops come, and when to leave early: after a time without new loot or damage, or at some damage. The bot reads the loot that's left and the damage all through the battle, and the result once its numbers stand still. What can't be read never ends a battle.
+
+Still missing in rules: dead bases, the Town Hall's level, and an army of their own.
+
 ### Upgrades
 
 Builders and the laboratory have a list each on the right of the screen, with the same rows and the same window to confirm. The bot takes what the user put first, then whatever the game lists first, and skips what's never wanted. Before it confirms, the window has to show the same name, price and resource. Gems are never spent.
@@ -232,7 +238,9 @@ pub struct Collect {
 - If one feature's part can't be read, only that feature is switched off, its text is kept, and the UI says so. The rest keeps working.
 - Farming rules, conditions and end conditions are Rust enums. A new condition is a new variant plus its check.
 
-**The UI draws the pages from a description** next to each struct:
+The config has a menu with groups, and a page for each feature. A new one adds a line to `apps/web/src/config/sections.tsx`. A phone shows the menu first and then the page. Only what the bot really does is in there.
+
+**Later, with many more settings, the UI can draw the pages from a description** next to each struct. Until then they're written by hand from the shared controls:
 
 ```rust
 page("Collect", [
@@ -261,7 +269,7 @@ Stack: axum, React, TanStack Router and Query, Tailwind and ui-sdk.
 | --- | --- |
 | Configs | one JSON file each |
 | Devices, accounts, alert targets | JSON, tokens readable only by the user |
-| Seen bases, attacks, loot over time | SQLite, because the UI filters and sums them |
+| Attacks | `attacks.jsonl`, one line each, the last 1,000 at hand. SQLite once the UI filters more |
 | Recorded attacks | folders, the oldest are deleted past a size limit |
 
 UI: React, Tailwind and ui-sdk, tabs on top on wide screens and at the bottom on phones.
