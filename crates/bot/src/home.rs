@@ -27,11 +27,15 @@ impl Screen {
         match look.view {
             View::Result => self.go(look, Word::Return).await,
             View::StarBonus => self.go(look, Word::Claim).await,
+            View::Reward => self.go(look, Word::Continue).await,
             View::SkipChest => self.go(look, Word::Yes).await,
             View::Chest => {
                 let (w, h) = (look.frame.width as f64, look.frame.height as f64);
-                self.tap(w * 0.49, h * 0.5, 0.1, 0.1).await?;
-                self.pause(0.3, 0.6).await;
+                // It opens after four, sooner than waiting for a way to skip it.
+                for _ in 0..4 {
+                    self.tap(w * 0.49, h * 0.5, 0.1, 0.1).await?;
+                    self.pause(0.5, 0.9).await;
+                }
                 Ok(())
             }
             View::Popup | View::Army if self.press(look, Word::Close).await? => {

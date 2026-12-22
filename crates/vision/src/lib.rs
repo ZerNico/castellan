@@ -12,6 +12,7 @@ mod lab;
 pub mod lettering;
 pub mod line;
 pub mod looks;
+pub mod motion;
 pub mod numbers;
 mod plane;
 mod resize;

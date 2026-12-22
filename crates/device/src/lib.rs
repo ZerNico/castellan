@@ -30,7 +30,7 @@ impl fmt::Display for Error {
         match self {
             Self::Lost(e) => write!(f, "lost the device: {e}"),
             Self::Refused(why) => write!(f, "adb: {why}"),
-            Self::Odd(what) => write!(f, "the device answered {what}"),
+            Self::Odd(what) => write!(f, "{what}"),
         }
     }
 }

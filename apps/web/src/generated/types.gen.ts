@@ -161,6 +161,11 @@ export type Event = {
 };
 
 export type Farming = {
+    /**
+     * Seconds after the last troop until heroes use their abilities. `None`
+     * leaves them, then the game uses them when a hero falls.
+     */
+    abilities: number | null;
     on: boolean;
     /**
      * Which units go first.
@@ -174,6 +179,10 @@ export type Farming = {
      * A base is attacked by the first one it fits.
      */
     rules: Array<Rule>;
+    /**
+     * Whether spells that help while farming are cast.
+     */
+    spells: boolean;
 };
 
 /**

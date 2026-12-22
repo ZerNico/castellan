@@ -25,6 +25,11 @@ pub struct Farming {
     pub rules: Vec<Rule>,
     /// Which units go first.
     pub order: Order,
+    /// Whether spells that help while farming are cast.
+    pub spells: bool,
+    /// Seconds after the last troop until heroes use their abilities. `None`
+    /// leaves them, then the game uses them when a hero falls.
+    pub abilities: Option<u32>,
     /// Seconds to rest at home after an attack, at least and at most.
     pub rest: Range,
 }
@@ -122,6 +127,8 @@ impl Default for Farming {
             on: true,
             rules: vec![Rule::default()],
             order: Order::default(),
+            spells: true,
+            abilities: Some(15),
             rest: Range { from: 2, to: 8 },
         }
     }

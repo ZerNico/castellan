@@ -100,8 +100,11 @@ pub fn read(frame: &Frame, lettering: &Lettering) -> Vec<Card> {
     }
     // The others are all picture, only their rim always looks the same.
     for (left, right, kind) in runs(w, |x| rim(frame, x)) {
-        let over = |card: &Card| (card.left.abs_diff(left) as f64) < 0.6 * PITCH * unit;
+        let near = |card: &Card| (card.left.abs_diff(left) as f64) < 0.6 * PITCH * unit;
+        let over = |card: &Card| near(card) && card.count.is_some();
         if (right - left) as f64 > 0.8 * WIDTH * unit && !out.iter().any(over) {
+            // What has a troop's color but no count next to it is just ground.
+            out.retain(|card| !near(card));
             // It's round, so it starts a little after the card does.
             let left = left.saturating_sub((2.0 * unit) as usize);
             out.push(Card {

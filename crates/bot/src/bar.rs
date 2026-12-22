@@ -66,6 +66,10 @@ impl Bar {
             let whole = card.left as f64 + cards::WIDTH * unit < self.frame.width as f64;
             if new && whole {
                 let name = screen.known.units.name(&self.frame, card);
+                // Some sceneries' ground has the color of cards.
+                if name.is_none() && card.count.is_none() {
+                    continue;
+                }
                 self.slots.push(Slot {
                     name: name.map(|(name, _)| name.to_string()),
                     kind: card.kind,
@@ -93,36 +97,58 @@ impl Bar {
         Ok(())
     }
 
-    /// Selects a unit, after dragging it into view.
-    pub async fn pick(&mut self, screen: &mut Screen, slot: &Slot) -> Result<(), Error> {
+    /// Uses the ability of a hero that's fighting.
+    pub async fn use_ability(&mut self, screen: &mut Screen, slot: &Slot) -> Result<(), Error> {
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(10) {
+            if self.tap(screen, slot).await? {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// Taps a unit's card. `false` if it wasn't in view yet, but may be now.
+    async fn tap(&mut self, screen: &mut Screen, slot: &Slot) -> Result<bool, Error> {
         let card = (cards::WIDTH * screen.unit()) as i32;
         let width = self.frame.width as i32;
+        // Tapping a bar that's still rolling would only stop it.
+        while self.follow(screen).await?.abs() > 2 {}
+        let left = slot.left - self.pushed;
+        if left < 0 || left + card > width {
+            if self.drag(screen, left - width / 2).await?.is_none() {
+                self.rewind(screen).await?;
+            }
+            return Ok(false);
+        }
+        let shown = Card {
+            left: left as usize,
+            kind: slot.kind,
+            count: slot.count,
+        };
+        let (x, y, w, h) = shown.area(self.frame.height);
+        screen.tap(x + w / 2.0, y + h / 2.0, 0.06, 0.06).await?;
+        Ok(true)
+    }
+
+    /// Selects a unit, after dragging it into view. `false` if that isn't
+    /// possible, like when it's used up.
+    pub async fn pick(&mut self, screen: &mut Screen, slot: &Slot) -> Result<bool, Error> {
         let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(20) {
-            // Tapping a bar that's still rolling would only stop it.
-            while self.follow(screen).await?.abs() > 2 {}
-            let left = slot.left - self.pushed;
-            if left < 0 || left + card > width {
-                if self.drag(screen, left - width / 2).await?.is_none() {
-                    self.rewind(screen).await?;
-                }
+        while start.elapsed() < Duration::from_secs(8) {
+            if !self.tap(screen, slot).await? {
                 continue;
             }
-            let shown = Card {
-                left: left as usize,
-                kind: slot.kind,
-                count: slot.count,
-            };
-            let (x, y, w, h) = shown.area(self.frame.height);
-            screen.tap(x + w / 2.0, y + h / 2.0, 0.06, 0.06).await?;
             screen.pause(0.2, 0.4).await;
             self.follow(screen).await?;
             let left = usize::try_from(slot.left - self.pushed);
             if left.is_ok_and(|left| cards::selected(&self.frame, left)) {
-                return Ok(());
+                return Ok(true);
             }
         }
-        Err(Error::Odd("a unit that can't be selected".into()))
+        let name = slot.name.as_deref().unwrap_or("a unit");
+        screen.log(format!("Can't select {name}"));
+        Ok(false)
     }
 
     /// Looks how far the bar moved since the last frame, in pixels.

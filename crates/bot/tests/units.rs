@@ -146,3 +146,30 @@ fn offers_what_players_have() {
     let icons = known::icons(&assets).unwrap();
     assert!(units.iter().all(|name| icons[*name].exists()));
 }
+
+/// The ground of some sceneries has the color of sieges' and heroes' cards.
+#[test]
+fn ground_isnt_a_unit() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let file = data.join("screens/bar/ice.png");
+    if !file.exists() {
+        return;
+    }
+    let units = known::units(&data.join("assets")).unwrap();
+    let font = std::fs::read(data.join("assets/font/Supercell-Magic.ttf")).unwrap();
+    let lettering = Lettering::new(font).unwrap();
+    let frame = read(&file);
+    let cards = cards::read(&frame, &lettering);
+    let named = cards.iter().filter_map(|card| units.name(&frame, card));
+    let names: Vec<&str> = named.map(|(name, _)| name).collect();
+    println!("{} cards, {names:?}", cards.len());
+    let real = [
+        "Electro Dragon",
+        "Balloon",
+        "Stone Slammer",
+        "Royal Champion",
+        "Rage",
+        "Freeze",
+    ];
+    assert_eq!(names, real);
+}

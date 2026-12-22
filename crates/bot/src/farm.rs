@@ -1,9 +1,12 @@
 //! Farms: finds a base with enough loot, attacks it and comes home.
 
+use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
+use coc_game::Frame;
 use coc_vision::cards::Kind;
+use coc_vision::motion::Before;
 use coc_vision::{Base, Loot, Outcome, Word, base, gray};
 
 use crate::bar::{Bar, Slot};
@@ -13,6 +16,8 @@ use crate::plan;
 use crate::report::{Attack, Doing, Event};
 use crate::rng::Rng;
 use crate::screen::{Look, Screen};
+use crate::support;
+use crate::track::Track;
 use crate::view::View;
 
 /// The squares the detector looks at, in screen heights. Whole bases are small
@@ -25,6 +30,33 @@ const BATTLE: Duration = Duration::from_secs(215);
 
 /// How long the loot may stay unreadable.
 const PATIENCE: Duration = Duration::from_secs(6);
+
+/// When the first spell is cast after the last unit was placed, and the time
+/// between two.
+const FIRST_SPELL: Duration = Duration::from_secs(4);
+const EACH_SPELL: Duration = Duration::from_secs(5);
+/// How long a spell that helps units works. Most do it a bit longer.
+const HELPS: Duration = Duration::from_secs(12);
+/// Time between two pictures to see what moves.
+const APART: Duration = Duration::from_millis(250);
+
+/// What's still to do after all troops are placed.
+struct Support {
+    /// When the last one was placed.
+    since: Instant,
+    bar: Bar,
+    /// Follows the units. `None` if there's nothing to cast.
+    track: Option<Track>,
+    /// Where spells that help units still work, and until when.
+    busy: Vec<((f64, f64), Duration)>,
+    /// Which spells are still to come.
+    order: VecDeque<usize>,
+    /// When to look for a place for the next one.
+    next: Duration,
+    spells: Vec<Slot>,
+    heroes: Vec<Slot>,
+    abilities: Option<Duration>,
+}
 
 pub struct Farm {
     pub screen: Screen,
@@ -146,9 +178,12 @@ impl Farm {
         self.screen.doing(Doing::Attacking);
         let start = Instant::now();
         let mut bar = Bar::read(&mut self.screen).await?;
-        // Farming works without spells.
-        let units = bar.slots.iter().filter(|slot| slot.kind != Kind::Spell);
-        let mut units: Vec<Slot> = units.cloned().collect();
+        let (spells, units): (Vec<Slot>, Vec<Slot>) = bar
+            .slots
+            .iter()
+            .cloned()
+            .partition(|slot| slot.kind == Kind::Spell);
+        let mut units = units;
         let groups = &self.screen.known.groups;
         settings
             .order
@@ -171,14 +206,23 @@ impl Farm {
         if troops == 0 || waves.is_empty() {
             return Ok(None);
         }
+        let named: Vec<(&str, u32)> = spells
+            .iter()
+            .map(|slot| (slot.name.as_deref().unwrap_or(""), slot.count.unwrap_or(1)))
+            .collect();
+        let order = support::order(&named);
+        let mut before = None;
+        if settings.spells && !order.is_empty() {
+            let frames = self.frames(5).await?;
+            before = Before::new(frames, &base.hud);
+        }
         for (i, wave) in waves.iter().enumerate() {
             let shares = share(&mut left, wave.len(), waves[i..].iter().map(Vec::len).sum());
             let mut rest = &wave[..];
             for (slot, count) in units.iter().zip(shares) {
                 let (part, after) = rest.split_at(count);
                 rest = after;
-                if !part.is_empty() {
-                    bar.pick(&mut self.screen, slot).await?;
+                if !part.is_empty() && bar.pick(&mut self.screen, slot).await? {
                     self.screen.taps(&on_screen(base, part)).await?;
                 }
             }
@@ -193,11 +237,27 @@ impl Farm {
             }
             let count = slot.count.unwrap_or(5) as usize;
             self.screen.log(format!("Placing {count} that are left"));
-            bar.pick(&mut self.screen, &slot).await?;
+            if !bar.pick(&mut self.screen, &slot).await? {
+                continue;
+            }
             let places: Vec<_> = waves[0].iter().copied().cycle().take(count).collect();
             self.screen.taps(&on_screen(base, &places)).await?;
         }
-        self.see_through(start, &rule.end, offered).await.map(Some)
+        let heroes = units.iter().filter(|slot| slot.kind == Kind::Hero);
+        let support = Support {
+            since: Instant::now(),
+            bar,
+            track: before.map(|before| Track::new(before, waves.iter().flatten().copied())),
+            busy: Vec::new(),
+            order: order.into(),
+            next: FIRST_SPELL,
+            spells,
+            heroes: heroes.cloned().collect(),
+            abilities: settings.abilities.map(|s| Duration::from_secs(s.into())),
+        };
+        self.see_through(start, &rule.end, offered, base, support)
+            .await
+            .map(Some)
     }
 
     /// Follows the battle and ends it if the rule says so, until the result.
@@ -206,6 +266,8 @@ impl Farm {
         start: Instant,
         end: &End,
         offered: Loot,
+        base: &Base,
+        mut support: Support,
     ) -> Result<Attack, Error> {
         let (mut watch, mut left, mut damage) = (Watch::default(), offered, 0);
         // When it was last told to end.
@@ -249,6 +311,9 @@ impl Farm {
                     let (now, done) = (lettering.loot(&gray), lettering.damage(&gray));
                     left = now.unwrap_or(left);
                     damage = done.unwrap_or(damage);
+                    if ended.is_none() {
+                        self.help(&mut support, base).await?;
+                    }
                     let why = watch.over(end, start.elapsed(), now, done);
                     let waited = ended.is_none_or(|at| at.elapsed() > Duration::from_secs(8));
                     if let Some(why) = why.filter(|_| waited) {
@@ -262,6 +327,59 @@ impl Farm {
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
         Err(Error::Odd("a battle that doesn't end".into()))
+    }
+
+    /// Casts the next spell or uses the abilities, if it's time.
+    async fn help(&mut self, support: &mut Support, base: &Base) -> Result<(), Error> {
+        let now = support.since.elapsed();
+        if support.abilities.is_some_and(|at| now >= at) {
+            support.abilities = None;
+            for hero in std::mem::take(&mut support.heroes) {
+                let name = hero.name.as_deref().unwrap_or("Hero");
+                self.screen.log(format!("{name} uses the ability"));
+                support.bar.use_ability(&mut self.screen, &hero).await?;
+            }
+        }
+        let (Some(track), Some(spell)) = (&mut support.track, support.order.front()) else {
+            return Ok(());
+        };
+        let spell = &support.spells[*spell];
+        let name = spell.name.as_deref().unwrap_or("");
+        let frames = self.frames(3).await?;
+        // Also between spells, so units don't get lost.
+        let scene = track.look(&frames, base, support.since.elapsed());
+        if now < support.next {
+            return Ok(());
+        }
+        support.busy.retain(|(_, until)| now < *until);
+        let busy: Vec<(f64, f64)> = support.busy.iter().map(|(place, _)| *place).collect();
+        let place = support::place(name, &scene.groups, &scene.standing, &busy);
+        let Some(place) = place else {
+            // Another one may have a good place now.
+            support.order.rotate_left(1);
+            return Ok(());
+        };
+        self.screen.log(format!("Casting {name}"));
+        if support.bar.pick(&mut self.screen, spell).await? {
+            self.screen.taps(&on_screen(base, &[place])).await?;
+        }
+        if support::helps(name) {
+            support.busy.push((place, now + HELPS));
+        }
+        support.order.pop_front();
+        support.next = now + EACH_SPELL;
+        Ok(())
+    }
+
+    /// Some pictures, far enough apart to see what moves.
+    async fn frames(&mut self, count: usize) -> Result<Vec<Frame>, Error> {
+        let mut out = Vec::new();
+        while out.len() < count {
+            let start = Instant::now();
+            out.push(self.screen.device.frame().await?);
+            tokio::time::sleep(APART.saturating_sub(start.elapsed())).await;
+        }
+        Ok(out)
     }
 
     /// The result, once its numbers stopped counting up.

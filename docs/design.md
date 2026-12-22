@@ -197,6 +197,10 @@ The Town Hall's level is read the same way. With a skin the assets don't have it
 
 Still missing in rules: an army of their own.
 
+Once all units are placed, spells follow one by one. The bot follows the units from where they landed: whatever moves now but didn't before the battle, isn't a standing defense, and is close enough to where units were a second ago. Heavy hits shake the camera, so every picture is lined up with a calm one first. Spells that help go to the largest group, a bit ahead towards the nearest buildings that still stand. Those that harm go on the strongest standing defense that can hit a group. Without a good place it waits. Spells that need a plan, like Jump or Clone, are left for attack scripts. Heroes use their abilities after a time the user can set.
+
+Movement doesn't tell which unit it is, or whose. Attack scripts will need to know, so the detector has to learn units, trained on generated battles like it was for buildings.
+
 ### Upgrades
 
 Builders and the laboratory have a list each on the right of the screen, with the same rows and the same window to confirm. The bot takes what the user put first, then whatever the game lists first, and skips what's never wanted. Before it confirms, the window has to show the same name, price and resource. Gems are never spent.

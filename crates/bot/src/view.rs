@@ -17,6 +17,8 @@ pub enum View {
     StarBonus,
     /// A chest that wants to be tapped open.
     Chest,
+    /// What came out of a chest, with Continue.
+    Reward,
     /// Asks whether to skip a chest's opening. It still gives what's in it.
     SkipChest,
     /// Something with an X over the village.
@@ -26,11 +28,17 @@ pub enum View {
 
 impl View {
     pub fn of(words: &[Seen]) -> Self {
-        let lit = |word| words.iter().any(|s| s.word == word && s.lit);
+        // Dim words are behind a window. Only the chest's blinks.
+        let lit = |word| {
+            words
+                .iter()
+                .any(|s| s.word == word && (s.lit || word == Word::Tap))
+        };
         // The most telling words first: some screens show others' words, too.
         let telling = [
             (Word::Yes, Self::SkipChest),
             (Word::Claim, Self::StarBonus),
+            (Word::Continue, Self::Reward),
             (Word::Tap, Self::Chest),
             (Word::Skip, Self::Chest),
             (Word::Attack, Self::Army),
@@ -77,6 +85,11 @@ mod tests {
             View::Popup
         );
         assert_eq!(seen(&[battle]), View::Unknown);
+    }
+
+    #[test]
+    fn a_chest_blinks() {
+        assert_eq!(seen(&[(Word::Tap, false)]), View::Chest);
     }
 
     #[test]

@@ -46,6 +46,11 @@ fn weight(table: &[(&str, f64)], name: &str) -> f64 {
     table.iter().find(|(n, _)| *n == name).map_or(0.0, |t| t.1)
 }
 
+/// How dangerous a building is, 0 if it isn't.
+pub fn danger(name: &str) -> f64 {
+    weight(&DANGER, name)
+}
+
 /// What landing on a tile is worth: loot close by minus the defenses that cover
 /// it. `reach` is how many tiles each defense shoots.
 pub fn value(base: &Base, tile: (i32, i32), reach: &HashMap<String, f64>) -> f64 {
