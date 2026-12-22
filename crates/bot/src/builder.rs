@@ -15,8 +15,8 @@ use crate::view::View;
 /// Both villages of a battle take six minutes at most, with the time to look
 /// at them.
 const BATTLE: Duration = Duration::from_secs(8 * 60);
-/// Time between two uses of the hero's ability. It charges again.
-const ABILITY: Duration = Duration::from_secs(9);
+/// Time between two uses of the hero's ability. The game wants 14 s.
+const ABILITY: Duration = Duration::from_secs(15);
 /// Places to put units, from the screen's middle in parts of its height. They
 /// have to be outside of the red line, but still on the map.
 const PLACES: [f64; 5] = [0.56, 0.48, 0.64, 0.72, 0.4];

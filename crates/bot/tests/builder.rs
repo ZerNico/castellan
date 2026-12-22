@@ -90,7 +90,13 @@ fn reads_the_builder_base() {
     ] {
         assert!(builder::cards(&open(file)).is_empty(), "{file}");
     }
-    for (file, damage, gold) in [("result", 200, 186_000), ("result-54", 54, 76_000)] {
+    for (file, damage, gold) in [
+        ("result", 200, 186_000),
+        ("result-54", 54, 76_000),
+        ("result-97", 97, 76_000),
+        ("result-182", 182, 148_000),
+        ("result-83", 83, 30_000),
+    ] {
         let outcome = builder::outcome(&open(&format!("builder/{file}")), &lettering);
         assert_eq!(outcome, Some(Outcome { damage, gold }), "{file}");
     }

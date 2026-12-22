@@ -24,6 +24,8 @@ const TOTAL: (f64, f64, f64) = (0.0, 297.8, 36.8);
 const GOLD: (f64, f64, f64) = (148.2, 403.3, 14.7);
 /// How well a text has to fit, from -1 to 1.
 const FIT: f32 = 0.75;
+/// Texts that fit this much worse than the best one can still be the right one.
+const CLOSE: f32 = 0.06;
 /// The boat's bubble: its size in units and how well it has to fit.
 const BOAT: (f64, f64) = (29.6, 32.0);
 const BOAT_FIT: f32 = 0.72;
@@ -136,7 +138,8 @@ pub fn outcome(frame: &Frame, lettering: &Lettering) -> Option<Outcome> {
     })
 }
 
-/// Which of some texts is written around a place.
+/// Which of some texts is written around a place. Of those that fit about
+/// equally well the longest is right: a single 0 also fits in the middle of 76000.
 fn centered(
     gray: &Plane,
     lettering: &Lettering,
@@ -148,10 +151,15 @@ fn centered(
     let fits = texts.map(|(value, text)| {
         let x = middle - width(lettering, &text) * size * unit / 2.0;
         let shape = lettering.draw(&text, x, line * unit, size * unit, unit);
-        (shape.best(gray, (-2, -2), (2, 2)).0, value)
+        (text.len(), shape.best(gray, (-2, -2), (2, 2)).0, value)
     });
-    let (fit, value) = fits.max_by(|a, b| a.0.total_cmp(&b.0))?;
-    (fit > FIT).then_some(value)
+    let fits: Vec<_> = fits.collect();
+    let best = fits.iter().map(|(_, fit, _)| *fit).fold(FIT, f32::max);
+    let close = fits
+        .iter()
+        .filter(|(_, fit, _)| *fit > best - CLOSE && *fit > FIT);
+    let best = close.max_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    best.map(|(_, _, value)| *value)
 }
 
 /// Where the bubble over the boat is, in pixels, with the village zoomed out.
