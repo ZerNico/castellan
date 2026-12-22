@@ -195,7 +195,7 @@ A dead base is one with full elixir collectors: nobody has emptied them. The bot
 
 The Town Hall's level is read the same way. With a skin the assets don't have it stays unknown, and then no rule with a limit fits.
 
-Still missing in rules: an army of their own.
+An army can't belong to a rule, because it's chosen before the search. It belongs to the config instead: one of the armies saved in the game, by its place in the list. Names can be anything, so they aren't read. The bot loads it once, on the screen before the first search.
 
 Once all units are placed, spells follow one by one. The bot follows the units from where they landed: whatever moves now but didn't before the battle, isn't a standing defense, and is close enough to where units were a second ago. Heavy hits shake the camera, so every picture is lined up with a calm one first. Spells that help go to the largest group, a bit ahead towards the nearest buildings that still stand. Those that harm go on the strongest standing defense that can hit a group. Without a good place it waits. Spells that need a plan, like Jump or Clone, are left for attack scripts. Heroes use their abilities below a health the user can set, which the bot reads from the bar on their card.
 

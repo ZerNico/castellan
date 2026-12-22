@@ -63,6 +63,8 @@ struct Support {
 pub struct Farm {
     pub screen: Screen,
     pub rng: Rng,
+    /// The saved army that was loaded last, counted from 1.
+    pub army: Option<u32>,
 }
 
 impl Farm {
@@ -84,7 +86,20 @@ impl Farm {
             match look.view {
                 View::Home => self.screen.go(&look, Word::Battle).await?,
                 View::BattleMenu => self.screen.go(&look, Word::FindMatch).await?,
-                View::Army => self.screen.go(&look, Word::Attack).await?,
+                View::Army => match settings.army.filter(|_| settings.army != self.army) {
+                    Some(army) => {
+                        // Also if it isn't there, so it isn't looked for again.
+                        self.army = Some(army);
+                        let place = army.saturating_sub(1) as usize;
+                        let found = self.screen.load_army(place).await?;
+                        self.screen.log(if found {
+                            format!("Loaded saved army {army}")
+                        } else {
+                            format!("There's no saved army {army}, using the one that's set")
+                        });
+                    }
+                    None => self.screen.go(&look, Word::Attack).await?,
+                },
                 View::Scout => {
                     // Two pictures have to agree, clouds can hide a digit.
                     let loot = self.screen.known.lettering.loot(&gray(&look.frame));

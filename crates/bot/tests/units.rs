@@ -6,7 +6,7 @@ use std::path::Path;
 use coc_bot::known;
 use coc_bot::order::Group;
 use coc_game::Frame;
-use coc_vision::{Lettering, cards};
+use coc_vision::{Lettering, cards, recipes};
 
 const BAR: [&str; 30] = [
     "Electro Dragon",
@@ -205,4 +205,36 @@ fn reads_a_heros_health() {
             (found, truth) => assert!(found.is_none() && truth.is_none(), "{name}"),
         }
     }
+}
+
+#[test]
+fn finds_saved_armies() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    if !data.join("screens/recipes").exists() {
+        return;
+    }
+    let font = std::fs::read(data.join("assets/font/Supercell-Magic.ttf")).unwrap();
+    let lettering = Lettering::new(font).unwrap();
+    let open = |file: &str| read(&data.join(format!("screens/{file}.png")));
+    let uses = |file: &str| recipes::uses(&open(file), &lettering);
+    let list = uses("recipes/list-two");
+    assert_eq!(list.len(), 2, "{list:?}");
+    for (i, (x, y)) in list.iter().enumerate() {
+        assert!((x - 1178.0).abs() < 4.0, "{x}");
+        assert_eq!(recipes::place(*y, 0.0, 720), i);
+    }
+    // Empty places, the army itself and the game's own suggestions.
+    for other in [
+        "recipes/scrolled",
+        "recipes/after-use",
+        "recipes/cookbook",
+        "bubbles/th3",
+    ] {
+        assert!(uses(other).is_empty(), "{other}");
+    }
+    for army in ["recipes/after-use", "bar/army-before"] {
+        let (x, y) = recipes::tab(&open(army), &lettering).unwrap();
+        assert!((x - 639.0).abs() < 5.0 && (y - 73.0).abs() < 5.0, "{x} {y}");
+    }
+    assert!(recipes::tab(&open("bubbles/th3"), &lettering).is_none());
 }

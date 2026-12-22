@@ -166,6 +166,11 @@ export type Farming = {
      * uses them.
      */
     ability_health: number | null;
+    /**
+     * Which of the armies saved in the game to attack with, counted from 1.
+     * `None` takes the one that's set.
+     */
+    army: number | null;
     on: boolean;
     /**
      * Which units go first.

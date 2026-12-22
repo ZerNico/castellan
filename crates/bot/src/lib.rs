@@ -7,6 +7,7 @@
 //! camera, applies the bot's gestures with the game's limits and fling, and
 //! reports what each tap hit.
 
+pub mod army;
 pub mod bar;
 pub mod bot;
 pub mod camera;

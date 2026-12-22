@@ -85,11 +85,12 @@ impl Settings {
         };
         let config_ok = |config: &Config| {
             let rules = &config.farming.rules;
-            rules.iter().all(|rule| (1..=4).contains(&rule.sides))
+            config.farming.army != Some(0)
+                && rules.iter().all(|rule| (1..=4).contains(&rule.sides))
                 && config.playing.iter().all(|h| h.from < 1440 && h.to < 1440)
         };
         if !self.configs.iter().all(|named| config_ok(&named.config)) {
-            Some("Troops come from 1 to 4 sides, and a day has 24 hours")
+            Some("Armies count from 1, troops come from 1 to 4 sides, and a day has 24 hours")
         } else if self.configs.is_empty() {
             Some("There has to be a config")
         } else if self

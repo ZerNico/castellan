@@ -23,6 +23,10 @@ pub struct Farming {
     pub on: bool,
     /// A base is attacked by the first one it fits.
     pub rules: Vec<Rule>,
+    /// Which of the armies saved in the game to attack with, counted from 1.
+    /// `None` takes the one that's set.
+    #[schema(minimum = 1)]
+    pub army: Option<u32>,
     /// Which units go first.
     pub order: Order,
     /// Whether spells that help while farming are cast.
@@ -126,6 +130,7 @@ impl Default for Farming {
         Self {
             on: true,
             rules: vec![Rule::default()],
+            army: None,
             order: Order::default(),
             spells: true,
             ability_health: Some(50),

@@ -15,6 +15,7 @@ pub mod looks;
 pub mod motion;
 pub mod numbers;
 mod plane;
+pub mod recipes;
 mod resize;
 pub mod units;
 pub mod upgrades;

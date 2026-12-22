@@ -47,6 +47,7 @@ impl Player {
             farm: Farm {
                 screen: Screen::new(device, known, profile, seed, report).await?,
                 rng: Rng::new(seed),
+                army: None,
             },
         })
     }
@@ -57,6 +58,8 @@ impl Player {
     }
 
     pub async fn switch_to(&mut self, account: &Frame) -> Result<(), Error> {
+        // Each village has its own.
+        self.farm.army = None;
         Ok(self.farm.screen.switch_to(account).await?)
     }
 

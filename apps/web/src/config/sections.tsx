@@ -29,7 +29,7 @@ export const GROUPS: { name: string; sections: Section[] }[] = [
     name: "Home village",
     sections: [
       { id: "farming", name: "Farming", Icon: FarmIcon, Page: Farming, on: (c) => c.farming.on },
-      { id: "deploying", name: "Deploying", Icon: ArmyIcon, Page: Deploying, on: () => null },
+      { id: "deploying", name: "Army", Icon: ArmyIcon, Page: Deploying, on: () => null },
       { id: "collect", name: "Collect", Icon: CollectIcon, Page: Collect, on: (c) => c.collect.on },
       {
         id: "upgrades",

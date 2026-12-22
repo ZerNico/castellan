@@ -11,7 +11,17 @@ export function Deploying({ config: { farming }, choices, save }: SectionProps) 
   const set = (change: Partial<Farming>) => save({ farming: { ...farming, ...change } });
   return (
     <>
-      <Card>
+      <Card title="Army">
+        <Row label="Load a saved recipe">
+          <Switch checked={farming.army !== null} onChange={(on) => set({ army: on ? 1 : null })} />
+        </Row>
+        {farming.army !== null && (
+          <Row label="Which one, from the top">
+            <NumberField value={farming.army} min={1} max={40} onChange={(army) => set({ army })} />
+          </Row>
+        )}
+      </Card>
+      <Card title="Deploy order">
         <DeployOrder
           order={farming.order}
           units={choices.units}
