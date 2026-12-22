@@ -9,11 +9,14 @@ use coc_vision::cards::Kind;
 use coc_vision::motion::Before;
 use coc_vision::{Base, Loot, Outcome, Word, base, gray};
 
+use serde_json::json;
+
 use crate::bar::{Bar, Slot};
 use crate::config::{End, Farming, Goal, Rule, Scouted};
 use crate::end::Watch;
 use crate::order;
 use crate::plan;
+use crate::record::Recording;
 use crate::report::{Attack, Doing, Event, Village};
 use crate::rng::Rng;
 use crate::screen::{Look, Screen};
@@ -67,6 +70,8 @@ pub struct Farm {
     pub rng: Rng,
     /// The saved army that was loaded last, counted from 1.
     pub army: Option<u32>,
+    /// Of the attack that runs, for developing.
+    pub recording: Option<Recording>,
 }
 
 impl Farm {
@@ -226,6 +231,7 @@ impl Farm {
         if troops == 0 || waves.is_empty() {
             return Ok(None);
         }
+        self.recording = Recording::start(&self.screen.device, base).await;
         let named: Vec<(&str, u32)> = spells
             .iter()
             .map(|slot| (slot.name.as_deref().unwrap_or(""), slot.count.unwrap_or(1)))
@@ -250,6 +256,7 @@ impl Farm {
                 rest = after;
                 if !part.is_empty() && bar.pick(&mut self.screen, slot).await? {
                     self.screen.taps(&on_screen(base, part)).await?;
+                    self.note("place", slot, part);
                 }
                 // The first heroes already fight while the others are placed.
                 let frame = self.screen.device.frame().await?;
@@ -271,6 +278,7 @@ impl Farm {
             }
             let places: Vec<_> = waves[0].iter().copied().cycle().take(count).collect();
             self.screen.taps(&on_screen(base, &places)).await?;
+            self.note("place", &slot, &places);
         }
         let support = Support {
             since: Instant::now(),
@@ -284,9 +292,11 @@ impl Farm {
             limit,
             goal: rule.goal,
         };
-        self.see_through(start, &rule.end, offered, base, support)
-            .await
-            .map(Some)
+        let done = self
+            .see_through(start, &rule.end, offered, base, support)
+            .await;
+        self.recording = None;
+        done.map(Some)
     }
 
     /// Follows the battle and ends it if the rule says so, until the result.
@@ -386,9 +396,20 @@ impl Farm {
                 self.screen
                     .log(format!("{name} uses the ability at {left}% health"));
                 bar.use_ability(&mut self.screen, hero).await?;
+                if let Some(recording) = &mut self.recording {
+                    recording.note("ability", json!({"unit": hero.name}));
+                }
             }
         }
         Ok(())
+    }
+
+    /// Notes down where units were placed.
+    fn note(&mut self, what: &str, slot: &Slot, on: &[(f64, f64)]) {
+        if let Some(recording) = &mut self.recording {
+            let details = json!({"unit": slot.name, "on": on});
+            recording.note(what, details);
+        }
     }
 
     /// Casts the next spell or uses the abilities, if it's time.
@@ -423,6 +444,9 @@ impl Farm {
         self.screen.log(format!("Casting {name}"));
         if support.bar.pick(&mut self.screen, spell).await? {
             self.screen.taps(&on_screen(base, &[place])).await?;
+            if let Some(recording) = &mut self.recording {
+                recording.note("spell", json!({"unit": name, "on": [place]}));
+            }
         }
         if support::helps(name) {
             support.busy.push((place, now + HELPS));

@@ -15,6 +15,7 @@ pub mod landing;
 pub mod order;
 pub mod plan;
 pub mod player;
+pub mod record;
 pub mod recovery;
 pub mod report;
 pub mod rng;

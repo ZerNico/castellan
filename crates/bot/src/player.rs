@@ -64,6 +64,7 @@ impl Player {
                 screen,
                 rng: Rng::new(seed),
                 army: None,
+                recording: None,
             },
             visited: HashMap::new(),
         })
