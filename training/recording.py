@@ -20,11 +20,10 @@ import cv2
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).resolve().parents[1] / "prototype")]
-import loot  # noqa: E402
-import verify  # noqa: E402
-import zone  # noqa: E402
-from gen.assets import building_types  # noqa: E402
+import loot
+import verify
+import zone
+from gen.assets import building_types
 
 # The camera always looks at the same place, so this puts tile (0, 0) of the
 # detected grid on the simulator's map. Good to a tile, from the map's edges.

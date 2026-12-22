@@ -4,20 +4,17 @@ A Clash of Clans bot that plays through the screen: it reads frames, finds build
 
 ## Layout
 
-The Python prototype is being replaced by Rust, see `docs/design.md`.
-
 - `crates/game`: what the others share, like frames, the tile grid and buildings.
 - `crates/vision`: from a frame to facts: buildings (`detector`), the tile grid, where troops can't land (`zone`), numbers, buttons (`words`), troop cards and which unit is on them (`units`).
 - `crates/device`: screenshots, touches and apps on an Android device, through adb.
-- `crates/bot`: farms (`farm`): searches, plans the attack (`plan`), plays it and comes home. Collects, upgrades, builds and researches in between (`chores`). `config` has what the user can choose, like which units go first (`order`). Also camera tracking and navigation, plus a simulator to test them offline.
+- `crates/bot`: farms (`farm`): searches, plans the attack (`plan`), plays it and comes home. Collects, upgrades, builds and researches in between (`chores`). `config` has what the user can choose, like which units go first (`order`). It also visits the Builder Base (`builder`) and knows what to do when the game is interrupted (`recovery`).
 - `crates/server`: runs a bot per device, with an HTTP API, events and live video. Keeps the configs and which accounts take turns.
 - `apps/web`: the UI. Its client in `src/generated` is made from the server's own description by `pnpm api`.
 - `crates/humantouch`: human-like taps, drags and pinches from a fitted profile.
 - `crates/touchd`: runs on the Android device and plays gestures on its touchscreen. It uses the existing one where it may, and creates one otherwise.
 - `crates/assets`: downloads the game's files and exports the sprites training needs.
 - `crates/battle`: simulates attacks offline to test plans, see `docs/battle.md`.
-- `training/`: the village generator (`gen/`), the building detector (`detect.py`, trained by `to_coco.py` and `train.py`, scored by `score.py`, made small by `export.py`), and `verify.py`, which reads levels and walls by comparing the game's own sprites.
-- `prototype/`: the current Python loop. `zone.py` maps where troops can't be placed, `attack.py` plans a farming attack, `loop.py` collects, scouts and attacks.
+- `training/`: the village generator (`gen/`), the building detector (`detect.py`, trained by `to_coco.py` and `train.py`, scored by `score.py`, made small by `export.py`), and `verify.py`, which reads levels and walls by comparing the game's own sprites. `zone.py` and `loot.py` read recorded battles.
 - `tools/record-touches.sh`: records real touches from a phone to fit a `humantouch` profile.
 - `data/`: everything downloaded, generated or recorded. Not in git, so tests on real screenshots are skipped without it. Set `COC_DATA` to keep it elsewhere.
 
@@ -30,7 +27,6 @@ The Python prototype is being replaced by Rust, see `docs/design.md`.
 - `cargo run --release -p coc-device --example device -- list`: devices adb knows. With a serial it also takes screenshots and taps.
 - `cargo run --release -p coc-bot --bin farm -- SERIAL 3 config.json`: three attacks on a device, with chores in between. The config is optional, `{"upgrades": {"buildings": {"on": true}, "research": {"on": true}}}` turns on upgrades. Needs `touchd` running on the device.
 - `cargo run --release -p coc-bot --example bar -- SERIAL 0 12`: during an attack, reads the army and selects units 0 and 12 without placing any.
-- `cargo run -p coc-bot --bin sim`: simulator runs, replay them in `crates/bot/viewer.html`.
 
 From `training/`, with `uv run`:
 

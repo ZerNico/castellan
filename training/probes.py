@@ -20,10 +20,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).resolve().parents[1] / "prototype")]
-import zone  # noqa: E402
-from gen.assets import building_types  # noqa: E402
-from recording import OFFSET, steady  # noqa: E402
+import zone
+from gen.assets import building_types
+from recording import OFFSET, steady
 
 # A bar is a black frame of this size, and hangs this far over a troop's feet.
 BAR = (25, 4)

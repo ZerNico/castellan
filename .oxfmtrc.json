@@ -4,7 +4,6 @@
     "data/**",
     "docs/**",
     "training/**",
-    "prototype/**",
     "*.md",
     "crates/**"
   ]
