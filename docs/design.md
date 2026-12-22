@@ -215,7 +215,7 @@ They look different in every season, so the bot doesn't look for trees and stone
 
 The boat's bubble is found by its colors, and dragging the map leads from one of its two villages into the other. A battle has one opponent and no loot to choose by. Every card is a whole camp, placed with one tap, and its rim tells whether it's ready, fighting or gone. So the bot places units at the map's side, and if the card stays blue it tries another place. The hero's ability charges again, so it's used every few seconds.
 
-It doesn't look at the opponent's base. For choosing a side the detector would have to learn the Builder Base's buildings.
+The units all start in one spot. The detector finds the opponent's buildings, and `landing.rs` looks around the base for the place with the fewest defenses in range and a short way to the hall. If that's too close, it tries further out. A base it can't read is attacked from fixed places.
 
 ### Alerts
 

@@ -21,6 +21,7 @@ pub mod geom;
 pub mod gesture;
 pub mod home;
 pub mod known;
+pub mod landing;
 pub mod layout;
 pub mod order;
 pub mod plan;

@@ -8,6 +8,8 @@ use coc_vision::{Loot, Resource, Word};
 use humantouch::Point;
 
 use crate::config::Builder;
+use crate::farm::{LEAST, SIDE};
+use crate::landing;
 use crate::report::{Attack, Doing, Event, Village};
 use crate::screen::Screen;
 use crate::view::View;
@@ -17,8 +19,9 @@ use crate::view::View;
 const BATTLE: Duration = Duration::from_secs(8 * 60);
 /// Time between two uses of the hero's ability. The game wants 14 s.
 const ABILITY: Duration = Duration::from_secs(15);
-/// Places to put units, from the screen's middle in parts of its height. They
-/// have to be outside of the red line, but still on the map.
+/// Places to put units if the base can't be read, from the screen's middle in
+/// parts of its height. They have to be outside of the red line, but still on
+/// the map.
 const PLACES: [f64; 5] = [0.56, 0.48, 0.64, 0.72, 0.4];
 /// How far down that is.
 const DOWN: f64 = 0.52;
@@ -163,9 +166,8 @@ impl Screen {
         self.doing(Doing::Attacking);
         let start = Instant::now();
         let mut fought = false;
-        // Which place worked last in this village, and which side it's on.
-        let mut place = 0;
-        let mut side = if self.random(2) == 0 { -1.0 } else { 1.0 };
+        // Where to land in this village, the best place last.
+        let mut spots: Vec<(f64, f64)> = Vec::new();
         let mut ability = Instant::now();
         while start.elapsed() < BATTLE {
             let look = self.look().await?;
@@ -209,8 +211,8 @@ impl Screen {
                     }
                     let ready = count(&cards, State::Ready);
                     if ready == 0 {
-                        // For the second village anything can be right again.
-                        place = 0;
+                        // The second village is another base.
+                        spots.clear();
                         let hero = cards.iter().find(|c| c.hero && c.state == State::Fighting);
                         if let Some(hero) = hero.filter(|_| ability.elapsed() > ABILITY) {
                             self.tap(hero.at.0, hero.at.1, 0.06, 0.06).await?;
@@ -219,11 +221,13 @@ impl Screen {
                         tokio::time::sleep(Duration::from_millis(600)).await;
                         continue;
                     }
-                    if !self.place_camps(&cards, side, PLACES[place]).await? {
-                        place = (place + 1) % PLACES.len();
-                        if place == 0 {
-                            side = -side;
-                        }
+                    if spots.is_empty() {
+                        spots = self.landing().await?;
+                    }
+                    if let Some(spot) = spots.last().copied()
+                        && !self.place_camps(&cards, spot).await?
+                    {
+                        spots.pop();
                     }
                     ability = Instant::now();
                 }
@@ -233,9 +237,28 @@ impl Screen {
         Err(Error::Odd("a Builder Base battle that doesn't end".into()))
     }
 
-    /// Places all that's ready at a distance from the middle. `false` if the
-    /// first one can't be placed there.
-    async fn place_camps(&mut self, cards: &[Card], side: f64, far: f64) -> Result<bool, Error> {
+    /// Where to put the units on the base in view, the best place last.
+    async fn landing(&mut self) -> Result<Vec<(f64, f64)>, Error> {
+        // It fades in.
+        self.pause(1.2, 2.0).await;
+        let frame = self.device.frame().await?;
+        let found = self.known.detector.find(&frame, LEAST, SIDE);
+        let found = found.map_err(|e| Error::Odd(format!("no detector: {e}")))?;
+        let (w, h) = (self.width(), self.height());
+        let mut spots = landing::spots(&found, &self.known.kinds, (w, h));
+        if spots.is_empty() {
+            self.log("Can't read this base");
+            let side = if self.random(2) == 0 { -1.0 } else { 1.0 };
+            let at = |side: f64| PLACES.map(|far| (w / 2.0 + side * far * h, DOWN * h));
+            spots = [at(side), at(-side)].concat();
+        }
+        spots.reverse();
+        Ok(spots)
+    }
+
+    /// Places all that's ready around a spot. `false` if the first one can't be
+    /// placed there.
+    async fn place_camps(&mut self, cards: &[Card], (x, y): (f64, f64)) -> Result<bool, Error> {
         let ready: Vec<Card> = cards
             .iter()
             .filter(|c| c.state == State::Ready)
@@ -244,9 +267,7 @@ impl Screen {
         for (i, card) in ready.iter().enumerate() {
             self.tap(card.at.0, card.at.1, 0.06, 0.06).await?;
             self.pause(0.15, 0.4).await;
-            let h = self.height();
-            let (x, y) = (self.width() / 2.0 + side * far * h, DOWN * h);
-            self.tap(x, y, 0.05, 0.07).await?;
+            self.tap(x, y, 0.04, 0.04).await?;
             self.pause(0.2, 0.5).await;
             if i == 0 {
                 let now = builder::cards(&self.device.frame().await?);

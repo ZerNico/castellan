@@ -22,9 +22,9 @@ use crate::view::View;
 
 /// The squares the detector looks at, in screen heights. Whole bases are small
 /// when zoomed out, so not the full height.
-const SIDE: f64 = 0.6;
+pub const SIDE: f64 = 0.6;
 /// How sure the detector has to be to count at all.
-const LEAST: f32 = 0.5;
+pub const LEAST: f32 = 0.5;
 /// A battle takes three minutes at most, and half a minute to start.
 const BATTLE: Duration = Duration::from_secs(215);
 

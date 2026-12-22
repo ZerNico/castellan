@@ -42,11 +42,13 @@ def main():
     ap.add_argument("--accum", type=int, default=2)
     ap.add_argument("--lr", type=float, default=2e-4)
     ap.add_argument("--init", help="start from this checkpoint, which may know fewer classes")
+    ap.add_argument("--resume", action="store_true", help="go on after the last finished epoch in OUT")
     a = ap.parse_args()
     names = json.loads((Path(a.data) / "classes.json").read_text())
     start = {"pretrain_weights": grow(a.init, names, Path(a.out)), "num_classes": len(names)} if a.init else {}
     model = RFDETRSmall(resolution=a.resolution, **start)
-    model.train(dataset_dir=a.data, output_dir=a.out, epochs=a.epochs, batch_size=a.batch, grad_accum_steps=a.accum, num_workers=a.workers,
+    more = {"resume": str(Path(a.out) / "last.ckpt")} if a.resume else {}
+    model.train(**more, dataset_dir=a.data, output_dir=a.out, epochs=a.epochs, batch_size=a.batch, grad_accum_steps=a.accum, num_workers=a.workers,
                 expanded_scales=False, multi_scale=False, pad_targets_to=128,
                 # The game never shows mirrored buildings, and to_coco.py already varies the zoom.
                 aug_config={}, scale_jitter=False,
