@@ -107,9 +107,26 @@ pub fn selection(game: &Game) -> Result<Selection> {
             ("font/CCBackBeat-Light_5.ttf", "font/CCBackBeat-Light.ttf"),
         ]
         .map(|(from, to)| (from.into(), to.into()))
-        .to_vec(),
+        .into_iter()
+        .chain(models(game))
+        .collect(),
         sets,
     })
+}
+
+/// The Guardians, which are 3D: shape, poses, textures and the game's light.
+fn models(game: &Game) -> Vec<(String, String)> {
+    let light = ["sc3d/env_game.png", "sc3d/irradiance_game.png"];
+    game.files()
+        .filter(|f| {
+            let figure = f.starts_with("sc3d/guardian") && !f.contains(".loda");
+            figure || light.contains(f)
+        })
+        .map(|f| {
+            let to = f.replace("sc3d/", "models/").replace(".sctx", ".png");
+            (f.into(), to)
+        })
+        .collect()
 }
 
 fn set(dir: &str, parts: Vec<Part>, frames: usize) -> Set {
@@ -145,16 +162,29 @@ fn states(game: &Game) -> Result<Vec<Set>> {
     let mut exports: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for row in game.table("logic/buildings.csv")? {
         // "BB" is the Builder Base.
-        if let (Some(name), Some(sc), Some(export)) =
-            (row.get("Name"), row.get("SWF"), row.get("ExportName"))
-            && !name.starts_with("BB ")
-        {
+        let (Some(name), Some(sc)) = (row.get("Name"), row.get("SWF")) else {
+            continue;
+        };
+        if name.starts_with("BB ") {
+            continue;
+        }
+        // The Multi Gear Tower's other mode is an export of its own.
+        for column in ["ExportName", "AlternateExportName"] {
+            let Some(export) = row.get(column) else {
+                continue;
+            };
             let list = exports.entry(sc.clone()).or_default();
             if !list.contains(export) {
                 list.push(export.clone());
             }
         }
     }
+    let huts: Vec<String> = exports
+        .values()
+        .flatten()
+        .filter(|e| e.starts_with("worker_building_armed"))
+        .cloned()
+        .collect();
     let parts: Vec<Part> = exports
         .into_iter()
         .map(|(sc, e)| part(&sc, Clips::Named(e), SPRITE_AREA))
@@ -172,9 +202,20 @@ fn states(game: &Game) -> Result<Vec<Set>> {
     for fill in [0.3, 0.65, 0.99] {
         out.push(state(format!("fill{fill}"), pin("resource", fill)));
     }
-    for k in 1..8 {
-        out.push(state(format!("aim{k}"), pin("turret", f64::from(k) / 8.0)));
+    for k in 1..16 {
+        out.push(state(format!("aim{k}"), pin("turret", f64::from(k) / 16.0)));
     }
+    // Builder's Huts keep their weapon inside until someone attacks.
+    out.push(Set {
+        parts: vec![part("sc/buildings.sc", Clips::Named(huts), SPRITE_AREA)],
+        ..state(
+            "closed".into(),
+            Pose {
+                pin: vec![("turret_load".into(), 0.0)],
+                hide: ["turret", "builder_out"].map(String::from).to_vec(),
+            },
+        )
+    });
     let hide = ["ammo", "turret_load"].map(String::from).to_vec();
     out.push(state(
         "empty".into(),

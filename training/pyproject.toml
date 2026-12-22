@@ -2,4 +2,10 @@
 name = "coc-train"
 version = "0.1.0"
 requires-python = ">=3.11,<3.13"
-dependencies = ["rfdetr[train]==1.13.2", "pillow", "numpy", "opencv-python-headless"]
+dependencies = [
+    "rfdetr[train]==1.13.2",
+    "pillow",
+    "numpy",
+    "opencv-python-headless",
+    "flatbuffers>=26.12.11",
+]

@@ -276,6 +276,17 @@ fn crop(frame: Vec<u8>, from: Rect, to: Rect) -> Vec<u8> {
 }
 
 /// Writes a PNG, animated if there are several frames.
+/// A texture as a PNG file.
+pub fn png(texture: &Texture) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, texture.width as u32, texture.height as u32);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder
+        .write_header()?
+        .write_image_data(&texture.pixels.concat())?;
+    Ok(out)
+}
+
 fn write_png(path: &Path, image: &Image) -> Result<()> {
     let file = BufWriter::new(fs::File::create(path)?);
     let mut encoder =

@@ -11,11 +11,11 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from gen.assets import TILE, building_types, frame, full_frames, sprites
+from gen.assets import CRAFTED, TILE, building_types, frame, full_frames, looks, sprites
 
 # Sprites of the same building in another mode, like an X-Bow aiming at air.
 MODES = ("_air", "_multi", "_t1", "_t2", "_t3", "_t4", "_t5", "_default", "_up", "_down")
-STATES = ("fill0.3", "fill0.65", "fill0.99", "aim1", "aim2", "aim3", "aim4", "aim5", "aim6", "aim7", "empty")
+STATES = ("fill0.3", "fill0.65", "fill0.99", *(f"aim{k}" for k in range(2, 16, 2)), "empty", "closed")
 
 
 @dataclass
@@ -37,10 +37,17 @@ def _looks(kind: str) -> list[tuple[int, str, int]]:
     have = sprites()
     for lv in building_types()[kind].levels:
         names = [lv.export] + [lv.export + m for m in MODES] + [f"{s}:{lv.export}" for s in STATES]
+        if lv.other:
+            names += [lv.other] + [f"{s}:{lv.other}" for s in STATES]
+        # Levels named with one of their modes, like the Spell Tower's, have the others too.
+        if kind == "Spell Tower":
+            names += [n for n in looks(lv.export) if ":" not in n]
         names = [n for n in dict.fromkeys(names) if n in have]
         for name in names:
             shown = full_frames(name)
             out += [(lv.level, name, i) for i in shown[:: max(1, len(shown) // 4)]]
+    if kind == "Crafting Station":
+        out += [(1, name, 0) for name in CRAFTED if name in have]
     if kind == "Clan Castle":
         out.append((0, "alliance_castle_lvl1_broken", 0))
     return out
@@ -95,9 +102,9 @@ def best_match(image: np.ndarray, grid, kinds, a: int, b: int, reach: int = 1, m
         building = building_types()[kind]
         allowed = {lv.level for lv in building.levels if lv.th <= max_th} | {0}
         # One look per level finds the likely ones, all their states decide.
-        looks = [k for k in _looks(kind) if k[0] in allowed]
+        options = [k for k in _looks(kind) if k[0] in allowed]
         first = {}
-        for level, name, index in looks:
+        for level, name, index in options:
             first.setdefault((level, name.split(":")[-1]), (name, index))
         rough = []
         for (level, _), (name, index) in first.items():
@@ -107,7 +114,7 @@ def best_match(image: np.ndarray, grid, kinds, a: int, b: int, reach: int = 1, m
         rough.sort()
         likely = {level for _, level in rough[:4]}
         spots = [(a + i, b + j) for i in range(-reach, reach + 1) for j in range(-reach, reach + 1)]
-        for level, name, index in looks:
+        for level, name, index in options:
             if level not in likely:
                 continue
             m = _compare(image, grid, scale, name, index, spots if index == 0 and ":" not in name else [(a, b)])

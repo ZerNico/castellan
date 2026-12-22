@@ -18,6 +18,13 @@ OUTSIDE = {
 }
 
 
+# What each of these is merged from.
+MERGED = {
+    "Ricochet Cannon": {"Cannon": 2}, "Multi Archer Tower": {"Archer Tower": 2}, "Multi Gear Tower": {"Cannon": 1, "Archer Tower": 1},
+    "Super Wizard Tower": {"Wizard Tower": 2}, "Firecracker Tower": {"Archer Tower": 1, "Scattershot": 1},
+}
+
+
 @dataclass
 class Placed:
     type: str
@@ -41,10 +48,31 @@ def _level(levels, th, rng):
     return ok[i]
 
 
+def merge(counts: dict[str, int], rng: random.Random) -> dict[str, int]:
+    """Turns old defenses into the ones they merge into. Most players have
+    done all of it, some are still on their way."""
+    out = dict(counts)
+    done = 1.0 if rng.random() < 0.7 else rng.random()
+    for name, parts in MERGED.items():
+        n = sum(rng.random() < done for _ in range(counts.get(name, 0)))
+        while n and any(out.get(k, 0) < n * v for k, v in parts.items()):
+            n -= 1
+        if name in counts:
+            out[name] = n
+        for k, v in parts.items():
+            if n:
+                out[k] -= n * v
+    return out
+
+
 def generate(th: int, rng: random.Random) -> list[Placed]:
     types = building_types()
     # The table counts every building but the Town Hall itself.
-    counts = {"Town Hall": 1, **town_hall_counts()[th]}
+    counts = merge(town_hall_counts()[th], rng)
+    if th >= 17:
+        # The Town Hall takes in the Eagle Artillery.
+        counts["Eagle Artillery"] = 0
+    counts = {"Town Hall": 1, **counts}
     grid = np.zeros((MAP, MAP), dtype=np.int8)  # 0 free, 1 building, 2 wall line
     out: list[Placed] = []
 
@@ -124,6 +152,10 @@ def generate(th: int, rng: random.Random) -> list[Placed]:
             if fits(x, y, s):
                 put(name, lv, x, y)
                 break
+        else:
+            spots = [(x, y) for x in range(MAP) for y in range(MAP) if fits(x, y, s)]
+            if spots:
+                put(name, lv, *rng.choice(spots))
 
     # Walls on the compartment lines, as many as the Town Hall allows. Inner
     # lines go first when there are too many.

@@ -143,6 +143,14 @@ def _wall_piece(p: Placed, walls: set[tuple[int, int]]) -> str:
     return name if name in sprites() else p.export
 
 
+# How high a Guardian stands over the middle of its building, in tiles.
+GUARDIAN = {"guardian_house_lvl1": 0.58, "town_hall_lvl18_t1": 1.23}
+
+
+def guardians() -> list[str]:
+    return [k for k in sprites() if k.startswith("model:")]
+
+
 TREES = ("env_square_tree", "env_square_bush", "env_pinetree", "env_pine", "env_small_pine", "env_big_pine", "env_treetrunk", "env_fallen_tree", "env_tree")
 
 
@@ -224,6 +232,18 @@ def draw(village: list[Placed], rng: random.Random, scenery: Scenery | None = No
             plain = 0.08 if p.export == PLATFORM else 0.25
             name = options[0] if rng.random() < plain else rng.choice(options)
         box = put(name, p, rng.choice(full_frames(name)) if name in sprites() else 0)
+        if name in GUARDIAN and guardians() and rng.random() < 0.9:
+            # Waiting ones look to the lower left.
+            waiting = [k for k in guardians() if k.endswith("idle1_2")]
+            who = rng.choice(waiting if waiting and rng.random() < 0.6 else guardians())
+            f = frame(who, 0)
+            # They're a little see-through until someone attacks.
+            solid = rng.choice([1.0, rng.uniform(0.7, 1.0)])
+            if solid < 1:
+                f = f.copy()
+                f.putalpha(f.getchannel("A").point(lambda v: int(v * solid)))
+            x, y = to_canvas(p.x + p.size / 2, p.y + p.size / 2, top)
+            blit(img, f, round(x - sprites()[who].origin[0]), round(y - GUARDIAN[name] * TILE - sprites()[who].origin[1]))
         if box:
             s = p.size
             fp = [to_canvas(p.x, p.y, top), to_canvas(p.x + s, p.y, top), to_canvas(p.x + s, p.y + s, top), to_canvas(p.x, p.y + s, top)]

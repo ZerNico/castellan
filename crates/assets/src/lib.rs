@@ -81,7 +81,7 @@ impl Config {
 pub struct Selection {
     /// Data tables, like `logic/buildings.csv`. They go to `tables/` as plain CSV.
     pub tables: Vec<String>,
-    /// Files to copy as they are: game path and output path.
+    /// Files to copy: game path and output path. Textures become PNG files.
     pub files: Vec<(String, String)>,
     pub sets: Vec<Set>,
 }
@@ -259,6 +259,11 @@ impl<'a> Game<'a> {
             let mut data = self.store.read(from)?;
             if is_table {
                 data = tables::decode(&data).map_err(|e| err(format!("{from}: {e}")))?;
+            }
+            if from.ends_with(".sctx") {
+                data = texture::decode(&data)
+                    .and_then(|t| export::png(&t))
+                    .map_err(|e| err(format!("{from}: {e}")))?;
             }
             let path = out.join(&to);
             fs::create_dir_all(path.parent().unwrap_or(out))?;

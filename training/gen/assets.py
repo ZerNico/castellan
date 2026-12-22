@@ -43,6 +43,8 @@ class Level:
     th: int
     # What's left of it when destroyed.
     ruin: str = ""
+    # Its other mode, for the Multi Gear Tower.
+    other: str = ""
 
 
 @dataclass
@@ -62,6 +64,7 @@ def sprites() -> dict[str, Sprite]:
     # Characters and decorations, as distractors: "chr:<export>", "deco:<export>".
     dirs += [(v, "chr:") for v in sorted((ASSETS / "characters").glob("*/"))]
     dirs += [(v, "deco:") for v in sorted((ASSETS / "decos").glob("*/"))]
+    dirs += [(ASSETS / "models", "model:")]
     dirs += [(v, v.name + ":") for v in sorted((ASSETS / "states").glob("*/"))]
     # Ground patches that belong to one scenery: "bases/<scenery>:<export>".
     dirs += [(v, f"bases/{v.parent.name}:") for v in sorted((ASSETS / "sceneries").glob("*/bases"))]
@@ -82,7 +85,7 @@ SKINS = {"worker_building_lvl1": ["worker_building_cny", "worker_building_hallow
 # Other exports that show the same building in another mode or skin: a level
 # export's name plus one of these suffixes.
 MODE_SUFFIXES = ["_multi", "_air", "_up", "_down", "_boost", "_broken", "_upgrade", "_upgrade_multi", "_upgrade_air",
-                 "_halloween", "_cny", "_invisibility", "_poison", "_rage", "_archer", "_barbarian", "_wizard", "_default",
+                 "_halloween", "_cny", "_invisibility", "_poison", "_rage", "_earthquake", "_archer", "_barbarian", "_wizard", "_default",
                  "_idle", "_t1", "_t2", "_t3", "_t4", "_lvl1_v2", "_deco"]
 
 
@@ -109,6 +112,11 @@ def traps() -> list[tuple[str, int]]:
 
 
 @functools.cache
+def other_modes() -> dict[str, str]:
+    return {lv.export: lv.other for t in building_types().values() for lv in t.levels if lv.other}
+
+
+@functools.cache
 def looks(export: str) -> list[str]:
     """Every sprite a building at this level can look like: its own export,
     its state variants, and its mode or skin exports."""
@@ -120,6 +128,12 @@ def looks(export: str) -> list[str]:
         if export + suf in have:
             out.append(export + suf)
     out += [k for k in SKINS.get(export, []) if k in have]
+    # Some levels are only named with one of their modes, like the Spell Tower's.
+    for suf in MODE_SUFFIXES:
+        if export.endswith(suf):
+            out += [k for m in MODE_SUFFIXES if (k := export.removesuffix(suf) + m) in have and k not in out]
+    if other := other_modes().get(export):
+        out += [k for k in have if k.split(":")[-1] == other]
     # Town Hall 17+ exports carry a weapon suffix instead of a plain name.
     stem = export.rsplit("_", 1)[0] if export.endswith(("_default", "_t1", "_t5")) else None
     if stem:
@@ -175,7 +189,7 @@ def building_types() -> dict[str, BuildingType]:
         t = out.setdefault(name, BuildingType(name, cur["BuildingClass"], int(cur["Width"])))
         th = int(cur["TownHallLevel"] or 0)
         if cur["ExportName"] in have:
-            t.levels.append(Level(int(cur["BuildingLevel"]), cur["ExportName"], cur.get("ExportNameBase", ""), th, cur.get("ExportNameDamaged", "")))
+            t.levels.append(Level(int(cur["BuildingLevel"]), cur["ExportName"], cur.get("ExportNameBase", ""), th, cur.get("ExportNameDamaged", ""), cur.get("AlternateExportName", "")))
     return {k: v for k, v in out.items() if v.levels}
 
 

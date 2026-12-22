@@ -22,6 +22,7 @@ A Clash of Clans bot that plays through the screen: it reads frames, finds build
 
 From `training/`, with `uv run`:
 
+- `python -m gen.models`: draws the 3D Guardians as sprites. Once after `coc-assets setup`.
 - `python -m gen --th 12 --scenery Summer`: one village as an image.
 - `python -m gen.attack --n 5000 --out ../data/dataset/attack`: a labeled dataset.
 - `python to_coco.py SRC OUT`, then `python train.py DATA OUT`: train the detector.
