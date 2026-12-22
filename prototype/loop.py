@@ -178,6 +178,10 @@ class Bot:
         """From home: search, read `bases` bases' loot, end the search. Returns
         the readings. With a detector, attacks the first base with enough loot."""
         seen = []
+        # The search keeps the zoom from home, so whole bases are in view.
+        h, w = screenshot().shape[:2]
+        self.dev.play("pinch", w // 2, round(h * 0.45), 0.4)
+        time.sleep(1.5)
         start = time.time()
         while time.time() - start < 120:
             frame, screen, hit, action = self.look()
@@ -251,7 +255,7 @@ class Bot:
         stamp = f"{datetime.now():%m%d-%H%M%S}"
         for attempt in range(3):
             frame = screenshot()
-            found = detector(Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)), 0.5)
+            found = detector(Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)), 0.5, 0.6)
             base = attack.read_base(frame, found)
             cards = self.troop_cards(frame)
             troops = [n or 1 for _, n in cards]

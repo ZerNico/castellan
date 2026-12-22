@@ -22,6 +22,7 @@ H = 570  # height of the frames the anchors were cut from
 RE = Path(os.environ.get("COC_DATA", Path(__file__).resolve().parents[1] / "data"))
 STORE = RE / "templates/anchors.npz"
 REDROID = RE / "screens/redroid/test"
+LOOTBOX = RE / "screens/lootbox"
 # name: (source frame, x0, y0, x1, y1) in 1280x570 pixels, or with an absolute
 # path, in that frame's own pixels (its height is read from the file).
 ANCHORS = {
@@ -45,6 +46,11 @@ ANCHORS = {
     "reward_info": ("f_0224.png", 783, 78, 870, 160),
     "hoggy_bank": ("f_0043.png", 941, 6, 1114, 80),
     "multiplayer_tab": ("f_0241.png", 19, 19, 205, 70),
+    "chest_skip": (LOOTBOX / "1-closed.png", 1160, 634, 1228, 668),
+    # The bowl on the table, there from the start and while the box opens.
+    "chest_table": (LOOTBOX / "1-closed.png", 1084, 284, 1262, 402),
+    "chest_yes": (LOOTBOX / "2-skip-1s.png", 660, 412, 900, 516),
+    "claim": (LOOTBOX / "6-star-bonus.png", 622, 545, 704, 583),
 }
 # Where to look, as fractions of width and height (x0, y0, x1, y1).
 REGIONS = {
@@ -67,6 +73,10 @@ REGIONS = {
     "reward_info": (0.5, 0.0, 0.8, 0.4),
     "hoggy_bank": (0.6, 0.0, 1.0, 0.25),
     "multiplayer_tab": (0.0, 0.0, 0.3, 0.25),
+    "chest_skip": (0.8, 0.8, 1.0, 1.0),
+    "chest_table": (0.75, 0.3, 1.0, 0.65),
+    "chest_yes": (0.45, 0.5, 0.75, 0.8),
+    "claim": (0.35, 0.6, 0.7, 0.95),
 }
 # The UI doesn't scale exactly with screen height: a 16:9 screen draws it 5%
 # larger than a 20:9 one. Searching a few scales covers that; a bot can lock
@@ -123,6 +133,16 @@ def classify(frame, anchors):
             hit[name] = at
     h, w = frame.shape[:2]
     # Specific screens first, then any dialog with a close button.
+    # A chest opens after four taps, one for each rolling pin below it. Skip only
+    # shows up much later, asks once, and still gives what's in it.
+    if "chest_yes" in hit:
+        return "chest", hit, ("tap", hit["chest_yes"])
+    if "claim" in hit:
+        return "star_bonus", hit, ("tap", hit["claim"])
+    if "chest_table" in hit:
+        return "chest", hit, ("tap", (int(w * 0.49), int(h * 0.5)))
+    if "chest_skip" in hit:
+        return "chest", hit, ("tap", hit["chest_skip"])
     if "reload_game" in hit:
         return "inactive", hit, ("tap", hit["reload_game"])
     if "attack_button" in hit:

@@ -18,6 +18,7 @@ import cv2
 import numpy as np
 
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).resolve().parents[1] / "training")]
+import verify  # noqa: E402
 import zone  # noqa: E402
 from gen.assets import _rows, building_types  # noqa: E402
 
@@ -77,15 +78,26 @@ def read_base(frame: np.ndarray, detections) -> Base | None:
     return Base(frame, grid, buildings, state, origin)
 
 
-def around(base: Base, margin: int = 2) -> Base:
-    """The base with one block around all buildings as its zone, for when the
-    game shows no red line. Wastes a few tiles, but troops can land outside it."""
-    state = base.state.copy()
-    state[state == zone.BLOCKED] = zone.FREE
+def around(base: Base, margin: int = 2, reach: int = 8) -> Base:
+    """The base with one block around all buildings and walls as its zone, for
+    when the game shows no red line. Wastes a few tiles, but troops can land
+    outside it."""
     a0, b0 = base.origin
-    lo = [min(getattr(b, k) for b in base.buildings) - margin for k in "ab"]
-    hi = [max(getattr(b, k) + b.size for b in base.buildings) + margin for k in "ab"]
-    state[max(0, lo[0] - a0) : hi[0] - a0, max(0, lo[1] - b0) : hi[1] - b0] = zone.BLOCKED
+    lo = [min(getattr(b, k) for b in base.buildings) for k in "ab"]
+    hi = [max(getattr(b, k) + b.size for b in base.buildings) for k in "ab"]
+    zoned = np.zeros(base.state.shape, np.uint8)
+
+    def fill(a, b, c, d):
+        zoned[max(0, a - a0) : max(0, c - a0), max(0, b - b0) : max(0, d - b0)] = 1
+
+    fill(lo[0] - margin, lo[1] - margin, hi[0] + margin, hi[1] + margin)
+    # Walls can stand further out. They block one tile around them, too.
+    near = [(a, b) for a in range(lo[0] - reach, hi[0] + reach) for b in range(lo[1] - reach, hi[1] + reach)
+            if not all(l <= v < h for v, l, h in ((a, lo[0], hi[0]), (b, lo[1], hi[1])))]
+    for a, b in verify.walls(base.frame, base.grid, near):
+        fill(a - 1, b - 1, a + 2, b + 2)
+    state = np.where(base.state == zone.BLOCKED, zone.FREE, base.state)
+    state[zoned > 0] = zone.BLOCKED
     return replace(base, state=state)
 
 
