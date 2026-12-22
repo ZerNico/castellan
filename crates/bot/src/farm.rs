@@ -13,7 +13,7 @@ use crate::bar::{Bar, Slot};
 use crate::config::{End, Farming, Rule, Scouted};
 use crate::end::Watch;
 use crate::plan;
-use crate::report::{Attack, Doing, Event};
+use crate::report::{Attack, Doing, Event, Village};
 use crate::rng::Rng;
 use crate::screen::{Look, Screen};
 use crate::support;
@@ -326,7 +326,8 @@ impl Farm {
                     ));
                     self.screen.pause(0.5, 2.0).await;
                     return Ok(Attack {
-                        offered,
+                        village: Village::Home,
+                        offered: Some(offered),
                         gained: loot,
                         damage,
                         seconds,

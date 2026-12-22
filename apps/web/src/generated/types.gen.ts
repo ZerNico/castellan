@@ -23,13 +23,14 @@ export type Attack = {
      */
     at: number;
     /**
-     * In percent.
+     * In percent, up to 200 in the Builder Base.
      */
     damage: number;
     gained: Loot;
-    offered: Loot;
+    offered: Loot | null;
     seconds: number;
     serial: string;
+    village: Village;
 };
 
 export type Bot = {
@@ -440,6 +441,11 @@ export type Upgrades = {
      */
     walls: boolean;
 };
+
+/**
+ * A player's two villages.
+ */
+export type Village = 'home' | 'builder';
 
 /**
  * When to write.

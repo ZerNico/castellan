@@ -16,8 +16,9 @@ use utoipa::ToSchema;
 
 use crate::api::{Event, State};
 use crate::fleet::{Fleet, now};
-use crate::history::History;
+use crate::history::{Attack, History};
 use crate::store::write_secret;
+use coc_bot::report::Village;
 
 /// How long a bot has to be stuck. Most problems go away by themselves.
 const STUCK: Duration = Duration::from_secs(5 * 60);
@@ -262,6 +263,8 @@ fn summary(history: &History, now: u64) -> String {
     if today.is_empty() {
         return "No attacks in the last 24 hours".into();
     }
+    let (today, builder): (Vec<&Attack>, Vec<&Attack>) =
+        today.into_iter().partition(|a| a.village == Village::Home);
     let gold: u64 = today.iter().map(|a| u64::from(a.gained.gold)).sum();
     let elixir: u64 = today.iter().map(|a| u64::from(a.gained.elixir)).sum();
     let dark: u64 = today
@@ -282,6 +285,9 @@ fn summary(history: &History, now: u64) -> String {
     );
     if dark > 0 {
         text += &format!("\n{} dark elixir", spaced(dark));
+    }
+    if !builder.is_empty() {
+        text += &format!("\n{} in the Builder Base", builder.len());
     }
     text
 }
@@ -371,7 +377,7 @@ impl Stuck {
 mod tests {
     use super::*;
     use crate::api::Bot;
-    use crate::history::{Attack, Loot};
+    use crate::history::Loot;
 
     fn bot(state: State, problem: Option<&str>) -> Event {
         Event::Bot {
@@ -389,7 +395,8 @@ mod tests {
             at,
             serial: "phone".into(),
             account: None,
-            offered: Loot::default(),
+            village: Village::Home,
+            offered: None,
             gained: Loot {
                 gold,
                 elixir: 5,
@@ -445,8 +452,17 @@ mod tests {
         let history = History::open(&file).unwrap();
         history.add(attack(10, 7)).unwrap();
         history.add(attack(DAY + 5, 2000)).unwrap();
+        // Its gold is another one.
+        let builder = Attack {
+            village: Village::Builder,
+            ..attack(DAY + 6, 900)
+        };
+        history.add(builder).unwrap();
         let text = summary(&history, DAY + 20);
-        assert_eq!(text, "1 attack in the last 24 hours\n2 000 gold\n5 elixir");
+        assert_eq!(
+            text,
+            "1 attack in the last 24 hours\n2 000 gold\n5 elixir\n1 in the Builder Base"
+        );
         std::fs::remove_file(file).unwrap();
     }
 

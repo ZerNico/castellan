@@ -6,6 +6,7 @@ use std::io::{self, BufRead, BufReader, Write};
 use std::path::Path;
 use std::sync::Mutex;
 
+use coc_bot::report::Village;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -20,9 +21,12 @@ pub struct Attack {
     /// `None` if the device had no accounts.
     #[schema(required)]
     pub account: Option<String>,
-    pub offered: Loot,
+    pub village: Village,
+    /// `None` in the Builder Base, which doesn't tell.
+    #[schema(required)]
+    pub offered: Option<Loot>,
     pub gained: Loot,
-    /// In percent.
+    /// In percent, up to 200 in the Builder Base.
     pub damage: u32,
     pub seconds: u32,
 }
@@ -111,7 +115,8 @@ mod tests {
             at,
             serial: "a".into(),
             account: None,
-            offered: Loot::default(),
+            village: Village::Home,
+            offered: None,
             gained: Loot::default(),
             damage: 50,
             seconds: 60,

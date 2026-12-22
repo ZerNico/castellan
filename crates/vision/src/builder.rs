@@ -5,6 +5,7 @@ use coc_game::Frame;
 
 use crate::bubbles::fit;
 use crate::lettering::{Lettering, UNITS, gray};
+use crate::plane::Plane;
 use crate::upgrades::{pixel, width};
 
 /// The elixir's picture next to the storage: from the right and the top, in
@@ -17,8 +18,10 @@ const RIM_WIDE: f64 = 48.0;
 const CARD: f64 = 570.0;
 /// The bar over a fighting hero's card, in units.
 const HERO_BAR: f64 = 512.0;
-/// The damage in the result, which is centered: its line and size.
-const TOTAL: (f64, f64) = (297.8, 36.8);
+/// The damage and the gold in the result: their middle, from the screen's, their
+/// lines and sizes.
+const TOTAL: (f64, f64, f64) = (0.0, 297.8, 36.8);
+const GOLD: (f64, f64, f64) = (148.2, 403.3, 14.7);
 /// How well a text has to fit, from -1 to 1.
 const FIT: f32 = 0.75;
 /// The boat's bubble: its size in units and how well it has to fit.
@@ -113,19 +116,42 @@ fn has_bar(frame: &Frame, left: usize, right: usize) -> bool {
     (left..left + (right - left) / 3).filter(filled).count() as f64 > 2.0 * unit
 }
 
-/// The damage on a result, up to 200 for both villages.
-pub fn damage(frame: &Frame, lettering: &Lettering) -> Option<u32> {
-    let unit = frame.height as f64 / UNITS;
+/// How a battle ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Outcome {
+    /// Up to 200, for both villages.
+    pub damage: u32,
+    pub gold: u32,
+}
+
+/// The numbers of a result, once they stopped counting up.
+pub fn outcome(frame: &Frame, lettering: &Lettering) -> Option<Outcome> {
     let gray = gray(frame);
-    let (line, size) = TOTAL;
-    let fits = (0..=200).map(|damage: u32| {
-        let text = format!("{damage}%");
-        let x = frame.width as f64 / 2.0 - width(lettering, &text) * size * unit / 2.0;
+    let damages = (0..=200).map(|damage| (damage, format!("{damage}%")));
+    // It's always thousands.
+    let golds = (0..=999).map(|gold| (gold * 1000, (gold * 1000).to_string()));
+    Some(Outcome {
+        damage: centered(&gray, lettering, TOTAL, damages)?,
+        gold: centered(&gray, lettering, GOLD, golds)?,
+    })
+}
+
+/// Which of some texts is written around a place.
+fn centered(
+    gray: &Plane,
+    lettering: &Lettering,
+    (right, line, size): (f64, f64, f64),
+    texts: impl Iterator<Item = (u32, String)>,
+) -> Option<u32> {
+    let unit = gray.height as f64 / UNITS;
+    let middle = gray.width as f64 / 2.0 + right * unit;
+    let fits = texts.map(|(value, text)| {
+        let x = middle - width(lettering, &text) * size * unit / 2.0;
         let shape = lettering.draw(&text, x, line * unit, size * unit, unit);
-        (shape.best(&gray, (-2, -2), (2, 2)).0, damage)
+        (shape.best(gray, (-2, -2), (2, 2)).0, value)
     });
-    let (fit, damage) = fits.max_by(|a, b| a.0.total_cmp(&b.0))?;
-    (fit > FIT).then_some(damage)
+    let (fit, value) = fits.max_by(|a, b| a.0.total_cmp(&b.0))?;
+    (fit > FIT).then_some(value)
 }
 
 /// Where the bubble over the boat is, in pixels, with the village zoomed out.

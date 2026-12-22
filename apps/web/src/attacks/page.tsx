@@ -24,7 +24,10 @@ export function AttacksPage() {
   const { devices } = useDevice();
   if (!attacks) return null;
   if (!attacks.length) return <p className="py-16 text-center text-muted">No attacks yet</p>;
-  const today = attacks.filter(({ at }) => isToday(at));
+  // The Builder Base has gold of its own, so it's only counted.
+  const home = attacks.filter(({ village }) => village === "home");
+  const today = home.filter(({ at }) => isToday(at));
+  const builder = attacks.filter(({ at, village }) => village === "builder" && isToday(at));
   const { gold, elixir, dark_elixir } = sum(today);
   const damage = today.reduce((all, attack) => all + attack.damage, 0) / today.length;
   return (
@@ -41,10 +44,16 @@ export function AttacksPage() {
             <dd>{today.length}</dd>
             <dt className="text-muted">Damage on average</dt>
             <dd>{today.length ? `${Math.round(damage)}%` : "–"}</dd>
+            {builder.length > 0 && (
+              <>
+                <dt className="text-muted">Builder Base</dt>
+                <dd>{builder.length}</dd>
+              </>
+            )}
           </dl>
         </Card>
         <Card title="Loot per attack">
-          <Bars attacks={attacks.slice(0, BARS).toReversed()} />
+          <Bars attacks={home.slice(0, BARS).toReversed()} />
         </Card>
       </div>
       <ol className="overflow-hidden rounded-xl border border-line bg-card">
@@ -61,13 +70,17 @@ export function AttacksPage() {
 }
 
 function Row({ attack, device }: { attack: Attack; device: string | null }) {
-  const { at, account, gained, damage, seconds } = attack;
+  const { at, village, account, gained, damage, seconds } = attack;
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-3.5 py-2.5 sm:gap-x-5 first:border-0">
       <time className="text-muted sm:w-24">{when(at)}</time>
       <span className="flex flex-1 flex-wrap gap-x-5 gap-y-1 max-sm:order-1 max-sm:basis-full">
         <Amount of="gold" value={gained.gold} />
-        <Amount of="elixir" value={gained.elixir} />
+        {village === "home" ? (
+          <Amount of="elixir" value={gained.elixir} />
+        ) : (
+          <span className="text-muted">Builder Base</span>
+        )}
         {gained.dark_elixir !== null && <Amount of="dark_elixir" value={gained.dark_elixir} />}
       </span>
       {account ? <AccountName id={account} /> : <span className="text-muted">{device}</span>}

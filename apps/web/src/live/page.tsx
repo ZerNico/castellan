@@ -56,7 +56,10 @@ function Choice({ devices }: { devices: Device[] }) {
 
 function Today({ serial }: { serial: string }) {
   const { data } = useQuery(attacksOptions());
-  const attacks = data?.filter((attack) => attack.serial === serial && isToday(attack.at)) ?? [];
+  const attacks =
+    data?.filter(
+      ({ at, village, serial: on }) => on === serial && village === "home" && isToday(at),
+    ) ?? [];
   const { gold, elixir, dark_elixir } = sum(attacks);
   const last = attacks[0];
   return (

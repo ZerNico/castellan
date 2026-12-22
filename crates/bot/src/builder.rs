@@ -3,12 +3,12 @@
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
-use coc_vision::builder::{self, Card, State};
-use coc_vision::{Resource, Word};
+use coc_vision::builder::{self, Card, Outcome, State};
+use coc_vision::{Loot, Resource, Word};
 use humantouch::Point;
 
 use crate::config::Builder;
-use crate::report::Doing;
+use crate::report::{Attack, Doing, Event, Village};
 use crate::screen::Screen;
 use crate::view::View;
 
@@ -180,10 +180,24 @@ impl Screen {
                     // The numbers count up.
                     self.pause(2.5, 4.0).await;
                     let frame = self.device.frame().await?;
-                    let damage = builder::damage(&frame, &self.known.lettering);
-                    let damage = damage.map_or("?".into(), |damage| damage.to_string());
-                    let seconds = start.elapsed().as_secs();
-                    self.log(format!("Builder Base: {damage}% in {seconds} s"));
+                    let seconds = start.elapsed().as_secs() as u32;
+                    match builder::outcome(&frame, &self.known.lettering) {
+                        Some(Outcome { damage, gold }) => {
+                            self.log(format!("Got {gold} gold, {damage}% in {seconds} s"));
+                            self.report(Event::Attacked(Attack {
+                                village: Village::Builder,
+                                offered: None,
+                                gained: Loot {
+                                    gold,
+                                    elixir: 0,
+                                    dark_elixir: None,
+                                },
+                                damage,
+                                seconds,
+                            }));
+                        }
+                        None => self.log("Can't read the result"),
+                    }
                     self.go(&look, Word::Return).await?;
                 }
                 View::Battle | View::Unknown => {

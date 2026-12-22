@@ -5,7 +5,7 @@ use std::path::Path;
 use coc_bot::known;
 use coc_bot::view::View;
 use coc_game::Frame;
-use coc_vision::builder::{self, State};
+use coc_vision::builder::{self, Outcome, State};
 use coc_vision::{Lettering, Resource, Words};
 
 fn read(path: &Path) -> Frame {
@@ -90,8 +90,10 @@ fn reads_the_builder_base() {
     ] {
         assert!(builder::cards(&open(file)).is_empty(), "{file}");
     }
-    let result = open("builder/result");
-    assert_eq!(builder::damage(&result, &lettering), Some(200));
+    for (file, damage, gold) in [("result", 200, 186_000), ("result-54", 54, 76_000)] {
+        let outcome = builder::outcome(&open(&format!("builder/{file}")), &lettering);
+        assert_eq!(outcome, Some(Outcome { damage, gold }), "{file}");
+    }
 
     let near = |found: Option<(f64, f64)>, x: f64, y: f64| {
         found.is_some_and(|(fx, fy)| (fx - x).hypot(fy - y) < 6.0)
