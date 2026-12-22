@@ -1,8 +1,11 @@
 //! What the bot has to know before it can play: the game's font, tables and
 //! unit pictures, and the detector with its list of buildings.
 
-use std::collections::HashMap;
-use std::path::Path;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use utoipa::ToSchema;
 
 use coc_assets::tables;
 use coc_vision::upgrades::List;
@@ -168,11 +171,7 @@ pub fn units(assets: &Path) -> Result<Units, Error> {
 
 /// What can be upgraded in the home village, as the game writes it in English.
 pub fn upgrades(assets: &Path, list: List) -> Result<Vec<String>, Error> {
-    let texts = std::fs::read(assets.join("tables/localization/texts.csv"))?;
-    let texts = tables::rows(&texts).map_err(|e| e.to_string())?;
-    let text =
-        |row: &HashMap<String, String>| Some((row.get("TID")?.clone(), row.get("EN")?.clone()));
-    let texts: HashMap<String, String> = texts.iter().filter_map(text).collect();
+    let texts = texts(assets)?;
     let files: &[&str] = match list {
         List::Buildings => &["buildings", "traps", "heroes"],
         List::Army => &["characters", "spells"],
@@ -190,6 +189,132 @@ pub fn upgrades(assets: &Path, list: List) -> Result<Vec<String>, Error> {
         }
     }
     Ok(names)
+}
+
+/// A unit the player can train, for choosing it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Unit {
+    /// Its name in the game's tables, which configs use.
+    pub name: String,
+    /// How the game writes it.
+    pub label: String,
+    pub group: Group,
+}
+
+/// What a config can name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Choices {
+    pub units: Vec<Unit>,
+    /// Buildings, traps and heroes, for builders.
+    pub buildings: Vec<String>,
+    /// Troops, spells and sieges, for the laboratory.
+    pub army: Vec<String>,
+}
+
+pub fn choices(assets: &Path) -> Result<Choices, Error> {
+    let texts = texts(assets)?;
+    let groups = groups(assets)?;
+    let is = |row: &HashMap<String, String>, key: &str| {
+        row.get(key).is_some_and(|v| v.eq_ignore_ascii_case("true"))
+    };
+    let home = |row: &HashMap<String, String>| {
+        row.get("VillageType")
+            .is_none_or(|v| v.is_empty() || v == "0")
+    };
+    let label = |row: &HashMap<String, String>| texts.get(row.get("TID")?).cloned();
+    let mut units: Vec<Unit> = Vec::new();
+    let mut army: Vec<String> = Vec::new();
+    for row in table(assets, "characters")? {
+        let from = row.get("ProductionBuilding").map_or("", String::as_str);
+        let real = ["Barracks", "Dark Barracks", "Siege Workshop"].contains(&from)
+            && row
+                .get("BarrackLevel")
+                .is_some_and(|v| !v.is_empty() && v != "0")
+            && !is(&row, "DisableProduction")
+            && !is(&row, "EnabledByCalendar");
+        let (Some(name), Some(label)) = (row.get("Name"), label(&row)) else {
+            continue;
+        };
+        let known = units.iter().any(|unit| unit.label == label);
+        if let Some(group) = groups.get(name).filter(|_| real && home(&row) && !known) {
+            // Super troops follow their normal ones.
+            if !is(&row, "EnabledBySuperLicence") {
+                army.push(label.clone());
+            }
+            units.push(Unit {
+                name: name.clone(),
+                label,
+                group: *group,
+            });
+        }
+    }
+    for row in table(assets, "heroes")? {
+        // Every level has a row.
+        if let (Some(name), Some(label), true) = (row.get("Name"), label(&row), home(&row))
+            && !units.iter().any(|unit| unit.name == *name)
+        {
+            units.push(Unit {
+                name: name.clone(),
+                label,
+                group: Group::Heroes,
+            });
+        }
+    }
+    for row in table(assets, "spells")? {
+        let brewed = row
+            .get("SpellForgeLevel")
+            .is_some_and(|v| !v.is_empty() && v != "0");
+        let off = is(&row, "DisableProduction") || is(&row, "EnabledByCalendar");
+        if let Some(label) = label(&row).filter(|l| brewed && !off && !army.contains(l)) {
+            army.push(label);
+        }
+    }
+    // What a Town Hall allows are the real ones.
+    let halls = table(assets, "townhall_levels")?;
+    // Rows leave out what isn't there yet, the last one has the most.
+    let real: HashSet<&String> = halls.iter().flat_map(|row| row.keys()).collect();
+    let mut buildings: Vec<String> = Vec::new();
+    for file in ["buildings", "traps", "heroes"] {
+        for row in table(assets, file)? {
+            let allowed =
+                file == "heroes" || row.get("Name").is_some_and(|name| real.contains(name));
+            if let Some(label) =
+                label(&row).filter(|l| allowed && home(&row) && !buildings.contains(l))
+            {
+                buildings.push(label);
+            }
+        }
+    }
+    Ok(Choices {
+        units,
+        buildings,
+        army,
+    })
+}
+
+fn texts(assets: &Path) -> Result<HashMap<String, String>, Error> {
+    let texts = std::fs::read(assets.join("tables/localization/texts.csv"))?;
+    let texts = tables::rows(&texts).map_err(|e| e.to_string())?;
+    let text =
+        |row: &HashMap<String, String>| Some((row.get("TID")?.clone(), row.get("EN")?.clone()));
+    Ok(texts.iter().filter_map(text).collect())
+}
+
+/// Where units' icons are, by their names in the game's tables.
+pub fn icons(assets: &Path) -> Result<HashMap<String, PathBuf>, Error> {
+    let folder = assets.join("hud/icons");
+    let exports = exports(&folder)?;
+    let mut out = HashMap::new();
+    for file in ["characters", "heroes"] {
+        for row in table(assets, file)? {
+            let icon = row.get("IconExportName").and_then(|icon| exports.get(icon));
+            if let (Some(name), Some(icon)) = (row.get("Name"), icon) {
+                out.entry(name.clone())
+                    .or_insert_with(|| folder.join(&icon.file));
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// What every unit is for, by its name.

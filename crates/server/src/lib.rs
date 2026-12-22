@@ -1,8 +1,10 @@
 //! The bot's server: runs a bot per device and serves the API and the web UI.
 //!
-//! It has no login yet, so it only answers this computer.
+//! With a password it can be used from other devices, too. Without one it only
+//! answers this computer.
 
 pub mod api;
+mod auth;
 mod fleet;
 mod guard;
 mod live;
@@ -10,28 +12,51 @@ mod mp4;
 mod store;
 mod ui;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::{Router, middleware};
+use coc_bot::known::{self, Choices};
 use coc_device::Server as Adb;
 
+use crate::auth::Auth;
 use crate::fleet::Fleet;
 use crate::store::Store;
 
 pub struct App {
     pub(crate) fleet: Fleet,
-    pub(crate) store: Store,
+    pub(crate) store: Arc<Store>,
+    pub(crate) auth: Auth,
+    pub(crate) choices: Choices,
+    /// Units' icons by their names in the game's tables.
+    pub(crate) icons: HashMap<String, PathBuf>,
 }
 
-/// `data` has what the bot needs to know, `own` is where the server saves.
-pub fn router(adb: Adb, data: PathBuf, own: PathBuf) -> std::io::Result<Router> {
-    let store = Store::open(own)?;
-    let fleet = Fleet::new(adb, data, store.watch());
-    let app = Arc::new(App { fleet, store });
+type Error = Box<dyn std::error::Error + Send + Sync>;
+
+pub struct Config {
+    pub adb: Adb,
+    /// What the bot needs to know.
+    pub data: PathBuf,
+    /// Where the server saves.
+    pub own: PathBuf,
+    pub password: Option<String>,
+}
+
+pub fn router(config: Config) -> Result<Router, Error> {
+    let store = Arc::new(Store::open(config.own)?);
+    let assets = config.data.join("assets");
+    let app = Arc::new(App {
+        auth: Auth::new(store.key()?, config.password),
+        choices: known::choices(&assets)?,
+        icons: known::icons(&assets)?,
+        fleet: Fleet::new(config.adb, config.data, store.clone()),
+        store,
+    });
     let (routes, _) = api::routes().split_for_parts();
     Ok(routes
-        .with_state(app)
+        .with_state(app.clone())
         .fallback(ui::serve)
-        .layer(middleware::from_fn(guard::own_page)))
+        .layer(middleware::from_fn_with_state(app, guard::check)))
 }

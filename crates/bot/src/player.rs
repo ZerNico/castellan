@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use coc_device::{Device, Server};
+use coc_game::Frame;
 use coc_vision::upgrades::List;
 
 use crate::config::Config;
@@ -45,6 +46,15 @@ impl Player {
                 rng: Rng::new(seed),
             },
         })
+    }
+
+    /// See `Screen::accounts` and `Screen::switch_to`.
+    pub async fn accounts(&mut self) -> Result<Vec<Frame>, Error> {
+        Ok(self.farm.screen.accounts().await?)
+    }
+
+    pub async fn switch_to(&mut self, account: &Frame) -> Result<(), Error> {
+        Ok(self.farm.screen.switch_to(account).await?)
     }
 
     /// Collects, upgrades and researches, as far as the config says so.

@@ -27,6 +27,7 @@ pub mod rng;
 pub mod run;
 pub mod screen;
 pub mod sim;
+pub mod switch;
 pub mod view;
 pub mod village;
 pub mod vision;

@@ -1,5 +1,6 @@
 //! From a frame to facts about it. Nothing in here waits, remembers or does I/O.
 
+pub mod accounts;
 pub mod base;
 pub mod bubbles;
 pub mod cards;

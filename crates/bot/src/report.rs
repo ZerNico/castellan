@@ -11,6 +11,7 @@ pub enum Doing {
     Upgrading,
     Searching,
     Attacking,
+    Switching,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

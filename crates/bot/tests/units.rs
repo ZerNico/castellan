@@ -113,3 +113,36 @@ fn names_every_unit() {
         assert_eq!(names, BAR[first..first + names.len()], "{file}");
     }
 }
+
+#[test]
+fn offers_what_players_have() {
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/assets");
+    if !assets.exists() {
+        return;
+    }
+    let choices = known::choices(&assets).unwrap();
+    assert_eq!(
+        choices
+            .units
+            .iter()
+            .filter(|u| u.group == Group::Heroes)
+            .count(),
+        6
+    );
+    let units: Vec<_> = choices
+        .units
+        .iter()
+        .map(|unit| unit.name.as_str())
+        .collect();
+    for name in ["PEKKA", "Super Giant", "Stone Slammer", "Royal Champion"] {
+        assert!(units.contains(&name), "{name}");
+    }
+    for name in ["Golemite", "Prototype3", "BB Bomber", "Defensive Ice Golem"] {
+        assert!(!units.contains(&name), "{name}");
+    }
+    assert!(
+        choices.army.contains(&"Rage Spell".into()) && choices.buildings.contains(&"X-Bow".into())
+    );
+    let icons = known::icons(&assets).unwrap();
+    assert!(units.iter().all(|name| icons[*name].exists()));
+}

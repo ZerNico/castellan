@@ -1,7 +1,8 @@
 //! Runs the server without a window.
 //!
-//! - `COC_BIND`: address to listen on, `127.0.0.1:7450` by default. Has to be
-//!   this computer, because there's no login yet.
+//! - `COC_BIND`: address to listen on, `127.0.0.1:7450` by default. With
+//!   `0.0.0.0:7450` other devices can use it.
+//! - `COC_PASSWORD`: to log in with. Has to be there if others can reach it.
 //! - `COC_DATA`: assets, models and the like, `data` by default. Settings are
 //!   saved in `app` in there.
 //!
@@ -12,6 +13,7 @@ use std::path::PathBuf;
 use std::future::IntoFuture;
 
 use coc_device::Server as Adb;
+use coc_server::Config;
 use tokio::net::TcpListener;
 
 #[tokio::main]
@@ -24,11 +26,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let data = PathBuf::from(env("COC_DATA", "data"));
     let listener = TcpListener::bind(env("COC_BIND", "127.0.0.1:7450")).await?;
     let address = listener.local_addr()?;
-    if !address.ip().is_loopback() {
-        return Err(format!("{address} can be reached by others, and there's no login yet").into());
+    let password = std::env::var("COC_PASSWORD").ok().filter(|p| !p.is_empty());
+    if !address.ip().is_loopback() && password.is_none() {
+        return Err(format!("set COC_PASSWORD, others can reach {address}").into());
     }
-    let own = data.join("app");
-    let router = coc_server::router(Adb::new(None), data, own)?;
+    let router = coc_server::router(Config {
+        adb: Adb::new(None),
+        own: data.join("app"),
+        data,
+        password,
+    })?;
     println!("http://{address}");
     // Streams stay open for as long as someone looks, so it doesn't wait for them.
     tokio::select! {

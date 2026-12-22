@@ -1,22 +1,25 @@
 //! The API. The web UI's client is generated from what's described here.
 
 use std::convert::Infallible;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Path, State as Shared, WebSocketUpgrade};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::sse::{Event as Message, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use coc_bot::config::Config;
+use coc_bot::known::Choices;
 use coc_bot::report::Doing;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream, StreamExt};
 use utoipa::{OpenApi, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use crate::store::{self, Named, Refused, Settings, Setup};
 use crate::{App, live};
 
 #[derive(OpenApi)]
@@ -32,9 +35,17 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(start))
         .routes(routes!(stop))
         .routes(routes!(log))
-        .routes(routes!(config, save_config))
+        .routes(routes!(find_accounts))
+        .routes(routes!(save_setup))
+        .routes(routes!(settings))
+        .routes(routes!(add_config))
+        .routes(routes!(save_config, remove_config))
+        .routes(routes!(choices))
+        .routes(routes!(session, login))
         .route("/api/events", axum::routing::get(events))
         .route("/api/devices/{serial}/live", axum::routing::get(watch))
+        .route("/api/accounts/{id}/picture", axum::routing::get(picture))
+        .route("/api/units/{name}/icon", axum::routing::get(icon))
 }
 
 /// The API's description as OpenAPI JSON.
@@ -64,12 +75,15 @@ pub struct Device {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, ToSchema)]
 pub struct Bot {
     pub state: State,
+    /// Whose village it plays, if there are accounts.
+    #[schema(required)]
+    pub account: Option<String>,
     #[schema(required)]
     pub doing: Option<Doing>,
     /// What went wrong last, if it hasn't played since.
     #[schema(required)]
     pub problem: Option<String>,
-    pub session: Session,
+    pub stats: Stats,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, ToSchema)]
@@ -78,6 +92,8 @@ pub enum State {
     #[default]
     Stopped,
     Starting,
+    /// Looks up the accounts.
+    Looking,
     Playing,
     /// Tries again soon.
     Waiting,
@@ -85,7 +101,7 @@ pub enum State {
 
 /// Since the server started.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, ToSchema)]
-pub struct Session {
+pub struct Stats {
     pub attacks: u32,
     /// What the attacked bases offered, together.
     pub gold: u64,
@@ -122,6 +138,15 @@ pub struct Problem {
 }
 
 pub(crate) struct Failure(StatusCode, String);
+
+impl From<Refused> for Failure {
+    fn from(refused: Refused) -> Self {
+        match refused {
+            Refused::Wrong(why) => Self(StatusCode::UNPROCESSABLE_ENTITY, why),
+            Refused::Lost(e) => Self(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+        }
+    }
+}
 
 impl IntoResponse for Failure {
     fn into_response(self) -> Response {
@@ -183,21 +208,195 @@ async fn log(Shared(app): Shared<Arc<App>>, Path(serial): Path<String>) -> Json<
     Json(app.fleet.log(&serial))
 }
 
-#[utoipa::path(get, path = "/api/config", responses((status = 200, body = Config)))]
-async fn config(Shared(app): Shared<Arc<App>>) -> Json<Config> {
-    Json(app.store.config())
+/// Looks up the accounts that are signed in on a device, and adds new ones to its
+/// setup, switched off. Takes some seconds.
+#[utoipa::path(post, path = "/api/devices/{serial}/accounts/find",
+    params(("serial" = String, Path)), responses((status = 200, body = Setup),
+    (status = 409, body = Problem), (status = 502, body = Problem)))]
+async fn find_accounts(
+    Shared(app): Shared<Arc<App>>,
+    Path(serial): Path<String>,
+) -> Result<Json<Setup>, Failure> {
+    // On a thread of its own, because it calculates a lot in between.
+    let runtime = tokio::runtime::Handle::current();
+    let (own, device) = (app.clone(), serial.clone());
+    let look = move || runtime.block_on(own.fleet.find_accounts(&device));
+    let found = tokio::task::spawn_blocking(look).await;
+    let found = found.map_err(|e| Failure(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    match found {
+        Ok(true) => Ok(Json(app.store.settings().setup(&serial))),
+        Ok(false) => Err(Failure(StatusCode::CONFLICT, "Stop the bot first".into())),
+        Err(e) => Err(Failure(StatusCode::BAD_GATEWAY, e.to_string())),
+    }
 }
 
-/// Replaces the config. Bots follow it from their next round on.
-#[utoipa::path(put, path = "/api/config", request_body = Config, responses(
-    (status = 204), (status = 500, body = Problem)))]
+/// Replaces a device's setup. Accounts can be moved and left out, but not added.
+#[utoipa::path(put, path = "/api/devices/{serial}/setup",
+    params(("serial" = String, Path)), request_body = Setup, responses(
+    (status = 200, body = Settings), (status = 422, body = Problem)))]
+async fn save_setup(
+    Shared(app): Shared<Arc<App>>,
+    Path(serial): Path<String>,
+    Json(setup): Json<Setup>,
+) -> Result<Json<Settings>, Failure> {
+    app.store.change(|settings| {
+        let known = settings.setup(&serial).accounts;
+        let mut ids: Vec<_> = setup.accounts.iter().map(|account| &account.id).collect();
+        ids.sort();
+        ids.dedup();
+        let all_known = ids
+            .iter()
+            .all(|id| known.iter().any(|account| account.id == **id));
+        if !all_known || ids.len() != setup.accounts.len() {
+            return Err(Refused::Wrong("There's an account that isn't known".into()));
+        }
+        settings.devices.insert(serial, setup);
+        Ok(())
+    })?;
+    Ok(Json(app.store.settings()))
+}
+
+/// All configs and how devices use them.
+#[utoipa::path(get, path = "/api/settings", responses((status = 200, body = Settings)))]
+async fn settings(Shared(app): Shared<Arc<App>>) -> Json<Settings> {
+    Json(app.store.settings())
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, ToSchema)]
+pub struct NewConfig {
+    pub name: String,
+    /// The config it starts as a copy of. `None` starts with the defaults.
+    #[schema(required)]
+    pub copy: Option<String>,
+}
+
+#[utoipa::path(post, path = "/api/configs", request_body = NewConfig, responses(
+    (status = 200, body = Named), (status = 422, body = Problem)))]
+async fn add_config(
+    Shared(app): Shared<Arc<App>>,
+    Json(NewConfig { name, copy }): Json<NewConfig>,
+) -> Result<Json<Named>, Failure> {
+    let named = app.store.change(|settings| {
+        let named = Named {
+            id: store::id(),
+            name,
+            config: match &copy {
+                Some(_) => settings.config(copy.as_ref()).clone(),
+                None => Config::default(),
+            },
+        };
+        settings.configs.push(named.clone());
+        Ok(named)
+    })?;
+    Ok(Json(named))
+}
+
+/// What a config is changed to.
+#[derive(Clone, Debug, PartialEq, Deserialize, ToSchema)]
+pub struct Change {
+    pub name: String,
+    pub config: Config,
+}
+
+/// Replaces a config. Bots follow it from their next round on.
+#[utoipa::path(put, path = "/api/configs/{id}", params(("id" = String, Path)),
+    request_body = Change, responses((status = 200, body = Settings),
+    (status = 404, body = Problem), (status = 422, body = Problem)))]
 async fn save_config(
     Shared(app): Shared<Arc<App>>,
-    Json(config): Json<Config>,
-) -> Result<StatusCode, Failure> {
-    let saved = app.store.save(config);
-    saved.map_err(|e| Failure(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-    Ok(StatusCode::NO_CONTENT)
+    Path(id): Path<String>,
+    Json(Change { name, config }): Json<Change>,
+) -> Result<Json<Settings>, Failure> {
+    let found = app.store.change(|settings| {
+        let named = settings.configs.iter_mut().find(|named| named.id == id);
+        let found = named.is_some();
+        if let Some(named) = named {
+            (named.name, named.config) = (name, config);
+        }
+        Ok(found)
+    })?;
+    if !found {
+        return Err(Failure(StatusCode::NOT_FOUND, "No such config".into()));
+    }
+    Ok(Json(app.store.settings()))
+}
+
+/// Removes a config that nothing uses.
+#[utoipa::path(delete, path = "/api/configs/{id}", params(("id" = String, Path)), responses(
+    (status = 200, body = Settings), (status = 422, body = Problem)))]
+async fn remove_config(
+    Shared(app): Shared<Arc<App>>,
+    Path(id): Path<String>,
+) -> Result<Json<Settings>, Failure> {
+    app.store.change(|settings| {
+        settings.configs.retain(|named| named.id != id);
+        Ok(())
+    })?;
+    Ok(Json(app.store.settings()))
+}
+
+/// What configs can name.
+#[utoipa::path(get, path = "/api/choices", responses((status = 200, body = Choices)))]
+async fn choices(Shared(app): Shared<Arc<App>>) -> Json<Choices> {
+    Json(app.choices.clone())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Session {
+    /// Log in first.
+    Out,
+    In,
+}
+
+/// Whether the API can be used.
+#[utoipa::path(get, path = "/api/session", responses((status = 200, body = Session)))]
+async fn session(Shared(app): Shared<Arc<App>>, headers: HeaderMap) -> Json<Session> {
+    let allowed = app.auth.allows(&headers);
+    Json(if allowed { Session::In } else { Session::Out })
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct Login {
+    pub password: String,
+}
+
+/// Logs in with a cookie.
+#[utoipa::path(post, path = "/api/session", request_body = Login, responses(
+    (status = 204), (status = 401, body = Problem)))]
+async fn login(
+    Shared(app): Shared<Arc<App>>,
+    headers: HeaderMap,
+    Json(login): Json<Login>,
+) -> Result<Response, Failure> {
+    let cookie = app.auth.login(&login.password, &headers).await;
+    let wrong = || Failure(StatusCode::UNAUTHORIZED, "Wrong password".into());
+    let cookie = cookie.ok_or_else(wrong)?;
+    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response())
+}
+
+/// What an account looks like in the game's list.
+async fn picture(Shared(app): Shared<Arc<App>>, Path(id): Path<String>) -> Response {
+    let settings = app.store.settings();
+    let mut accounts = settings.devices.values().flat_map(|setup| &setup.accounts);
+    let known = accounts.any(|account| account.id == id);
+    png(known.then(|| app.store.picture_file(&id)))
+}
+
+async fn icon(Shared(app): Shared<Arc<App>>, Path(name): Path<String>) -> Response {
+    png(app.icons.get(&name).cloned())
+}
+
+fn png(file: Option<PathBuf>) -> Response {
+    match file.and_then(|file| std::fs::read(file).ok()) {
+        Some(data) => {
+            let kind = (header::CONTENT_TYPE, "image/png");
+            // They don't change under the same name, or hardly ever.
+            let keep = (header::CACHE_CONTROL, "private, max-age=86400");
+            ([kind, keep], data).into_response()
+        }
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 /// Sends an `Event` whenever something changes.

@@ -9,9 +9,15 @@ publish.workspace = true
 axum.workspace = true
 coc-bot.workspace = true
 coc-device.workspace = true
+coc-game.workspace = true
+coc-vision.workspace = true
+getrandom.workspace = true
+hmac.workspace = true
+png.workspace = true
 rust-embed.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "sync"] }
 tokio-stream.workspace = true
 utoipa.workspace = true
