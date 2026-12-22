@@ -25,25 +25,30 @@ pub struct Loot {
     pub elixir: u32,
 }
 
-/// Where the first digits of gold and elixir are while scouting.
-const GOLD: Field = Field {
-    x: 60.4,
-    baseline: 92.8,
-    size: 14.0,
-    from_right: false,
-};
-const ELIXIR: Field = Field {
-    x: 59.4,
-    baseline: 128.8,
-    ..GOLD
-};
+/// Where the first digits of gold and elixir are while scouting, normally and
+/// when an event multiplies the loot, which makes the numbers yellow, too.
+const LOOT: [[Field; 2]; 2] = [
+    [loot(60.4, 92.8), loot(59.4, 128.8)],
+    [loot(59.3, 98.0), loot(58.6, 134.1)],
+];
+
+const fn loot(x: f64, baseline: f64) -> Field {
+    Field {
+        x,
+        baseline,
+        size: 14.0,
+        from_right: false,
+    }
+}
 
 impl Lettering {
     /// The loot on a gray picture of a scouted base, once the clouds are thin enough.
     pub fn loot(&self, gray: &Plane) -> Option<Loot> {
-        Some(Loot {
-            gold: self.number(gray, GOLD)?,
-            elixir: self.number(gray, ELIXIR)?,
+        LOOT.iter().find_map(|[gold, elixir]| {
+            Some(Loot {
+                gold: self.number(gray, *gold)?,
+                elixir: self.number(gray, *elixir)?,
+            })
         })
     }
 

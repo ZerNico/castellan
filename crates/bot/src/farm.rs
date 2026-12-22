@@ -41,6 +41,8 @@ impl Farm {
         self.home().await?;
         self.screen.zoom_out().await?;
         let (mut seen, mut last) = (0, None);
+        // Since when the loot can't be read.
+        let mut unread = None;
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(180) {
             let look = self.screen.look().await?;
@@ -53,9 +55,16 @@ impl Farm {
                     let loot = self.screen.known.lettering.loot(&gray(&look.frame));
                     if loot.is_none() || loot != last {
                         last = loot;
+                        let since = *unread.get_or_insert_with(Instant::now);
+                        if since.elapsed() > PATIENCE {
+                            println!("can't read the loot, next one");
+                            self.go(&look, Word::Next).await?;
+                            (unread, last) = (None, None);
+                        }
                         continue;
                     }
                     let Some(loot) = loot else { continue };
+                    unread = None;
                     seen += 1;
                     println!("base {seen}: {} gold, {} elixir", loot.gold, loot.elixir);
                     if loot.gold + loot.elixir >= self.least && self.attack().await? {
