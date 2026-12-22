@@ -1,0 +1,136 @@
+//! Finds buttons by the word on them. Their pictures change with levels,
+//! events and seasons, the words don't.
+
+use coc_game::Frame;
+
+use crate::lettering::{Lettering, Shape, UNITS, gray};
+
+/// How well a word has to fit, from -1 to 1.
+const FIT: f32 = 0.75;
+/// Letters darker than this are behind a window. In front they're nearly white.
+const LIT: f32 = 170.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Word {
+    Battle,
+    Build,
+    FindMatch,
+    Attack,
+    Next,
+    EndBattle,
+    Surrender,
+    /// The first line of "Return Home" after a battle.
+    Return,
+    Settings,
+    Close,
+    Claim,
+    Yes,
+    Skip,
+    Okay,
+}
+
+/// What's written, in which sizes, and where on the screen its middle can be:
+/// left, top, right and bottom as parts of it.
+type Look = (Word, &'static str, &'static [f64], [f64; 4]);
+
+const LOOKS: [Look; 14] = [
+    (Word::Battle, "Battle", &[15.0], [0.0, 0.88, 0.2, 1.0]),
+    (Word::Build, "Build", &[15.0], [0.8, 0.88, 1.0, 1.0]),
+    (
+        Word::FindMatch,
+        "Find a Match",
+        &[17.0],
+        [0.0, 0.6, 0.5, 0.95],
+    ),
+    (Word::Attack, "Attack!", &[18.0], [0.7, 0.8, 1.0, 1.0]),
+    (Word::Next, "Next", &[20.5], [0.75, 0.6, 1.0, 0.8]),
+    (
+        Word::EndBattle,
+        "End Battle",
+        &[13.5],
+        [0.0, 0.68, 0.2, 0.8],
+    ),
+    (Word::Surrender, "Surrender", &[13.0], [0.0, 0.68, 0.2, 0.8]),
+    (Word::Return, "Return", &[14.0], [0.35, 0.78, 0.65, 0.92]),
+    (Word::Settings, "Settings", &[13.5], [0.4, 0.0, 1.0, 0.15]),
+    (Word::Close, "X", &[17.0, 19.0, 21.0], [0.6, 0.0, 1.0, 0.25]),
+    (Word::Claim, "Claim", &[15.5], [0.35, 0.65, 0.7, 0.95]),
+    (Word::Yes, "Yes", &[22.0], [0.45, 0.5, 0.75, 0.8]),
+    (Word::Skip, "Skip", &[14.0], [0.85, 0.82, 1.0, 0.97]),
+    (Word::Okay, "Okay", &[16.0], [0.3, 0.6, 0.7, 1.0]),
+];
+
+/// A word on the screen.
+#[derive(Clone, Copy, Debug)]
+pub struct Seen {
+    pub word: Word,
+    /// Its middle, in pixels.
+    pub at: (i64, i64),
+    pub fit: f32,
+    /// Whether it's in front. Otherwise a window is open over it.
+    pub lit: bool,
+}
+
+struct Drawn {
+    word: Word,
+    area: [f64; 4],
+    /// Drawn around (0, 0).
+    shape: Shape,
+}
+
+/// All words, drawn for one screen size.
+pub struct Words {
+    height: usize,
+    all: Vec<Drawn>,
+}
+
+impl Words {
+    pub fn new(lettering: &Lettering, height: usize) -> Self {
+        let pixel = height as f64 / UNITS;
+        let draw = |(word, text, sizes, area): Look| {
+            sizes.iter().map(move |size| {
+                let size = size * pixel;
+                let long: f64 = text.chars().map(|c| lettering.advance(c)).sum();
+                let (x, y) = (-long * size / 2.0, size * 0.36);
+                let shape = lettering.draw(text, x, y, size, pixel);
+                Drawn { word, area, shape }
+            })
+        };
+        let all = LOOKS.into_iter().flat_map(draw).collect();
+        Self { height, all }
+    }
+
+    /// Every word on the screen.
+    ///
+    /// # Panics
+    /// If the frame has another height than the words were drawn for.
+    pub fn find(&self, frame: &Frame) -> Vec<Seen> {
+        assert_eq!(frame.height, self.height, "words for another screen");
+        let gray = gray(frame);
+        let mut out: Vec<Seen> = Vec::new();
+        for Drawn { word, area, shape } in &self.all {
+            let at = |x: f64, y: f64| {
+                let (w, h) = (frame.width as f64, frame.height as f64);
+                ((x * w) as i64, (y * h) as i64)
+            };
+            let [x0, y0, x1, y1] = *area;
+            let (fit, x, y) = shape.best(&gray, at(x0, y0), at(x1, y1));
+            if fit < FIT {
+                continue;
+            }
+            let seen = Seen {
+                word: *word,
+                at: (x, y),
+                fit,
+                lit: shape.brightness(&gray, x, y) > LIT,
+            };
+            // Some words come in several sizes. The best one counts.
+            match out.iter_mut().find(|o| o.word == *word) {
+                Some(other) if other.fit >= fit => {}
+                Some(other) => *other = seen,
+                None => out.push(seen),
+            }
+        }
+        out
+    }
+}

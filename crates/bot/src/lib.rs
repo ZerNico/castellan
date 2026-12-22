@@ -13,6 +13,7 @@ pub mod frame;
 pub mod geom;
 pub mod gesture;
 pub mod layout;
+pub mod plan;
 pub mod rng;
 pub mod run;
 pub mod sim;

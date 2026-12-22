@@ -1,0 +1,24 @@
+//! From a frame to facts about it. Nothing in here waits, remembers or does I/O.
+
+pub mod base;
+pub mod cards;
+mod cut;
+pub mod detector;
+pub mod grid;
+mod lab;
+pub mod lettering;
+pub mod line;
+pub mod numbers;
+mod plane;
+mod resize;
+pub mod words;
+pub mod zone;
+
+pub use base::{Base, Kind};
+pub use cards::Card;
+pub use detector::{Detector, Found};
+pub use grid::Footprint;
+pub use lettering::{Lettering, gray};
+pub use numbers::Field;
+pub use words::{Seen, Word, Words};
+pub use zone::{Ground, Zone};

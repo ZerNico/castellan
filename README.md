@@ -4,28 +4,35 @@ A Clash of Clans bot that plays through the screen: it reads frames, finds build
 
 ## Layout
 
-- `crates/bot`: camera tracking and navigation, plus a simulator to test them offline.
+The Python prototype is being replaced by Rust, see `docs/design.md`.
+
+- `crates/game`: what the others share, like frames, the tile grid and buildings.
+- `crates/vision`: from a frame to facts: buildings (`detector`), the tile grid, where troops can't land (`zone`), numbers, buttons (`words`) and troop cards.
+- `crates/device`: screenshots, touches and apps on an Android device, through adb.
+- `crates/bot`: plans attacks (`plan`). Also camera tracking and navigation, plus a simulator to test them offline.
 - `crates/humantouch`: human-like taps, drags and pinches from a fitted profile.
 - `crates/touchd`: runs on the Android device and plays gestures on its touchscreen. It uses the existing one where it may, and creates one otherwise.
 - `crates/assets`: downloads the game's files and exports the sprites training needs.
 - `crates/battle`: simulates attacks offline to test plans, see `docs/battle.md`.
-- `training/`: the village generator (`gen/`), the building detector (`detect.py`, trained by `to_coco.py` and `train.py`, scored by `score.py`), and `verify.py`, which reads levels and walls by comparing the game's own sprites.
-- `prototype/`: the current Python loop. `zone.py` maps where troops can't be placed, `attack.py` plans a farming attack, `loop.py` collects, scouts and attacks. It moves into the Rust crates once its behavior settles.
+- `training/`: the village generator (`gen/`), the building detector (`detect.py`, trained by `to_coco.py` and `train.py`, scored by `score.py`, made small by `export.py`), and `verify.py`, which reads levels and walls by comparing the game's own sprites.
+- `prototype/`: the current Python loop. `zone.py` maps where troops can't be placed, `attack.py` plans a farming attack, `loop.py` collects, scouts and attacks.
 - `tools/record-touches.sh`: records real touches from a phone to fit a `humantouch` profile.
-- `data/`: everything downloaded, generated or recorded. Not in git. Set `COC_DATA` to keep it elsewhere.
+- `data/`: everything downloaded, generated or recorded. Not in git, so tests on real screenshots are skipped without it. Set `COC_DATA` to keep it elsewhere.
 
 ## Commands
 
 - `cargo test --workspace`: all Rust tests.
 - `cargo build --release -p touchd --target aarch64-unknown-linux-musl`: `touchd` for ARM devices (`x86_64-unknown-linux-musl` for Intel ones).
+- `cargo run --release -p coc-device --example device -- list`: devices adb knows. With a serial it also takes screenshots and taps.
 - `cargo run -p coc-bot --bin sim`: simulator runs, replay them in `crates/bot/viewer.html`.
 
 From `training/`, with `uv run`:
 
-- `python -m gen.models`: draws the 3D Guardians as sprites. Once after `coc-assets setup`.
+- `python -m gen.models`: draws the 3D Guardians and heroes as sprites. Once after `coc-assets setup`.
 - `python -m gen --th 12 --scenery Summer`: one village as an image.
 - `python -m gen.attack --n 5000 --out ../data/dataset/attack`: a labeled dataset.
 - `python to_coco.py SRC OUT`, then `python train.py DATA OUT`: train the detector.
 - `python score.py CHECKPOINT`: score it on the hand-checked real frames. `--only hard --side 0.7` for the Town Hall 12 to 17 bases. Takes `.pth` and `.onnx` files.
+- `uv run --with "rfdetr[onnx]==1.13.2" python export.py CHECKPOINT OUT.onnx`: the small file the Rust detector runs.
 - `python recording.py ../data/loop/battle-*`: read recorded attacks for the battle simulator's `compare`.
 - `python probes.py ../data/loop/battle-*`: read what single troops did, after `recording.py`, for the simulator's `probes`.
