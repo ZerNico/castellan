@@ -4,10 +4,11 @@ use std::time::Duration;
 use coc_game::Frame;
 use humantouch::Gesture;
 use tokio::io::AsyncWriteExt;
+use tokio::net::TcpStream;
 
 use crate::{Error, Result, Server, Turn};
 
-const FOLDER: &str = "/data/local/tmp";
+pub(crate) const FOLDER: &str = "/data/local/tmp";
 /// Android's number for the Back key.
 const BACK: u32 = 4;
 
@@ -45,7 +46,7 @@ impl Device {
         Ok(String::from_utf8_lossy(&out).trim().to_owned())
     }
 
-    /// What's on the screen now.
+    /// How the picture is turned now.
     pub async fn frame(&self) -> Result<Frame> {
         let raw = self.run("screencap").await?;
         frame(&raw).ok_or_else(|| Error::Odd(format!("a picture of {} bytes", raw.len())))
@@ -96,7 +97,7 @@ impl Device {
         self.text("getprop ro.product.cpu.abi").await
     }
 
-    async fn turn(&self) -> Result<Turn> {
+    pub(crate) async fn turn(&self) -> Result<Turn> {
         let text = self.text("dumpsys display").await?;
         let number = text
             .split("mCurrentOrientation=")
@@ -140,21 +141,33 @@ impl Device {
         ))
     }
 
+    /// What a command needs in front to reach the touch daemon.
+    pub(crate) async fn touch_root(&self) -> Result<&'static str> {
+        let owner = format!("stat -c %U {FOLDER}/touch.fifo");
+        let root = self.text(&owner).await? == "root";
+        Ok(if root { "su 0 " } else { "" })
+    }
+
+    pub(crate) async fn stream(&self, service: &str) -> Result<TcpStream> {
+        self.server.service(&self.serial, service).await
+    }
+
+    pub(crate) fn panel(&self) -> (f64, f64) {
+        (self.panel.0.into(), self.panel.1.into())
+    }
+
     /// Plays a gesture and waits until it's over. After an error nobody knows
     /// how much of it arrived, so look at the screen before the next one.
     pub async fn play(&self, gesture: &Gesture) -> Result<()> {
         let turn = self.turn().await?;
         let lines = lines(gesture, turn, self.panel);
-        let owner = self
-            .text(&format!("stat -c %U {FOLDER}/touch.fifo"))
-            .await?;
-        let root = if owner == "root" { "su 0 " } else { "" };
+        let root = self.touch_root().await?;
         // `head` ends the command, because an adb stream can't be half closed.
         let command = format!(
             "exec:{root}sh -c 'head -c {} > {FOLDER}/touch.fifo'",
             lines.len()
         );
-        let mut stream = self.server.service(&self.serial, &command).await?;
+        let mut stream = self.stream(&command).await?;
         stream.write_all(lines.as_bytes()).await?;
         tokio::time::sleep(Duration::from_secs_f64(gesture.duration())).await;
         Ok(())

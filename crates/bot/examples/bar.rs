@@ -16,7 +16,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let profile = serde_json::from_slice(&std::fs::read(data.join("touch/profile.json"))?)?;
     let device = Device::open(Server::new(None), serial).await?;
     let height = device.frame().await?.height;
-    let mut screen = Screen::new(device, Known::load(&data, height)?, profile, 1).await?;
+    let mut screen = Screen::new(
+        device,
+        Known::load(&data, height)?,
+        profile,
+        1,
+        Box::new(|_| {}),
+    )
+    .await?;
     let start = Instant::now();
     let mut bar = Bar::read(&mut screen).await?;
     for (i, slot) in bar.slots.iter().enumerate() {

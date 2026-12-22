@@ -21,6 +21,8 @@ pub mod known;
 pub mod layout;
 pub mod order;
 pub mod plan;
+pub mod player;
+pub mod report;
 pub mod rng;
 pub mod run;
 pub mod screen;

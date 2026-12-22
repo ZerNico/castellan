@@ -20,6 +20,14 @@ impl Turn {
         })
     }
 
+    /// The size of the picture on a panel.
+    pub fn picture(self, (w, h): (f64, f64)) -> (f64, f64) {
+        match self {
+            Self::None | Self::Half => (w, h),
+            Self::Quarter | Self::ThreeQuarters => (h, w),
+        }
+    }
+
     /// A place in the picture as a place on the panel, whose size is `panel`.
     pub fn on_panel(self, (x, y): (f64, f64), (w, h): (f64, f64)) -> (f64, f64) {
         match self {

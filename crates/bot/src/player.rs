@@ -1,0 +1,82 @@
+//! Plays one device: opens it, and then collects, upgrades and attacks in turn.
+
+use std::path::Path;
+
+use coc_device::{Device, Server};
+use coc_vision::upgrades::List;
+
+use crate::config::Config;
+use crate::farm::Farm;
+use crate::home::GAME;
+use crate::known::Known;
+use crate::report::Report;
+use crate::rng::Rng;
+use crate::screen::Screen;
+
+type Error = Box<dyn std::error::Error + Send + Sync>;
+
+/// How many bases to look at before going home for the chores again.
+const BASES: usize = 15;
+
+pub struct Player {
+    farm: Farm,
+}
+
+impl Player {
+    /// Everything it needs is under `data`: what the asset extractor made, the
+    /// detector, a touch profile, and `touchd` by processor.
+    pub async fn open(
+        server: Server,
+        serial: &str,
+        data: &Path,
+        report: Report,
+    ) -> Result<Self, Error> {
+        let device = Device::open(server, serial).await?;
+        prepare_touch(&device, data).await?;
+        if !device.is_running(GAME).await? {
+            device.start(GAME).await?;
+        }
+        let known = Known::load(data, device.frame().await?.height)?;
+        let profile = serde_json::from_slice(&std::fs::read(data.join("touch/profile.json"))?)?;
+        let seed = std::time::UNIX_EPOCH.elapsed()?.as_nanos() as u64;
+        Ok(Self {
+            farm: Farm {
+                screen: Screen::new(device, known, profile, seed, report).await?,
+                rng: Rng::new(seed),
+            },
+        })
+    }
+
+    /// Collects, upgrades and researches, as far as the config says so.
+    pub async fn chores(&mut self, config: &Config) -> Result<(), Error> {
+        let screen = &mut self.farm.screen;
+        if config.collect.on {
+            screen.collect().await?;
+        }
+        for (list, on) in [
+            (List::Buildings, config.upgrades.buildings.on),
+            (List::Army, config.upgrades.research.on),
+        ] {
+            if on {
+                screen.upgrade(&config.upgrades, list).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// One search and its attack.
+    pub async fn attack(&mut self, config: &Config) -> Result<(), Error> {
+        if self.farm.once(&config.farming, BASES).await?.is_none() {
+            self.farm.screen.log("Nothing worth attacking");
+        }
+        Ok(())
+    }
+}
+
+/// Makes sure the touch daemon runs on a device.
+pub async fn prepare_touch(device: &Device, data: &Path) -> Result<(), Error> {
+    let touchd = data.join("touchd").join(device.processor().await?);
+    let touchd = std::fs::read(&touchd).map_err(|e| format!("{}: {e}", touchd.display()))?;
+    device.prepare_touch(&touchd).await?;
+    Ok(())
+}

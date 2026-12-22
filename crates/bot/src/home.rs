@@ -23,7 +23,7 @@ impl Screen {
 
     /// Gets rid of whatever is over the village.
     pub async fn clear(&mut self, look: &Look) -> Result<(), Error> {
-        println!("closing {:?}", look.view);
+        self.log(format!("Closing {:?}", look.view));
         match look.view {
             View::Result => self.go(look, Word::Return).await,
             View::StarBonus => self.go(look, Word::Claim).await,
@@ -52,7 +52,7 @@ impl Screen {
         let start = Instant::now();
         // When the screen got unknown, and how often going back was tried.
         let (mut unknown, mut backs) = (None, 0);
-        while start.elapsed() < Duration::from_secs(150) {
+        while start.elapsed() < Duration::from_secs(240) {
             let look = self.look().await?;
             match look.view {
                 View::Home => return Ok(()),
@@ -84,7 +84,7 @@ impl Screen {
 
     /// Starts the game again and waits until it shows something known.
     async fn restart(&mut self) -> Result<(), Error> {
-        println!("restarting the game");
+        self.log("Restarting the game");
         self.device.stop(GAME).await?;
         self.pause(1.0, 3.0).await;
         self.device.start(GAME).await?;

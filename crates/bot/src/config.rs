@@ -2,10 +2,11 @@
 //! what's different.
 
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
 use crate::order::Order;
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub farming: Farming,
@@ -13,7 +14,7 @@ pub struct Config {
     pub upgrades: Upgrades,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Farming {
     /// The least gold and elixir together to attack for.
@@ -22,14 +23,14 @@ pub struct Farming {
     pub order: Order,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Collect {
     pub on: bool,
 }
 
 /// Spends what can't be taken back, so all of it is off until the user wants it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Upgrades {
     pub buildings: Choice,
@@ -42,7 +43,7 @@ pub struct Upgrades {
     pub research: Choice,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Choice {
     pub on: bool,

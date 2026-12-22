@@ -8,6 +8,7 @@ use coc_vision::{Resource, Word, upgrades};
 use humantouch::Point;
 
 use crate::config::{Choice, Upgrades};
+use crate::report::Doing;
 use crate::screen::Screen;
 use crate::view::View;
 
@@ -22,6 +23,7 @@ impl Screen {
     /// Taps every bubble over a mine, collector or drill that isn't red. How
     /// many.
     pub async fn collect(&mut self) -> Result<usize, Error> {
+        self.doing(Doing::Collecting);
         self.home().await?;
         self.zoom_out().await?;
         let frame = self.device.frame().await?;
@@ -32,11 +34,15 @@ impl Screen {
             self.tap(x as f64, y as f64, 0.03, 0.03).await?;
             self.pause(0.2, 0.7).await;
         }
+        if !found.is_empty() {
+            self.log(format!("Collected from {}", found.len()));
+        }
         Ok(found.len())
     }
 
     /// Starts upgrades until nobody is free or nothing fits. What was started.
     pub async fn upgrade(&mut self, settings: &Upgrades, list: List) -> Result<Vec<Offer>, Error> {
+        self.doing(Doing::Upgrading);
         let mut started = Vec::new();
         self.home().await?;
         // More than there are builders, in case something doesn't start.
@@ -49,11 +55,11 @@ impl Screen {
             let Some(offer) = self.choose(settings, list).await? else {
                 break;
             };
-            let what = if offer.new { "building" } else { "upgrading" };
-            println!(
+            let what = if offer.new { "Building" } else { "Upgrading" };
+            self.log(format!(
                 "{what} {} for {} {:?}",
                 offer.name, offer.price, offer.resource
-            );
+            ));
             self.tap(offer.at.0, offer.at.1, 0.1, 0.03).await?;
             let done = if offer.new {
                 self.place().await?
@@ -62,7 +68,7 @@ impl Screen {
             };
             self.home().await?;
             if !done {
-                println!("that didn't work, stopping");
+                self.log("That didn't work, trying again later");
                 break;
             }
             started.push(offer);

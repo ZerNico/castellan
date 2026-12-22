@@ -1,0 +1,18 @@
+[package]
+name = "coc-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+coc-bot.workspace = true
+coc-device.workspace = true
+rust-embed.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "sync"] }
+tokio-stream.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true

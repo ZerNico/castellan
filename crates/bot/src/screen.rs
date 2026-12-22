@@ -10,6 +10,7 @@ use coc_vision::{Seen, Word, Words};
 use humantouch::{Human, Point, Profile, Rect};
 
 use crate::known::Known;
+use crate::report::{Doing, Event, Report};
 use crate::view::View;
 
 /// How often to look while waiting.
@@ -21,6 +22,7 @@ pub struct Screen {
     words: Words,
     human: Human,
     size: (usize, usize),
+    report: Report,
 }
 
 /// One steady look at the screen.
@@ -36,6 +38,7 @@ impl Screen {
         known: Known,
         profile: Profile,
         seed: u64,
+        report: Report,
     ) -> Result<Self, Error> {
         let frame = device.frame().await?;
         let words = Words::new(&known.lettering, frame.height);
@@ -45,7 +48,20 @@ impl Screen {
             words,
             human: Human::new(profile, frame.height as f64, seed),
             size: (frame.width, frame.height),
+            report,
         })
+    }
+
+    pub fn doing(&self, what: Doing) {
+        (self.report)(Event::Doing(what));
+    }
+
+    pub fn log(&self, line: impl Into<String>) {
+        (self.report)(Event::Log(line.into()));
+    }
+
+    pub fn report(&self, event: Event) {
+        (self.report)(event);
     }
 
     /// The screen's height in pixels.

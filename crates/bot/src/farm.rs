@@ -7,8 +7,9 @@ use coc_vision::cards::Kind;
 use coc_vision::{Base, Loot, Word, base, gray};
 
 use crate::bar::{Bar, Slot};
-use crate::order::Order;
+use crate::config::Farming;
 use crate::plan;
+use crate::report::{Doing, Event};
 use crate::rng::Rng;
 use crate::screen::Screen;
 use crate::view::View;
@@ -25,18 +26,17 @@ const BATTLE: Duration = Duration::from_secs(215);
 
 /// How long the loot may stay unreadable.
 const PATIENCE: Duration = Duration::from_secs(6);
+
 pub struct Farm {
     pub screen: Screen,
     pub rng: Rng,
-    /// The least gold and elixir together to attack for.
-    pub least: u32,
-    pub order: Order,
 }
 
 impl Farm {
     /// One search and its attack, from home to home. The loot it went for, or
     /// `None` if nothing good came within `bases`.
-    pub async fn once(&mut self, bases: usize) -> Result<Option<Loot>, Error> {
+    pub async fn once(&mut self, settings: &Farming, bases: usize) -> Result<Option<Loot>, Error> {
+        self.screen.doing(Doing::Searching);
         self.screen.home().await?;
         self.screen.zoom_out().await?;
         let (mut seen, mut last) = (0, None);
@@ -56,7 +56,7 @@ impl Farm {
                         last = loot;
                         let since = *unread.get_or_insert_with(Instant::now);
                         if since.elapsed() > PATIENCE {
-                            println!("can't read the loot, next one");
+                            self.screen.log("Can't read the loot, next base");
                             self.screen.go(&look, Word::Next).await?;
                             (unread, last) = (None, None);
                         }
@@ -65,8 +65,13 @@ impl Farm {
                     let Some(loot) = loot else { continue };
                     unread = None;
                     seen += 1;
-                    println!("base {seen}: {} gold, {} elixir", loot.gold, loot.elixir);
-                    if loot.gold + loot.elixir >= self.least && self.attack().await? {
+                    let Loot { gold, elixir } = loot;
+                    self.screen
+                        .log(format!("Base {seen}: {gold} gold, {elixir} elixir"));
+                    if loot.gold + loot.elixir >= settings.least_loot
+                        && self.attack(settings).await?
+                    {
+                        self.screen.report(Event::Attacked(loot));
                         self.screen.home().await?;
                         return Ok(Some(loot));
                     }
@@ -92,7 +97,8 @@ impl Farm {
 
     /// Plans and plays an attack on the base in view, until its result shows.
     /// `false` if there's no way to attack it.
-    async fn attack(&mut self) -> Result<bool, Error> {
+    async fn attack(&mut self, settings: &Farming) -> Result<bool, Error> {
+        self.screen.doing(Doing::Attacking);
         let start = Instant::now();
         let frame = self.screen.device.frame().await?;
         let known = &mut self.screen.known;
@@ -106,22 +112,18 @@ impl Farm {
         let units = bar.slots.iter().filter(|slot| slot.kind != Kind::Spell);
         let mut units: Vec<Slot> = units.cloned().collect();
         let groups = &self.screen.known.groups;
-        self.order
+        settings
+            .order
             .sort(&mut units, groups, |slot| slot.name.as_deref());
         let count = |slot: &Slot| slot.count.unwrap_or(1) as usize;
-        for slot in &units {
-            println!("{}x {}", count(slot), slot.name.as_deref().unwrap_or("?"));
-        }
         let mut left: Vec<usize> = units.iter().map(count).collect();
         let troops = left.iter().sum();
         let known = &self.screen.known;
         let waves = plan::plan(&base, troops, WAVES, &known.reach, &mut self.rng);
-        println!(
-            "{} buildings, {} places, {} ms",
-            base.buildings.len(),
-            waves.iter().map(Vec::len).sum::<usize>(),
-            start.elapsed().as_millis()
-        );
+        self.screen.log(format!(
+            "Attacking {} buildings with {troops} units",
+            base.buildings.len()
+        ));
         if troops == 0 || waves.is_empty() {
             return Ok(false);
         }
@@ -146,7 +148,7 @@ impl Farm {
                 continue;
             }
             let count = slot.count.unwrap_or(5) as usize;
-            println!("{count} troops left");
+            self.screen.log(format!("Placing {count} that are left"));
             bar.pick(&mut self.screen, &slot).await?;
             let places: Vec<_> = waves[0].iter().copied().cycle().take(count).collect();
             self.screen.taps(&on_screen(&base, &places)).await?;
@@ -154,7 +156,8 @@ impl Farm {
         while start.elapsed() < BATTLE {
             let look = self.screen.look().await?;
             if matches!(look.view, View::Result | View::Home) {
-                println!("battle over after {} s", start.elapsed().as_secs());
+                let seconds = start.elapsed().as_secs();
+                self.screen.log(format!("Battle over after {seconds} s"));
                 self.screen.pause(1.0, 3.0).await;
                 return Ok(true);
             }
