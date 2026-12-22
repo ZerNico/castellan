@@ -255,7 +255,7 @@ pub fn place(frame: &Frame) -> Option<((f64, f64), (f64, f64))> {
 }
 
 /// The game's way to write numbers.
-fn spaced(number: u32) -> String {
+pub(crate) fn spaced(number: u32) -> String {
     let digits = number.to_string();
     let mut out = String::new();
     for (i, digit) in digits.chars().enumerate() {
@@ -267,16 +267,16 @@ fn spaced(number: u32) -> String {
     out
 }
 
-fn width(lettering: &Lettering, text: &str) -> f64 {
+pub(crate) fn width(lettering: &Lettering, text: &str) -> f64 {
     text.chars().map(|letter| lettering.advance(letter)).sum()
 }
 
-fn pixel(frame: &Frame, x: usize, y: usize) -> [u8; 3] {
+pub(crate) fn pixel(frame: &Frame, x: usize, y: usize) -> [u8; 3] {
     let at = (y * frame.width + x) * 3;
     [0, 1, 2].map(|i| frame.pixels[at + i])
 }
 
-fn resource(color: [u8; 3]) -> Option<Resource> {
+pub(crate) fn resource(color: [u8; 3]) -> Option<Resource> {
     let [r, g, b] = color.map(i32::from);
     if r > 150 && b > 200 && g < 100 {
         Some(Resource::Elixir)

@@ -14,6 +14,7 @@ pub mod line;
 pub mod looks;
 pub mod motion;
 pub mod numbers;
+pub mod obstacles;
 mod plane;
 pub mod recipes;
 mod resize;

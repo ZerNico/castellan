@@ -89,6 +89,7 @@ export type Collect = {
 export type Config = {
     collect: Collect;
     farming: Farming;
+    obstacles: Obstacles;
     /**
      * When it plays. Always if there are none.
      */
@@ -109,7 +110,7 @@ export type Device = {
     status: string;
 };
 
-export type Doing = 'collecting' | 'upgrading' | 'searching' | 'attacking' | 'switching' | 'resting';
+export type Doing = 'collecting' | 'upgrading' | 'clearing' | 'searching' | 'attacking' | 'switching' | 'resting';
 
 /**
  * When to go home before a battle is over: at the first of these.
@@ -238,6 +239,14 @@ export type NewConfig = {
      */
     copy: string | null;
     name: string;
+};
+
+/**
+ * Trees and stones that grow again. Removing them costs gold or elixir and
+ * can give gems. Those from events are always left.
+ */
+export type Obstacles = {
+    on: boolean;
 };
 
 export type Order = Array<Entry>;

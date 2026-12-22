@@ -13,6 +13,7 @@ pub struct Config {
     pub farming: Farming,
     pub collect: Collect,
     pub upgrades: Upgrades,
+    pub obstacles: Obstacles,
     /// When it plays. Always if there are none.
     pub playing: Vec<Hours>,
 }
@@ -95,6 +96,14 @@ pub struct Hours {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Collect {
+    pub on: bool,
+}
+
+/// Trees and stones that grow again. Removing them costs gold or elixir and
+/// can give gems. Those from events are always left.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Obstacles {
     pub on: bool,
 }
 

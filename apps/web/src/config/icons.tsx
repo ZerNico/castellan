@@ -5,4 +5,5 @@ export {
   HammerIcon as UpgradeIcon,
   ListOrderedIcon as ArmyIcon,
   SwordsIcon as FarmIcon,
+  TreePineIcon as ObstacleIcon,
 } from "lucide-react";

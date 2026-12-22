@@ -87,6 +87,10 @@ impl Player {
                 screen.upgrade(&config.upgrades, list).await?;
             }
         }
+        // After upgrades, which need builders more.
+        if config.obstacles.on {
+            screen.clear_obstacles().await?;
+        }
         Ok(())
     }
 

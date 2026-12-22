@@ -36,6 +36,7 @@ export function deviceName(serial: string): string {
 const DOING: Record<Doing, string> = {
   collecting: "Collecting",
   upgrading: "Upgrading",
+  clearing: "Removing obstacles",
   searching: "Searching",
   attacking: "Attacking",
   switching: "Switching accounts",

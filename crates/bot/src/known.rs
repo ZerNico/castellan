@@ -9,6 +9,7 @@ use utoipa::ToSchema;
 
 use coc_assets::tables;
 use coc_vision::looks::{Look, Looks};
+use coc_vision::obstacles::Ordinary;
 use coc_vision::upgrades::List;
 use coc_vision::{Bubbles, Detector, Image, Kind, Lettering, Picture, Resource, Units, cards};
 
@@ -20,6 +21,7 @@ pub struct Known {
     /// What every unit is for, by its name.
     pub groups: HashMap<String, Group>,
     pub bubbles: Bubbles,
+    pub obstacles: Vec<Ordinary>,
     /// What can be upgraded by builders and in the laboratory.
     pub buildings: Vec<String>,
     pub army: Vec<String>,
@@ -69,6 +71,7 @@ impl Known {
             units: units(&assets)?,
             groups: groups(&assets)?,
             bubbles: bubbles(&assets, height)?,
+            obstacles: obstacles(&assets)?,
             buildings: upgrades(&assets, List::Buildings)?,
             army: upgrades(&assets, List::Army)?,
             collectors: collectors(&assets)?,
@@ -387,6 +390,41 @@ pub fn icons(assets: &Path) -> Result<HashMap<String, PathBuf>, Error> {
                 out.entry(name.clone())
                     .or_insert_with(|| folder.join(&icon.file));
             }
+        }
+    }
+    Ok(out)
+}
+
+/// The obstacles that grow again. Those from events cost and give something
+/// else, never come back, and players like to keep them.
+pub fn obstacles(assets: &Path) -> Result<Vec<Ordinary>, Error> {
+    let texts = texts(assets)?;
+    let mut out: Vec<Ordinary> = Vec::new();
+    for row in table(assets, "obstacles")? {
+        let text = |key: &str| row.get(key).map_or("", String::as_str);
+        let price = text("ClearCost").parse().unwrap_or(0);
+        let resource = match text("ClearResource") {
+            "Gold" => Resource::Gold,
+            "Elixir" => Resource::Elixir,
+            _ => continue,
+        };
+        let home = ["", "0"].contains(&text("VillageType"));
+        let grows = ["", "Diamonds"].contains(&text("LootResource"))
+            && ["", "0"].contains(&text("LootCount"))
+            && text("ExportName").starts_with("env_");
+        let Some(name) = texts
+            .get(text("TID"))
+            .filter(|_| home && grows && price > 0)
+        else {
+            continue;
+        };
+        let one = Ordinary {
+            name: name.clone(),
+            price,
+            resource,
+        };
+        if !out.contains(&one) {
+            out.push(one);
         }
     }
     Ok(out)

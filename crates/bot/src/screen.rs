@@ -101,6 +101,11 @@ impl Screen {
         tokio::time::sleep(Duration::from_secs_f64(pause)).await;
     }
 
+    /// Any number below `end`.
+    pub fn random(&mut self, end: usize) -> usize {
+        (self.human.pause(0.0, end as f64) as usize).min(end.saturating_sub(1))
+    }
+
     /// Taps somewhere in an area around a place, in parts of the screen's height.
     pub async fn tap(&mut self, x: f64, y: f64, w: f64, h: f64) -> Result<(), Error> {
         let (w, h) = (w * self.height(), h * self.height());

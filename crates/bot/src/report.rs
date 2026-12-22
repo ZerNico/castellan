@@ -9,6 +9,8 @@ use utoipa::ToSchema;
 pub enum Doing {
     Collecting,
     Upgrading,
+    /// Removes obstacles.
+    Clearing,
     Searching,
     Attacking,
     Switching,

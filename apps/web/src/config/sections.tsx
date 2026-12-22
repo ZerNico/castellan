@@ -1,11 +1,20 @@
 // The config's pages, as the menu shows them. A new feature adds a line here.
 
-import { ArmyIcon, CollectIcon, FarmIcon, HoursIcon, ResearchIcon, UpgradeIcon } from "./icons";
+import {
+  ArmyIcon,
+  CollectIcon,
+  FarmIcon,
+  HoursIcon,
+  ObstacleIcon,
+  ResearchIcon,
+  UpgradeIcon,
+} from "./icons";
 import type { ComponentType } from "react";
 import type { Choices, Config } from "../generated";
 import { Collect } from "./collect";
 import { Deploying } from "./deploying";
 import { Farming } from "./farming";
+import { Obstacles } from "./obstacles";
 import { PlayingTimes } from "./playing-times";
 import { Research, Upgrades } from "./upgrades";
 
@@ -31,6 +40,13 @@ export const GROUPS: { name: string; sections: Section[] }[] = [
       { id: "farming", name: "Farming", Icon: FarmIcon, Page: Farming, on: (c) => c.farming.on },
       { id: "deploying", name: "Army", Icon: ArmyIcon, Page: Deploying, on: () => null },
       { id: "collect", name: "Collect", Icon: CollectIcon, Page: Collect, on: (c) => c.collect.on },
+      {
+        id: "obstacles",
+        name: "Obstacles",
+        Icon: ObstacleIcon,
+        Page: Obstacles,
+        on: (c) => c.obstacles.on,
+      },
       {
         id: "upgrades",
         name: "Upgrades",

@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use coc_device::Error;
 use coc_vision::upgrades::{List, Offer};
-use coc_vision::{Resource, Word, gray, upgrades};
+use coc_vision::{Resource, Word, gray, obstacles, upgrades};
 use humantouch::Point;
 
 use crate::config::{Choice, Upgrades};
@@ -12,6 +12,8 @@ use crate::report::{Doing, Event};
 use crate::screen::Screen;
 use crate::view::View;
 
+/// How many things to tap in one go when looking for obstacles.
+const THINGS: usize = 6;
 /// How long a window may take to open.
 const OPENS: Duration = Duration::from_secs(5);
 /// Where to drag the list, in units from the right and from the top.
@@ -57,6 +59,45 @@ impl Screen {
             self.log(format!("Collected from {}", found.len()));
         }
         Ok(found.len())
+    }
+
+    /// Removes a few ordinary obstacles, while a builder is free. How many.
+    pub async fn clear_obstacles(&mut self) -> Result<usize, Error> {
+        self.doing(Doing::Clearing);
+        self.home().await?;
+        self.zoom_out().await?;
+        let mut things = obstacles::things(&self.device.frame().await?);
+        let (mut tapped, mut removed) = (0, 0);
+        while tapped < THINGS && !things.is_empty() {
+            // Any of them, so it isn't always the same that can't be removed.
+            let at = self.random(things.len());
+            let (x, y) = things.swap_remove(at);
+            let free = self.free_builders().await?;
+            if free == Some(0) {
+                break;
+            }
+            tapped += 1;
+            self.tap(x, y, 0.012, 0.012).await?;
+            self.pause(0.6, 1.0).await;
+            let frame = self.device.frame().await?;
+            let known = &self.known;
+            let found = obstacles::removal(&frame, &known.lettering, &known.obstacles);
+            if let Some((name, (x, y))) = found {
+                self.log(format!("Removing a {name}"));
+                self.tap(x, y, 0.06, 0.06).await?;
+                self.pause(1.0, 2.0).await;
+                removed += 1;
+            } else if self.look().await?.view != View::Home {
+                self.home().await?;
+            }
+        }
+        Ok(removed)
+    }
+
+    /// `None` if it can't be read, because a villager stands in front.
+    async fn free_builders(&mut self) -> Result<Option<u32>, Error> {
+        let frame = self.device.frame().await?;
+        Ok(obstacles::builders(&frame, &self.known.lettering))
     }
 
     /// Starts upgrades until nobody is free or nothing fits. What was started.
