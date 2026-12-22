@@ -1,0 +1,9 @@
+/target/
+# Game files, sprites, datasets, models and recordings. Never commit these.
+/data
+.venv/
+__pycache__/
+*.npz
+*.pth
+.DS_Store
+.env

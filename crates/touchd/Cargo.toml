@@ -1,0 +1,10 @@
+[package]
+name = "touchd"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Plays multitouch gestures on an Android device's touchscreen"
+
+[target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
+libc = "0.2"

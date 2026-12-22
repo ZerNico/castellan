@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bot Simulator</title>
+<style>
+  :root {
+    --bg: #f5f5f2; --fg: #1d1d1b; --muted: #6c6c66; --panel: #ffffff; --line: #dcdcd5; --accent: #2f6fde;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141413; --fg: #ececea; --muted: #9b9b95; --panel: #1e1e1c; --line: #34342f; --accent: #7aa5ff;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #141413; --fg: #ececea; --muted: #9b9b95; --panel: #1e1e1c; --line: #34342f; --accent: #7aa5ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, -apple-system, sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 16px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  select, button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+  select { max-width: 100%; }
+  button { cursor: pointer; min-width: 64px; }
+  input[type="range"] { flex: 1; min-width: 140px; accent-color: var(--accent); }
+  .stage { display: flex; justify-content: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+  canvas { display: block; max-width: 100%; border-radius: 6px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .stats b { color: var(--fg); font-weight: 600; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; color: var(--muted); font-size: 13px; }
+  .key { display: inline-block; width: 18px; height: 0; vertical-align: middle; margin-right: 6px; border-top: 2px solid; }
+  .empty { color: var(--muted); padding: 40px 0; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <div class="bar">
+    <select id="run" aria-label="Run"></select>
+    <button id="play">Pause</button>
+    <select id="speed" aria-label="Speed">
+      <option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option>
+    </select>
+    <input id="step" type="range" min="0" value="0" aria-label="Step">
+  </div>
+  <div class="stage"><canvas id="cv"></canvas></div>
+  <div class="stats" id="stats"></div>
+  <div class="legend">
+    <span><span class="key" style="border-color:#fff;border-top-style:dashed"></span>Bot's camera estimate</span>
+    <span><span class="key" style="border-color:#ffd34d;border-top-width:3px"></span>Target</span>
+    <span><span class="key" style="border-color:#fff"></span>Drag / pinch</span>
+    <span><span class="key" style="border-color:#3ddc84;border-top-width:4px"></span>Tap hit</span>
+    <span><span class="key" style="border-color:#ff5a5a;border-top-width:4px"></span>Tap miss</span>
+  </div>
+</main>
+<script src="../../data/sim/trace.js"></script>
+<script>
+const TRACES = window.TRACES || [];
+const $ = (id) => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d");
+let tr = null, idx = 0, frac = 0, playing = true, speed = 1, last = performance.now();
+const STEP_MS = 650;
+
+if (!TRACES.length) {
+  document.querySelector(".stage").innerHTML = '<div class="empty">No runs. Run <code>cargo run --bin sim</code> first.</div>';
+}
+TRACES.forEach((t, i) => $("run").add(new Option(t.name, i)));
+
+function load(i) {
+  tr = TRACES[i];
+  idx = 0; frac = 0;
+  $("step").max = tr.steps.length - 1;
+  resize();
+}
+
+function resize() {
+  if (!tr) return;
+  const maxW = Math.min(cv.parentElement.clientWidth - 20, 1080);
+  const maxH = window.innerHeight * 0.68;
+  const k = Math.min(maxW / tr.w, maxH / tr.h);
+  const dpr = window.devicePixelRatio || 1;
+  cv.style.width = Math.round(tr.w * k) + "px";
+  cv.style.height = Math.round(tr.h * k) + "px";
+  cv.width = Math.round(tr.w * k * dpr);
+  cv.height = Math.round(tr.h * k * dpr);
+}
+
+const world = (x, y) => [(x - y) / 2, (x + y) / 2 * tr.ratio];
+const toScreen = (cam, x, y) => { const w = world(x, y); return [w[0] * cam.zoom + cam.offset.x, w[1] * cam.zoom + cam.offset.y]; };
+const lerp = (a, b, f) => a + (b - a) * f;
+const lerpCam = (a, b, f) => ({ zoom: lerp(a.zoom, b.zoom, f), offset: { x: lerp(a.offset.x, b.offset.x, f), y: lerp(a.offset.y, b.offset.y, f) } });
+const ease = (f) => f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2;
+
+function diamond(cam, x0, y0, x1, y1) {
+  const pts = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => toScreen(cam, x, y));
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (const p of pts.slice(1)) ctx.lineTo(p[0], p[1]);
+  ctx.closePath();
+}
+
+function footprint(cam, b, inset) {
+  const s = sizeOf(b.kind);
+  diamond(cam, b.tile.x + inset, b.tile.y + inset, b.tile.x + s - inset, b.tile.y + s - inset);
+}
+
+const SIZES = { townHall: 4, armyCamp: 4, builderHut: 2 };
+const sizeOf = (k) => SIZES[k] || 3;
+
+function arrow(x0, y0, x1, y1, u) {
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  const a = Math.atan2(y1 - y0, x1 - x0), l = 14 * u;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x1 - l * Math.cos(a - 0.45), y1 - l * Math.sin(a - 0.45));
+  ctx.lineTo(x1 - l * Math.cos(a + 0.45), y1 - l * Math.sin(a + 0.45));
+  ctx.closePath(); ctx.fill();
+}
+
+function draw() {
+  if (!tr) return;
+  const k = cv.width / tr.w, u = tr.h / 720;
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  const step = tr.steps[idx], next = tr.steps[Math.min(idx + 1, tr.steps.length - 1)];
+  const cam = lerpCam(step.cam, next.cam, ease(frac));
+
+  ctx.fillStyle = "#2c4f26"; ctx.fillRect(0, 0, tr.w, tr.h);
+  diamond(cam, 0, 0, tr.map, tr.map); ctx.fillStyle = "rgb(76,140,64)"; ctx.fill();
+
+  const colors = Object.fromEntries(tr.colors.map(([kind, c]) => [kind, `rgb(${c.join(",")})`]));
+  for (const b of tr.buildings) { footprint(cam, b, tr.inset); ctx.fillStyle = colors[b.kind]; ctx.fill(); }
+
+  // The bot's estimate, moved along with the true camera during the transition.
+  if (step.est) {
+    const est = { zoom: step.est.zoom * cam.zoom / step.cam.zoom, offset: { x: 0, y: 0 } };
+    const shift = { x: step.est.offset.x - step.cam.offset.x, y: step.est.offset.y - step.cam.offset.y };
+    est.offset.x = cam.offset.x + shift.x * cam.zoom / step.cam.zoom;
+    est.offset.y = cam.offset.y + shift.y * cam.zoom / step.cam.zoom;
+    ctx.setLineDash([6 * u, 5 * u]); ctx.lineWidth = 1.6 * u; ctx.strokeStyle = "rgba(255,255,255,.9)";
+    for (const b of tr.buildings) { footprint(est, b, tr.inset); ctx.stroke(); }
+    ctx.setLineDash([]);
+  }
+
+  const target = tr.targets[step.goal];
+  if (target != null) {
+    footprint(cam, tr.buildings[target], 0); ctx.lineWidth = 3.5 * u; ctx.strokeStyle = "#ffd34d"; ctx.stroke();
+  }
+
+  ctx.fillStyle = "rgba(24,24,30,.88)";
+  for (const r of tr.hud) ctx.fillRect(r.min.x, r.min.y, r.max.x - r.min.x, r.max.y - r.min.y);
+
+  const g = step.gesture;
+  if (g) {
+    ctx.globalAlpha = 1 - 0.6 * frac;
+    ctx.lineWidth = 3 * u; ctx.strokeStyle = "#fff"; ctx.fillStyle = "#fff";
+    if (g.type === "drag") {
+      ctx.beginPath(); ctx.arc(g.from.x, g.from.y, 9 * u, 0, Math.PI * 2); ctx.fill();
+      arrow(g.from.x, g.from.y, g.to.x, g.to.y, u);
+    } else if (g.type === "pinch") {
+      const r = 60 * u;
+      ctx.setLineDash([5 * u, 5 * u]);
+      ctx.beginPath(); ctx.arc(g.center.x, g.center.y, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(g.center.x, g.center.y, r * Math.min(Math.max(g.scale, 0.3), 2.2), 0, Math.PI * 2); ctx.stroke();
+      ctx.font = `600 ${22 * u}px system-ui`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(g.scale >= 1 ? "+" : "−", g.center.x, g.center.y);
+    } else if (g.type === "tap") {
+      const ok = step.hit && step.hit.type === "building" && step.hit.index === target;
+      ctx.fillStyle = ok ? "#3ddc84" : "#ff5a5a"; ctx.strokeStyle = "#fff";
+      ctx.beginPath(); ctx.arc(g.at.x, g.at.y, 13 * u * (1 + frac), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  stats();
+}
+
+function stats() {
+  const upto = tr.steps.slice(0, idx + 1);
+  const gestures = upto.filter((s) => s.gesture).length;
+  const taps = upto.filter((s) => s.hit);
+  const right = taps.filter((s) => s.hit.type === "building" && s.hit.index === tr.targets[s.goal]).length;
+  const step = tr.steps[idx];
+  const err = step.est ? Math.abs(step.est.zoom / step.cam.zoom - 1) * 100 : null;
+  const s = tr.summary;
+  $("stats").innerHTML = [
+    `Step <b>${idx + 1}</b> / ${tr.steps.length}`,
+    `Goal <b>${step.goal + 1}</b> / ${s.goals}`,
+    `Gestures <b>${gestures}</b>`,
+    `Taps <b>${right}</b> right, <b>${taps.length - right}</b> wrong`,
+    `Zoom error <b>${err == null ? "lost" : err.toFixed(1) + "%"}</b>`,
+    `Screen <b>${tr.w}×${tr.h}</b>`,
+  ].map((x) => `<span>${x}</span>`).join("");
+  $("step").value = idx;
+}
+
+function tick(now) {
+  const dt = now - last; last = now;
+  if (tr && playing) {
+    frac += dt * speed / STEP_MS;
+    while (frac >= 1) {
+      if (idx < tr.steps.length - 1) { idx++; frac -= 1; } else { frac = 0; playing = false; $("play").textContent = "Play"; break; }
+    }
+  }
+  draw();
+  requestAnimationFrame(tick);
+}
+
+$("run").onchange = (e) => { load(+e.target.value); playing = true; $("play").textContent = "Pause"; };
+$("play").onclick = () => {
+  if (!tr) return;
+  if (!playing && idx >= tr.steps.length - 1) idx = 0;
+  playing = !playing; $("play").textContent = playing ? "Pause" : "Play";
+};
+$("speed").onchange = (e) => { speed = +e.target.value; };
+$("step").oninput = (e) => { idx = +e.target.value; frac = 0; playing = false; $("play").textContent = "Play"; };
+window.addEventListener("resize", resize);
+if (TRACES.length) load(0);
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

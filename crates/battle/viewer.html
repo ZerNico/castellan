@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Battle Replay</title>
+<style>
+  :root {
+    --bg: #f5f5f2; --fg: #1d1d1b; --muted: #6c6c66; --panel: #ffffff; --line: #dcdcd5; --accent: #2f6fde;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141413; --fg: #ececea; --muted: #9b9b95; --panel: #1e1e1c; --line: #34342f; --accent: #7aa5ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, -apple-system, sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 16px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  select, button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+  button { cursor: pointer; min-width: 64px; }
+  label { color: var(--muted); }
+  input[type="range"] { flex: 1; min-width: 140px; accent-color: var(--accent); }
+  .stage { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+  canvas { display: block; width: 100%; border-radius: 6px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .stats b { color: var(--fg); font-weight: 600; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; color: var(--muted); font-size: 13px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+  details { margin-top: 10px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <div class="bar">
+    <button id="play">Pause</button>
+    <select id="speed" aria-label="Speed">
+      <option value="0.25">0.25×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option>
+    </select>
+    <input id="time" type="range" min="0" value="0" aria-label="Time">
+    <label><input id="ranges" type="checkbox"> Ranges</label>
+    <label><input id="trails" type="checkbox"> Trails</label>
+    <input id="file" type="file" accept=".json,.js" aria-label="Replay file">
+  </div>
+  <div class="stage"><canvas id="cv"></canvas></div>
+  <div class="stats" id="stats"></div>
+  <div class="legend">
+    <span><span class="dot" style="background:#ffd34d"></span>Ground troop</span>
+    <span><span class="dot" style="background:#7fd0ff"></span>Air troop</span>
+    <span><span class="dot" style="background:#ff5a5a"></span>Defending unit</span>
+  </div>
+  <details><summary>Simplified in this battle</summary><ul id="notes"></ul></details>
+</main>
+<script src="../../data/sim/battle.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d");
+const RATIO = 0.75;
+const COLORS = { hall: "#e0a030", defense: "#b4553f", resource: "#c9a7e0", wall: "#d8d4c4", other: "#8f8f7c" };
+let rp = null, now = 0, playing = true, last = performance.now(), health = [];
+let k = 1, ox = 0, oy = 0;
+
+function load(replay) {
+  rp = replay; now = 0; playing = true; $("play").textContent = "Pause";
+  $("time").max = rp.frames.length ? rp.frames.at(-1).t : 0;
+  // Health per building as steps over time, so jumping around is easy.
+  health = rp.buildings.map(() => [[0, 100]]);
+  for (const f of rp.frames) for (const [b, h] of f.buildings) health[b].push([f.t, h]);
+  $("notes").replaceChildren(...(rp.outcome?.warnings || []).map((w) => Object.assign(document.createElement("li"), { textContent: w })));
+  resize();
+}
+
+const at = (x, y) => [ox + (x - y) / 2 * k, oy + (x + y) / 2 * RATIO * k];
+
+function resize() {
+  if (!rp) return;
+  const dpr = window.devicePixelRatio || 1, w = cv.parentElement.clientWidth - 20;
+  const h = Math.min(w * RATIO, window.innerHeight * 0.76), span = rp.map + 2 * rp.border;
+  cv.style.height = h + "px"; cv.width = w * dpr; cv.height = h * dpr;
+  k = Math.min(cv.width / span, cv.height / (span * RATIO));
+  ox = cv.width / 2; oy = cv.height / 2 - rp.map / 2 * RATIO * k;
+}
+
+function box(x, y, s) {
+  ctx.beginPath();
+  for (const [a, b] of [[x, y], [x + s, y], [x + s, y + s], [x, y + s]]) ctx.lineTo(...at(a, b));
+  ctx.closePath();
+}
+
+function circle(x, y, r) {
+  ctx.beginPath(); ctx.ellipse(...at(x, y), r * k / Math.SQRT2, r * k / Math.SQRT2 * RATIO, 0, 0, 7);
+}
+
+function bar(x, y, w, h, share, color) {
+  ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(x - w / 2, y, w, h);
+  ctx.fillStyle = color; ctx.fillRect(x - w / 2, y, w * share, h);
+}
+
+function frameAt(t) {
+  let a = 0, b = rp.frames.length - 1;
+  while (a < b) { const m = (a + b + 1) >> 1; if (rp.frames[m].t <= t) a = m; else b = m - 1; }
+  return a;
+}
+
+function draw() {
+  ctx.fillStyle = "#2c4f26"; ctx.fillRect(0, 0, cv.width, cv.height);
+  box(-rp.border, -rp.border, rp.map + 2 * rp.border); ctx.fillStyle = "#3f7a36"; ctx.fill();
+  box(0, 0, rp.map); ctx.fillStyle = "#4c8c40"; ctx.fill();
+  if (!rp.frames.length) return;
+  const i = frameAt(now), f = rp.frames[i], g = rp.frames[Math.min(i + 1, rp.frames.length - 1)];
+  const part = g.t > f.t ? Math.min(Math.max((now - f.t) / (g.t - f.t), 0), 1) : 0;
+
+  rp.traps.forEach((t, n) => {
+    box(t.x + 0.15, t.y + 0.15, t.size - 0.3);
+    ctx.strokeStyle = f.spent.includes(n) ? "rgba(0,0,0,.35)" : "#ff9a3d"; ctx.lineWidth = k * 0.08; ctx.stroke();
+  });
+
+  for (const s of rp.spells) if (now >= s.from && now <= s.to) {
+    circle(s.x, s.y, Math.max(s.radius, 0.5));
+    ctx.fillStyle = s.attacker ? "rgba(190,110,255,.25)" : "rgba(255,80,80,.25)"; ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.font = `${k * 0.8}px system-ui`; ctx.textAlign = "center"; ctx.fillText(s.name, ...at(s.x, s.y));
+  }
+
+  const order = rp.buildings.map((b, n) => [b, n]).sort((a, b) => a[0].x + a[0].y - b[0].x - b[0].y);
+  for (const [b, n] of order) {
+    let h = 100;
+    for (const [t, v] of health[n]) { if (t > now) break; h = v; }
+    const inset = b.class === "wall" ? 0.08 : 0.25;
+    box(b.x + inset, b.y + inset, b.size - 2 * inset);
+    if (h < 0) { ctx.setLineDash([k * 0.3, k * 0.2]); ctx.strokeStyle = "#ffd34d"; ctx.stroke(); ctx.setLineDash([]); continue; }
+    ctx.fillStyle = h > 0 ? COLORS[b.class] : "rgba(40,40,30,.45)"; ctx.fill();
+    if (b.class === "wall") continue;
+    const [x, y] = at(b.x + b.size / 2, b.y + b.size / 2);
+    ctx.fillStyle = h > 0 ? "#1d1d1b" : "rgba(255,255,255,.35)"; ctx.font = `${k * 0.55}px system-ui`; ctx.textAlign = "center";
+    ctx.fillText(b.name, x, y); ctx.fillText(b.level, x, y + k * 0.6);
+    if (h > 0 && h < 100) bar(x, y - k * 1.1, k * 1.6, k * 0.22, h / 100, "#7be05a");
+    if ($("ranges").checked && b.range && h > 0) { circle(b.x + b.size / 2, b.y + b.size / 2, b.range); ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.lineWidth = 1; ctx.stroke(); }
+  }
+
+  if ($("trails").checked) {
+    ctx.lineWidth = Math.max(1, k * 0.06);
+    const trails = new Map();
+    for (let n = 0; n <= i; n += 2) for (const [id, x, y] of rp.frames[n].units) (trails.get(id) || trails.set(id, []).get(id)).push([x, y]);
+    for (const [id, points] of trails) {
+      ctx.beginPath(); points.forEach((p) => ctx.lineTo(...at(...p)));
+      ctx.strokeStyle = rp.units[id]?.defends ? "rgba(255,90,90,.5)" : "rgba(255,255,255,.4)"; ctx.stroke();
+    }
+  }
+
+  const next = new Map(g.units.map((u) => [u[0], u]));
+  for (const [id, x0, y0, h] of f.units) {
+    const u = rp.units[id], to = next.get(id), x = to ? x0 + (to[1] - x0) * part : x0, y = to ? y0 + (to[2] - y0) * part : y0;
+    if (!u) continue;
+    const r = k * (0.16 + 0.05 * Math.sqrt(u.housing)), [sx, sy0] = at(x, y), sy = u.flies ? sy0 - k * 1.1 : sy0;
+    if (u.flies) { ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.beginPath(); ctx.ellipse(sx, sy0, r, r * 0.6, 0, 0, 7); ctx.fill(); }
+    ctx.beginPath(); ctx.arc(sx, sy, r, 0, 7);
+    ctx.fillStyle = u.defends ? "#ff5a5a" : u.flies ? "#7fd0ff" : "#ffd34d"; ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineWidth = Math.max(1, k * 0.04); ctx.stroke();
+    if (u.housing >= 4) { ctx.fillStyle = "#111"; ctx.font = `600 ${r * 1.1}px system-ui`; ctx.textAlign = "center"; ctx.fillText(u.name[0], sx, sy + r * 0.4); }
+    if (h < 100) bar(sx, sy - r - k * 0.3, r * 2.4, k * 0.14, h / 100, u.defends ? "#ff8a8a" : "#7be05a");
+  }
+
+  ctx.lineWidth = Math.max(1.5, k * 0.09);
+  for (const [from, to, x0, y0, x1, y1, attacker, heals] of rp.shots) if (now >= from && now <= to) {
+    const p = (now - from) / (to - from), q = Math.max(0, p - 0.25), mix = (a, b, t) => a + (b - a) * t;
+    ctx.beginPath(); ctx.moveTo(...at(mix(x0, x1, q), mix(y0, y1, q))); ctx.lineTo(...at(mix(x0, x1, p), mix(y0, y1, p)));
+    ctx.strokeStyle = heals ? "#8dffb0" : attacker ? "#fff3b0" : "#ff7a4d"; ctx.stroke();
+  }
+
+  const left = Math.max(0, 180 - now / 1000), n = (v) => Math.round(v).toLocaleString("en");
+  $("stats").innerHTML = [
+    `Time <b>${(now / 1000).toFixed(1)} s</b>, <b>${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}</b> left`,
+    `Destroyed <b>${f.percent}%</b>`, `Stars <b>${"★".repeat(f.stars) || "0"}</b>`,
+    `Gold <b>${n(f.loot.gold)}</b>`, `Elixir <b>${n(f.loot.elixir)}</b>`, `Dark <b>${n(f.loot.dark)}</b>`,
+    `Units <b>${f.units.length}</b>`,
+  ].map((s) => `<span>${s}</span>`).join("");
+  $("time").value = now;
+}
+
+function tick(t) {
+  const dt = t - last; last = t;
+  if (rp) {
+    if (playing) {
+      now += dt * +$("speed").value;
+      if (now >= +$("time").max) { now = +$("time").max; playing = false; $("play").textContent = "Play"; }
+    }
+    draw();
+  }
+  requestAnimationFrame(tick);
+}
+
+$("play").onclick = () => {
+  if (!rp) return;
+  if (!playing && now >= +$("time").max) now = 0;
+  playing = !playing; $("play").textContent = playing ? "Pause" : "Play";
+};
+$("time").oninput = (e) => { now = +e.target.value; playing = false; $("play").textContent = "Play"; };
+$("file").onchange = async (e) => {
+  const text = await e.target.files[0].text();
+  load(JSON.parse(text.replace(/^window\.REPLAY=/, "").replace(/;\s*$/, "")));
+};
+window.addEventListener("resize", resize);
+if (window.REPLAY) load(window.REPLAY);
+else $("stats").textContent = "No replay yet. Run coc-battle run SCENARIO, or open a replay file.";
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

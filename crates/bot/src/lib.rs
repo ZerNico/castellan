@@ -1,0 +1,20 @@
+//! Camera tracking and navigation for a village builder bot, plus a simulator
+//! that stands in for the game so all of it can be tested offline.
+//!
+//! The bot works on normalized frames (at most 720 rows), keeps a camera
+//! (zoom + offset) that maps village tiles to screen pixels, and plans taps,
+//! drags and pinches from it. The simulator renders the village through a true
+//! camera, applies the bot's gestures with the game's limits and fling, and
+//! reports what each tap hit.
+
+pub mod bot;
+pub mod camera;
+pub mod frame;
+pub mod geom;
+pub mod gesture;
+pub mod layout;
+pub mod rng;
+pub mod run;
+pub mod sim;
+pub mod village;
+pub mod vision;

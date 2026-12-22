@@ -1,0 +1,6 @@
+# touchd is a static binary for Android, linked without any NDK.
+[target.aarch64-unknown-linux-musl]
+linker = "rust-lld"
+
+[target.x86_64-unknown-linux-musl]
+linker = "rust-lld"

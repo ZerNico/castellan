@@ -1,0 +1,93 @@
+{
+  "sample_interval": {
+    "mean": 0.004,
+    "sd": 0.001
+  },
+  "tap": {
+    "hold": {
+      "mu": -2.0,
+      "sigma": 0.2
+    },
+    "start_pressure": {
+      "mean": 0.4,
+      "sd": 0.1
+    },
+    "peak_pressure": {
+      "mean": 0.6,
+      "sd": 0.1
+    },
+    "rise": {
+      "mean": 0.6,
+      "sd": 0.2
+    },
+    "end_pressure": {
+      "mean": 1.0,
+      "sd": 0.06
+    }
+  },
+  "contact": {
+    "mean_pressure": 0.7,
+    "mean_major": 0.2,
+    "slope": 0.1,
+    "noise": 0.008,
+    "minor_ratio": {
+      "mean": 0.8,
+      "sd": 0.07
+    },
+    "orientation": {
+      "mean": 500.0,
+      "sd": 2000.0
+    },
+    "orientation_jitter": 200.0
+  },
+  "drag": {
+    "duration": {
+      "mx": -1.0,
+      "my": -1.0,
+      "slope": -0.1,
+      "noise": 0.7
+    },
+    "dwell": {
+      "mu": -3.0,
+      "sigma": 0.3
+    },
+    "mu": {
+      "mean": -0.2,
+      "sd": 2.0
+    },
+    "sigma": {
+      "mean": 2.0,
+      "sd": 0.7
+    },
+    "bow": {
+      "median": -0.02,
+      "scale": 0.1
+    },
+    "bow_at": {
+      "mean": 0.6,
+      "sd": 0.4
+    },
+    "wobble": 0.001,
+    "hook": 0.01,
+    "still": 0.0003
+  },
+  "pinch": {
+    "second_finger": {
+      "mu": -3.0,
+      "sigma": 1.0
+    }
+  },
+  "gap": {
+    "mu": -0.3,
+    "sigma": 1.0
+  },
+  "burst_gap": {
+    "mu": -2.0,
+    "sigma": 0.4
+  },
+  "fitted_on": [
+    427,
+    194,
+    16
+  ]
+}
