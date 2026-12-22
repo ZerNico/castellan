@@ -63,15 +63,15 @@ export function AttacksPage() {
 function Row({ attack, device }: { attack: Attack; device: string | null }) {
   const { at, account, gained, damage, seconds } = attack;
   return (
-    <li className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line px-3.5 py-2.5 first:border-0">
-      <time className="w-24 text-muted">{when(at)}</time>
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-3.5 py-2.5 sm:gap-x-5 first:border-0">
+      <time className="text-muted sm:w-24">{when(at)}</time>
       <span className="flex flex-1 flex-wrap gap-x-5 gap-y-1 max-sm:order-1 max-sm:basis-full">
         <Amount of="gold" value={gained.gold} />
         <Amount of="elixir" value={gained.elixir} />
         {gained.dark_elixir !== null && <Amount of="dark_elixir" value={gained.dark_elixir} />}
       </span>
       {account ? <AccountName id={account} /> : <span className="text-muted">{device}</span>}
-      <span className="ml-auto w-24 text-right">
+      <span className="ml-auto text-right sm:w-24">
         <span className="font-semibold">{damage}%</span>
         <span className="text-muted"> {seconds} s</span>
       </span>
