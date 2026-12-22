@@ -7,9 +7,10 @@ use coc_vision::cards::Kind;
 use coc_vision::{Base, Loot, Word, base, gray};
 
 use crate::bar::{Bar, Slot};
+use crate::order::Order;
 use crate::plan;
 use crate::rng::Rng;
-use crate::screen::{Look, Screen};
+use crate::screen::Screen;
 use crate::view::View;
 
 /// The squares the detector looks at, in screen heights. Whole bases are small
@@ -22,23 +23,21 @@ const WAVES: usize = 2;
 /// A battle takes three minutes at most, and half a minute to start.
 const BATTLE: Duration = Duration::from_secs(215);
 
-/// How long a screen may stay unknown before something is done about it.
+/// How long the loot may stay unreadable.
 const PATIENCE: Duration = Duration::from_secs(6);
-/// The game's package.
-pub const GAME: &str = "com.supercell.clashofclans";
-
 pub struct Farm {
     pub screen: Screen,
     pub rng: Rng,
     /// The least gold and elixir together to attack for.
     pub least: u32,
+    pub order: Order,
 }
 
 impl Farm {
     /// One search and its attack, from home to home. The loot it went for, or
     /// `None` if nothing good came within `bases`.
     pub async fn once(&mut self, bases: usize) -> Result<Option<Loot>, Error> {
-        self.home().await?;
+        self.screen.home().await?;
         self.screen.zoom_out().await?;
         let (mut seen, mut last) = (0, None);
         // Since when the loot can't be read.
@@ -47,9 +46,9 @@ impl Farm {
         while start.elapsed() < Duration::from_secs(180) {
             let look = self.screen.look().await?;
             match look.view {
-                View::Home => self.go(&look, Word::Battle).await?,
-                View::BattleMenu => self.go(&look, Word::FindMatch).await?,
-                View::Army => self.go(&look, Word::Attack).await?,
+                View::Home => self.screen.go(&look, Word::Battle).await?,
+                View::BattleMenu => self.screen.go(&look, Word::FindMatch).await?,
+                View::Army => self.screen.go(&look, Word::Attack).await?,
                 View::Scout => {
                     // Two pictures have to agree, clouds can hide a digit.
                     let loot = self.screen.known.lettering.loot(&gray(&look.frame));
@@ -58,7 +57,7 @@ impl Farm {
                         let since = *unread.get_or_insert_with(Instant::now);
                         if since.elapsed() > PATIENCE {
                             println!("can't read the loot, next one");
-                            self.go(&look, Word::Next).await?;
+                            self.screen.go(&look, Word::Next).await?;
                             (unread, last) = (None, None);
                         }
                         continue;
@@ -68,110 +67,27 @@ impl Farm {
                     seen += 1;
                     println!("base {seen}: {} gold, {} elixir", loot.gold, loot.elixir);
                     if loot.gold + loot.elixir >= self.least && self.attack().await? {
-                        self.home().await?;
+                        self.screen.home().await?;
                         return Ok(Some(loot));
                     }
                     if seen == bases {
-                        self.go(&look, Word::EndBattle).await?;
-                        self.home().await?;
+                        self.screen.go(&look, Word::EndBattle).await?;
+                        self.screen.home().await?;
                         return Ok(None);
                     }
                     self.screen.pause(0.4, 1.5).await;
-                    self.go(&look, Word::Next).await?;
+                    self.screen.go(&look, Word::Next).await?;
                     last = None;
                 }
                 // Clouds.
                 View::Unknown | View::Battle => {
                     tokio::time::sleep(Duration::from_millis(200)).await
                 }
-                _ => self.clear(&look).await?,
+                _ => self.screen.clear(&look).await?,
             }
         }
-        self.home().await?;
+        self.screen.home().await?;
         Ok(None)
-    }
-
-    async fn go(&mut self, look: &Look, word: Word) -> Result<(), Error> {
-        self.screen.press(look, word).await?;
-        self.screen.pause(0.4, 1.0).await;
-        Ok(())
-    }
-
-    /// Gets rid of whatever is over the village.
-    async fn clear(&mut self, look: &Look) -> Result<(), Error> {
-        println!("closing {:?}", look.view);
-        match look.view {
-            View::Result => self.go(look, Word::Return).await,
-            View::StarBonus => self.go(look, Word::Claim).await,
-            View::SkipChest => self.go(look, Word::Yes).await,
-            View::Chest => {
-                let (w, h) = (look.frame.width as f64, look.frame.height as f64);
-                self.screen.tap(w * 0.49, h * 0.5, 0.1, 0.1).await?;
-                self.screen.pause(0.3, 0.6).await;
-                Ok(())
-            }
-            View::Popup | View::Army if self.screen.press(look, Word::Close).await? => {
-                self.screen.pause(0.4, 1.0).await;
-                Ok(())
-            }
-            _ => {
-                self.screen.device.back().await?;
-                self.screen.pause(0.6, 1.2).await;
-                Ok(())
-            }
-        }
-    }
-
-    /// Comes home from any screen. If going back doesn't help, like after the
-    /// game disconnected, it's started again.
-    async fn home(&mut self) -> Result<(), Error> {
-        let start = Instant::now();
-        // When the screen got unknown, and how often going back was tried.
-        let (mut unknown, mut backs) = (None, 0);
-        while start.elapsed() < Duration::from_secs(150) {
-            let look = self.screen.look().await?;
-            match look.view {
-                View::Home => return Ok(()),
-                View::Scout => self.go(&look, Word::EndBattle).await?,
-                View::Battle => {}
-                View::Unknown => {
-                    // It may just be loading.
-                    let since = *unknown.get_or_insert_with(Instant::now);
-                    if since.elapsed() > PATIENCE {
-                        if backs == 2 {
-                            self.restart().await?;
-                            backs = 0;
-                        } else {
-                            self.clear(&look).await?;
-                            backs += 1;
-                        }
-                        unknown = None;
-                    }
-                    tokio::time::sleep(Duration::from_millis(300)).await;
-                    continue;
-                }
-                _ => self.clear(&look).await?,
-            }
-            unknown = None;
-            tokio::time::sleep(Duration::from_millis(300)).await;
-        }
-        Err(Error::Odd("no way home".into()))
-    }
-
-    /// Starts the game again and waits until it shows something known.
-    async fn restart(&mut self) -> Result<(), Error> {
-        println!("restarting the game");
-        self.screen.device.stop(GAME).await?;
-        self.screen.pause(1.0, 3.0).await;
-        self.screen.device.start(GAME).await?;
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(60) {
-            tokio::time::sleep(Duration::from_secs(1)).await;
-            if self.screen.look().await?.view != View::Unknown {
-                break;
-            }
-        }
-        Ok(())
     }
 
     /// Plans and plays an attack on the base in view, until its result shows.
@@ -188,7 +104,10 @@ impl Farm {
         let mut bar = Bar::read(&mut self.screen).await?;
         // Farming works without spells.
         let units = bar.slots.iter().filter(|slot| slot.kind != Kind::Spell);
-        let units: Vec<Slot> = units.cloned().collect();
+        let mut units: Vec<Slot> = units.cloned().collect();
+        let groups = &self.screen.known.groups;
+        self.order
+            .sort(&mut units, groups, |slot| slot.name.as_deref());
         let count = |slot: &Slot| slot.count.unwrap_or(1) as usize;
         for slot in &units {
             println!("{}x {}", count(slot), slot.name.as_deref().unwrap_or("?"));

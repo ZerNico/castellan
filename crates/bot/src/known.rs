@@ -5,11 +5,20 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use coc_assets::tables;
-use coc_vision::{Detector, Kind, Lettering, Picture, Units, cards};
+use coc_vision::upgrades::List;
+use coc_vision::{Bubbles, Detector, Image, Kind, Lettering, Picture, Resource, Units, cards};
+
+use crate::order::{Group, Troop};
 
 pub struct Known {
     pub lettering: Lettering,
     pub units: Units,
+    /// What every unit is for, by its name.
+    pub groups: HashMap<String, Group>,
+    pub bubbles: Bubbles,
+    /// What can be upgraded by builders and in the laboratory.
+    pub buildings: Vec<String>,
+    pub army: Vec<String>,
     pub detector: Detector,
     /// The detector's classes.
     pub kinds: Vec<Kind>,
@@ -20,8 +29,8 @@ pub struct Known {
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
 impl Known {
-    /// Loads everything from the data folder.
-    pub fn load(data: &Path) -> Result<Self, Error> {
+    /// Loads everything from the data folder, for screens of one height.
+    pub fn load(data: &Path, height: usize) -> Result<Self, Error> {
         let assets = data.join("assets");
         let detector = data.join("models/detector.onnx");
         let classes = data.join("dataset/attack_coco/classes.json");
@@ -52,6 +61,10 @@ impl Known {
         Ok(Self {
             lettering: Lettering::new(font)?,
             units: units(&assets)?,
+            groups: groups(&assets)?,
+            bubbles: bubbles(&assets, height)?,
+            buildings: upgrades(&assets, List::Buildings)?,
+            army: upgrades(&assets, List::Army)?,
             detector: Detector::open(&detector)?,
             kinds: names.into_iter().map(kind).collect::<Result<_, _>>()?,
             reach,
@@ -64,26 +77,70 @@ fn table(assets: &Path, name: &str) -> Result<Vec<HashMap<String, String>>, Erro
     Ok(tables::rows(&table).map_err(|e| e.to_string())?)
 }
 
+#[derive(serde::Deserialize)]
+struct Manifest {
+    exports: Vec<Export>,
+}
+
+#[derive(serde::Deserialize)]
+struct Export {
+    name: String,
+    file: String,
+    #[serde(default)]
+    origin_x: f64,
+    #[serde(default)]
+    origin_y: f64,
+}
+
+/// What's in a folder of exported pictures, by name.
+fn exports(folder: &Path) -> Result<HashMap<String, Export>, Error> {
+    let manifest = std::fs::read(folder.join("manifest.json"))?;
+    let exports = serde_json::from_slice::<Manifest>(&manifest)?.exports;
+    let named = exports
+        .into_iter()
+        .map(|export| (export.name.clone(), export));
+    Ok(named.collect())
+}
+
+fn image(folder: &Path, export: &Export) -> Result<Image, Error> {
+    let file = std::io::BufReader::new(std::fs::File::open(folder.join(&export.file))?);
+    let mut reader = png::Decoder::new(file).read_info()?;
+    let mut rgba = vec![0; reader.output_buffer_size().ok_or("a huge picture")?];
+    let info = reader.next_frame(&mut rgba)?;
+    if info.color_type != png::ColorType::Rgba {
+        return Err(format!("{} isn't RGBA", export.file).into());
+    }
+    Ok(Image {
+        width: info.width as usize,
+        height: info.height as usize,
+        rgba,
+        origin: (export.origin_x, export.origin_y),
+    })
+}
+
+/// The bubbles over buildings with something to collect.
+pub fn bubbles(assets: &Path, height: usize) -> Result<Bubbles, Error> {
+    let folder = assets.join("overlays");
+    let exports = exports(&folder)?;
+    let mut pictures = Vec::new();
+    for (name, resource) in [
+        ("gold", Resource::Gold),
+        ("elixir", Resource::Elixir),
+        ("dark_elixir", Resource::DarkElixir),
+    ] {
+        for (end, full) in [("", false), ("_full", true)] {
+            let name = format!("building_resources_{name}{end}");
+            let export = exports.get(&name).ok_or_else(|| format!("no {name}"))?;
+            pictures.push((resource, full, image(&folder, export)?));
+        }
+    }
+    Ok(Bubbles::new(&pictures, height))
+}
+
 /// The units' pictures with their names in the game's tables.
 pub fn units(assets: &Path) -> Result<Units, Error> {
-    #[derive(serde::Deserialize)]
-    struct Manifest {
-        exports: Vec<Export>,
-    }
-    #[derive(serde::Deserialize)]
-    struct Export {
-        name: String,
-        file: String,
-        origin_x: f64,
-        origin_y: f64,
-    }
     let folder = assets.join("hud/icons");
-    let manifest = std::fs::read(folder.join("manifest.json"))?;
-    let mut icons: HashMap<String, Export> = serde_json::from_slice::<Manifest>(&manifest)?
-        .exports
-        .into_iter()
-        .map(|export| (export.name.clone(), export))
-        .collect();
+    let mut icons = exports(&folder)?;
     let mut pictures = Vec::new();
     for name in ["characters", "spells", "heroes"] {
         for row in table(assets, name)? {
@@ -99,23 +156,70 @@ pub fn units(assets: &Path) -> Result<Units, Error> {
                 _ if icon.name.contains("siege") => cards::Kind::Siege,
                 _ => cards::Kind::Troop,
             };
-            let file = std::io::BufReader::new(std::fs::File::open(folder.join(&icon.file))?);
-            let mut reader = png::Decoder::new(file).read_info()?;
-            let size = reader.output_buffer_size().ok_or("a huge picture")?;
-            let mut rgba = vec![0; size];
-            let info = reader.next_frame(&mut rgba)?;
-            if info.color_type != png::ColorType::Rgba {
-                return Err(format!("{} isn't RGBA", icon.file).into());
-            }
             pictures.push(Picture {
                 name: unit.clone(),
                 kind,
-                width: info.width as usize,
-                height: info.height as usize,
-                rgba,
-                origin: (icon.origin_x, icon.origin_y),
+                image: image(&folder, &icon)?,
             });
         }
     }
     Ok(Units::new(&pictures))
+}
+
+/// What can be upgraded in the home village, as the game writes it in English.
+pub fn upgrades(assets: &Path, list: List) -> Result<Vec<String>, Error> {
+    let texts = std::fs::read(assets.join("tables/localization/texts.csv"))?;
+    let texts = tables::rows(&texts).map_err(|e| e.to_string())?;
+    let text =
+        |row: &HashMap<String, String>| Some((row.get("TID")?.clone(), row.get("EN")?.clone()));
+    let texts: HashMap<String, String> = texts.iter().filter_map(text).collect();
+    let files: &[&str] = match list {
+        List::Buildings => &["buildings", "traps", "heroes"],
+        List::Army => &["characters", "spells"],
+    };
+    let mut names = Vec::new();
+    for file in files {
+        for row in table(assets, file)? {
+            let home = row
+                .get("VillageType")
+                .is_none_or(|v| v.is_empty() || v == "0");
+            let name = row.get("TID").and_then(|tid| texts.get(tid));
+            if let Some(name) = name.filter(|name| home && !names.contains(*name)) {
+                names.push(name.clone());
+            }
+        }
+    }
+    Ok(names)
+}
+
+/// What every unit is for, by its name.
+pub fn groups(assets: &Path) -> Result<HashMap<String, Group>, Error> {
+    let mut out = HashMap::new();
+    for (file, kind) in [
+        ("characters", cards::Kind::Troop),
+        ("heroes", cards::Kind::Hero),
+    ] {
+        for row in table(assets, file)? {
+            let text = |key| row.get(key).map_or("", String::as_str);
+            let number = |key| text(key).parse::<f64>().unwrap_or(0.0);
+            let siege = text("IconExportName").contains("siege");
+            let group = if kind == cards::Kind::Hero {
+                Group::Heroes
+            } else if siege {
+                Group::Sieges
+            } else {
+                Group::of_troop(&Troop {
+                    hitpoints: number("Hitpoints"),
+                    damage: number("DPS"),
+                    space: number("HousingSpace"),
+                    target: text("PreferedTargetBuildingClass"),
+                })
+            };
+            // The first row has all of it, the others are for higher levels.
+            if !text("Name").is_empty() {
+                out.entry(text("Name").to_string()).or_insert(group);
+            }
+        }
+    }
+    Ok(out)
 }

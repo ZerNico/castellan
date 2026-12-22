@@ -1,0 +1,100 @@
+//! Finds the way home from any screen.
+
+use std::time::{Duration, Instant};
+
+use coc_device::Error;
+use coc_vision::Word;
+
+use crate::screen::{Look, Screen};
+use crate::view::View;
+
+/// The game's package.
+pub const GAME: &str = "com.supercell.clashofclans";
+/// How long a screen may stay unknown before something is done about it.
+const PATIENCE: Duration = Duration::from_secs(6);
+
+impl Screen {
+    /// Taps a word and gives the game a moment.
+    pub async fn go(&mut self, look: &Look, word: Word) -> Result<(), Error> {
+        self.press(look, word).await?;
+        self.pause(0.4, 1.0).await;
+        Ok(())
+    }
+
+    /// Gets rid of whatever is over the village.
+    pub async fn clear(&mut self, look: &Look) -> Result<(), Error> {
+        println!("closing {:?}", look.view);
+        match look.view {
+            View::Result => self.go(look, Word::Return).await,
+            View::StarBonus => self.go(look, Word::Claim).await,
+            View::SkipChest => self.go(look, Word::Yes).await,
+            View::Chest => {
+                let (w, h) = (look.frame.width as f64, look.frame.height as f64);
+                self.tap(w * 0.49, h * 0.5, 0.1, 0.1).await?;
+                self.pause(0.3, 0.6).await;
+                Ok(())
+            }
+            View::Popup | View::Army if self.press(look, Word::Close).await? => {
+                self.pause(0.4, 1.0).await;
+                Ok(())
+            }
+            _ => {
+                self.device.back().await?;
+                self.pause(0.6, 1.2).await;
+                Ok(())
+            }
+        }
+    }
+
+    /// Comes home from any screen. If going back doesn't help, like after the
+    /// game disconnected, it's started again.
+    pub async fn home(&mut self) -> Result<(), Error> {
+        let start = Instant::now();
+        // When the screen got unknown, and how often going back was tried.
+        let (mut unknown, mut backs) = (None, 0);
+        while start.elapsed() < Duration::from_secs(150) {
+            let look = self.look().await?;
+            match look.view {
+                View::Home => return Ok(()),
+                View::Scout => self.go(&look, Word::EndBattle).await?,
+                View::Battle => {}
+                View::Unknown => {
+                    // It may just be loading.
+                    let since = *unknown.get_or_insert_with(Instant::now);
+                    if since.elapsed() > PATIENCE {
+                        if backs == 2 {
+                            self.restart().await?;
+                            backs = 0;
+                        } else {
+                            self.clear(&look).await?;
+                            backs += 1;
+                        }
+                        unknown = None;
+                    }
+                    tokio::time::sleep(Duration::from_millis(300)).await;
+                    continue;
+                }
+                _ => self.clear(&look).await?,
+            }
+            unknown = None;
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+        Err(Error::Odd("no way home".into()))
+    }
+
+    /// Starts the game again and waits until it shows something known.
+    async fn restart(&mut self) -> Result<(), Error> {
+        println!("restarting the game");
+        self.device.stop(GAME).await?;
+        self.pause(1.0, 3.0).await;
+        self.device.start(GAME).await?;
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(60) {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            if self.look().await?.view != View::Unknown {
+                break;
+            }
+        }
+        Ok(())
+    }
+}

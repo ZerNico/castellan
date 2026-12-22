@@ -53,6 +53,10 @@ impl Screen {
         self.size.1 as f64
     }
 
+    pub fn width(&self) -> f64 {
+        self.size.0 as f64
+    }
+
     /// How many pixels a unit of the game's screen has.
     pub fn unit(&self) -> f64 {
         self.height() / UNITS

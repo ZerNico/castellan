@@ -10,12 +10,16 @@
 pub mod bar;
 pub mod bot;
 pub mod camera;
+pub mod chores;
+pub mod config;
 pub mod farm;
 pub mod frame;
 pub mod geom;
 pub mod gesture;
+pub mod home;
 pub mod known;
 pub mod layout;
+pub mod order;
 pub mod plan;
 pub mod rng;
 pub mod run;

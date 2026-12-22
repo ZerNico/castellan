@@ -183,7 +183,15 @@ A big army doesn't fit on the bar. Before the first troop is placed, `Bar` drags
 
 Units get their names from the game's tables, by comparing the card with the game's own picture of each unit. Nothing about single units is written in the code, so new ones only need the assets to be downloaded again.
 
+The order units are placed in is a setting of farming: a list of groups (tanks, wall breakers, sieges, damage, heroes, healers), and single units can be pulled out of their group. A unit's group follows from its stats in the game's tables. Attack scripts ignore the order and place units themselves.
+
 End conditions are a pure function over the history of `BattleState`, tested against recorded battles.
+
+### Upgrades
+
+Builders and the laboratory have a list each on the right of the screen, with the same rows and the same window to confirm. The bot takes what the user put first, then whatever the game lists first, and skips what's never wanted. Before it confirms, the window has to show the same name, price and resource. Gems are never spent.
+
+New buildings are in the same list. The game finds a free place and the bot taps the check. Walls are left to the player, because they'd stand anywhere.
 
 ### Devices and accounts
 

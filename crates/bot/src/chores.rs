@@ -1,0 +1,281 @@
+//! What's done at home between attacks: collecting and upgrading.
+
+use std::time::{Duration, Instant};
+
+use coc_device::Error;
+use coc_vision::upgrades::{List, Offer};
+use coc_vision::{Resource, Word, upgrades};
+use humantouch::Point;
+
+use crate::config::{Choice, Upgrades};
+use crate::screen::Screen;
+use crate::view::View;
+
+/// How long a window may take to open.
+const OPENS: Duration = Duration::from_secs(5);
+/// Where to drag the list, in units from the right and from the top.
+const DRAG: (f64, f64, f64) = (150.0, 500.0, 180.0);
+/// The longest list has about this many pages.
+const PAGES: usize = 12;
+
+impl Screen {
+    /// Taps every bubble over a mine, collector or drill that isn't red. How
+    /// many.
+    pub async fn collect(&mut self) -> Result<usize, Error> {
+        self.home().await?;
+        self.zoom_out().await?;
+        let frame = self.device.frame().await?;
+        let mut found = self.known.bubbles.find(&frame);
+        found.retain(|bubble| !bubble.full);
+        for bubble in &found {
+            let (x, y) = bubble.at;
+            self.tap(x as f64, y as f64, 0.03, 0.03).await?;
+            self.pause(0.2, 0.7).await;
+        }
+        Ok(found.len())
+    }
+
+    /// Starts upgrades until nobody is free or nothing fits. What was started.
+    pub async fn upgrade(&mut self, settings: &Upgrades, list: List) -> Result<Vec<Offer>, Error> {
+        let mut started = Vec::new();
+        self.home().await?;
+        // More than there are builders, in case something doesn't start.
+        for _ in 0..8 {
+            let look = self.look().await?;
+            if look.view != View::Home {
+                break;
+            }
+            self.go(&look, Word::Build).await?;
+            let Some(offer) = self.choose(settings, list).await? else {
+                break;
+            };
+            let what = if offer.new { "building" } else { "upgrading" };
+            println!(
+                "{what} {} for {} {:?}",
+                offer.name, offer.price, offer.resource
+            );
+            self.tap(offer.at.0, offer.at.1, 0.1, 0.03).await?;
+            let done = if offer.new {
+                self.place().await?
+            } else {
+                self.confirm(&offer).await?
+            };
+            self.home().await?;
+            if !done {
+                println!("that didn't work, stopping");
+                break;
+            }
+            started.push(offer);
+        }
+        self.home().await?;
+        Ok(started)
+    }
+
+    /// Confirms an upgrade, once the window asks for just this one.
+    async fn confirm(&mut self, offer: &Offer) -> Result<bool, Error> {
+        let start = Instant::now();
+        while start.elapsed() < OPENS {
+            let frame = self.device.frame().await?;
+            if let Some((x, y)) = upgrades::confirm(&frame, &self.known.lettering, offer) {
+                self.pause(0.4, 1.2).await;
+                self.tap(x, y, 0.12, 0.05).await?;
+                self.pause(1.0, 1.8).await;
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Places a new building where the game suggests.
+    async fn place(&mut self) -> Result<bool, Error> {
+        // The view moves there first, so the buttons have to stand still.
+        let (start, mut last) = (Instant::now(), None);
+        while start.elapsed() < OPENS {
+            let found = upgrades::place(&self.device.frame().await?);
+            if let Some(((x, y), _)) = found
+                && found == last
+            {
+                self.pause(0.3, 0.9).await;
+                self.tap(x, y, 0.02, 0.02).await?;
+                self.pause(1.0, 1.5).await;
+                // If there can be more of it, the next one follows. It's taken
+                // from the list again, to see what it costs.
+                if let Some((_, (x, y))) = upgrades::place(&self.device.frame().await?) {
+                    self.tap(x, y, 0.02, 0.02).await?;
+                    self.pause(0.4, 0.8).await;
+                }
+                return Ok(true);
+            }
+            last = found;
+        }
+        Ok(false)
+    }
+
+    /// Finds what to upgrade next in the open list, and leaves it in view.
+    async fn choose(&mut self, settings: &Upgrades, list: List) -> Result<Option<Offer>, Error> {
+        let start = Instant::now();
+        let free = loop {
+            let frame = self.device.frame().await?;
+            if let Some(free) = upgrades::free(&frame, &self.known.lettering, list) {
+                if free > 0 && list == List::Army {
+                    let (x, y) = list.tab(&frame);
+                    self.tap(x, y, 0.05, 0.05).await?;
+                    self.pause(0.5, 1.0).await;
+                }
+                break free;
+            }
+            if start.elapsed() > OPENS {
+                return Ok(None);
+            }
+        };
+        if free == 0 {
+            return Ok(None);
+        }
+        let choice = match list {
+            List::Buildings => &settings.buildings,
+            List::Army => &settings.research,
+        };
+        // What's wanted first can be further down, so all pages are read.
+        let mut best: Option<(usize, usize, Offer)> = None;
+        let mut last = Vec::new();
+        let mut page = 0;
+        while page < PAGES {
+            let offers = self.offers(list).await?;
+            if offers == last {
+                break;
+            }
+            for offer in &offers {
+                if let Some(rank) = rank(settings, choice, offer)
+                    && best.as_ref().is_none_or(|(least, _, _)| rank < *least)
+                {
+                    best = Some((rank, page, offer.clone()));
+                }
+            }
+            // Nothing comes before what's at the front.
+            if choice.first.is_empty() && best.is_some() {
+                break;
+            }
+            last = offers;
+            self.turn(true).await?;
+            page += 1;
+        }
+        let Some((_, _, wanted)) = best else {
+            return Ok(None);
+        };
+        // It may have moved since, so it's looked for again on the way back.
+        for _ in 0..=PAGES {
+            let offers = self.offers(list).await?;
+            let same = |offer: &Offer| {
+                (&offer.name, offer.price, offer.new) == (&wanted.name, wanted.price, wanted.new)
+            };
+            if let Some(offer) = offers.into_iter().find(same) {
+                return Ok(Some(offer));
+            }
+            self.turn(false).await?;
+        }
+        Ok(None)
+    }
+
+    /// The rows in view, once the list stands still.
+    async fn offers(&mut self, list: List) -> Result<Vec<Offer>, Error> {
+        let start = Instant::now();
+        let mut last = None;
+        loop {
+            let frame = self.device.frame().await?;
+            let known = &self.known;
+            let names = match list {
+                List::Buildings => &known.buildings,
+                List::Army => &known.army,
+            };
+            let offers = upgrades::read(&frame, &known.lettering, names);
+            let steady = last.as_ref() == Some(&offers) && !offers.is_empty();
+            if steady || start.elapsed() > OPENS {
+                return Ok(offers);
+            }
+            last = Some(offers);
+        }
+    }
+
+    /// Drags the list by most of a page.
+    async fn turn(&mut self, down: bool) -> Result<(), Error> {
+        let unit = self.unit();
+        let (right, low, high) = DRAG;
+        let x = self.width() - right * unit;
+        let (low, high) = (Point::new(x, low * unit), Point::new(x, high * unit));
+        let (from, to) = if down { (low, high) } else { (high, low) };
+        self.pull(from, to).await?;
+        self.pause(0.3, 0.6).await;
+        Ok(())
+    }
+}
+
+/// How early an upgrade comes, or `None` if it shouldn't. Gems are never spent.
+fn rank(settings: &Upgrades, choice: &Choice, offer: &Offer) -> Option<usize> {
+    let name = offer.name.as_str();
+    let allowed = if offer.new {
+        // They'd be put wherever there's room.
+        settings.new_buildings && name != "Wall"
+    } else {
+        settings.town_hall || name != "Town Hall"
+    };
+    let wanted = allowed && !choice.never.contains(&offer.name);
+    let possible = offer.affordable && offer.resource != Resource::Gems;
+    let first = choice.first.iter().position(|first| first == name);
+    (wanted && possible).then(|| first.unwrap_or(choice.first.len()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn offer(name: &str) -> Offer {
+        Offer {
+            name: name.into(),
+            price: 300,
+            resource: Resource::Gold,
+            new: false,
+            affordable: true,
+            at: (0.0, 0.0),
+        }
+    }
+
+    fn rank_of(offer: &Offer) -> Option<usize> {
+        let choice = Choice {
+            on: true,
+            first: vec!["Laboratory".into(), "Cannon".into()],
+            never: vec!["Mortar".into()],
+        };
+        rank(&Upgrades::default(), &choice, offer)
+    }
+
+    #[test]
+    fn some_go_first_and_some_never() {
+        assert_eq!(rank_of(&offer("Laboratory")), Some(0));
+        assert_eq!(rank_of(&offer("Cannon")), Some(1));
+        assert_eq!(rank_of(&offer("Archer Tower")), Some(2));
+        assert_eq!(rank_of(&offer("Mortar")), None);
+        assert_eq!(rank_of(&offer("Town Hall")), None);
+    }
+
+    #[test]
+    fn new_buildings_are_placed_but_walls_arent() {
+        let new = |name| Offer {
+            new: true,
+            ..offer(name)
+        };
+        assert_eq!(rank_of(&new("Cannon")), Some(1));
+        assert_eq!(rank_of(&new("Wall")), None);
+        assert_eq!(rank_of(&offer("Wall")), Some(2));
+    }
+
+    #[test]
+    fn gems_are_never_spent() {
+        let mut hut = offer("Builder's Hut");
+        assert!(rank_of(&hut).is_some());
+        hut.resource = Resource::Gems;
+        assert_eq!(rank_of(&hut), None);
+        hut.resource = Resource::Gold;
+        hut.affordable = false;
+        assert_eq!(rank_of(&hut), None);
+    }
+}

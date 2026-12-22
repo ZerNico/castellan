@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use coc_bot::known;
+use coc_bot::order::Group;
 use coc_game::Frame;
 use coc_vision::{Lettering, cards};
 
@@ -48,6 +49,33 @@ fn read(path: &Path) -> Frame {
     let pixels = data.chunks_exact(info.color_type.samples());
     let pixels = pixels.flat_map(|p| [p[0], p[1], p[2]]).collect();
     Frame::new(info.width as usize, info.height as usize, pixels)
+}
+
+#[test]
+fn groups_units_by_their_stats() {
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/assets");
+    if !assets.exists() {
+        return;
+    }
+    let groups = known::groups(&assets).unwrap();
+    let of = |group| {
+        let units = BAR.iter().filter(|unit| groups.get(**unit) == Some(&group));
+        units.copied().collect::<Vec<_>>()
+    };
+    assert_eq!(of(Group::Tanks), ["Giant", "Ice Golem"]);
+    assert_eq!(of(Group::WallBreakers), ["Wall Breaker"]);
+    assert_eq!(of(Group::Healers), ["Healer"]);
+    assert_eq!(of(Group::Sieges), ["Stone Slammer"]);
+    assert_eq!(of(Group::Heroes), ["Royal Champion"]);
+    for tank in [
+        "Golem",
+        "Lava Hound",
+        "Electro Titan",
+        "Root Rider",
+        "Super Giant",
+    ] {
+        assert_eq!(groups[tank], Group::Tanks, "{tank}");
+    }
 }
 
 #[test]

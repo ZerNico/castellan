@@ -1,0 +1,149 @@
+//! Reads the list of upgrades and its confirmations. Skipped without `data/`.
+
+use std::path::Path;
+
+use coc_bot::known;
+use coc_bot::view::View;
+use coc_game::Frame;
+use coc_vision::Resource::{Elixir, Gems, Gold};
+use coc_vision::upgrades::List;
+use coc_vision::{Lettering, Words, upgrades};
+
+fn read(path: &Path) -> Frame {
+    let file = std::io::BufReader::new(std::fs::File::open(path).unwrap());
+    let mut reader = png::Decoder::new(file).read_info().unwrap();
+    let mut data = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut data).unwrap();
+    let pixels = data.chunks_exact(info.color_type.samples());
+    let pixels = pixels.flat_map(|p| [p[0], p[1], p[2]]).collect();
+    Frame::new(info.width as usize, info.height as usize, pixels)
+}
+
+#[test]
+fn reads_offers_and_confirmations() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let screens = data.join("screens/upgrades");
+    if !screens.exists() {
+        eprintln!("skipped: no {}", screens.display());
+        return;
+    }
+    let font = std::fs::read(data.join("assets/font/Supercell-Magic.ttf")).unwrap();
+    let lettering = Lettering::new(font).unwrap();
+    let names = known::upgrades(&data.join("assets"), List::Buildings).unwrap();
+    let words = Words::new(&lettering, 720);
+    let open = |file: &str| {
+        let frame = read(&screens.join(format!("{file}.png")));
+        assert_eq!(View::of(&words.find(&frame)), View::Popup, "{file}");
+        frame
+    };
+    let list = |file: &str| {
+        let frame = open(file);
+        assert_eq!(
+            upgrades::free(&frame, &lettering, List::Buildings),
+            Some(2),
+            "{file}"
+        );
+        upgrades::read(&frame, &lettering, &names)
+    };
+    let short = |file: &str| {
+        let offers = list(file).into_iter();
+        let short = offers.map(|o| (o.name, o.price, o.resource, o.new, o.affordable));
+        short.collect::<Vec<_>>()
+    };
+    let row = |name: &str, price, resource, new, affordable| {
+        (name.to_string(), price, resource, new, affordable)
+    };
+    let top = [
+        row("Gold Mine", 150, Elixir, true, true),
+        row("Elixir Collector", 150, Gold, true, true),
+        row("Builder's Hut", 500, Gems, true, false),
+        row("Mortar", 5000, Gold, true, true),
+        row("Bomb", 400, Gold, true, true),
+    ];
+    let first = short("list-top");
+    assert_eq!(first[..5], top);
+    // New walls are free, so they have no price.
+    let others = [
+        row("Army Camp", 2000, Elixir, false, true),
+        row("Gold Mine", 300, Elixir, false, true),
+        row("Gold Storage", 1500, Elixir, false, true),
+    ];
+    assert_eq!(first[5..], others);
+    let scrolled = [
+        row("Gold Storage", 1500, Elixir, false, true),
+        row("Gold Storage", 750, Elixir, false, true),
+        row("Clan Castle", 10000, Elixir, false, false),
+        row("Barracks", 20000, Elixir, false, false),
+        row("Elixir Collector", 300, Gold, false, true),
+        row("Elixir Storage", 3000, Gold, false, true),
+        row("Elixir Storage", 750, Gold, false, true),
+        row("Archer Tower", 2000, Gold, false, true),
+        row("Cannon", 1000, Gold, false, true),
+        row("Wall", 1000, Gold, false, true),
+    ];
+    assert_eq!(short("list-scrolled"), scrolled);
+
+    // Each window only confirms its own upgrade.
+    let camp = &list("list-top")[5];
+    let mine = &list("list-full-storages")[7];
+    assert_eq!((mine.name.as_str(), mine.price), ("Gold Mine", 300));
+    let (for_camp, for_mine) = (open("confirm-army-camp"), open("confirm-gold-mine"));
+    assert!(upgrades::confirm(&for_camp, &lettering, camp).is_some());
+    assert!(upgrades::confirm(&for_mine, &lettering, mine).is_some());
+    assert!(upgrades::confirm(&for_camp, &lettering, mine).is_none());
+    assert!(upgrades::confirm(&for_mine, &lettering, camp).is_none());
+    let mut dearer = mine.clone();
+    dearer.price = 800;
+    assert!(upgrades::confirm(&for_mine, &lettering, &dearer).is_none());
+    let mut other = mine.clone();
+    other.resource = Gold;
+    assert!(upgrades::confirm(&for_mine, &lettering, &other).is_none());
+
+    // The laboratory's list and window look the same.
+    let names = known::upgrades(&data.join("assets"), List::Army).unwrap();
+    let frame = open("lab-list");
+    assert_eq!(upgrades::free(&frame, &lettering, List::Buildings), Some(0));
+    assert_eq!(upgrades::free(&frame, &lettering, List::Army), Some(1));
+    let army = upgrades::read(&frame, &lettering, &names);
+    let short: Vec<_> = army
+        .iter()
+        .map(|o| (o.name.as_str(), o.price, o.affordable))
+        .collect();
+    let expected = [
+        ("Barbarian", 10000, true),
+        ("Archer", 20000, false),
+        ("Goblin", 45000, false),
+    ];
+    assert_eq!(short, expected);
+    let window = open("confirm-barbarian");
+    assert!(upgrades::confirm(&window, &lettering, &army[0]).is_some());
+    assert!(upgrades::confirm(&window, &lettering, &army[1]).is_none());
+}
+
+#[test]
+fn finds_the_buttons_over_a_new_building() {
+    let screens = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/screens");
+    if !screens.join("upgrades").exists() {
+        return;
+    }
+    let place = |file: &str| upgrades::place(&read(&screens.join(file)));
+    for (file, x, y) in [
+        ("place-bomb", 702.0, 353.0),
+        ("placed-bomb", 701.0, 353.0),
+        ("place-wall", 700.0, 353.0),
+    ] {
+        let ((yes, line), (no, _)) = place(&format!("upgrades/{file}.png")).expect(file);
+        println!("{file}: {yes} {no} {line}");
+        assert!((yes - x).abs() < 4.0 && (line - y).abs() < 4.0, "{file}");
+        assert!((yes - no - 35.0).abs() < 2.0, "{file}");
+    }
+    for file in [
+        "bubbles/th13",
+        "bubbles/th3",
+        "upgrades/list-top",
+        "upgrades/lab-list",
+        "upgrades/confirm-gold-mine",
+    ] {
+        assert_eq!(place(&format!("{file}.png")), None, "{file}");
+    }
+}
