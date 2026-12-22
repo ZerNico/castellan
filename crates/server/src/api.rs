@@ -418,7 +418,11 @@ async fn watch(
     upgrade: WebSocketUpgrade,
 ) -> Result<Response, Failure> {
     let device = app.fleet.device(&serial).await;
-    let device = device.map_err(|e| Failure(StatusCode::BAD_GATEWAY, e.to_string()))?;
+    let device = device.map_err(|e| {
+        // The page can't see why a socket wasn't opened.
+        app.fleet.note(&serial, format!("Video: {e}"));
+        Failure(StatusCode::BAD_GATEWAY, e.to_string())
+    })?;
     Ok(upgrade.on_upgrade(async move |socket| {
         if let Err(e) = live::show(socket, device).await {
             app.fleet.note(&serial, format!("Video: {e}"));

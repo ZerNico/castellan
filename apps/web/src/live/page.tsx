@@ -3,9 +3,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { botStatus, deviceName, useDevice } from "../device";
-import type { Device, Session } from "../generated";
+import type { Device, Stats as Numbers } from "../generated";
 import { logOptions } from "../generated/@tanstack/react-query.gen";
 import { Card } from "../ui/card";
+import { number } from "../ui/format";
 import { Video } from "./video";
 
 export function LivePage() {
@@ -26,7 +27,7 @@ export function LivePage() {
         <Video key={device.serial} serial={device.serial} disabled={!device.ready} />
         <Log serial={device.serial} />
       </div>
-      <Stats session={device.bot.session} />
+      <Stats stats={device.bot.stats} />
     </div>
   );
 }
@@ -52,7 +53,7 @@ function Choice({ devices }: { devices: Device[] }) {
   );
 }
 
-function Stats({ session: { attacks, gold, elixir } }: { session: Session }) {
+function Stats({ stats: { attacks, gold, elixir } }: { stats: Numbers }) {
   return (
     <Card title="Since start">
       <dl className="grid grid-cols-[1fr_auto] gap-y-1.5 *:even:text-right *:even:font-semibold">
@@ -66,8 +67,6 @@ function Stats({ session: { attacks, gold, elixir } }: { session: Session }) {
     </Card>
   );
 }
-
-const number = (value: number) => value.toLocaleString("en").replaceAll(",", " ");
 
 const clock = new Intl.DateTimeFormat("en-GB", { timeStyle: "medium" });
 

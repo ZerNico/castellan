@@ -4,8 +4,9 @@ import type { Picture, Touch } from "../generated";
 
 /** How far behind the newest picture it plays, in seconds, so they come in time. */
 const BEHIND = 0.06;
-/** It jumps ahead if it falls behind this much. */
-const LATE = 0.35;
+/** It plays faster if it falls behind this much, and jumps ahead if it's more. */
+const SLOW = 0.14;
+const LATE = 0.5;
 /** How much of what was shown is kept. */
 const KEEP = 10;
 
@@ -96,6 +97,7 @@ function follow(video: HTMLVideoElement, buffer: SourceBuffer): boolean {
     video.currentTime = Math.max(buffered.start(0), newest - BEHIND);
     if (video.paused) void video.play().catch(() => {});
   }
+  video.playbackRate = newest - video.currentTime > SLOW ? 1.15 : 1;
   if (video.currentTime - buffered.start(0) > 2 * KEEP) {
     buffer.remove(0, video.currentTime - KEEP);
     return true;

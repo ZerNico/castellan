@@ -5,8 +5,10 @@
 //! square's edge is taken from the neighboring one.
 
 use std::path::Path;
+use std::sync::Mutex;
 
 use coc_game::Frame;
+use ort::environment::Environment;
 use ort::session::Session;
 use ort::session::builder::AutoDevicePolicy;
 use ort::value::TensorRef;
@@ -48,7 +50,7 @@ pub struct Detector {
 
 impl Detector {
     pub fn open(model: &Path) -> ort::Result<Self> {
-        let environment = ort::init().with_telemetry(false).build()?;
+        let environment = environment()?;
         // By default CoreML runs parts of the model on a Mac. That's several times
         // slower, and gets models with 8 bit math wrong.
         let session = Session::builder(&environment)?
@@ -117,6 +119,17 @@ impl Detector {
         }
         Ok(found)
     }
+}
+
+/// ONNX Runtime's settings. There can only be one of it, for all detectors.
+fn environment() -> ort::Result<Environment> {
+    static ONLY: Mutex<Option<Environment>> = Mutex::new(None);
+    let mut only = ONLY.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(environment) = &*only {
+        return Ok(environment.clone());
+    }
+    let new = ort::init().with_telemetry(false).build()?;
+    Ok(only.insert(new).clone())
 }
 
 /// Where squares start so they cover `length`.

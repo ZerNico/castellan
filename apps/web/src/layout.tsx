@@ -1,7 +1,7 @@
 // The header with the device, what its bot does, and Start or Stop.
 
 import { useMutation } from "@tanstack/react-query";
-import { Outlet, useNavigate } from "@tanstack/react-router";
+import { Link, type LinkProps, Outlet, useNavigate } from "@tanstack/react-router";
 import {
   Select,
   SelectContent,
@@ -23,16 +23,57 @@ export function Layout() {
         <div className="mx-auto flex min-h-16 max-w-6xl items-center gap-3 px-4 py-2.5">
           <div className="min-w-0 flex-1">
             {device && <DevicePicker device={device} devices={devices} />}
-            {device && <p className="truncate text-head-muted">{botStatus(device.bot)}</p>}
+            {device && (
+              <p className="flex items-center gap-2 text-head-muted">
+                {botStatus(device.bot)}
+                {device.bot.account && <AccountName id={device.bot.account} />}
+              </p>
+            )}
             {!device && <p className="text-base font-semibold">coc-bot</p>}
           </div>
           {device && <PlayButton device={device} />}
         </div>
+        <nav className="mx-auto flex max-w-6xl gap-1 px-4">
+          <Tab
+            to={device ? "/devices/$serial" : "/"}
+            params={{ serial: device?.serial ?? "" }}
+            exact
+          >
+            Live
+          </Tab>
+          <Tab to="/config">Config</Tab>
+          <Tab to="/devices" exact>
+            Devices
+          </Tab>
+        </nav>
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 p-4">
         <Outlet />
       </main>
     </div>
+  );
+}
+
+/** The part of an account's picture with its name, which can't be read as text. */
+function AccountName({ id }: { id: string }) {
+  return (
+    <span className="h-6 w-36 shrink-0 overflow-hidden rounded bg-white">
+      <img
+        src={`/api/accounts/${id}/picture`}
+        alt="Account"
+        className="-mt-3.5 -ml-24 h-26 w-auto max-w-none"
+      />
+    </span>
+  );
+}
+
+function Tab({ exact = false, ...props }: LinkProps & { exact?: boolean }) {
+  return (
+    <Link
+      activeOptions={{ exact }}
+      className="rounded-t-lg px-3.5 py-2.5 text-head-muted hover:text-head-fg aria-[current=page]:bg-page aria-[current=page]:font-semibold aria-[current=page]:text-fg"
+      {...props}
+    />
   );
 }
 

@@ -4,14 +4,35 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}` | (string & {});
 };
 
+export type Account = {
+    config: string | null;
+    id: string;
+    /**
+     * Whether the bot plays it.
+     */
+    on: boolean;
+};
+
 export type Bot = {
+    /**
+     * Whose village it plays, if there are accounts.
+     */
+    account: string | null;
     doing: Doing | null;
     /**
      * What went wrong last, if it hasn't played since.
      */
     problem: string | null;
-    session: Session;
     state: State;
+    stats: Stats;
+};
+
+/**
+ * What a config is changed to.
+ */
+export type Change = {
+    config: Config;
+    name: string;
 };
 
 export type Choice = {
@@ -25,6 +46,21 @@ export type Choice = {
      */
     never: Array<string>;
     on: boolean;
+};
+
+/**
+ * What a config can name.
+ */
+export type Choices = {
+    /**
+     * Troops, spells and sieges, for the laboratory.
+     */
+    army: Array<string>;
+    /**
+     * Buildings, traps and heroes, for builders.
+     */
+    buildings: Array<string>;
+    units: Array<Unit>;
 };
 
 export type Collect = {
@@ -50,7 +86,7 @@ export type Device = {
     status: string;
 };
 
-export type Doing = 'collecting' | 'upgrading' | 'searching' | 'attacking';
+export type Doing = 'collecting' | 'upgrading' | 'searching' | 'attacking' | 'switching';
 
 /**
  * One entry of the order: a whole group, or a unit that's pulled out of its.
@@ -100,6 +136,24 @@ export type Line = {
     text: string;
 };
 
+export type Login = {
+    password: string;
+};
+
+export type Named = {
+    config: Config;
+    id: string;
+    name: string;
+};
+
+export type NewConfig = {
+    /**
+     * The config it starts as a copy of. `None` starts with the defaults.
+     */
+    copy: string | null;
+    name: string;
+};
+
 export type Order = Array<Entry>;
 
 export type Phase = 'down' | 'move' | 'up';
@@ -123,10 +177,46 @@ export type Problem = {
     message: string;
 };
 
+export type Session = 'out' | 'in';
+
+export type Settings = {
+    /**
+     * There's always one at least.
+     */
+    configs: Array<Named>;
+    /**
+     * By serial. Those without an entry are as `Setup::default` says.
+     */
+    devices: {
+        [key: string]: Setup;
+    };
+};
+
+/**
+ * How a device is played.
+ */
+export type Setup = {
+    /**
+     * Those signed in on the device. If none is on, the bot plays the village
+     * that's open.
+     */
+    accounts: Array<Account>;
+    /**
+     * The config of accounts that don't have their own. `None` is the first.
+     */
+    config: string | null;
+    /**
+     * How long each account plays before it's the next one's turn.
+     */
+    minutes: number;
+};
+
+export type State = 'stopped' | 'starting' | 'looking' | 'playing' | 'waiting';
+
 /**
  * Since the server started.
  */
-export type Session = {
+export type Stats = {
     attacks: number;
     elixir: number;
     /**
@@ -134,8 +224,6 @@ export type Session = {
      */
     gold: number;
 };
-
-export type State = 'stopped' | 'starting' | 'playing' | 'waiting';
 
 /**
  * A finger on the picture. Places are parts of its width and height.
@@ -148,6 +236,21 @@ export type Touch = {
     what: Phase;
     x: number;
     y: number;
+};
+
+/**
+ * A unit the player can train, for choosing it.
+ */
+export type Unit = {
+    group: Group;
+    /**
+     * How the game writes it.
+     */
+    label: string;
+    /**
+     * Its name in the game's tables, which configs use.
+     */
+    name: string;
 };
 
 /**
@@ -170,34 +273,77 @@ export type Upgrades = {
     town_hall: boolean;
 };
 
-export type ConfigData = {
+export type ChoicesData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/api/config';
+    url: '/api/choices';
 };
 
-export type ConfigResponses = {
-    200: Config;
+export type ChoicesResponses = {
+    200: Choices;
 };
 
-export type ConfigResponse = ConfigResponses[keyof ConfigResponses];
+export type ChoicesResponse = ChoicesResponses[keyof ChoicesResponses];
 
-export type SaveConfigData = {
-    body: Config;
+export type AddConfigData = {
+    body: NewConfig;
     path?: never;
     query?: never;
-    url: '/api/config';
+    url: '/api/configs';
+};
+
+export type AddConfigErrors = {
+    422: Problem;
+};
+
+export type AddConfigError = AddConfigErrors[keyof AddConfigErrors];
+
+export type AddConfigResponses = {
+    200: Named;
+};
+
+export type AddConfigResponse = AddConfigResponses[keyof AddConfigResponses];
+
+export type RemoveConfigData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/configs/{id}';
+};
+
+export type RemoveConfigErrors = {
+    422: Problem;
+};
+
+export type RemoveConfigError = RemoveConfigErrors[keyof RemoveConfigErrors];
+
+export type RemoveConfigResponses = {
+    200: Settings;
+};
+
+export type RemoveConfigResponse = RemoveConfigResponses[keyof RemoveConfigResponses];
+
+export type SaveConfigData = {
+    body: Change;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/configs/{id}';
 };
 
 export type SaveConfigErrors = {
-    500: Problem;
+    404: Problem;
+    422: Problem;
 };
 
 export type SaveConfigError = SaveConfigErrors[keyof SaveConfigErrors];
 
 export type SaveConfigResponses = {
-    204: void;
+    200: Settings;
 };
 
 export type SaveConfigResponse = SaveConfigResponses[keyof SaveConfigResponses];
@@ -221,6 +367,28 @@ export type DevicesResponses = {
 
 export type DevicesResponse = DevicesResponses[keyof DevicesResponses];
 
+export type FindAccountsData = {
+    body?: never;
+    path: {
+        serial: string;
+    };
+    query?: never;
+    url: '/api/devices/{serial}/accounts/find';
+};
+
+export type FindAccountsErrors = {
+    409: Problem;
+    502: Problem;
+};
+
+export type FindAccountsError = FindAccountsErrors[keyof FindAccountsErrors];
+
+export type FindAccountsResponses = {
+    200: Setup;
+};
+
+export type FindAccountsResponse = FindAccountsResponses[keyof FindAccountsResponses];
+
 export type LogData = {
     body?: never;
     path: {
@@ -235,6 +403,27 @@ export type LogResponses = {
 };
 
 export type LogResponse = LogResponses[keyof LogResponses];
+
+export type SaveSetupData = {
+    body: Setup;
+    path: {
+        serial: string;
+    };
+    query?: never;
+    url: '/api/devices/{serial}/setup';
+};
+
+export type SaveSetupErrors = {
+    422: Problem;
+};
+
+export type SaveSetupError = SaveSetupErrors[keyof SaveSetupErrors];
+
+export type SaveSetupResponses = {
+    200: Settings;
+};
+
+export type SaveSetupResponse = SaveSetupResponses[keyof SaveSetupResponses];
 
 export type StartData = {
     body?: never;
@@ -271,3 +460,48 @@ export type StopResponses = {
 };
 
 export type StopResponse = StopResponses[keyof StopResponses];
+
+export type SessionData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/session';
+};
+
+export type SessionResponses = {
+    200: Session;
+};
+
+export type SessionResponse = SessionResponses[keyof SessionResponses];
+
+export type LoginData = {
+    body: Login;
+    path?: never;
+    query?: never;
+    url: '/api/session';
+};
+
+export type LoginErrors = {
+    401: Problem;
+};
+
+export type LoginError = LoginErrors[keyof LoginErrors];
+
+export type LoginResponses = {
+    204: void;
+};
+
+export type LoginResponse = LoginResponses[keyof LoginResponses];
+
+export type SettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/settings';
+};
+
+export type SettingsResponses = {
+    200: Settings;
+};
+
+export type SettingsResponse = SettingsResponses[keyof SettingsResponses];

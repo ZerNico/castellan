@@ -7,13 +7,15 @@ import { devicesOptions, logOptions } from "./generated/@tanstack/react-query.ge
 /** The server keeps this many, too. */
 const LINES = 300;
 
-export function listen(queries: QueryClient) {
+/** Until the returned function is called. */
+export function listen(queries: QueryClient): () => void {
   const events = new EventSource("/api/events");
   // Also after the connection was lost, because something may have been missed.
   events.addEventListener("open", () => void queries.invalidateQueries());
   events.addEventListener("message", (message: MessageEvent<string>) => {
     apply(queries, JSON.parse(message.data) as Event);
   });
+  return () => events.close();
 }
 
 function apply(queries: QueryClient, event: Event) {

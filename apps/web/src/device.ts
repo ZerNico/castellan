@@ -2,13 +2,21 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
+import { useEffect } from "react";
 import type { Bot, Doing } from "./generated";
 import { devicesOptions } from "./generated/@tanstack/react-query.gen";
+
+let lastOpen: string | undefined;
 
 /** The one in the address, otherwise the one that plays or the only one. With more, the user has
  * to choose, so the bot never starts on a phone that just happens to be connected. */
 export function useDevice() {
-  const { serial } = useParams({ strict: false });
+  const params = useParams({ strict: false });
+  const serial = params.serial ?? lastOpen;
+  // Other pages keep the one that was open last.
+  useEffect(() => {
+    if (params.serial) lastOpen = params.serial;
+  }, [params.serial]);
   // Devices come and go without the server noticing.
   const query = useQuery({ ...devicesOptions(), refetchInterval: 10_000 });
   const devices = query.data ?? [];
@@ -30,6 +38,7 @@ const DOING: Record<Doing, string> = {
   upgrading: "Upgrading",
   searching: "Searching",
   attacking: "Attacking",
+  switching: "Switching accounts",
 };
 
 export function botStatus(bot: Bot): string {
@@ -38,6 +47,8 @@ export function botStatus(bot: Bot): string {
       return "Stopped";
     case "starting":
       return "Starting";
+    case "looking":
+      return "Looking up accounts";
     case "waiting":
       return "Trying again soon";
     case "playing":

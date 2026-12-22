@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { ConfigData, ConfigResponses, DevicesData, DevicesErrors, DevicesResponses, LogData, LogResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, StartData, StartErrors, StartResponses, StopData, StopResponses } from './types.gen';
+import type { AddConfigData, AddConfigErrors, AddConfigResponses, ChoicesData, ChoicesResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveSetupData, SaveSetupErrors, SaveSetupResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, StartData, StartErrors, StartResponses, StopData, StopResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -18,13 +18,30 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
-export const config = <ThrowOnError extends boolean = false>(options?: Options<ConfigData, ThrowOnError>): RequestResult<ConfigResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ConfigResponses, unknown, ThrowOnError>({ url: '/api/config', ...options });
+/**
+ * What configs can name.
+ */
+export const choices = <ThrowOnError extends boolean = false>(options?: Options<ChoicesData, ThrowOnError>): RequestResult<ChoicesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ChoicesResponses, unknown, ThrowOnError>({ url: '/api/choices', ...options });
+
+export const addConfig = <ThrowOnError extends boolean = false>(options: Options<AddConfigData, ThrowOnError>): RequestResult<AddConfigResponses, AddConfigErrors, ThrowOnError> => (options.client ?? client).post<AddConfigResponses, AddConfigErrors, ThrowOnError>({
+    url: '/api/configs',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
- * Replaces the config. Bots follow it from their next round on.
+ * Removes a config that nothing uses.
+ */
+export const removeConfig = <ThrowOnError extends boolean = false>(options: Options<RemoveConfigData, ThrowOnError>): RequestResult<RemoveConfigResponses, RemoveConfigErrors, ThrowOnError> => (options.client ?? client).delete<RemoveConfigResponses, RemoveConfigErrors, ThrowOnError>({ url: '/api/configs/{id}', ...options });
+
+/**
+ * Replaces a config. Bots follow it from their next round on.
  */
 export const saveConfig = <ThrowOnError extends boolean = false>(options: Options<SaveConfigData, ThrowOnError>): RequestResult<SaveConfigResponses, SaveConfigErrors, ThrowOnError> => (options.client ?? client).put<SaveConfigResponses, SaveConfigErrors, ThrowOnError>({
-    url: '/api/config',
+    url: '/api/configs/{id}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -38,9 +55,27 @@ export const saveConfig = <ThrowOnError extends boolean = false>(options: Option
 export const devices = <ThrowOnError extends boolean = false>(options?: Options<DevicesData, ThrowOnError>): RequestResult<DevicesResponses, DevicesErrors, ThrowOnError> => (options?.client ?? client).get<DevicesResponses, DevicesErrors, ThrowOnError>({ url: '/api/devices', ...options });
 
 /**
+ * Looks up the accounts that are signed in on a device, and adds new ones to its
+ * setup, switched off. Takes some seconds.
+ */
+export const findAccounts = <ThrowOnError extends boolean = false>(options: Options<FindAccountsData, ThrowOnError>): RequestResult<FindAccountsResponses, FindAccountsErrors, ThrowOnError> => (options.client ?? client).post<FindAccountsResponses, FindAccountsErrors, ThrowOnError>({ url: '/api/devices/{serial}/accounts/find', ...options });
+
+/**
  * A device's last lines of log, the newest last.
  */
 export const log = <ThrowOnError extends boolean = false>(options: Options<LogData, ThrowOnError>): RequestResult<LogResponses, unknown, ThrowOnError> => (options.client ?? client).get<LogResponses, unknown, ThrowOnError>({ url: '/api/devices/{serial}/log', ...options });
+
+/**
+ * Replaces a device's setup. Accounts can be moved and left out, but not added.
+ */
+export const saveSetup = <ThrowOnError extends boolean = false>(options: Options<SaveSetupData, ThrowOnError>): RequestResult<SaveSetupResponses, SaveSetupErrors, ThrowOnError> => (options.client ?? client).put<SaveSetupResponses, SaveSetupErrors, ThrowOnError>({
+    url: '/api/devices/{serial}/setup',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * Starts the bot on a device. Does nothing if it's already playing.
@@ -51,3 +86,25 @@ export const start = <ThrowOnError extends boolean = false>(options: Options<Sta
  * Stops the bot. The game stays open as it is.
  */
 export const stop = <ThrowOnError extends boolean = false>(options: Options<StopData, ThrowOnError>): RequestResult<StopResponses, unknown, ThrowOnError> => (options.client ?? client).post<StopResponses, unknown, ThrowOnError>({ url: '/api/devices/{serial}/stop', ...options });
+
+/**
+ * Whether the API can be used.
+ */
+export const session = <ThrowOnError extends boolean = false>(options?: Options<SessionData, ThrowOnError>): RequestResult<SessionResponses, unknown, ThrowOnError> => (options?.client ?? client).get<SessionResponses, unknown, ThrowOnError>({ url: '/api/session', ...options });
+
+/**
+ * Logs in with a cookie.
+ */
+export const login = <ThrowOnError extends boolean = false>(options: Options<LoginData, ThrowOnError>): RequestResult<LoginResponses, LoginErrors, ThrowOnError> => (options.client ?? client).post<LoginResponses, LoginErrors, ThrowOnError>({
+    url: '/api/session',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * All configs and how devices use them.
+ */
+export const settings = <ThrowOnError extends boolean = false>(options?: Options<SettingsData, ThrowOnError>): RequestResult<SettingsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<SettingsResponses, unknown, ThrowOnError>({ url: '/api/settings', ...options });

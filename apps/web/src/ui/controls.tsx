@@ -1,0 +1,206 @@
+// Settings' controls: a row with a label, a switch, a number, a choice, and adding names.
+
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@ui-sdk/react/combobox";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@ui-sdk/react/select";
+import { Switch as BaseSwitch, SwitchThumb } from "@ui-sdk/react/switch";
+import { ChevronDownIcon, XIcon } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { number } from "./format";
+
+const field = "h-9 rounded-lg border border-line bg-white px-2.5 text-base sm:text-sm";
+const popup =
+  "z-20 max-h-72 overflow-y-auto rounded-xl border border-line bg-card p-1 text-fg shadow-lg";
+const option = "cursor-default rounded-lg px-2.5 py-2 data-highlighted:bg-tint";
+
+export function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="flex min-h-11 items-center justify-between gap-3 border-t border-line first-of-type:border-0">
+      {label}
+      {children}
+    </label>
+  );
+}
+
+export function Switch({
+  label,
+  checked,
+  onChange,
+}: {
+  /** Only if no `Row` around it has one. */
+  label?: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <BaseSwitch
+      aria-label={label}
+      checked={checked}
+      onCheckedChange={(next) => onChange(next)}
+      className="h-6 w-10.5 shrink-0 rounded-full bg-[#cbbfae] p-0.75 transition-colors data-checked:bg-accent"
+    >
+      <SwitchThumb className="block size-4.5 rounded-full bg-white transition-transform data-checked:translate-x-4.5" />
+    </BaseSwitch>
+  );
+}
+
+/** A whole number, saved when it's left or Enter is pressed. */
+export function NumberField({
+  value,
+  min,
+  max,
+  onChange,
+}: {
+  value: number;
+  min: number;
+  max: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <TextField
+      value={number(value)}
+      numeric
+      onChange={(text) => {
+        const next = Number(text.replaceAll(/\D/g, ""));
+        if (text.trim()) onChange(Math.min(max, Math.max(min, next)));
+      }}
+    />
+  );
+}
+
+/** Saved when it's left or Enter is pressed. Empty goes back to what it was. */
+export function TextField({
+  label,
+  value,
+  numeric,
+  onChange,
+}: {
+  label?: string;
+  value: string;
+  numeric?: boolean;
+  onChange: (value: string) => void;
+}) {
+  // What's typed until it's saved.
+  const [typed, setTyped] = useState<string | null>(null);
+  const commit = () => {
+    const text = typed?.trim();
+    if (text && text !== value) onChange(text);
+    setTyped(null);
+  };
+  return (
+    <input
+      aria-label={label}
+      value={typed ?? value}
+      inputMode={numeric ? "numeric" : undefined}
+      onFocus={(event) => {
+        if (numeric) event.currentTarget.select();
+      }}
+      onChange={(event) => setTyped(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+      }}
+      className={`${field} min-w-0 ${numeric ? "w-28 text-right" : "w-full"}`}
+    />
+  );
+}
+
+export type Option = { value: string; label: string };
+
+export function Choice({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label?: string;
+  value: string;
+  options: Option[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <Select
+      value={value}
+      items={options}
+      onValueChange={(next) => {
+        if (next !== null && next !== value) onChange(next);
+      }}
+    >
+      <SelectTrigger
+        aria-label={label}
+        className={`${field} flex max-w-48 min-w-0 items-center justify-between gap-2`}
+      >
+        <SelectValue className="truncate" />
+        <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-muted" />
+      </SelectTrigger>
+      <SelectContent className={popup}>
+        {options.map(({ value: key, label: text }) => (
+          <SelectItem key={key} value={key} label={text} className={option}>
+            {text}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+/** Searches a name and adds it. */
+export function AddName({
+  label,
+  options,
+  onAdd,
+}: {
+  label: string;
+  options: Option[];
+  onAdd: (value: string) => void;
+}) {
+  // A new one each time, because it would keep the name that was chosen.
+  const [round, setRound] = useState(0);
+  return (
+    <Combobox
+      key={round}
+      onValueChange={(value) => {
+        if (typeof value !== "string") return;
+        onAdd(value);
+        setRound(round + 1);
+      }}
+    >
+      <ComboboxInput aria-label={label} placeholder={label} className={`${field} mt-2 w-full`} />
+      <ComboboxContent className={popup}>
+        <ComboboxEmpty className="px-2.5 py-2 text-muted">Nothing found</ComboboxEmpty>
+        <ComboboxList>
+          {options.map(({ value, label: text }) => (
+            <ComboboxItem key={value} value={value} label={text} className={option}>
+              {text}
+            </ComboboxItem>
+          ))}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  );
+}
+
+export function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className="ml-auto grid size-9 shrink-0 place-items-center rounded-lg text-muted hover:bg-page hover:text-fg"
+    >
+      <XIcon aria-hidden="true" className="size-4" />
+    </button>
+  );
+}

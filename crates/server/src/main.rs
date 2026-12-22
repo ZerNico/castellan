@@ -3,8 +3,8 @@
 //! - `COC_BIND`: address to listen on, `127.0.0.1:7450` by default. With
 //!   `0.0.0.0:7450` other devices can use it.
 //! - `COC_PASSWORD`: to log in with. Has to be there if others can reach it.
-//! - `COC_DATA`: assets, models and the like, `data` by default. Settings are
-//!   saved in `app` in there.
+//! - `COC_DATA`: assets, models and the like, `data` by default.
+//! - `COC_SETTINGS`: where settings are saved, `app` in `COC_DATA` by default.
 //!
 //! `coc-server openapi` prints the API's description instead.
 
@@ -32,7 +32,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     }
     let router = coc_server::router(Config {
         adb: Adb::new(None),
-        own: data.join("app"),
+        own: std::env::var_os("COC_SETTINGS").map_or_else(|| data.join("app"), PathBuf::from),
         data,
         password,
     })?;

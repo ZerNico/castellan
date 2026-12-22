@@ -202,8 +202,9 @@ One task per device:
 - An account belongs to one device. A device has an ordered list of accounts and a rule for when to switch.
 - Playing times and switching belong to this loop, not to a feature, because they decide which account plays at all.
 - Switching happens in the game: profile, the switch button in Settings, tap the account. Tried by hand on Redroid with three accounts, it takes about 10 seconds and no code.
-- The account list is read by name and Town Hall, not by position, and scrolled if the account isn't in view.
-- Names aren't unique, but Settings shows the player tag (`#...`). The bot saves it in the setup and checks it after every switch. If it doesn't fit, it stops and says so.
+- Accounts are recognized by the picture of their card in the game's list. Names can be in any language and aren't in the game's font, so they aren't read. A card has to be alike and clearly more so than any other, otherwise nothing is tapped. Scrolling a longer list is still missing.
+- Accounts that were found are switched off at first. If a device has accounts and none is on, the bot refuses to play, instead of playing whichever village is open.
+- Names aren't unique, but Settings shows the player tag (`#...`). Later the bot reads it once and checks it after every switch.
 - An account that wasn't played for long starts with offers, rewards and introductions, and may ask for the player's age. The bot closes what it knows. It never enters an age or places a building to get past an introduction, it asks the user.
 - Adding accounts works in two ways, both from the setup and from Devices:
   - **Already signed in:** the bot opens the game's account list, shows what it finds with name and Town Hall, and the user ticks the ones it may play.
@@ -253,7 +254,8 @@ Stack: axum, React, TanStack Router and Query, Tailwind and ui-sdk.
 - **One WebSocket, only for the live video**, because touches go up on it. Nothing else uses it.
 - **The video is off until someone asks for it**, and off again when the page isn't visible. It's Android's own recorder, so there's nothing to install, and the server only wraps it as MP4 without converting it.
 - **The picture can be touched at any time**, also while the bot plays. There's no mode for it: whoever wants the bot out of the way stops it, and Start goes on from whatever the screen shows.
-- Until there's a login, the server only answers this computer, and only its own page.
+- Without a password the server only answers this computer. With one there's a login, and either way only the server's own page may use the API.
+- Changes to settings are saved at once, there's no Save button. Bots follow them from their next round on.
 
 | What | Stored as |
 | --- | --- |

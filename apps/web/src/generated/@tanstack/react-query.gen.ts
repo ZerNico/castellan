@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { config, devices, log, type Options, saveConfig, start, stop } from '../sdk.gen';
-import type { ConfigData, ConfigResponse, DevicesData, DevicesError, DevicesResponse, LogData, LogResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, StartData, StartError, StartResponse, StopData, StopResponse } from '../types.gen';
+import { addConfig, choices, devices, findAccounts, log, login, type Options, removeConfig, saveConfig, saveSetup, session, settings, start, stop } from '../sdk.gen';
+import type { AddConfigData, AddConfigError, AddConfigResponse, ChoicesData, ChoicesResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveSetupData, SaveSetupError, SaveSetupResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, StartData, StartError, StartResponse, StopData, StopResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -39,11 +39,14 @@ const createQueryKey = <TOptions extends Options>(id: string, options?: TOptions
     return [params];
 };
 
-export const configQueryKey = (options?: Options<ConfigData>) => createQueryKey('config', options);
+export const choicesQueryKey = (options?: Options<ChoicesData>) => createQueryKey('choices', options);
 
-export const configOptions = (options?: Options<ConfigData>) => queryOptions<ConfigResponse, DefaultError, ConfigResponse, ReturnType<typeof configQueryKey>>({
+/**
+ * What configs can name.
+ */
+export const choicesOptions = (options?: Options<ChoicesData>) => queryOptions<ChoicesResponse, DefaultError, ChoicesResponse, ReturnType<typeof choicesQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await config({
+        const { data } = await choices({
             ...options,
             ...queryKey[0],
             signal,
@@ -51,11 +54,42 @@ export const configOptions = (options?: Options<ConfigData>) => queryOptions<Con
         });
         return data;
     },
-    queryKey: configQueryKey(options)
+    queryKey: choicesQueryKey(options)
 });
 
+export const addConfigMutation = (options?: Partial<Options<AddConfigData>>): UseMutationOptions<AddConfigResponse, AddConfigError, Options<AddConfigData>> => {
+    const mutationOptions: UseMutationOptions<AddConfigResponse, AddConfigError, Options<AddConfigData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await addConfig({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
 /**
- * Replaces the config. Bots follow it from their next round on.
+ * Removes a config that nothing uses.
+ */
+export const removeConfigMutation = (options?: Partial<Options<RemoveConfigData>>): UseMutationOptions<RemoveConfigResponse, RemoveConfigError, Options<RemoveConfigData>> => {
+    const mutationOptions: UseMutationOptions<RemoveConfigResponse, RemoveConfigError, Options<RemoveConfigData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await removeConfig({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Replaces a config. Bots follow it from their next round on.
  */
 export const saveConfigMutation = (options?: Partial<Options<SaveConfigData>>): UseMutationOptions<SaveConfigResponse, SaveConfigError, Options<SaveConfigData>> => {
     const mutationOptions: UseMutationOptions<SaveConfigResponse, SaveConfigError, Options<SaveConfigData>> = {
@@ -89,6 +123,24 @@ export const devicesOptions = (options?: Options<DevicesData>) => queryOptions<D
     queryKey: devicesQueryKey(options)
 });
 
+/**
+ * Looks up the accounts that are signed in on a device, and adds new ones to its
+ * setup, switched off. Takes some seconds.
+ */
+export const findAccountsMutation = (options?: Partial<Options<FindAccountsData>>): UseMutationOptions<FindAccountsResponse, FindAccountsError, Options<FindAccountsData>> => {
+    const mutationOptions: UseMutationOptions<FindAccountsResponse, FindAccountsError, Options<FindAccountsData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await findAccounts({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
 export const logQueryKey = (options: Options<LogData>) => createQueryKey('log', options);
 
 /**
@@ -106,6 +158,23 @@ export const logOptions = (options: Options<LogData>) => queryOptions<LogRespons
     },
     queryKey: logQueryKey(options)
 });
+
+/**
+ * Replaces a device's setup. Accounts can be moved and left out, but not added.
+ */
+export const saveSetupMutation = (options?: Partial<Options<SaveSetupData>>): UseMutationOptions<SaveSetupResponse, SaveSetupError, Options<SaveSetupData>> => {
+    const mutationOptions: UseMutationOptions<SaveSetupResponse, SaveSetupError, Options<SaveSetupData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await saveSetup({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
 
 /**
  * Starts the bot on a device. Does nothing if it's already playing.
@@ -140,3 +209,56 @@ export const stopMutation = (options?: Partial<Options<StopData>>): UseMutationO
     };
     return mutationOptions;
 };
+
+export const sessionQueryKey = (options?: Options<SessionData>) => createQueryKey('session', options);
+
+/**
+ * Whether the API can be used.
+ */
+export const sessionOptions = (options?: Options<SessionData>) => queryOptions<SessionResponse, DefaultError, SessionResponse, ReturnType<typeof sessionQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await session({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: sessionQueryKey(options)
+});
+
+/**
+ * Logs in with a cookie.
+ */
+export const loginMutation = (options?: Partial<Options<LoginData>>): UseMutationOptions<LoginResponse, LoginError, Options<LoginData>> => {
+    const mutationOptions: UseMutationOptions<LoginResponse, LoginError, Options<LoginData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await login({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const settingsQueryKey = (options?: Options<SettingsData>) => createQueryKey('settings', options);
+
+/**
+ * All configs and how devices use them.
+ */
+export const settingsOptions = (options?: Options<SettingsData>) => queryOptions<SettingsResponse, DefaultError, SettingsResponse, ReturnType<typeof settingsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await settings({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: settingsQueryKey(options)
+});

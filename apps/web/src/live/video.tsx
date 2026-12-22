@@ -6,6 +6,9 @@ import { Button } from "../ui/button";
 import { fingers } from "./fingers";
 import { watch } from "./stream";
 
+/** How long to wait before connecting again, in ms. */
+const RETRY = 1500;
+
 export function Video({ serial, disabled }: { serial: string; disabled: boolean }) {
   const [shown, setShown] = useState(false);
   return (
@@ -24,24 +27,30 @@ function Player({ serial }: { serial: string }) {
   const [status, setStatus] = useState<string | null>("Connecting");
   const [ratio, setRatio] = useState(16 / 9);
   const visible = useVisible();
+  // Counts up to connect again.
+  const [round, setRound] = useState(0);
 
   useEffect(() => {
     const element = video.current;
     if (!element || !visible) return;
-    setStatus("Connecting");
+    let again = 0;
     const stream = watch(serial, element, {
       onPicture: ({ width, height }) => {
         setRatio(width / height);
         setStatus(null);
       },
-      onEnd: () => setStatus("The video stopped"),
+      onEnd: () => {
+        setStatus("Connecting");
+        again = window.setTimeout(() => setRound((last) => last + 1), RETRY);
+      },
     });
     const stop = fingers(element, stream.touch);
     return () => {
+      window.clearTimeout(again);
       stop();
       stream.close();
     };
-  }, [serial, visible]);
+  }, [serial, visible, round]);
 
   return (
     <div

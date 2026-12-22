@@ -142,10 +142,13 @@ impl Store {
         if let Some(problem) = settings.problem() {
             return Err(io::Error::other(format!("settings.json: {problem}")));
         }
-        Ok(Self {
+        let store = Self {
             folder,
             settings: Mutex::new(settings),
-        })
+        };
+        // The first config keeps its id from the start.
+        store.save(&store.settings())?;
+        Ok(store)
     }
 
     pub fn settings(&self) -> Settings {
@@ -168,10 +171,14 @@ impl Store {
         if let Some(problem) = settings.problem() {
             return Err(Refused::Wrong(problem.into()));
         }
-        let text = serde_json::to_vec_pretty(&settings).map_err(io::Error::from)?;
-        write(&self.folder.join("settings.json"), &text)?;
+        self.save(&settings)?;
         *current = settings;
         Ok(out)
+    }
+
+    fn save(&self, settings: &Settings) -> io::Result<()> {
+        let text = serde_json::to_vec_pretty(settings)?;
+        write(&self.folder.join("settings.json"), &text)
     }
 
     pub fn picture_file(&self, account: &str) -> PathBuf {
