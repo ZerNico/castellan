@@ -23,6 +23,18 @@ const ROW: f64 = 43.5;
 /// The lines a name and a price stand on, below the row's top.
 const LINES: (f64, f64) = (16.2, 31.6);
 const TEXT: f64 = 10.1;
+/// The Town Hall's row is taller. A column that's free in it, how much lower it
+/// starts there than the row, its height there, where the name starts and the
+/// lines.
+const TALL_COLUMN: f64 = 7.1;
+const TALL: (f64, f64) = (2.7, 60.0);
+const TALL_NAME: f64 = 227.6;
+const TALL_LINES: (f64, f64) = (27.6, 44.4);
+/// The button to upgrade what's selected: its text's size, and from the text's
+/// middle to its resource and to the button's middle.
+const BUTTON: f64 = 12.8;
+const BUTTON_RESOURCE: (f64, f64) = (39.0, -68.4);
+const BUTTON_MIDDLE: f64 = -34.0;
 /// The line the numbers under the tabs stand on.
 const FREE: f64 = 618.0;
 /// The buttons over a new building: how far a square's middle is from where its
@@ -81,12 +93,17 @@ pub fn read(frame: &Frame, lettering: &Lettering, names: &[String]) -> Vec<Offer
     let unit = h / UNITS;
     let gray = gray(frame);
     let mut out = Vec::new();
-    for (top, new) in rows(frame) {
-        let (x, y) = (w - NAME * unit, top + LINES.0 * unit);
+    for Row { top, new, tall } in rows(frame) {
+        let (start, lines) = if tall {
+            (TALL_NAME, TALL_LINES)
+        } else {
+            (NAME, LINES)
+        };
+        let (x, y) = (w - start * unit, top + lines.0 * unit);
         let Some(name) = name(&gray, lettering, names, x, y) else {
             continue;
         };
-        let line = top + LINES.1 * unit;
+        let line = top + lines.1 * unit;
         let field = Field {
             x: w / unit - PRICE,
             baseline: line / unit,
@@ -174,6 +191,39 @@ pub fn confirm(frame: &Frame, lettering: &Lettering, offer: &Offer) -> Option<(f
     (title && same && price).then_some((middle + x * unit, (line - 15.0) * unit))
 }
 
+/// Where to tap to upgrade what's selected, while the list is open. Walls need
+/// it, for everything else the window comes by itself.
+pub fn button(frame: &Frame, lettering: &Lettering, offer: &Offer) -> Option<(f64, f64)> {
+    let unit = frame.height as f64 / UNITS;
+    let gray = gray(frame);
+    let text = lettering.draw("Upgrade", 0.0, 0.0, BUTTON * unit, unit);
+    let half = width(lettering, "Upgrade") * BUTTON * unit / 2.0;
+    // There can be one for gold and one for elixir, and one for more walls, so
+    // the lower part of the village is searched bit by bit.
+    let step = (40.0 * unit) as i64;
+    let right = (frame.width as f64 - 340.0 * unit - 2.0 * half) as i64;
+    let (top, bottom) = ((400.0 * unit) as i64, (632.0 * unit) as i64);
+    let left = (10.0 * unit) as i64;
+    for y in (top..bottom).step_by(step as usize) {
+        for x in (left..right).step_by(step as usize) {
+            let to = ((x + step).min(right), (y + step).min(bottom));
+            let (fit, u, v) = text.best(&gray, (x, y), to);
+            if fit < FIT {
+                continue;
+            }
+            let (middle, line) = (u as f64 + half, v as f64);
+            let paid = (
+                (middle + BUTTON_RESOURCE.0 * unit) as usize,
+                (line + BUTTON_RESOURCE.1 * unit) as usize,
+            );
+            if resource(pixel(frame, paid.0, paid.1)) == Some(offer.resource) {
+                return Some((middle, line + BUTTON_MIDDLE * unit));
+            }
+        }
+    }
+    None
+}
+
 /// Where to tap to place a new building, or to give up on it. The game looks
 /// for a free place itself. `None` if there's no new building, or no place.
 pub fn place(frame: &Frame) -> Option<((f64, f64), (f64, f64))> {
@@ -241,11 +291,34 @@ fn resource(color: [u8; 3]) -> Option<Resource> {
     }
 }
 
-/// The tops of all complete rows in pixels, and whether they're blue, which is
-/// for new buildings.
-fn rows(frame: &Frame) -> Vec<(f64, bool)> {
+/// A complete row in the list.
+struct Row {
+    /// In pixels.
+    top: f64,
+    /// Whether it's blue, which is for new buildings.
+    new: bool,
+    /// The Town Hall's.
+    tall: bool,
+}
+
+fn rows(frame: &Frame) -> Vec<Row> {
+    let row = |tall, lower| {
+        move |(top, new)| Row {
+            top: top - lower,
+            new,
+            tall,
+        }
+    };
+    let lower = TALL.0 * frame.height as f64 / UNITS;
+    let mut out: Vec<Row> = runs(frame, COLUMN, ROW).map(row(false, 0.0)).collect();
+    out.extend(runs(frame, TALL_COLUMN, TALL.1).map(row(true, lower)));
+    out
+}
+
+/// Where a column has a row's color for a row's height, and whether it's blue.
+fn runs(frame: &Frame, column: f64, high: f64) -> impl Iterator<Item = (f64, bool)> {
     let unit = frame.height as f64 / UNITS;
-    let x = (frame.width as f64 - COLUMN * unit) as usize;
+    let x = (frame.width as f64 - column * unit) as usize;
     let kind = |y: usize| {
         let [r, g, b] = pixel(frame, x, y).map(i32::from);
         if b > r + 60 && g > r {
@@ -264,7 +337,7 @@ fn rows(frame: &Frame) -> Vec<(f64, bool)> {
             && now != Some(new)
         {
             let height = (y - top) as f64 / unit;
-            if (height - ROW).abs() < 2.0 {
+            if (height - high).abs() < 2.0 {
                 out.push((top as f64, new));
             }
             run = None;
@@ -273,7 +346,7 @@ fn rows(frame: &Frame) -> Vec<(f64, bool)> {
             run = now.map(|new| (y, new));
         }
     }
-    out
+    out.into_iter()
 }
 
 /// The longest name that fits, because "Wall" also fits a "Wall Breaker".

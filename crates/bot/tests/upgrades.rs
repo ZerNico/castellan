@@ -99,6 +99,29 @@ fn reads_offers_and_confirmations() {
     other.resource = Gold;
     assert!(upgrades::confirm(&for_mine, &lettering, &other).is_none());
 
+    // The Town Hall's row is taller, and walls have a button in between.
+    let frame = open("list-town-hall");
+    let offers = upgrades::read(&frame, &lettering, &names);
+    let hall = offers
+        .iter()
+        .find(|offer| offer.name == "Town Hall")
+        .unwrap();
+    assert_eq!((hall.price, hall.affordable), (25000, false));
+    let wall = offers.iter().find(|offer| offer.name == "Wall").unwrap();
+    assert_eq!((wall.price, wall.affordable), (1000, true));
+    let selected = open("wall-selected");
+    let (x, y) = upgrades::button(&selected, &lettering, wall).unwrap();
+    assert!(
+        (x - 535.0).abs() < 5.0 && (y - 632.0).abs() < 5.0,
+        "{x} {y}"
+    );
+    let mut elixir = wall.clone();
+    elixir.resource = Elixir;
+    assert_eq!(upgrades::button(&selected, &lettering, &elixir), None);
+    assert_eq!(upgrades::button(&frame, &lettering, wall), None);
+    let window = open("confirm-wall");
+    assert!(upgrades::confirm(&window, &lettering, wall).is_some());
+
     // The laboratory's list and window look the same.
     let names = known::upgrades(&data.join("assets"), List::Army).unwrap();
     let frame = open("lab-list");

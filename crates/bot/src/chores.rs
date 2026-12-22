@@ -99,8 +99,17 @@ impl Screen {
     /// Confirms an upgrade, once the window asks for just this one.
     async fn confirm(&mut self, offer: &Offer) -> Result<bool, Error> {
         let start = Instant::now();
+        // Walls are only selected, and then have a button.
+        let mut pressed = offer.name != "Wall";
         while start.elapsed() < OPENS {
             let frame = self.device.frame().await?;
+            if !pressed && let Some((x, y)) = upgrades::button(&frame, &self.known.lettering, offer)
+            {
+                self.pause(0.3, 0.8).await;
+                self.tap(x, y, 0.05, 0.05).await?;
+                pressed = true;
+                continue;
+            }
             if let Some((x, y)) = upgrades::confirm(&frame, &self.known.lettering, offer) {
                 self.pause(0.4, 1.2).await;
                 self.tap(x, y, 0.12, 0.05).await?;
