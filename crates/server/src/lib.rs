@@ -3,6 +3,7 @@
 //! With a password it can be used from other devices, too. Without one it only
 //! answers this computer.
 
+pub mod alerts;
 pub mod api;
 mod auth;
 mod fleet;
@@ -21,13 +22,15 @@ use axum::{Router, middleware};
 use coc_bot::known::{self, Choices};
 use coc_device::Server as Adb;
 
+use crate::alerts::Alerts;
 use crate::auth::Auth;
 use crate::fleet::Fleet;
 use crate::history::History;
 use crate::store::Store;
 
 pub struct App {
-    pub(crate) fleet: Fleet,
+    pub(crate) fleet: Arc<Fleet>,
+    pub(crate) alerts: Arc<Alerts>,
     pub(crate) store: Arc<Store>,
     pub(crate) history: Arc<History>,
     pub(crate) auth: Auth,
@@ -47,18 +50,31 @@ pub struct Config {
     pub password: Option<String>,
 }
 
+/// Has to be called inside of the runtime, because alerts follow the bots.
 pub fn router(config: Config) -> Result<Router, Error> {
     let store = Arc::new(Store::open(config.own.clone())?);
     let history = Arc::new(History::open(&config.own.join("attacks.jsonl"))?);
+    let alerts = Arc::new(Alerts::open(config.own.join("alerts.json"))?);
     let assets = config.data.join("assets");
     let app = Arc::new(App {
         auth: Auth::new(store.key()?, config.password),
         choices: known::choices(&assets)?,
         icons: known::icons(&assets)?,
-        fleet: Fleet::new(config.adb, config.data, store.clone(), history.clone()),
+        fleet: Arc::new(Fleet::new(
+            config.adb,
+            config.data,
+            store.clone(),
+            history.clone(),
+        )),
+        alerts,
         store,
         history,
     });
+    tokio::spawn(alerts::watch(
+        app.alerts.clone(),
+        app.fleet.clone(),
+        app.history.clone(),
+    ));
     let (routes, _) = api::routes().split_for_parts();
     Ok(routes
         .with_state(app.clone())

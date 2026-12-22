@@ -198,6 +198,8 @@ export type Hours = {
     to: number;
 };
 
+export type Kind = 'discord' | 'telegram' | 'ntfy';
+
 export type Line = {
     /**
      * Milliseconds since 1970.
@@ -325,7 +327,36 @@ export type Setup = {
     minutes: number;
 };
 
+/**
+ * What the API tells, without the secret.
+ */
+export type Shown = {
+    target: Kind | null;
+    when: When;
+};
+
 export type State = 'stopped' | 'starting' | 'looking' | 'playing' | 'waiting' | 'resting';
+
+export type Target = {
+    kind: 'discord';
+    /**
+     * The address of a channel's webhook.
+     */
+    webhook: string;
+} | {
+    chat: string;
+    kind: 'telegram';
+    /**
+     * The bot's token from @BotFather.
+     */
+    token: string;
+} | {
+    kind: 'ntfy';
+    /**
+     * A topic's address, like `https://ntfy.sh/my-topic`.
+     */
+    url: string;
+};
 
 /**
  * A finger on the picture. Places are parts of its width and height.
@@ -378,6 +409,84 @@ export type Upgrades = {
      */
     walls: boolean;
 };
+
+/**
+ * When to write.
+ */
+export type When = {
+    /**
+     * If a bot is stuck, and when it plays again.
+     */
+    problems: boolean;
+    /**
+     * The day's loot, at this minute after midnight.
+     */
+    summary: number | null;
+};
+
+export type AlertsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/alerts';
+};
+
+export type AlertsResponses = {
+    200: Shown;
+};
+
+export type AlertsResponse = AlertsResponses[keyof AlertsResponses];
+
+export type SaveWhenData = {
+    body: When;
+    path?: never;
+    query?: never;
+    url: '/api/alerts';
+};
+
+export type SaveWhenErrors = {
+    422: Problem;
+};
+
+export type SaveWhenError = SaveWhenErrors[keyof SaveWhenErrors];
+
+export type SaveWhenResponses = {
+    200: Shown;
+};
+
+export type SaveWhenResponse = SaveWhenResponses[keyof SaveWhenResponses];
+
+export type RemoveTargetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/alerts/target';
+};
+
+export type RemoveTargetResponses = {
+    200: Shown;
+};
+
+export type RemoveTargetResponse = RemoveTargetResponses[keyof RemoveTargetResponses];
+
+export type SaveTargetData = {
+    body: Target;
+    path?: never;
+    query?: never;
+    url: '/api/alerts/target';
+};
+
+export type SaveTargetErrors = {
+    422: Problem;
+};
+
+export type SaveTargetError = SaveTargetErrors[keyof SaveTargetErrors];
+
+export type SaveTargetResponses = {
+    200: Shown;
+};
+
+export type SaveTargetResponse = SaveTargetResponses[keyof SaveTargetResponses];
 
 export type AttacksData = {
     body?: never;

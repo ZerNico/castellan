@@ -1,0 +1,510 @@
+//! Tells the user on their phone when a bot is stuck, and how a day went.
+//!
+//! Where to is a secret: whoever knows it can write there. It's saved in a file
+//! of its own, and the API never sends it back.
+
+use std::collections::HashMap;
+use std::io;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use chrono::Timelike;
+use serde::{Deserialize, Serialize};
+use tokio::sync::broadcast::error::RecvError;
+use utoipa::ToSchema;
+
+use crate::api::{Event, State};
+use crate::fleet::{Fleet, now};
+use crate::history::History;
+use crate::store::write_secret;
+
+/// How long a bot has to be stuck. Most problems go away by themselves.
+const STUCK: Duration = Duration::from_secs(5 * 60);
+/// How often to check whether something is due.
+const CHECK: Duration = Duration::from_secs(20);
+const DAY: u64 = 24 * 60 * 60 * 1000;
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Target {
+    Discord {
+        /// The address of a channel's webhook.
+        webhook: String,
+    },
+    Telegram {
+        /// The bot's token from @BotFather.
+        token: String,
+        chat: String,
+    },
+    Ntfy {
+        /// A topic's address, like `https://ntfy.sh/my-topic`.
+        url: String,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Discord,
+    Telegram,
+    Ntfy,
+}
+
+/// When to write.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct When {
+    /// If a bot is stuck, and when it plays again.
+    pub problems: bool,
+    /// The day's loot, at this minute after midnight.
+    #[schema(required, maximum = 1439)]
+    pub summary: Option<u32>,
+}
+
+impl Default for When {
+    fn default() -> Self {
+        Self {
+            problems: true,
+            summary: None,
+        }
+    }
+}
+
+/// What the API tells, without the secret.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Shown {
+    #[schema(required)]
+    pub target: Option<Kind>,
+    pub when: When,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct Kept {
+    target: Option<Target>,
+    when: When,
+}
+
+pub struct Alerts {
+    file: PathBuf,
+    kept: Mutex<Kept>,
+}
+
+impl Alerts {
+    pub fn open(file: PathBuf) -> io::Result<Self> {
+        let kept = match std::fs::read(&file) {
+            Ok(text) => serde_json::from_slice(&text)?,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Kept::default(),
+            Err(e) => return Err(e),
+        };
+        Ok(Self {
+            file,
+            kept: Mutex::new(kept),
+        })
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Kept> {
+        self.kept.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn shown(&self) -> Shown {
+        let kept = self.lock();
+        Shown {
+            target: kept.target.as_ref().map(Target::kind),
+            when: kept.when,
+        }
+    }
+
+    pub fn set_when(&self, when: When) -> io::Result<()> {
+        self.change(|kept| kept.when = when)
+    }
+
+    pub fn set_target(&self, target: Option<Target>) -> io::Result<()> {
+        self.change(|kept| kept.target = target)
+    }
+
+    fn change(&self, change: impl FnOnce(&mut Kept)) -> io::Result<()> {
+        let mut current = self.lock();
+        let mut kept = current.clone();
+        change(&mut kept);
+        write_secret(&self.file, &serde_json::to_vec_pretty(&kept)?)?;
+        *current = kept;
+        Ok(())
+    }
+
+    /// Writes to wherever it's set up. Nothing depends on it, so if it doesn't
+    /// work that's only noted.
+    async fn tell(&self, text: String) {
+        let target = self.lock().target.clone();
+        if let Some(target) = target
+            && let Err(e) = send(target, text).await
+        {
+            eprintln!("an alert wasn't sent: {e}");
+        }
+    }
+}
+
+impl Target {
+    fn kind(&self) -> Kind {
+        match self {
+            Self::Discord { .. } => Kind::Discord,
+            Self::Telegram { .. } => Kind::Telegram,
+            Self::Ntfy { .. } => Kind::Ntfy,
+        }
+    }
+
+    /// Where to post and what, as JSON or plain text.
+    fn request(&self, text: &str) -> Result<(String, &'static str, String), &'static str> {
+        const JSON: &str = "application/json";
+        match self {
+            Self::Discord { webhook } => {
+                let known = ["https://discord.com/api/", "https://discordapp.com/api/"];
+                if !known.iter().any(|start| webhook.starts_with(start)) {
+                    return Err("That isn't a Discord webhook");
+                }
+                // Names in the text shouldn't call anyone.
+                let body = serde_json::json!({
+                    "content": text, "allowed_mentions": { "parse": [] },
+                });
+                Ok((webhook.clone(), JSON, body.to_string()))
+            }
+            Self::Telegram { token, chat } => {
+                let odd = |c: char| !c.is_ascii_alphanumeric() && !":_-".contains(c);
+                if token.is_empty() || token.contains(odd) {
+                    return Err("That isn't a Telegram token");
+                }
+                let url = format!("https://api.telegram.org/bot{token}/sendMessage");
+                let body = serde_json::json!({ "chat_id": chat, "text": text });
+                Ok((url, JSON, body.to_string()))
+            }
+            Self::Ntfy { url } => {
+                if !url.starts_with("https://") && !url.starts_with("http://") {
+                    return Err("That isn't an address");
+                }
+                Ok((url.clone(), "text/plain; charset=utf-8", text.into()))
+            }
+        }
+    }
+}
+
+/// Writes a message. Errors never have the address in them.
+pub async fn send(target: Target, text: String) -> Result<(), String> {
+    let (url, kind, body) = target.request(&text)?;
+    let post = move || {
+        let config = ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(10)))
+            .max_redirects(0)
+            .build();
+        let agent = ureq::Agent::new_with_config(config);
+        match agent.post(&url).header("content-type", kind).send(&body) {
+            Ok(answer) if answer.status().is_success() => Ok(()),
+            Ok(answer) => Err(format!("It answered {}", answer.status().as_u16())),
+            Err(ureq::Error::StatusCode(code)) => Err(format!("It answered {code}")),
+            Err(_) => Err("It can't be reached".into()),
+        }
+    };
+    let done = tokio::task::spawn_blocking(post).await;
+    done.map_err(|_| "It can't be reached".to_string())?
+}
+
+/// Follows all bots for as long as the server runs.
+pub async fn watch(alerts: Arc<Alerts>, fleet: Arc<Fleet>, history: Arc<History>) {
+    let mut events = fleet.events();
+    let mut check = tokio::time::interval(CHECK);
+    let mut stuck = Stuck::default();
+    let mut summed = minute_of_day();
+    loop {
+        tokio::select! {
+            event = events.recv() => match event {
+                Ok(event) => {
+                    let news = stuck.follow(&event, Instant::now());
+                    if let Some(news) = news && alerts.shown().when.problems {
+                        alerts.tell(news).await;
+                    }
+                }
+                Err(RecvError::Lagged(_)) => {}
+                Err(RecvError::Closed) => return,
+            },
+            _ = check.tick() => {
+                let when = alerts.shown().when;
+                for news in stuck.due(Instant::now()) {
+                    if when.problems {
+                        alerts.tell(news).await;
+                    }
+                }
+                let minute = minute_of_day();
+                if when.summary.is_some_and(|at| passed(summed, minute, at)) {
+                    alerts.tell(summary(&history, now())).await;
+                }
+                summed = minute;
+            }
+        }
+    }
+}
+
+fn minute_of_day() -> u32 {
+    chrono::Local::now().num_seconds_from_midnight() / 60
+}
+
+/// Whether the clock went past `at` between two minutes of the day.
+fn passed(before: u32, now: u32, at: u32) -> bool {
+    if before <= now {
+        before < at && at <= now
+    } else {
+        at > before || at <= now
+    }
+}
+
+fn summary(history: &History, now: u64) -> String {
+    let attacks = history.recent();
+    let today: Vec<_> = attacks.iter().filter(|a| a.at + DAY > now).collect();
+    if today.is_empty() {
+        return "No attacks in the last 24 hours".into();
+    }
+    let gold: u64 = today.iter().map(|a| u64::from(a.gained.gold)).sum();
+    let elixir: u64 = today.iter().map(|a| u64::from(a.gained.elixir)).sum();
+    let dark: u64 = today
+        .iter()
+        .filter_map(|a| a.gained.dark_elixir)
+        .map(u64::from)
+        .sum();
+    let mut text = format!(
+        "{} {} in the last 24 hours\n{} gold\n{} elixir",
+        today.len(),
+        if today.len() == 1 {
+            "attack"
+        } else {
+            "attacks"
+        },
+        spaced(gold),
+        spaced(elixir)
+    );
+    if dark > 0 {
+        text += &format!("\n{} dark elixir", spaced(dark));
+    }
+    text
+}
+
+/// With gaps between thousands, like the game writes them.
+fn spaced(number: u64) -> String {
+    let digits = number.to_string();
+    let parts: Vec<&str> = digits
+        .as_bytes()
+        .rchunks(3)
+        .rev()
+        .filter_map(|part| std::str::from_utf8(part).ok())
+        .collect();
+    parts.join(" ")
+}
+
+/// Which bots have had problems for too long. A bot that tries again looks fine
+/// for a moment, so only an attack or some quiet time ends a problem.
+#[derive(Default)]
+struct Stuck {
+    bots: HashMap<String, Problem>,
+}
+
+struct Problem {
+    text: String,
+    first: Instant,
+    last: Instant,
+    told: bool,
+}
+
+impl Stuck {
+    /// Something to tell right away.
+    fn follow(&mut self, event: &Event, now: Instant) -> Option<String> {
+        match event {
+            Event::Bot { serial, bot } => match (bot.state, &bot.problem) {
+                (State::Waiting, Some(problem)) => {
+                    let new = |problem: &String| Problem {
+                        text: problem.clone(),
+                        first: now,
+                        last: now,
+                        told: false,
+                    };
+                    let known = self
+                        .bots
+                        .entry(serial.clone())
+                        .or_insert_with(|| new(problem));
+                    if !known.told && now - known.last > STUCK {
+                        *known = new(problem);
+                    }
+                    (known.text, known.last) = (problem.clone(), now);
+                    None
+                }
+                // It stopped by itself.
+                (State::Stopped, Some(problem)) => {
+                    self.bots.remove(serial);
+                    Some(format!("{serial}: {problem}"))
+                }
+                (State::Stopped, None) => {
+                    self.bots.remove(serial);
+                    None
+                }
+                _ => None,
+            },
+            Event::Attack { attack } => {
+                let known = self.bots.remove(&attack.serial)?;
+                known.told.then(|| format!("{} plays again", attack.serial))
+            }
+            _ => None,
+        }
+    }
+
+    /// Problems that have gone on for too long.
+    fn due(&mut self, now: Instant) -> Vec<String> {
+        let mut out = Vec::new();
+        for (serial, problem) in &mut self.bots {
+            if !problem.told && problem.last - problem.first >= STUCK && now - problem.last < STUCK
+            {
+                problem.told = true;
+                out.push(format!("{serial} is stuck: {}", problem.text));
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::Bot;
+    use crate::history::{Attack, Loot};
+
+    fn bot(state: State, problem: Option<&str>) -> Event {
+        Event::Bot {
+            serial: "phone".into(),
+            bot: Bot {
+                state,
+                problem: problem.map(String::from),
+                ..Bot::default()
+            },
+        }
+    }
+
+    fn attack(at: u64, gold: u32) -> Attack {
+        Attack {
+            at,
+            serial: "phone".into(),
+            account: None,
+            offered: Loot::default(),
+            gained: Loot {
+                gold,
+                elixir: 5,
+                dark_elixir: None,
+            },
+            damage: 50,
+            seconds: 60,
+        }
+    }
+
+    #[test]
+    fn tells_once_when_stuck_and_when_fine_again() {
+        let start = Instant::now();
+        let at = |seconds| start + Duration::from_secs(seconds);
+        let mut stuck = Stuck::default();
+        // It tries again all the time, and looks fine in between.
+        for second in (0..=300).step_by(30) {
+            assert!(stuck.due(at(second)).is_empty(), "{second}");
+            stuck.follow(&bot(State::Waiting, Some("lost")), at(second));
+            stuck.follow(&bot(State::Playing, None), at(second + 15));
+        }
+        assert_eq!(stuck.due(at(310)), ["phone is stuck: lost"]);
+        assert!(stuck.due(at(330)).is_empty());
+        let fine = Event::Attack {
+            attack: attack(0, 1),
+        };
+        assert_eq!(stuck.follow(&fine, at(400)).unwrap(), "phone plays again");
+        assert!(stuck.follow(&fine, at(500)).is_none());
+    }
+
+    #[test]
+    fn short_problems_and_stopping_arent_news() {
+        let start = Instant::now();
+        let at = |seconds| start + Duration::from_secs(seconds);
+        let mut stuck = Stuck::default();
+        stuck.follow(&bot(State::Waiting, Some("lost")), at(0));
+        // Much later something else, which isn't the same problem going on.
+        stuck.follow(&bot(State::Waiting, Some("lost")), at(2000));
+        assert!(stuck.due(at(2010)).is_empty());
+        assert!(stuck.follow(&bot(State::Stopped, None), at(2020)).is_none());
+        let crashed = stuck.follow(&bot(State::Stopped, Some("The bot crashed")), at(2030));
+        assert_eq!(crashed.unwrap(), "phone: The bot crashed");
+    }
+
+    #[test]
+    fn the_summary_comes_once_a_day() {
+        assert!(passed(599, 600, 600) && !passed(600, 600, 600) && !passed(600, 601, 600));
+        assert!(passed(1439, 0, 0) && passed(1438, 1, 1439) && !passed(1439, 1, 2));
+        assert_eq!(spaced(1_234_567), "1 234 567");
+        assert_eq!(spaced(12), "12");
+        let name = format!("coc-alerts-{}.jsonl", std::process::id());
+        let file = std::env::temp_dir().join(name);
+        let history = History::open(&file).unwrap();
+        history.add(attack(10, 7)).unwrap();
+        history.add(attack(DAY + 5, 2000)).unwrap();
+        let text = summary(&history, DAY + 20);
+        assert_eq!(text, "1 attack in the last 24 hours\n2 000 gold\n5 elixir");
+        std::fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn only_goes_where_it_should() {
+        let discord = |webhook: &str| Target::Discord {
+            webhook: webhook.into(),
+        };
+        assert!(
+            discord("https://discord.com/api/webhooks/1/x")
+                .request("a")
+                .is_ok()
+        );
+        assert!(discord("https://example.com/").request("a").is_err());
+        let telegram = |token: &str| Target::Telegram {
+            token: token.into(),
+            chat: "1".into(),
+        };
+        let (url, _, body) = telegram("12:ab_C-d").request("a \"b\"").unwrap();
+        assert_eq!(url, "https://api.telegram.org/bot12:ab_C-d/sendMessage");
+        assert!(body.contains(r#""text":"a \"b\"""#));
+        assert!(telegram("12/../x").request("a").is_err());
+    }
+
+    /// Against a server of its own, which answers like ntfy.
+    #[tokio::test]
+    async fn sends_and_says_if_it_didnt_work() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/topic", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let mut all = Vec::new();
+            for answer in ["200 OK", "403 Forbidden"] {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = Vec::new();
+                let mut part = [0; 1024];
+                while !request.ends_with(b"hello") {
+                    let n = stream.read(&mut part).unwrap();
+                    request.extend(&part[..n]);
+                }
+                let head =
+                    format!("HTTP/1.1 {answer}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
+                stream.write_all(head.as_bytes()).unwrap();
+                all.push(String::from_utf8(request).unwrap());
+            }
+            all
+        });
+        let target = Target::Ntfy { url };
+        assert_eq!(send(target.clone(), "hello".into()).await, Ok(()));
+        let refused = send(target, "hello".into()).await;
+        assert_eq!(refused, Err("It answered 403".into()));
+        assert!(server.join().unwrap()[0].starts_with("POST /topic "));
+        let nobody = Target::Ntfy {
+            url: "http://127.0.0.1:1/secret".into(),
+        };
+        assert_eq!(
+            send(nobody, "a".into()).await,
+            Err("It can't be reached".into())
+        );
+    }
+}

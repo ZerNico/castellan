@@ -18,7 +18,7 @@ import {
 import { Switch as BaseSwitch, SwitchThumb } from "@ui-sdk/react/switch";
 import { ChevronDownIcon, XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { number } from "./format";
+import { clock, number } from "./format";
 
 const field = "h-9 rounded-lg border border-line bg-white px-2.5 text-base sm:text-sm";
 const popup =
@@ -155,6 +155,31 @@ export function Add({
         ))}
       </SelectContent>
     </Select>
+  );
+}
+
+/** A time of the day, in minutes after midnight. */
+export function TimeField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <input
+      type="time"
+      aria-label={label}
+      value={clock(value)}
+      onChange={(event) => {
+        const [hour, minute] = event.target.value.split(":").map(Number);
+        // It's empty while it's being typed.
+        if (hour !== undefined && minute !== undefined) onChange(hour * 60 + minute);
+      }}
+      className="h-9 rounded-lg border border-line bg-white px-2.5 text-base sm:text-sm"
+    />
   );
 }
 

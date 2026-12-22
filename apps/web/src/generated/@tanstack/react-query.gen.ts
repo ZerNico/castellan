@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { addConfig, attacks, choices, devices, findAccounts, log, login, type Options, removeConfig, saveConfig, saveSetup, session, settings, start, stop } from '../sdk.gen';
-import type { AddConfigData, AddConfigError, AddConfigResponse, AttacksData, AttacksResponse, ChoicesData, ChoicesResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveSetupData, SaveSetupError, SaveSetupResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, StartData, StartError, StartResponse, StopData, StopResponse } from '../types.gen';
+import { addConfig, alerts, attacks, choices, devices, findAccounts, log, login, type Options, removeConfig, removeTarget, saveConfig, saveSetup, saveTarget, saveWhen, session, settings, start, stop } from '../sdk.gen';
+import type { AddConfigData, AddConfigError, AddConfigResponse, AlertsData, AlertsResponse, AttacksData, AttacksResponse, ChoicesData, ChoicesResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, RemoveTargetData, RemoveTargetResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveSetupData, SaveSetupError, SaveSetupResponse, SaveTargetData, SaveTargetError, SaveTargetResponse, SaveWhenData, SaveWhenError, SaveWhenResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, StartData, StartError, StartResponse, StopData, StopResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -37,6 +37,69 @@ const createQueryKey = <TOptions extends Options>(id: string, options?: TOptions
         params.query = options.query;
     }
     return [params];
+};
+
+export const alertsQueryKey = (options?: Options<AlertsData>) => createQueryKey('alerts', options);
+
+/**
+ * Where alerts go, without the address or token, and when.
+ */
+export const alertsOptions = (options?: Options<AlertsData>) => queryOptions<AlertsResponse, DefaultError, AlertsResponse, ReturnType<typeof alertsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await alerts({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: alertsQueryKey(options)
+});
+
+export const saveWhenMutation = (options?: Partial<Options<SaveWhenData>>): UseMutationOptions<SaveWhenResponse, SaveWhenError, Options<SaveWhenData>> => {
+    const mutationOptions: UseMutationOptions<SaveWhenResponse, SaveWhenError, Options<SaveWhenData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await saveWhen({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const removeTargetMutation = (options?: Partial<Options<RemoveTargetData>>): UseMutationOptions<RemoveTargetResponse, DefaultError, Options<RemoveTargetData>> => {
+    const mutationOptions: UseMutationOptions<RemoveTargetResponse, DefaultError, Options<RemoveTargetData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await removeTarget({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Sends a test, and saves the target if that worked.
+ */
+export const saveTargetMutation = (options?: Partial<Options<SaveTargetData>>): UseMutationOptions<SaveTargetResponse, SaveTargetError, Options<SaveTargetData>> => {
+    const mutationOptions: UseMutationOptions<SaveTargetResponse, SaveTargetError, Options<SaveTargetData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await saveTarget({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
 };
 
 export const attacksQueryKey = (options?: Options<AttacksData>) => createQueryKey('attacks', options);

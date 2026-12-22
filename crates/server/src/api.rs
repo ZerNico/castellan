@@ -19,6 +19,7 @@ use utoipa::{OpenApi, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use crate::alerts::{self, Shown, Target, When};
 use crate::history::{Attack, Loot};
 use crate::store::{self, Named, Refused, Settings, Setup};
 use crate::{App, live};
@@ -37,6 +38,8 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(stop))
         .routes(routes!(log))
         .routes(routes!(attacks))
+        .routes(routes!(alerts, save_when))
+        .routes(routes!(save_target, remove_target))
         .routes(routes!(find_accounts))
         .routes(routes!(save_setup))
         .routes(routes!(settings))
@@ -212,6 +215,45 @@ async fn log(Shared(app): Shared<Arc<App>>, Path(serial): Path<String>) -> Json<
 #[utoipa::path(get, path = "/api/attacks", responses((status = 200, body = Vec<Attack>)))]
 async fn attacks(Shared(app): Shared<Arc<App>>) -> Json<Vec<Attack>> {
     Json(app.history.recent())
+}
+
+/// Where alerts go, without the address or token, and when.
+#[utoipa::path(get, path = "/api/alerts", responses((status = 200, body = Shown)))]
+async fn alerts(Shared(app): Shared<Arc<App>>) -> Json<Shown> {
+    Json(app.alerts.shown())
+}
+
+#[utoipa::path(put, path = "/api/alerts", request_body = When, responses(
+    (status = 200, body = Shown), (status = 422, body = Problem)))]
+async fn save_when(
+    Shared(app): Shared<Arc<App>>,
+    Json(when): Json<When>,
+) -> Result<Json<Shown>, Failure> {
+    if when.summary.is_some_and(|minute| minute >= 1440) {
+        return Err(Refused::Wrong("A day has 24 hours".into()).into());
+    }
+    app.alerts.set_when(when).map_err(Refused::from)?;
+    Ok(Json(app.alerts.shown()))
+}
+
+/// Sends a test, and saves the target if that worked.
+#[utoipa::path(put, path = "/api/alerts/target", request_body = Target, responses(
+    (status = 200, body = Shown), (status = 422, body = Problem)))]
+async fn save_target(
+    Shared(app): Shared<Arc<App>>,
+    Json(target): Json<Target>,
+) -> Result<Json<Shown>, Failure> {
+    let test = "Alerts from your bot will arrive here".into();
+    let sent = alerts::send(target.clone(), test).await;
+    sent.map_err(Refused::Wrong)?;
+    app.alerts.set_target(Some(target)).map_err(Refused::from)?;
+    Ok(Json(app.alerts.shown()))
+}
+
+#[utoipa::path(delete, path = "/api/alerts/target", responses((status = 200, body = Shown)))]
+async fn remove_target(Shared(app): Shared<Arc<App>>) -> Result<Json<Shown>, Failure> {
+    app.alerts.set_target(None).map_err(Refused::from)?;
+    Ok(Json(app.alerts.shown()))
 }
 
 /// Looks up the accounts that are signed in on a device, and adds new ones to its

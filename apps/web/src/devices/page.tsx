@@ -2,6 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Alerts } from "./alerts";
 import { deviceName, useDevice } from "../device";
 import type { Device, Named, Setup } from "../generated";
 import { findAccountsMutation, settingsOptions } from "../generated/@tanstack/react-query.gen";
@@ -15,7 +16,6 @@ export function DevicesPage() {
   const { devices, loading } = useDevice();
   const { settings, problem, setupOf, saveSetup } = useSettings();
   if (!settings || loading) return null;
-  if (!devices.length) return <p className="py-16 text-center text-muted">No device connected</p>;
   return (
     <div className="grid gap-3">
       {problem && (
@@ -23,6 +23,7 @@ export function DevicesPage() {
           {problem}
         </p>
       )}
+      {!devices.length && <p className="py-8 text-center text-muted">No device connected</p>}
       <div className="grid items-start gap-3 lg:grid-cols-2">
         {devices.map((device) => (
           <DeviceCard
@@ -33,6 +34,7 @@ export function DevicesPage() {
             onChange={(setup) => saveSetup(device.serial, setup)}
           />
         ))}
+        <Alerts />
       </div>
     </div>
   );

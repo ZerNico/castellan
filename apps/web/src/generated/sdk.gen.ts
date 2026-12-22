@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddConfigData, AddConfigErrors, AddConfigResponses, AttacksData, AttacksResponses, ChoicesData, ChoicesResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveSetupData, SaveSetupErrors, SaveSetupResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, StartData, StartErrors, StartResponses, StopData, StopResponses } from './types.gen';
+import type { AddConfigData, AddConfigErrors, AddConfigResponses, AlertsData, AlertsResponses, AttacksData, AttacksResponses, ChoicesData, ChoicesResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, RemoveTargetData, RemoveTargetResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveSetupData, SaveSetupErrors, SaveSetupResponses, SaveTargetData, SaveTargetErrors, SaveTargetResponses, SaveWhenData, SaveWhenErrors, SaveWhenResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, StartData, StartErrors, StartResponses, StopData, StopResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -17,6 +17,34 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
      */
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
+
+/**
+ * Where alerts go, without the address or token, and when.
+ */
+export const alerts = <ThrowOnError extends boolean = false>(options?: Options<AlertsData, ThrowOnError>): RequestResult<AlertsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<AlertsResponses, unknown, ThrowOnError>({ url: '/api/alerts', ...options });
+
+export const saveWhen = <ThrowOnError extends boolean = false>(options: Options<SaveWhenData, ThrowOnError>): RequestResult<SaveWhenResponses, SaveWhenErrors, ThrowOnError> => (options.client ?? client).put<SaveWhenResponses, SaveWhenErrors, ThrowOnError>({
+    url: '/api/alerts',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+export const removeTarget = <ThrowOnError extends boolean = false>(options?: Options<RemoveTargetData, ThrowOnError>): RequestResult<RemoveTargetResponses, unknown, ThrowOnError> => (options?.client ?? client).delete<RemoveTargetResponses, unknown, ThrowOnError>({ url: '/api/alerts/target', ...options });
+
+/**
+ * Sends a test, and saves the target if that worked.
+ */
+export const saveTarget = <ThrowOnError extends boolean = false>(options: Options<SaveTargetData, ThrowOnError>): RequestResult<SaveTargetResponses, SaveTargetErrors, ThrowOnError> => (options.client ?? client).put<SaveTargetResponses, SaveTargetErrors, ThrowOnError>({
+    url: '/api/alerts/target',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * The last attacks of all devices, the newest first.

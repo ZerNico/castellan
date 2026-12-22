@@ -230,14 +230,28 @@ impl Store {
         }
         let mut key = [0; 32];
         getrandom::fill(&mut key).map_err(io::Error::other)?;
-        write(&file, &key)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600))?;
-        }
+        write_secret(&file, &key)?;
         Ok(key)
     }
+}
+
+/// Like `write`, but only the user can read it, right from the start.
+pub fn write_secret(file: &Path, data: &[u8]) -> io::Result<()> {
+    use std::io::Write;
+    let new = file.with_extension("new");
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        let mut out = options.mode(0o600).open(&new)?;
+        // It may be there from before, with other permissions.
+        out.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+        out.write_all(data)?;
+    }
+    #[cfg(not(unix))]
+    options.open(&new)?.write_all(data)?;
+    std::fs::rename(&new, file)
 }
 
 /// Never leaves half a file.
