@@ -28,19 +28,17 @@ LINE_ALPHA = 0.33
 
 
 def classes() -> list[str]:
-    """Home village building types that a Town Hall can have, in a fixed order."""
-    names = set()
-    for counts in town_hall_counts().values():
-        names |= {n for n in counts if not n.startswith("BB ")}
-    names.add("Town Hall")
-    return sorted(n for n in names if n in building_types())
+    """Building types in a fixed order: those a Town Hall can have, then the Builder Base's."""
+    names = {n for counts in town_hall_counts().values() for n in counts} | {"Town Hall", "BB Builder Hall", "BB OTTOs Outpost"}
+    return sorted((n for n in names if n in building_types()), key=lambda n: (n.startswith("BB "), n))
 
 
-def obstacles() -> list[tuple[str, int]]:
+@functools.cache
+def obstacles(builder: bool = False) -> list[tuple[str, int, str]]:
     out = []
     for r in _rows("obstacles"):
         e = r.get("ExportName", "")
-        if r.get("Name") and e in sprites() and r.get("Width"):
+        if r.get("Name") and e in sprites() and r.get("Width") and (r.get("VillageType") == "1") == builder:
             out.append((e, int(r["Width"]), r.get("ExportNameBase", "")))
     return out
 
@@ -106,17 +104,17 @@ def add_camp_troops(world: Image.Image, village, top, rng) -> None:
             render.blit(world, frame(name, rng.randrange(frame_count(name))), int(x - ox), int(y - oy))
 
 
-def add_obstacles(village, rng, n):
+def add_obstacles(village, rng, n, builder=False, edge=0):
     used = set()
     for p in village:
         used |= {(x, y) for x in range(p.x, p.x + p.size) for y in range(p.y, p.y + p.size)}
-    obs = obstacles()
+    obs = obstacles(builder)
     out = []
     for _ in range(n * 8):
         if len(out) >= n:
             break
         name, s, base = rng.choice(obs)
-        x, y = rng.randrange(0, MAP - s + 1), rng.randrange(0, MAP - s + 1)
+        x, y = rng.randrange(edge, MAP - edge - s + 1), rng.randrange(edge, MAP - edge - s + 1)
         cells = {(xx, yy) for xx in range(x, x + s) for yy in range(y, y + s)}
         if cells & used:
             continue
@@ -143,12 +141,12 @@ def add_tombstones(village, rng, n):
     return out
 
 
-def add_traps(village, rng, n):
+def add_traps(village, rng, n, builder=False):
     """Armed traps in groups between the buildings. They aren't labeled."""
     used = {(x, y) for p in village for x in range(p.x, p.x + p.size) for y in range(p.y, p.y + p.size)}
     out = []
     for _ in range(n):
-        name, s = rng.choice(traps())
+        name, s = rng.choice(traps(builder))
         x, y = rng.randrange(4, MAP - 5), rng.randrange(4, MAP - 5)
         dx, dy = rng.choice([(1, 0), (0, 1)])
         for _ in range(rng.choice([1, 1, 2, 3, 5])):
@@ -272,7 +270,7 @@ def destroy(village, rng):
     for p in village:
         if id(p) not in gone:
             left.append(p)
-        elif p.type != "Wall":
+        elif not render.is_wall(p.type):
             level = next((v for v in types[p.type].levels if v.level == p.level), types[p.type].levels[0])
             # The ground patch stays, even where nothing else does.
             ruins.append(layout.Placed("ruin", 1, p.x, p.y, p.size, level.ruin, ""))
@@ -284,7 +282,7 @@ def health_bars(img: Image.Image, labels, origin, scale, h, rng) -> None:
     d = ImageDraw.Draw(img, "RGBA")
     k = h / 720
     for lb in labels:
-        if lb.type == "Wall" or lb.type not in building_types() or rng.random() < 0.8:
+        if render.is_wall(lb.type) or lb.type not in building_types() or rng.random() < 0.8:
             continue
         x = ((lb.box[0] + lb.box[2]) / 2 - origin[0]) * scale
         y = (lb.box[1] - origin[1]) * scale - rng.uniform(0, 4) * k
@@ -300,9 +298,9 @@ def health_bars(img: Image.Image, labels, origin, scale, h, rng) -> None:
                 d.ellipse((sx - r, sy - r * 0.8, sx + r, sy + r * 0.8), fill=(shade, shade, int(shade * 0.9), rng.randint(40, 150)))
 
 
-def add_characters(world: Image.Image, village, top, rng, n):
+def add_characters(world: Image.Image, village, top, rng, n, builder=False):
     """Troops, heroes and builders standing or walking around."""
-    chars = characters()
+    chars = characters(builder)
     for _ in range(n):
         name = rng.choice(chars)
         f = frame(name, rng.randrange(frame_count(name)))
@@ -319,7 +317,8 @@ def add_characters(world: Image.Image, village, top, rng, n):
 
 
 OVERLAYS = ASSETS / "overlays"
-BUBBLES = {"Gold Mine": "gold", "Elixir Collector": "elixir", "Dark Elixir Drill": "dark_elixir"}
+BUBBLES = {"Gold Mine": "gold", "Elixir Collector": "elixir", "Dark Elixir Drill": "dark_elixir",
+           "BB Gold Mine": "gold2", "BB Elixir Collector": "elixir2", "BB Gem Mine": "gem"}
 DEFENSE_CLASSES = {"Defense"}
 
 
@@ -493,15 +492,25 @@ def sample(i: int, seed: int, high: bool = False) -> tuple[Image.Image, dict]:
     # Wide phone screens keep the HUD away from the notch.
     inset = rng.choice([0, rng.uniform(0, 95)]) if w / h > 1.9 else 0
     img, hidden = hud.draw(img, view, getattr(hud, "random_" + view)(th, rng), inset)
+    sx0, sy0 = cx - w / 2 / scale, cy - h / 2 / scale
+    out = visible_labels(labels, (sx0, sy0), scale, (w, h), hidden, base)
+    meta = {"view": view, "scenery": sc.name, "th": th, "size": [w, h], "scale": scale, "tile": render.TILE * scale, "labels": out}
+    return captured(img, rng), meta, masks(village, zone, sc.top, (sx0, sy0), scale, (w, h))
+
+
+def captured(img: Image.Image, rng) -> Image.Image:
+    """What a capture does to the picture: some blur and compression."""
     if rng.random() < 0.3:
         img = img.filter(ImageFilter.GaussianBlur(rng.uniform(0.3, 0.9)))
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=rng.randrange(60, 95))
-    img = Image.open(buf).convert("RGB")
+    return Image.open(buf).convert("RGB")
 
-    # Labels: footprint boxes on screen, for buildings mostly in view.
+
+def visible_labels(labels, origin, scale, size, hidden, base: bool) -> list[dict]:
+    """Footprint boxes on screen, for buildings mostly in view."""
     names = classes()
-    sx0, sy0 = cx - w / 2 / scale, cy - h / 2 / scale
+    (sx0, sy0), (w, h) = origin, size
     out = []
     for lb in labels:
         if lb.type not in names:
@@ -517,8 +526,60 @@ def sample(i: int, seed: int, high: bool = False) -> tuple[Image.Image, dict]:
             continue
         out.append({"type": lb.type, "level": lb.level, "class": names.index(lb.type), "box": [round(v, 1) for v in (x0, y0, x1, y1)],
                     "footprint": [[round(a, 1), round(b, 1)] for a, b in pts]})
-    meta = {"view": view, "scenery": sc.name, "th": th, "size": [w, h], "scale": scale, "tile": render.TILE * scale, "labels": out}
-    return img, meta, masks(village, zone, sc.top, (sx0, sy0), scale, (w, h))
+    return out
+
+
+def sample_builder(i: int, seed: int) -> tuple[Image.Image, dict, Image.Image]:
+    """One of the villages of a Builder Base: before and in a battle, or the player's own."""
+    rng = random.Random(seed * 100003 + i)
+    view = rng.choices(["scout", "battle", "home"], [0.35, 0.45, 0.2])[0]
+    base = view != "home"
+    stage = rng.choice([1, 2])
+    scs = render.builder_sceneries()
+    own = next(s for s in scs if s.name == ("BB_Stage2" if stage == 2 else "BBDefault"))
+    sc = own if rng.random() < 0.6 else rng.choice(scs)
+    # Most opponents are far along.
+    hall = rng.randint(6 if stage == 2 else 1, 10) if rng.random() < 0.5 else rng.randint(8, 10)
+    village = layout.generate_builder(hall, stage, rng)
+    zone = zone_tiles(village)
+    ruins = []
+    if view == "battle":
+        village, ruins = destroy(village, rng)
+    obs = ruins + add_obstacles(village + ruins, rng, rng.randrange(0, 25), builder=True, edge=2)
+    if rng.random() < 0.3:
+        obs += add_tombstones(village + obs, rng, rng.randrange(3, 20))
+    if rng.random() < (0.8 if view == "home" else 0.2):
+        obs += add_traps(village + obs, rng, rng.randrange(2, 12), builder=True)
+    if rng.random() < 0.4:
+        obs += add_decorations(village + obs, rng, rng.randrange(2, 12))
+    w, h = rng.choice([(1280, 720), (1280, 720), (1600, 720), (1520, 720)])
+    # In battle the game shows it at 0.64.
+    scale = (rng.uniform(0.55, 0.8) if base else rng.uniform(0.45, 1.2)) * h / 720
+    left, upper, right, lower = render.visible(sc.name)
+    scale = max(scale, w / (right - left), h / (lower - upper))
+    line_width = rng.uniform(1.6, 2.6) / scale
+
+    def ground(img):
+        if view == "scout":
+            draw_line(img, zone, sc.top, line_width)
+
+    world, labels = render.draw(village + obs, rng, sc, rng.randrange(3), rng.uniform(0.85, 1.0), ground)
+    add_characters(world, village, sc.top, rng, {"home": rng.randrange(0, 12), "scout": rng.randrange(0, 4), "battle": rng.randrange(4, 25)}[view], builder=True)
+    cx, cy = render.to_canvas(22 + rng.uniform(-4, 4), 22 + rng.uniform(-4, 4), sc.top)
+    cx = min(max(cx, left + w / 2 / scale), right - w / 2 / scale)
+    cy = min(max(cy, upper + h / 2 / scale), lower - h / 2 / scale)
+    origin = (cx - w / 2 / scale, cy - h / 2 / scale)
+    img = render.view(world, (cx, cy), scale, w, h).convert("RGB")
+    if view == "home":
+        overlays(img, labels, village, origin, scale, h, rng)
+    if view == "battle":
+        health_bars(img, labels, origin, scale, h, rng)
+    inset = rng.choice([0, rng.uniform(0, 95)]) if w / h > 1.9 else 0
+    content = hud.random_home(hall, rng) if view == "home" else hud.random_builder(hall, rng, view == "battle")
+    img, hidden = hud.draw(img, "home" if view == "home" else "builder", content, inset)
+    out = visible_labels(labels, origin, scale, (w, h), hidden, base)
+    meta = {"view": "builder_" + view, "scenery": sc.name, "th": hall, "size": [w, h], "scale": scale, "tile": render.TILE * scale, "labels": out}
+    return captured(img, rng), meta, masks(village, zone, sc.top, origin, scale, (w, h))
 
 
 def masks(village, zone, top, origin, scale, size) -> Image.Image:
@@ -541,8 +602,8 @@ def masks(village, zone, top, origin, scale, size) -> Image.Image:
 
 
 def work(args):
-    i, seed, out, high = args
-    img, meta, m = sample(i, seed, high)
+    i, seed, out, kind = args
+    img, meta, m = sample_builder(i, seed) if kind == "builder" else sample(i, seed, kind == "high")
     img.save(out / "images" / f"{i:06d}.jpg", quality=95)
     m.save(out / "masks" / f"{i:06d}.png")
     (out / "labels" / f"{i:06d}.json").write_text(json.dumps(meta))
@@ -555,7 +616,7 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--start", type=int, default=0)
     ap.add_argument("--out", default=str(ROOT / "dataset/attack"))
-    ap.add_argument("--high", action="store_true", help="only Town Hall 11 and up, mostly the top")
+    ap.add_argument("--kind", default="all", choices=["all", "high", "builder"], help="any Town Hall, 11 and up, or Builder Bases")
     ap.add_argument("--jobs", type=int, default=10)
     a = ap.parse_args()
     out = Path(a.out).expanduser()
@@ -564,7 +625,7 @@ def main():
     (out / "masks").mkdir(parents=True, exist_ok=True)
     (out / "classes.json").write_text(json.dumps(classes()))
     with Pool(a.jobs) as p:
-        n = sum(p.imap_unordered(work, [(i, a.seed, out, a.high) for i in range(a.start, a.start + a.n)], chunksize=4))
+        n = sum(p.imap_unordered(work, [(i, a.seed, out, a.kind) for i in range(a.start, a.start + a.n)], chunksize=4))
     print(f"{a.n} images, {n} labels, in {out}")
 
 

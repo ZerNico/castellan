@@ -10,7 +10,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from .assets import ASSETS, MAP, PLATFORM, RATIO, ROOT, TILE, frame, full_frames, looks, sprites
 from .layout import Placed
@@ -32,7 +32,8 @@ class Scenery:
     name: str
     backdrop: Path
     origin: tuple[int, int]
-    grass: tuple[Path, int, int]
+    # The Builder Base's have none, and are dark away from buildings.
+    grass: tuple[Path, int, int] | None
 
     @property
     def top(self) -> tuple[float, float]:
@@ -54,6 +55,16 @@ def sceneries() -> list[Scenery]:
     return out
 
 
+@functools.cache
+def builder_sceneries() -> list[Scenery]:
+    """Those of the Builder Base, the default one of its first village first."""
+    out = []
+    for m in sorted((ASSETS / "sceneries_builder").glob("*/manifest.json"), key=lambda m: (m.parent.name != "BBDefault", m)):
+        e = json.loads(m.read_text())["exports"][0]
+        out.append(Scenery(m.parent.name, m.parent / e["file"], (e["origin_x"], e["origin_y"]), None))
+    return out
+
+
 def background(sc: Scenery, k: int) -> Image.Image:
     """The scenery's backdrop frame k over its grass, cached on disk because
     decoding the big animated backdrops is slow."""
@@ -66,11 +77,15 @@ def background(sc: Scenery, k: int) -> Image.Image:
     im.seek(k % getattr(im, "n_frames", 1))
     # Grass origin on the backdrop, then the crop window around it.
     gx0, gy0 = sc.origin[0] + GRASS_OFFSET[0], sc.origin[1] + GRASS_OFFSET[1]
+    if not sc.grass:
+        # Here the origin is the village's middle.
+        gx0, gy0 = sc.origin[0], sc.origin[1] - TOP_FROM_GRASS[1] - round(MAP * TILE * RATIO / 2)
     box = (gx0 - CROP[0], gy0 - CROP[1], gx0 + CROP[2], gy0 + CROP[3])
     im = im.crop(box).convert("RGBA")
     out = Image.new("RGBA", im.size, (0, 0, 0, 255))
-    g, gx, gy = sc.grass
-    out.alpha_composite(Image.open(g).convert("RGBA"), (CROP[0] - gx, CROP[1] - gy))
+    if sc.grass:
+        g, gx, gy = sc.grass
+        out.alpha_composite(Image.open(g).convert("RGBA"), (CROP[0] - gx, CROP[1] - gy))
     out.alpha_composite(im)
     # Write to a temp name and rename, so parallel workers never read half a file.
     tmp = path.with_name(f"{path.stem}.{os.getpid()}.tmp.png")
@@ -83,7 +98,7 @@ def background(sc: Scenery, k: int) -> Image.Image:
 def visible(name: str) -> tuple[int, int, int, int]:
     """The part of a scenery's background that's painted all over: left, top,
     right, bottom. Beyond it some have nothing, and the game never shows that."""
-    sc = next(s for s in sceneries() if s.name == name)
+    sc = next(s for s in sceneries() + builder_sceneries() if s.name == name)
     step = 20
     im = background(sc, 0).convert("RGB")
     void = np.asarray(im.resize((im.width // step, im.height // step), Image.BOX)).max(2) < 3
@@ -125,6 +140,38 @@ class Label:
     box: tuple[int, int, int, int]
     # The export drawn, with its state prefix (like "fill0.99:").
     sprite: str = ""
+
+
+def is_wall(name: str) -> bool:
+    return name in ("Wall", "BB Wall")
+
+
+# What's left of the ground's colors in the dark, and in the light of buildings.
+# Measured on real frames.
+DARK, LIT = (0.6, 0.61, 0.7), (0.97, 0.94, 0.92)
+
+
+def night(img: Image.Image, buildings: list[Placed], top, rng: random.Random) -> None:
+    """The Builder Base lies in the dark, and buildings light up what's around them."""
+    f = 16
+    light = Image.new("L", (img.width // f, img.height // f), 0)
+    d = ImageDraw.Draw(light)
+    for p in buildings:
+        if p.type not in ("obstacle", "trap", "banner", "hero"):
+            x, y = to_canvas(p.x + p.size / 2, p.y + p.size / 2, top)
+            r = (p.size / 2 + rng.uniform(1.0, 2.2)) * TILE / f
+            d.ellipse((x / f - r, y / f - r * RATIO, x / f + r, y / f + r * RATIO), fill=255)
+    lit = cv2.GaussianBlur(np.asarray(light, np.float32) / 255, (0, 0), TILE * 0.9 / f)
+    # Further out it gets even darker.
+    v, u = np.mgrid[0 : light.height, 0 : light.width] * f / TILE
+    away = np.hypot(u - top[0] / TILE, (v - top[1] / TILE) / RATIO - MAP / 2)
+    fade = 1 - np.clip((away - 14) / 60, 0, 0.3)
+    by = rng.uniform(0.92, 1.08)
+    shade = [((dark * fade) * (1 - lit) + bright * lit) * by for dark, bright in zip(DARK, LIT)]
+    shade = cv2.resize(np.dstack(shade).astype(np.float32), img.size, interpolation=cv2.INTER_LINEAR)
+    px = np.asarray(img).copy()
+    px[..., :3] = np.clip(px[..., :3] * shade, 0, 255)
+    img.paste(Image.fromarray(px))
 
 
 def _wall_piece(p: Placed, walls: set[tuple[int, int]]) -> str:
@@ -192,8 +239,8 @@ def draw(village: list[Placed], rng: random.Random, scenery: Scenery | None = No
     sc = scenery or sceneries()[0]
     top = sc.top
     img = background(sc, scenery_frame).copy()
-    walls = {(p.x, p.y) for p in village if p.type == "Wall"}
-    buildings = [p for p in village if p.type != "Wall"]
+    walls = {(p.x, p.y) for p in village if is_wall(p.type)}
+    buildings = [p for p in village if not is_wall(p.type)]
 
     def put(name: str, p: Placed, index: int, alpha: float = 1.0) -> tuple[int, int, int, int] | None:
         if name not in sprites():
@@ -212,7 +259,7 @@ def draw(village: list[Placed], rng: random.Random, scenery: Scenery | None = No
         return None if bb is None else (x + bb[0], y + bb[1], x + bb[2], y + bb[3])
 
     # Sceneries bring their own patches. The default ones hold several looks,
-    # frame 0 is the home village's plain grass.
+    # frame 0 is the home village's plain grass, 2 the Builder Base's.
     for p in buildings:
         if p.type in ("trap", "banner", "hero"):
             continue
@@ -222,16 +269,19 @@ def draw(village: list[Placed], rng: random.Random, scenery: Scenery | None = No
         if own in sprites():
             put(own, p, 0, patch_alpha)
         elif p.type != "obstacle":
-            put(name, p, 0, patch_alpha)
+            put(name, p, 0 if sc.grass else 2, patch_alpha)
     if ground:
         ground(img)
+    if not sc.grass:
+        night(img, buildings, top, rng)
     for p in buildings:
         if p.base:
-            put(p.base, p, 0)
+            ground_name = "ground:" + p.base
+            put(ground_name if ground_name in sprites() else p.base, p, 0)
 
     labels = []
     for p in sorted(village, key=lambda p: (p.x + p.y + p.size, p.x)):
-        if p.type == "Wall":
+        if is_wall(p.type):
             name = _wall_piece(p, walls)
         elif p.type in ("obstacle", "trap", "banner", "ruin", "hero"):
             name = p.export

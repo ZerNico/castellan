@@ -39,6 +39,22 @@ const CHARACTERS: [&str; 31] = [
     "hero_rc_default",
 ];
 
+/// Those of the Builder Base.
+const BUILDER_CHARACTERS: [&str; 12] = [
+    "chr_archer2",
+    "chr_b_skeleton",
+    "chr_barbarian2",
+    "chr_bat",
+    "chr_beta_minion",
+    "chr_cannon_mortar_cart",
+    "chr_drop_ship",
+    "chr_electro_fire_wizard",
+    "chr_giant2",
+    "chr_hog_glider",
+    "chr_night_witch",
+    "chr_super_pekka",
+];
+
 /// What the game draws over buildings.
 const OVERLAYS: [&str; 20] = [
     "building_clan_games_task",
@@ -78,7 +94,14 @@ const BACKDROP_AREA: Rect = Rect {
     x1: 5000,
     y1: 4000,
 };
-/// The same area from the origin of the grass, which sits at (1882, 1165) on the backdrop.
+/// The Builder Base's backdrops start further up and to the left.
+const BUILDER_AREA: Rect = Rect {
+    x0: -3000,
+    y0: -3000,
+    x1: 5000,
+    y1: 3500,
+};
+/// The same area as at home from the origin of the grass, which sits at (1882, 1165) on the backdrop.
 const GRASS_AREA: Rect = Rect {
     x0: -3082,
     y0: -2365,
@@ -95,6 +118,8 @@ pub fn selection(game: &Game) -> Result<Selection> {
     sets.push(whole("building_bases", "building_bases", 8));
     sets.extend(["decos", "decos2"].map(|n| whole(&format!("decos/{n}"), n, 2)));
     sets.extend(CHARACTERS.map(|n| whole(&format!("characters/{n}"), n, 4)));
+    let builder = |n: &str| whole(&format!("characters_builder/{n}"), n, 2);
+    sets.extend(BUILDER_CHARACTERS.map(builder));
     let overlays = Clips::Named(OVERLAYS.map(String::from).to_vec());
     sets.push(set(
         "overlays",
@@ -240,13 +265,9 @@ fn whole(dir: &str, name: &str, frames: usize) -> Set {
 fn states(game: &Game) -> Result<Vec<Set>> {
     let mut exports: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for row in game.table("logic/buildings.csv")? {
-        // "BB" is the Builder Base.
-        let (Some(name), Some(sc)) = (row.get("Name"), row.get("SWF")) else {
+        let Some(sc) = row.get("SWF") else {
             continue;
         };
-        if name.starts_with("BB ") {
-            continue;
-        }
         // The Multi Gear Tower's other mode is an export of its own.
         for column in ["ExportName", "AlternateExportName"] {
             let Some(export) = row.get(column) else {
@@ -548,16 +569,21 @@ fn hide_all(names: &[&str]) -> Pose {
     }
 }
 
-/// Every home village scenery: backdrop and grass, and its own ground patches.
+/// Every scenery: backdrop and grass, and its own ground patches. Those of the
+/// Builder Base have a folder of their own.
 fn sceneries(game: &Game) -> Result<Vec<Set>> {
     let mut out = Vec::new();
     for row in game.table("logic/village_backgrounds.csv")? {
         let get = |column: &str| row.get(column).map(String::as_str);
-        let (Some(name), Some("HOME"), Some(backdrop)) = (get("Name"), get("HomeType"), get("SWF"))
-        else {
+        let (Some(name), Some(backdrop)) = (get("Name"), get("SWF")) else {
             continue;
         };
-        let dir = format!("sceneries/{}", name.replace(' ', "_"));
+        let (folder, area) = match get("HomeType") {
+            Some("HOME") => ("sceneries", BACKDROP_AREA),
+            Some("BB") => ("sceneries_builder", BUILDER_AREA),
+            _ => continue,
+        };
+        let dir = format!("{folder}/{}", name.replace(' ', "_"));
         if out.iter().any(|s: &Set| s.dir == dir) {
             // Further rows of a scenery list other things, like parallax layers.
             continue;
@@ -569,7 +595,7 @@ fn sceneries(game: &Game) -> Result<Vec<Set>> {
                 from,
                 to: "backdrop".into(),
             },
-            BACKDROP_AREA,
+            area,
         )];
         if let Some(sc) = get("BaseSWF") {
             let grass = Clips::Renamed {

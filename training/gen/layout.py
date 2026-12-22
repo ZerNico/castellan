@@ -18,6 +18,13 @@ OUTSIDE = {
 }
 
 
+OUTSIDE_BUILDER = {
+    "BB Gold Mine", "BB Elixir Collector", "BB Gold Storage", "BB Elixir Storage", "BB Gem Mine", "BB Army Camp",
+    "BB Reinforcement Camp", "BB Star Laboratory", "BB Barracks", "BB Clock Tower", "BB Healing Hut", "BB BOB Control",
+    "BB Builders Hut", "BB Battle Machine Altar", "BB Battle Copter Altar",
+}
+
+
 # What each of these is merged from.
 MERGED = {
     "Ricochet Cannon": {"Cannon": 2}, "Multi Archer Tower": {"Archer Tower": 2}, "Multi Gear Tower": {"Cannon": 1, "Archer Tower": 1},
@@ -73,9 +80,6 @@ def generate(th: int, rng: random.Random) -> list[Placed]:
         # The Town Hall takes in the Eagle Artillery.
         counts["Eagle Artillery"] = 0
     counts = {"Town Hall": 1, **counts}
-    grid = np.zeros((MAP, MAP), dtype=np.int8)  # 0 free, 1 building, 2 wall line
-    out: list[Placed] = []
-
     want: list[tuple[str, object]] = []
     for name, n in counts.items():
         t = types[name]
@@ -91,12 +95,42 @@ def generate(th: int, rng: random.Random) -> list[Placed]:
         # New players find it in ruins.
         ruin = types["Clan Castle"].levels[0]
         want.append(("Clan Castle", replace(ruin, level=0, export="alliance_castle_lvl1_broken")))
-    inner = [w for w in want if w[0] not in OUTSIDE]
-    outer = [w for w in want if w[0] in OUTSIDE]
+    level = lambda: _level(types["Wall"].levels, th, rng)
+    return arrange(want, "Town Hall", OUTSIDE, "Wall", counts.get("Wall", 0), level, rng)
+
+
+def generate_builder(hall: int, stage: int, rng: random.Random) -> list[Placed]:
+    """One of the two villages of a Builder Base. Players decide what stands in which."""
+    types = building_types()
+    counts = {k: v for k, v in town_hall_counts()[hall].items() if k.startswith("BB ")}
+    middle = "BB OTTOs Outpost" if stage == 2 else "BB Builder Hall"
+    halls = types[middle].levels
+    want: list[tuple[str, object]] = [(middle, halls[min(hall, len(halls)) - 1])]
+    for name, n in counts.items():
+        if name not in types or types[name].cls == "Wall":
+            continue
+        # With a second village about half is in the other one.
+        half = hall >= 6 and n > 1 or stage == 2
+        for _ in range(n):
+            lv = _level(types[name].levels, hall, rng)
+            if lv and rng.random() < (0.6 if half else 0.95):
+                want.append((name, lv))
+    walls = types["BB Wall"].levels
+    level = lambda: _level(walls, hall, rng) or walls[0]
+    return arrange(want, middle, OUTSIDE_BUILDER, "BB Wall", min(100, counts.get("BB Wall", 0)), level, rng, 4)
+
+
+def arrange(want, middle: str, outside: set[str], wall: str, n_walls: int, wall_level, rng: random.Random, edge: int = 0) -> list[Placed]:
+    """Places buildings and walls. `edge` is how many tiles along the map's border don't belong to it."""
+    types = building_types()
+    grid = np.zeros((MAP, MAP), dtype=np.int8)  # 0 free, 1 building, 2 wall line
+    out: list[Placed] = []
+    inner = [w for w in want if w[0] not in outside]
+    outer = [w for w in want if w[0] in outside]
 
     # Walled core, split into compartments 5 to 9 tiles wide.
     area = sum(types[n].size ** 2 for n, _ in inner)
-    side = max(10, min(36, int(math.sqrt(area) * rng.uniform(1.3, 1.6)) + 2))
+    side = max(10, min(36 - 3 * edge, int(math.sqrt(area) * rng.uniform(1.15 if edge else 1.3, 1.45 if edge else 1.6)) + 2))
     x0 = (MAP - side) // 2 + rng.randint(-2, 2)
     y0 = (MAP - side) // 2 + rng.randint(-2, 2)
 
@@ -118,7 +152,7 @@ def generate(th: int, rng: random.Random) -> list[Placed]:
         grid[y, x] = 2
 
     def fits(x, y, s):
-        return 0 <= x and 0 <= y and x + s <= MAP and y + s <= MAP and not grid[y:y + s, x:x + s].any()
+        return edge <= x and edge <= y and x + s <= MAP - edge and y + s <= MAP - edge and not grid[y:y + s, x:x + s].any()
 
     def put(name, lv, x, y):
         s = types[name].size
@@ -126,11 +160,11 @@ def generate(th: int, rng: random.Random) -> list[Placed]:
         out.append(Placed(name, lv.level, x, y, s, lv.export, lv.base))
 
     cx, cy = x0 + side / 2, y0 + side / 2
-    # Town Hall first, closest to the middle; big buildings before small ones.
-    inner.sort(key=lambda w: (w[0] != "Town Hall", -types[w[0]].size))
+    # The hall first, closest to the middle; big buildings before small ones.
+    inner.sort(key=lambda w: (w[0] != middle, -types[w[0]].size))
     for name, lv in inner:
         s = types[name].size
-        spread = 1.5 if name == "Town Hall" else side / 3
+        spread = 1.5 if name == middle else side / 3
         for _ in range(400):
             x = int(round(rng.gauss(cx, spread) - s / 2))
             y = int(round(rng.gauss(cy, spread) - s / 2))
@@ -157,18 +191,15 @@ def generate(th: int, rng: random.Random) -> list[Placed]:
             if spots:
                 put(name, lv, *rng.choice(spots))
 
-    # Walls on the compartment lines, as many as the Town Hall allows. Inner
+    # Walls on the compartment lines, as many as the hall allows. Inner
     # lines go first when there are too many.
-    walls = types["Wall"]
-    n_walls = counts.get("Wall", 0)
     free = [(x, y) for x, y in wall_tiles if grid[y, x] == 2]
     border = [p for p in free if p[0] in (x0, x0 + side) or p[1] in (y0, y0 + side)]
     rest = [p for p in free if p not in set(border)]
     rng.shuffle(rest)
     keep = (border + rest)[:n_walls]
-    main = _level(walls.levels, th, rng)
-    other = _level(walls.levels, th, rng)
+    main, other = wall_level(), wall_level()
     for x, y in keep:
         lv = main if rng.random() < 0.8 else other
-        out.append(Placed("Wall", lv.level, x, y, 1, lv.export, ""))
+        out.append(Placed(wall, lv.level, x, y, 1, lv.export, ""))
     return out

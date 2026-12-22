@@ -63,18 +63,23 @@ def sprites() -> dict[str, Sprite]:
     dirs = [(d, "") for d in EXPORTS]
     # Characters and decorations, as distractors: "chr:<export>", "deco:<export>".
     dirs += [(v, "chr:") for v in sorted((ASSETS / "characters").glob("*/"))]
+    dirs += [(v, "bbchr:") for v in sorted((ASSETS / "characters_builder").glob("*/"))]
     dirs += [(v, "deco:") for v in sorted((ASSETS / "decos").glob("*/"))]
     dirs += [(ASSETS / "models", "model:")]
     dirs += [(v, v.name + ":") for v in sorted((ASSETS / "states").glob("*/"))]
     # Ground patches that belong to one scenery: "bases/<scenery>:<export>".
-    dirs += [(v, f"bases/{v.parent.name}:") for v in sorted((ASSETS / "sceneries").glob("*/bases"))]
+    dirs += [(v, f"bases/{v.parent.name}:") for v in sorted(ASSETS.glob("sceneries*/*/bases"))]
     dirs += [(v, f"hud/{v.relative_to(ASSETS / 'hud')}:") for v in sorted((ASSETS / "hud").glob("**/"))]
     for d, prefix in dirs:
         m = d / "manifest.json"
         if not m.exists():
             continue
         for e in json.load(open(m))["exports"]:
-            out[prefix + e["name"]] = Sprite(d / e["file"], (e["origin_x"], e["origin_y"]), e["frames"], e.get("texts", []), e.get("scale", 1))
+            name = prefix + e["name"]
+            if d.name == "building_bases" and name in out:
+                # A few buildings are called like the ground below them.
+                name = "ground:" + name
+            out[name] = Sprite(d / e["file"], (e["origin_x"], e["origin_y"]), e["frames"], e.get("texts", []), e.get("scale", 1))
     return out
 
 
@@ -96,8 +101,11 @@ CRAFTED = [f"{name}_lvl{i}" for i in range(1, 5) for name in (
     "inferno_candle_tower", "headhunter_tower", "cake_thrower")]
 
 
+BUILDER_TRAPS = ("push", "adv", "BigAdv")
+
+
 @functools.cache
-def traps() -> list[tuple[str, int]]:
+def traps(builder: bool = False) -> list[tuple[str, int]]:
     """Armed traps as (sprite, tiles). Players see their own, and other
     people's on shared layouts."""
     have = sprites()
@@ -106,7 +114,7 @@ def traps() -> list[tuple[str, int]]:
     for r in _rows("traps"):
         size = int(r.get("Width") or size)
         name = r.get("ExportName", "")
-        if name in have and not name.startswith(("push", "adv", "BigAdv")):
+        if name in have and name.startswith(BUILDER_TRAPS) == builder:
             out[name] = size
     return list(out.items())
 
@@ -212,10 +220,10 @@ def town_hall_counts() -> dict[int, dict[str, int]]:
 
 
 @functools.cache
-def characters() -> list[str]:
+def characters(builder: bool = False) -> list[str]:
     """Troops, heroes and builders walking or idling (any animation)."""
     keep = ("run", "walk", "idle", "attack", "cheer", "fly", "worker")
-    return [k for k in sprites() if k.startswith("chr:") and any(w in k for w in keep)]
+    return [k for k in sprites() if k.startswith("bbchr:" if builder else "chr:") and any(w in k for w in keep)]
 
 
 @functools.cache

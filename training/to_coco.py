@@ -18,7 +18,7 @@ from pathlib import Path
 
 from PIL import Image, ImageEnhance
 
-SKIP = {"Wall"}
+SKIP = {"Wall", "BB Wall"}
 
 
 def cut(src: Path, label: Path, out: Path, crops: int, size: int, cat: dict) -> list:

@@ -417,6 +417,17 @@ def random_battle(th: int, rng: random.Random) -> dict:
         "boosts": [], "next": None, "hint": False, "damage": damage, "stars": stars, "rewards": rng.random() < 0.5}
 
 
+def random_builder(hall: int, rng: random.Random, fighting: bool) -> dict:
+    """Before and in a battle of the Builder Base. Every card is a whole camp."""
+    c = random_battle(hall, rng) if fighting else {**random_scout(hall, rng), "next": None, "hint": False}
+    cards = [{"kind": "hero", "icon": "hud/icons:icon_hero_" + rng.choice(["warmachine", "battlecopter"])}] if hall >= 5 else []
+    cards += [{"kind": "unit", "icon": rng.choice(icons()["unit"])} for _ in range(rng.randint(2, 8))]
+    for card in cards:
+        card |= {"count": "", "level": str(rng.randint(1, 20)), "used": fighting and rng.random() < 0.5}
+    return {**c, "cards": cards, "start": rng.uniform(65, 100), "damage": c.get("damage", 0) + rng.choice([0, 100]), "rival": _name(rng),
+        "title": "Battle ends in:" if fighting else "Battle starts in:", "boosts": c["boosts"] if not fighting else []}
+
+
 def _grey(im: Image.Image) -> Image.Image:
     """What a used card looks like."""
     grey = im.convert("L").point(lambda v: v * 0.44 + 7)
@@ -543,13 +554,35 @@ def _scout(o: Layer, c: dict, left: float, right: float) -> None:
         _damage(o, c, right, 640)
 
 
+def _builder(o: Layer, c: dict, left: float, right: float) -> None:
+    strip = frame("hud/strip:attack_menu", 0)
+    u = sprites()["hud/strip:attack_menu"].scale
+    o.paste(strip, -1, 640.0 - strip.height / u, 1 / u, stretch=(o.w + 2) * u / strip.width)
+    _cards(o, c, left)
+    for side, title, name, x in (("left", "Defender", c["name"], left + 60), ("right", "Attacker", c["rival"], right - 60)):
+        o.text(title, x, 13, 14, side, color=(255, 230, 140))
+        o.text(name, x, 32, 19, side)
+        o.text(c["clan"], x, 52, 17, side, color=(230, 230, 230))
+    o.put("battle:attack_time", o.w / 2, 0, time_title=c["title"], time=c["time"])
+    o.put("battle:end_battle_item", left, 640, Text=c["end"], light=LIGHT)
+    for i, s in enumerate(c["boosts"]):
+        o.put("battle:maxed_troops_item", left + 141.4 + 194.2 * i, 640, light=LIGHT)
+        o.put("battle:maxed_troops_item", left + 139.4 + 194.2 * i, 640, im=EMPTY, Text=s)
+    if c["title"] == "Battle ends in:":
+        o.text("Overall Damage", right - 86, 446, 16, "center")
+        o.text(f"{c['damage']}%", right - 22, 467, 25, "right")
+        for i in range(3):
+            o.put("stars:star_icon", right - 172.2 + 29 * i, 640 - 161.05, 22 if i < c.get("stars", 0) else 0)
+
+
 def draw(img: Image.Image, view: str, content: dict, inset: float = 0) -> tuple[Image.Image, np.ndarray]:
-    """The screen with its HUD ("home", "scout" or "battle"), and where it hides
+    """The screen with its HUD ("home", "scout", "battle" or "builder"), and where it hides
     the village. `inset` is the margin phones leave for the notch, in units."""
     o = Layer(img.size)
     left, right = inset, o.w - inset
-    _bars(o, content, right + (-0.7 if view == "home" else 0.7))
-    (_home if view == "home" else _scout)(o, content, left, right)
+    if view != "builder":
+        _bars(o, content, right + (-0.7 if view == "home" else 0.7))
+    {"home": _home, "builder": _builder}.get(view, _scout)(o, content, left, right)
     out = img.convert("RGBA")
     out.alpha_composite(o.img)
     return out.convert("RGB"), np.asarray(o.img.getchannel("A")) > 160

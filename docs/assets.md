@@ -31,11 +31,13 @@ Everything is in `data/assets` (`$COC_DATA/assets`):
 | `building_bases/` | default ground patches |
 | `states/<state>/` | buildings with `fill0.3`, `fill0.65`, `fill0.99`, `aim1` to `aim15`, `empty` or `closed` |
 | `decos/<file>/`, `characters/<file>/` | decorations, troops and heroes |
+| `characters_builder/<file>/` | the Builder Base's troops |
 | `models/` | the Guardians' 3D models, poses, textures and light. `python -m gen.models` draws sprites from them |
 | `overlays/` | bubbles, bars and icons over buildings |
 | `hud/<part>/` | buttons, bars, troop cards and icons around the village, at twice their size and without text |
 | `sceneries/<name>/` | `backdrop.png` and `grass.png`. Sceneries without grass use HomeDefault's |
 | `sceneries/<name>/bases/` | the scenery's own ground patches, if it has any |
+| `sceneries_builder/<name>/` | the same for the Builder Base. The origin is the village's middle |
 | `tables/<path>` | decoded CSV tables, like `tables/logic/buildings.csv` |
 | `font/` | the game's two fonts |
 | `cache/` | downloads, named by their SHA-1 |
