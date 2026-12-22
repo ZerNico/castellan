@@ -8,6 +8,7 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use coc_assets::tables;
+use coc_vision::looks::{Look, Looks};
 use coc_vision::upgrades::List;
 use coc_vision::{Bubbles, Detector, Image, Kind, Lettering, Picture, Resource, Units, cards};
 
@@ -22,6 +23,8 @@ pub struct Known {
     /// What can be upgraded by builders and in the laboratory.
     pub buildings: Vec<String>,
     pub army: Vec<String>,
+    pub collectors: Looks,
+    pub halls: Looks,
     pub detector: Detector,
     /// The detector's classes.
     pub kinds: Vec<Kind>,
@@ -68,6 +71,8 @@ impl Known {
             bubbles: bubbles(&assets, height)?,
             buildings: upgrades(&assets, List::Buildings)?,
             army: upgrades(&assets, List::Army)?,
+            collectors: collectors(&assets)?,
+            halls: halls(&assets)?,
             detector: Detector::open(&detector)?,
             kinds: names.into_iter().map(kind).collect::<Result<_, _>>()?,
             reach,
@@ -106,19 +111,40 @@ fn exports(folder: &Path) -> Result<HashMap<String, Export>, Error> {
 }
 
 fn image(folder: &Path, export: &Export) -> Result<Image, Error> {
+    let first = images(folder, export, 1)?.pop();
+    first.ok_or_else(|| format!("{} is empty", export.file).into())
+}
+
+/// The first and then every third frame of an animation, `most` of them. Those
+/// that only change a part of the picture are left out.
+fn images(folder: &Path, export: &Export, most: usize) -> Result<Vec<Image>, Error> {
     let file = std::io::BufReader::new(std::fs::File::open(folder.join(&export.file))?);
     let mut reader = png::Decoder::new(file).read_info()?;
     let mut rgba = vec![0; reader.output_buffer_size().ok_or("a huge picture")?];
-    let info = reader.next_frame(&mut rgba)?;
-    if info.color_type != png::ColorType::Rgba {
-        return Err(format!("{} isn't RGBA", export.file).into());
+    let frames = reader
+        .info()
+        .animation_control()
+        .map_or(1, |a| a.num_frames);
+    let size = reader.info().size();
+    let mut out = Vec::new();
+    for i in 0..frames as usize {
+        let info = reader.next_frame(&mut rgba)?;
+        if info.color_type != png::ColorType::Rgba {
+            return Err(format!("{} isn't RGBA", export.file).into());
+        }
+        if i % 3 == 0 && (info.width, info.height) == size {
+            out.push(Image {
+                width: info.width as usize,
+                height: info.height as usize,
+                rgba: rgba.clone(),
+                origin: (export.origin_x, export.origin_y),
+            });
+        }
+        if out.len() == most {
+            break;
+        }
     }
-    Ok(Image {
-        width: info.width as usize,
-        height: info.height as usize,
-        rgba,
-        origin: (export.origin_x, export.origin_y),
-    })
+    Ok(out)
 }
 
 /// The bubbles over buildings with something to collect.
@@ -138,6 +164,55 @@ pub fn bubbles(assets: &Path, height: usize) -> Result<Bubbles, Error> {
         }
     }
     Ok(Bubbles::new(&pictures, height))
+}
+
+/// Every look of an elixir collector: each level, from empty to full.
+pub fn collectors(assets: &Path) -> Result<Looks, Error> {
+    let states = [
+        ("buildings", 0),
+        ("states/fill0.3", 30),
+        ("states/fill0.65", 65),
+        ("states/fill0.99", 100),
+    ];
+    looks(assets, "Elixir Collector", &states)
+}
+
+/// A Town Hall of each level.
+pub fn halls(assets: &Path) -> Result<Looks, Error> {
+    looks(assets, "Town Hall", &[("buildings", 0)])
+}
+
+/// A building's pictures of every level, from folders with how full it is there.
+fn looks(assets: &Path, building: &str, folders: &[(&str, u32)]) -> Result<Looks, Error> {
+    let rows = table(assets, "buildings")?;
+    let first = rows
+        .iter()
+        .position(|row| row.get("Name").is_some_and(|name| name == building));
+    let own = rows[first.ok_or_else(|| format!("no {building}"))?..]
+        .iter()
+        .enumerate();
+    // Only a building's first row has its name.
+    let own = own.take_while(|(i, row)| {
+        let name = row.get("Name").map_or("", String::as_str);
+        *i == 0 || name.is_empty() || name == building
+    });
+    let own: Vec<_> = own.map(|(_, row)| row).collect();
+    let mut looks = Vec::new();
+    for (folder, fill) in folders {
+        let folder = assets.join(folder);
+        let exports = exports(&folder)?;
+        for (i, row) in own.iter().enumerate() {
+            if let Some(export) = row.get("ExportName").and_then(|name| exports.get(name)) {
+                let images = images(&folder, export, 4)?.into_iter();
+                looks.extend(images.map(|image| Look {
+                    level: i as u32 + 1,
+                    fill: *fill,
+                    image,
+                }));
+            }
+        }
+    }
+    Ok(Looks::new(building, looks))
 }
 
 /// The units' pictures with their names in the game's tables.

@@ -40,6 +40,12 @@ pub struct Rule {
     pub elixir: Option<u32>,
     pub gold_and_elixir: Option<u32>,
     pub dark_elixir: Option<u32>,
+    /// The least elixir collectors that are full, or at least half full. Then
+    /// nobody has been there for a while.
+    pub full_collectors: Option<u32>,
+    pub half_full_collectors: Option<u32>,
+    /// The highest Town Hall. One that can't be read doesn't fit.
+    pub town_hall: Option<u32>,
     /// From how many sides troops come.
     #[schema(minimum = 1, maximum = 4)]
     pub sides: u32,
@@ -130,6 +136,9 @@ impl Default for Rule {
             elixir: None,
             gold_and_elixir: Some(6000),
             dark_elixir: None,
+            full_collectors: None,
+            half_full_collectors: None,
+            town_hall: None,
             sides: 2,
             end: End::default(),
         }
@@ -148,6 +157,7 @@ impl Default for End {
 }
 
 impl Rule {
+    /// Whether the loot is enough, which can be told right away.
     pub fn fits(&self, loot: &Loot) -> bool {
         let enough = |least: Option<u32>, has: u32| least.is_none_or(|least| has >= least);
         self.on
@@ -155,6 +165,30 @@ impl Rule {
             && enough(self.elixir, loot.elixir)
             && enough(self.gold_and_elixir, loot.gold.saturating_add(loot.elixir))
             && enough(self.dark_elixir, loot.dark_elixir.unwrap_or(0))
+    }
+}
+
+/// What rules look at besides the loot.
+pub struct Scouted {
+    /// How full each elixir collector is, in percent.
+    pub collectors: Vec<u32>,
+    /// `None` if it can't be read.
+    pub town_hall: Option<u32>,
+}
+
+impl Rule {
+    /// Whether the base itself fits, which takes longer to read.
+    pub fn fits_base(&self, base: &Scouted) -> bool {
+        let fills = &base.collectors;
+        // The game only shows a few steps, 65 is more than half.
+        let enough = |least: Option<u32>, fill: u32| {
+            let count = fills.iter().filter(|f| **f >= fill).count();
+            least.is_none_or(|least| count >= least as usize)
+        };
+        let hall = self
+            .town_hall
+            .is_none_or(|most| base.town_hall.is_some_and(|h| h <= most));
+        hall && enough(self.full_collectors, 100) && enough(self.half_full_collectors, 65)
     }
 }
 
@@ -221,6 +255,30 @@ mod tests {
         assert!(!rule.fits(&loot(100, 0, None)));
         let off = Rule { on: false, ..rule };
         assert!(!off.fits(&loot(100, 0, Some(5))));
+    }
+
+    #[test]
+    fn collectors_tell_dead_bases() {
+        let rule = Rule {
+            full_collectors: Some(1),
+            half_full_collectors: Some(3),
+            ..Rule::default()
+        };
+        let base = |collectors: &[u32], town_hall| Scouted {
+            collectors: collectors.to_vec(),
+            town_hall,
+        };
+        assert!(rule.fits_base(&base(&[100, 65, 65, 0], None)));
+        assert!(!rule.fits_base(&base(&[65, 65, 65], None)));
+        assert!(!rule.fits_base(&base(&[100, 100, 30], None)));
+        assert!(Rule::default().fits_base(&base(&[], None)));
+        let low = Rule {
+            town_hall: Some(9),
+            ..Rule::default()
+        };
+        assert!(low.fits_base(&base(&[], Some(9))));
+        assert!(!low.fits_base(&base(&[], Some(10))));
+        assert!(!low.fits_base(&base(&[], None)));
     }
 
     #[test]

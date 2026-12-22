@@ -7,7 +7,7 @@ use coc_vision::cards::Kind;
 use coc_vision::{Base, Loot, Outcome, Word, base, gray};
 
 use crate::bar::{Bar, Slot};
-use crate::config::{End, Farming, Rule};
+use crate::config::{End, Farming, Rule, Scouted};
 use crate::end::Watch;
 use crate::plan;
 use crate::report::{Attack, Doing, Event};
@@ -72,9 +72,16 @@ impl Farm {
                     let dark = dark.unwrap_or_default();
                     self.screen
                         .log(format!("Base {seen}: {gold} gold, {elixir} elixir{dark}"));
-                    let rule = settings.rules.iter().find(|rule| rule.fits(&loot));
-                    if let Some(rule) = rule
-                        && let Some(attack) = self.attack(settings, rule, loot).await?
+                    let rules: Vec<&Rule> = settings
+                        .rules
+                        .iter()
+                        .filter(|rule| rule.fits(&loot))
+                        .collect();
+                    // Reading the whole base takes longer, so only if it's worth it.
+                    if !rules.is_empty()
+                        && let Some((base, scouted)) = self.read_base().await?
+                        && let Some(rule) = rules.iter().find(|rule| rule.fits_base(&scouted))
+                        && let Some(attack) = self.attack(settings, rule, loot, &base).await?
                     {
                         self.screen.report(Event::Attacked(attack));
                         self.screen.home().await?;
@@ -100,6 +107,33 @@ impl Farm {
         Ok(None)
     }
 
+    /// The base in view, and what rules want to know about it.
+    async fn read_base(&mut self) -> Result<Option<(Base, Scouted)>, Error> {
+        let frame = self.screen.device.frame().await?;
+        let known = &mut self.screen.known;
+        let found = known.detector.find(&frame, LEAST, SIDE);
+        let found = found.map_err(|e| Error::Odd(format!("no detector: {e}")))?;
+        let Some(base) = base::read(&frame, &found, &known.kinds) else {
+            self.screen.log("Can't read this base");
+            return Ok(None);
+        };
+        let collectors = known.collectors.read(&frame, &base.grid, &base.buildings);
+        let halls = known.halls.read(&frame, &base.grid, &base.buildings);
+        let mut scouted = Scouted {
+            collectors: collectors.iter().map(|reading| reading.fill).collect(),
+            town_hall: halls.first().map(|reading| reading.level),
+        };
+        scouted.collectors.sort_by(|a, b| b.cmp(a));
+        let hall = scouted
+            .town_hall
+            .map_or("?".into(), |level| level.to_string());
+        let fills = scouted.collectors.iter().map(|fill| format!("{fill}%"));
+        let fills = fills.collect::<Vec<_>>().join(", ");
+        self.screen
+            .log(format!("Town Hall {hall}, collectors {fills}"));
+        Ok(Some((base, scouted)))
+    }
+
     /// Plans and plays an attack on the base in view, until its result shows.
     /// `None` if there's no way to attack it.
     async fn attack(
@@ -107,16 +141,10 @@ impl Farm {
         settings: &Farming,
         rule: &Rule,
         offered: Loot,
+        base: &Base,
     ) -> Result<Option<Attack>, Error> {
         self.screen.doing(Doing::Attacking);
         let start = Instant::now();
-        let frame = self.screen.device.frame().await?;
-        let known = &mut self.screen.known;
-        let found = known.detector.find(&frame, LEAST, SIDE);
-        let found = found.map_err(|e| Error::Odd(format!("no detector: {e}")))?;
-        let Some(base) = base::read(&frame, &found, &known.kinds) else {
-            return Ok(None);
-        };
         let mut bar = Bar::read(&mut self.screen).await?;
         // Farming works without spells.
         let units = bar.slots.iter().filter(|slot| slot.kind != Kind::Spell);
@@ -130,7 +158,7 @@ impl Farm {
         let troops = left.iter().sum();
         let known = &self.screen.known;
         let waves = plan::plan(
-            &base,
+            base,
             troops,
             rule.sides as usize,
             &known.reach,
@@ -151,7 +179,7 @@ impl Farm {
                 rest = after;
                 if !part.is_empty() {
                     bar.pick(&mut self.screen, slot).await?;
-                    self.screen.taps(&on_screen(&base, part)).await?;
+                    self.screen.taps(&on_screen(base, part)).await?;
                 }
             }
             self.screen.pause(0.6, 1.8).await;
@@ -167,7 +195,7 @@ impl Farm {
             self.screen.log(format!("Placing {count} that are left"));
             bar.pick(&mut self.screen, &slot).await?;
             let places: Vec<_> = waves[0].iter().copied().cycle().take(count).collect();
-            self.screen.taps(&on_screen(&base, &places)).await?;
+            self.screen.taps(&on_screen(base, &places)).await?;
         }
         self.see_through(start, &rule.end, offered).await.map(Some)
     }

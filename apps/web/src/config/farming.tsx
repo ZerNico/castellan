@@ -19,11 +19,27 @@ type Condition<Key extends string> = {
   max: number;
 };
 
-const LOOT: Condition<"gold_and_elixir" | "gold" | "elixir" | "dark_elixir">[] = [
+const LOOT: Condition<
+  | "gold_and_elixir"
+  | "gold"
+  | "elixir"
+  | "dark_elixir"
+  | "full_collectors"
+  | "half_full_collectors"
+  | "town_hall"
+>[] = [
   { key: "gold_and_elixir", name: "Gold and elixir at least", start: 6000, max: 99_999_999 },
   { key: "gold", name: "Gold at least", start: 5000, max: 99_999_999 },
   { key: "elixir", name: "Elixir at least", start: 5000, max: 99_999_999 },
   { key: "dark_elixir", name: "Dark elixir at least", start: 500, max: 999_999 },
+  { key: "full_collectors", name: "Full elixir collectors at least", start: 2, max: 9 },
+  {
+    key: "half_full_collectors",
+    name: "Half full elixir collectors at least",
+    start: 3,
+    max: 9,
+  },
+  { key: "town_hall", name: "Town Hall at most", start: 10, max: 30 },
 ];
 const ENDS: Condition<"no_loot" | "no_damage" | "damage">[] = [
   { key: "no_loot", name: "No new loot for", unit: "s", start: 30, max: 180 },
@@ -41,6 +57,9 @@ const NEW: Rule = {
   elixir: null,
   gold_and_elixir: 10_000,
   dark_elixir: null,
+  full_collectors: null,
+  half_full_collectors: null,
+  town_hall: null,
   sides: 2,
   end: { no_loot: 30, no_damage: null, damage: null, not_before: null },
 };
@@ -116,9 +135,7 @@ export function Farming({ config: { farming }, save }: SectionProps) {
 function summary(rule: Rule): string {
   const least = LOOT.flatMap(({ key, name }) => {
     const value = rule[key];
-    return value === null
-      ? []
-      : [`${number(value)} ${name.replace(" at least", "").toLowerCase()}`];
+    return value === null ? [] : [`${name} ${number(value)}`];
   });
   return least.length ? least.join(", ") : "Any base";
 }

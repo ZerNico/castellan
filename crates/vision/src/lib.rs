@@ -11,6 +11,7 @@ pub mod grid;
 mod lab;
 pub mod lettering;
 pub mod line;
+pub mod looks;
 pub mod numbers;
 mod plane;
 mod resize;

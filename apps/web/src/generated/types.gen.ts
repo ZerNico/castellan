@@ -260,16 +260,26 @@ export type Rule = {
     elixir: number | null;
     end: End;
     /**
+     * The least elixir collectors that are full, or at least half full. Then
+     * nobody has been there for a while.
+     */
+    full_collectors: number | null;
+    /**
      * The least loot, all of what's given.
      */
     gold: number | null;
     gold_and_elixir: number | null;
+    half_full_collectors: number | null;
     name: string;
     on: boolean;
     /**
      * From how many sides troops come.
      */
     sides: number;
+    /**
+     * The highest Town Hall. One that can't be read doesn't fit.
+     */
+    town_hall: number | null;
 };
 
 export type Session = 'out' | 'in';
