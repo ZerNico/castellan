@@ -5,15 +5,20 @@ use coc_game::Frame;
 use crate::cards::{Card, Kind, WIDTH, selected};
 use crate::lettering::UNITS;
 
-/// A unit's picture as the asset extractor exports it.
-pub struct Picture {
-    pub name: String,
-    pub kind: Kind,
+/// A picture as the asset extractor exports it.
+pub struct Image {
     pub width: usize,
     pub height: usize,
     pub rgba: Vec<u8>,
     /// The picture's center, in its pixels.
     pub origin: (f64, f64),
+}
+
+/// A unit's picture on its card.
+pub struct Picture {
+    pub name: String,
+    pub kind: Kind,
+    pub image: Image,
 }
 
 /// The line cards are placed on, and how far above it the selected one is.
@@ -91,7 +96,8 @@ impl Units {
 }
 
 fn samples(picture: &Picture) -> Vec<Sample> {
-    let (w, h) = (picture.width, picture.height);
+    let image = &picture.image;
+    let (w, h) = (image.width, image.height);
     // Larger ones are shrunk to fit.
     let scale = SCALE.min(78.0 / w as f64).min(122.0 / h as f64);
     let top = if picture.kind == Kind::Siege {
@@ -107,8 +113,8 @@ fn samples(picture: &Picture) -> Vec<Sample> {
             if x < -8 && y > 18 {
                 continue;
             }
-            let px = picture.origin.0 + (f64::from(x) - 0.4) / scale;
-            let py = picture.origin.1 + (f64::from(y) - top) / scale;
+            let px = image.origin.0 + (f64::from(x) - 0.4) / scale;
+            let py = image.origin.1 + (f64::from(y) - top) / scale;
             let (px, py) = (px as i64 - half as i64, py as i64 - half as i64);
             let size = 2 * half + 1;
             if px < 0 || py < 0 || px as usize + size > w || py as usize + size > h {
@@ -118,7 +124,7 @@ fn samples(picture: &Picture) -> Vec<Sample> {
             for row in py as usize..py as usize + size {
                 for column in px as usize..px as usize + size {
                     let at = (row * w + column) * 4;
-                    for (sum, v) in sum.iter_mut().zip(&picture.rgba[at..at + 4]) {
+                    for (sum, v) in sum.iter_mut().zip(&image.rgba[at..at + 4]) {
                         *sum += f32::from(*v) / (size * size) as f32;
                     }
                 }

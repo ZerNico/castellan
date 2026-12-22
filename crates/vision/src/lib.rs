@@ -1,6 +1,7 @@
 //! From a frame to facts about it. Nothing in here waits, remembers or does I/O.
 
 pub mod base;
+pub mod bubbles;
 pub mod cards;
 mod cut;
 pub mod detector;
@@ -12,15 +13,17 @@ pub mod numbers;
 mod plane;
 mod resize;
 pub mod units;
+pub mod upgrades;
 pub mod words;
 pub mod zone;
 
 pub use base::{Base, Kind};
+pub use bubbles::{Bubble, Bubbles, Resource};
 pub use cards::Card;
 pub use detector::{Detector, Found};
 pub use grid::Footprint;
 pub use lettering::{Lettering, gray};
 pub use numbers::{Field, Loot};
-pub use units::{Picture, Units};
+pub use units::{Image, Picture, Units};
 pub use words::{Seen, Word, Words};
 pub use zone::{Ground, Zone};

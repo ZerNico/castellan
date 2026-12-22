@@ -1,0 +1,156 @@
+//! The bubbles over mines, collectors and drills that have something to
+//! collect, found with the game's own pictures of them.
+
+use coc_game::Frame;
+
+use crate::units::Image;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Resource {
+    Gold,
+    Elixir,
+    DarkElixir,
+    Gems,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bubble {
+    pub resource: Resource,
+    /// A red one can't be collected, because the storages are full.
+    pub full: bool,
+    /// Its middle in pixels.
+    pub at: (usize, usize),
+}
+
+/// A bubble's height with the village zoomed out, in parts of the screen's.
+const SIZE: f64 = 0.0542;
+/// How well one has to fit, from -1 to 1. Real ones reach 0.8, others 0.55.
+const FIT: f32 = 0.7;
+/// The same for the few places that are checked first.
+const FIRST: (usize, f32) = (12, 0.5);
+
+/// A picture in the screen's size.
+struct Mask {
+    resource: Resource,
+    full: bool,
+    size: (i32, i32),
+    /// Places from the middle and their colors, without the outside.
+    places: Vec<(i32, i32, [f32; 3])>,
+}
+
+pub struct Bubbles {
+    masks: Vec<Mask>,
+}
+
+impl Bubbles {
+    /// `pictures` with their resource and whether it's the full one, for
+    /// screens of one height.
+    pub fn new(pictures: &[(Resource, bool, Image)], height: usize) -> Self {
+        let size = SIZE * height as f64;
+        let mask = |(resource, full, picture): &(Resource, bool, Image)| Mask {
+            resource: *resource,
+            full: *full,
+            size: (
+                (picture.width as f64 * size / picture.height as f64) as i32,
+                size as i32,
+            ),
+            places: places(picture, size),
+        };
+        Self {
+            masks: pictures.iter().map(mask).collect(),
+        }
+    }
+
+    /// The bubbles on a screen that's zoomed out.
+    pub fn find(&self, frame: &Frame) -> Vec<Bubble> {
+        let (w, h) = (frame.width as i32, frame.height as i32);
+        let mut hits: Vec<(f32, Bubble)> = Vec::new();
+        for mask in &self.masks {
+            let (mw, mh) = mask.size;
+            for y in mh / 2 + 1..h - mh / 2 - 1 {
+                for x in mw / 2 + 1..w - mw / 2 - 1 {
+                    if fit(frame, &mask.places[..FIRST.0], x, y) < FIRST.1 {
+                        continue;
+                    }
+                    let fit = fit(frame, &mask.places, x, y);
+                    if fit > FIT {
+                        let bubble = Bubble {
+                            resource: mask.resource,
+                            full: mask.full,
+                            at: (x as usize, y as usize),
+                        };
+                        hits.push((fit, bubble));
+                    }
+                }
+            }
+        }
+        hits.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let near = (SIZE * f64::from(h) * 0.4) as usize;
+        let mut out: Vec<Bubble> = Vec::new();
+        for (_, hit) in hits {
+            let same = |other: &Bubble| {
+                hit.at.0.abs_diff(other.at.0) < near && hit.at.1.abs_diff(other.at.1) < near
+            };
+            if !out.iter().any(same) {
+                out.push(hit);
+            }
+        }
+        out
+    }
+}
+
+/// How alike the colors are, whatever the brightness, because the game dims
+/// some bubbles.
+fn fit(frame: &Frame, places: &[(i32, i32, [f32; 3])], x: i32, y: i32) -> f32 {
+    let n = places.len() as f32;
+    let (mut a, mut b, mut aa, mut bb, mut ab) = ([0.0; 3], [0.0; 3], 0.0, 0.0, 0.0);
+    for (dx, dy, color) in places {
+        let at = (((y + dy) * frame.width as i32 + x + dx) * 3) as usize;
+        for i in 0..3 {
+            let (one, other) = (color[i], f32::from(frame.pixels[at + i]));
+            a[i] += one;
+            b[i] += other;
+            aa += one * one;
+            bb += other * other;
+            ab += one * other;
+        }
+    }
+    for i in 0..3 {
+        aa -= a[i] * a[i] / n;
+        bb -= b[i] * b[i] / n;
+        ab -= a[i] * b[i] / n;
+    }
+    ab / (aa * bb).sqrt().max(1.0)
+}
+
+fn places(picture: &Image, size: f64) -> Vec<(i32, i32, [f32; 3])> {
+    let shrink = picture.height as f64 / size;
+    let (w, h) = ((picture.width as f64 / shrink) as i32, size as i32);
+    let mut places = Vec::new();
+    // The tip at the bottom is mostly outline, and buildings look through.
+    for y in 0..h * 3 / 4 {
+        for x in 0..w {
+            let (left, top) = (f64::from(x) * shrink, f64::from(y) * shrink);
+            let (mut sum, mut n) = ([0.0; 4], 0.0);
+            for py in top as usize..((top + shrink).ceil() as usize).min(picture.height) {
+                for px in left as usize..((left + shrink).ceil() as usize).min(picture.width) {
+                    let at = (py * picture.width + px) * 4;
+                    n += 1.0;
+                    for (sum, v) in sum.iter_mut().zip(&picture.rgba[at..at + 4]) {
+                        *sum += f32::from(*v);
+                    }
+                }
+            }
+            if sum[3] / n > 250.0 {
+                let color = [sum[0] / n, sum[1] / n, sum[2] / n];
+                places.push((x - w / 2, y - h / 2, color));
+            }
+        }
+    }
+    // The few that are checked first have to be spread out.
+    let step = places.len() / FIRST.0;
+    for i in 0..FIRST.0 {
+        places.swap(i, i * step + step / 2);
+    }
+    places
+}

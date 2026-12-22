@@ -1,0 +1,303 @@
+//! The list of upgrades on the right of the screen, the window that asks to
+//! confirm one, and the buttons over a new building.
+
+use coc_game::Frame;
+
+use crate::bubbles::Resource;
+use crate::lettering::{Lettering, UNITS, gray};
+use crate::numbers::Field;
+use crate::plane::Plane;
+
+/// How well a text has to fit, from -1 to 1.
+const FIT: f32 = 0.75;
+/// Everything here is in units. The list is at the screen's right edge, so its
+/// distances are from there: a column every row fills, where names start, where
+/// prices end, and the middles of the resource and of the row.
+const COLUMN: f64 = 255.0;
+const NAME: f64 = 252.9;
+const PRICE: f64 = 25.1;
+const RESOURCE: f64 = 15.7;
+const MIDDLE: f64 = 150.0;
+/// A row's height. Cut off ones are lower.
+const ROW: f64 = 43.5;
+/// The lines a name and a price stand on, below the row's top.
+const LINES: (f64, f64) = (16.2, 31.6);
+const TEXT: f64 = 10.1;
+/// The line the numbers under the tabs stand on.
+const FREE: f64 = 618.0;
+/// The buttons over a new building: how far a square's middle is from where its
+/// color can be seen on all sides, and from the other one's.
+const SIDE: f64 = 7.1;
+const APART: f64 = 31.6;
+/// The confirmation's title: its line and size, and the price's middle, line
+/// and size. The window is in the screen's middle, distances are from there.
+const TITLE: (f64, f64) = (52.9, 21.2);
+const COST: (f64, f64, f64) = (211.2, 574.7, 14.7);
+const COST_RESOURCE: (f64, f64) = (296.0, 573.0);
+
+/// The two lists, each behind a tab at the bottom.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum List {
+    /// Buildings, traps and heroes, by builders.
+    Buildings,
+    /// Troops, spells and sieges, in the laboratory.
+    Army,
+}
+
+impl List {
+    /// The tab's middle, from the right.
+    fn middle(self) -> f64 {
+        match self {
+            Self::Buildings => 268.4,
+            Self::Army => 191.1,
+        }
+    }
+
+    /// Where to tap to open it, in pixels.
+    pub fn tab(self, frame: &Frame) -> (f64, f64) {
+        let unit = frame.height as f64 / UNITS;
+        (frame.width as f64 - self.middle() * unit, 597.0 * unit)
+    }
+}
+
+/// Something in the list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Offer {
+    pub name: String,
+    pub price: u32,
+    pub resource: Resource,
+    /// A building that isn't there yet and has to be placed.
+    pub new: bool,
+    /// Whether there's enough to pay it. The game writes others in red.
+    pub affordable: bool,
+    /// Where to tap it, in pixels.
+    pub at: (f64, f64),
+}
+
+/// The complete rows, from top to bottom, whose names are known and that cost
+/// something. Upgrades that already run have no price.
+pub fn read(frame: &Frame, lettering: &Lettering, names: &[String]) -> Vec<Offer> {
+    let (w, h) = (frame.width as f64, frame.height as f64);
+    let unit = h / UNITS;
+    let gray = gray(frame);
+    let mut out = Vec::new();
+    for (top, new) in rows(frame) {
+        let (x, y) = (w - NAME * unit, top + LINES.0 * unit);
+        let Some(name) = name(&gray, lettering, names, x, y) else {
+            continue;
+        };
+        let line = top + LINES.1 * unit;
+        let field = Field {
+            x: w / unit - PRICE,
+            baseline: line / unit,
+            size: TEXT,
+            from_right: true,
+        };
+        let Some(price) = lettering.number(&gray, field) else {
+            continue;
+        };
+        let middle = (line - 0.36 * TEXT * unit) as usize;
+        let Some(resource) = resource(pixel(frame, (w - RESOURCE * unit) as usize, middle)) else {
+            continue;
+        };
+        // The digits are white or red.
+        let left = (w - (PRICE + 20.0) * unit) as usize;
+        let right = (w - PRICE * unit) as usize;
+        let high = (0.8 * TEXT * unit) as usize;
+        let white = (line as usize - high..line as usize)
+            .flat_map(|y| (left..right).map(move |x| (x, y)))
+            .filter(|(x, y)| pixel(frame, *x, *y).iter().all(|v| *v > 225))
+            .count();
+        out.push(Offer {
+            name: name.clone(),
+            price,
+            resource,
+            new,
+            affordable: white as f64 > 10.0 * unit * unit,
+            at: (w - MIDDLE * unit, top + ROW / 2.0 * unit),
+        });
+    }
+    out
+}
+
+/// How many builders or laboratories are free, while the lists are open.
+pub fn free(frame: &Frame, lettering: &Lettering, list: List) -> Option<u32> {
+    let unit = frame.height as f64 / UNITS;
+    let gray = gray(frame);
+    let middle = frame.width as f64 - list.middle() * unit;
+    let mut best = (FIT, None);
+    for all in 1..=7 {
+        for free in 0..=all {
+            let text = format!("{free}/{all}");
+            let x = middle - width(lettering, &text) * TEXT * unit / 2.0;
+            let shape = lettering.draw(&text, x, FREE * unit, TEXT * unit, unit);
+            let fit = shape.best(&gray, (-2, -2), (2, 2)).0;
+            if fit > best.0 {
+                best = (fit, Some(free));
+            }
+        }
+    }
+    best.1
+}
+
+/// Where to tap to confirm an upgrade. `None` unless the window asks for just
+/// this one, for the same price.
+pub fn confirm(frame: &Frame, lettering: &Lettering, offer: &Offer) -> Option<(f64, f64)> {
+    let unit = frame.height as f64 / UNITS;
+    let middle = frame.width as f64 / 2.0;
+    let gray = gray(frame);
+    let fits = |text: &str, x: f64, line: f64, size: f64| {
+        let shape = lettering.draw(text, x, line * unit, size * unit, unit);
+        shape.best(&gray, (-3, -3), (3, 3)).0 > FIT
+    };
+    let (line, size) = TITLE;
+    // The title is centered, so where it starts depends on how long it is.
+    let start = format!("Upgrade {} to ", offer.name);
+    let title = [2, 10].iter().any(|level| {
+        let whole = width(lettering, &format!("{start}Level {level}?"));
+        let x = middle - whole * size * unit / 2.0;
+        let name = x + width(lettering, "Upgrade ") * size * unit;
+        fits("Upgrade", x, line, size) && fits(&offer.name, name, line, size)
+    });
+    let (x, line, size) = COST;
+    let price = spaced(offer.price);
+    // Read, not compared, because 300 looks a lot like 800.
+    let field = Field {
+        x: middle / unit + x - width(lettering, &price) * size / 2.0,
+        baseline: line,
+        size,
+        from_right: false,
+    };
+    let price = lettering.number(&gray, field) == Some(offer.price);
+    let paid = (middle + COST_RESOURCE.0 * unit, COST_RESOURCE.1 * unit);
+    let same = resource(pixel(frame, paid.0 as usize, paid.1 as usize)) == Some(offer.resource);
+    (title && same && price).then_some((middle + x * unit, (line - 15.0) * unit))
+}
+
+/// Where to tap to place a new building, or to give up on it. The game looks
+/// for a free place itself. `None` if there's no new building, or no place.
+pub fn place(frame: &Frame) -> Option<((f64, f64), (f64, f64))> {
+    let unit = frame.height as f64 / UNITS;
+    let (side, apart) = ((SIDE * unit) as usize, (APART * unit) as usize);
+    let around = |x: usize, y: usize, is: fn([i32; 3]) -> bool| {
+        let near = side * 3 / 4;
+        [y - near, y, y + near]
+            .into_iter()
+            .flat_map(|y| [(x - side, y), (x + side, y)])
+            .chain([(x, y - side), (x, y + side)])
+            .all(|(x, y)| is(pixel(frame, x, y).map(i32::from)))
+    };
+    let red = |[r, g, b]: [i32; 3]| r > 150 && r > g + 80 && r > b + 80;
+    let green = |[r, g, b]: [i32; 3]| g > 150 && g > b + 80 && g > r;
+    let mut found = Vec::new();
+    for y in side..frame.height - side {
+        for x in side..frame.width - side - apart {
+            let white = pixel(frame, x, y).iter().all(|v| *v > 220);
+            if white && around(x, y, red) && around(x + apart, y, green) {
+                found.push((x as f64, y as f64));
+            }
+        }
+    }
+    // A few places around the middle all match.
+    let n = found.len() as f64;
+    let (x, y) = found.iter().fold((0.0, 0.0), |a, b| (a.0 + b.0, a.1 + b.1));
+    (n > 0.0).then(|| ((x / n + apart as f64, y / n), (x / n, y / n)))
+}
+
+/// The game's way to write numbers.
+fn spaced(number: u32) -> String {
+    let digits = number.to_string();
+    let mut out = String::new();
+    for (i, digit) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(' ');
+        }
+        out.push(digit);
+    }
+    out
+}
+
+fn width(lettering: &Lettering, text: &str) -> f64 {
+    text.chars().map(|letter| lettering.advance(letter)).sum()
+}
+
+fn pixel(frame: &Frame, x: usize, y: usize) -> [u8; 3] {
+    let at = (y * frame.width + x) * 3;
+    [0, 1, 2].map(|i| frame.pixels[at + i])
+}
+
+fn resource(color: [u8; 3]) -> Option<Resource> {
+    let [r, g, b] = color.map(i32::from);
+    if r > 150 && b > 200 && g < 100 {
+        Some(Resource::Elixir)
+    } else if r > 200 && g > 150 && b < 100 {
+        Some(Resource::Gold)
+    } else if g > 200 && g > r && b < 180 {
+        Some(Resource::Gems)
+    } else if r < 100 && g < 90 && b < 110 && b >= g {
+        Some(Resource::DarkElixir)
+    } else {
+        None
+    }
+}
+
+/// The tops of all complete rows in pixels, and whether they're blue, which is
+/// for new buildings.
+fn rows(frame: &Frame) -> Vec<(f64, bool)> {
+    let unit = frame.height as f64 / UNITS;
+    let x = (frame.width as f64 - COLUMN * unit) as usize;
+    let kind = |y: usize| {
+        let [r, g, b] = pixel(frame, x, y).map(i32::from);
+        if b > r + 60 && g > r {
+            Some(true)
+        } else if r > 95 && r > b + 25 {
+            Some(false)
+        } else {
+            None
+        }
+    };
+    let mut out = Vec::new();
+    let mut run: Option<(usize, bool)> = None;
+    for y in (40.0 * unit) as usize..=(575.0 * unit) as usize {
+        let now = kind(y);
+        if let Some((top, new)) = run
+            && now != Some(new)
+        {
+            let height = (y - top) as f64 / unit;
+            if (height - ROW).abs() < 2.0 {
+                out.push((top as f64, new));
+            }
+            run = None;
+        }
+        if run.is_none() {
+            run = now.map(|new| (y, new));
+        }
+    }
+    out
+}
+
+/// The longest name that fits, because "Wall" also fits a "Wall Breaker".
+fn name<'a>(
+    gray: &Plane,
+    lettering: &Lettering,
+    names: &'a [String],
+    x: f64,
+    y: f64,
+) -> Option<&'a String> {
+    let unit = gray.height as f64 / UNITS;
+    let fits = |name: &&String| {
+        let shape = lettering.draw(name, x, y, TEXT * unit, unit);
+        shape.best(gray, (-2, -2), (2, 2)).0 > FIT
+    };
+    names.iter().filter(fits).max_by_key(|name| name.len())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn numbers_have_gaps_between_thousands() {
+        assert_eq!(super::spaced(300), "300");
+        assert_eq!(super::spaced(2000), "2 000");
+        assert_eq!(super::spaced(12_345_678), "12 345 678");
+    }
+}
