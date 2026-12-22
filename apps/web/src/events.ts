@@ -8,15 +8,36 @@ import { attacksOptions, devicesOptions, logOptions } from "./generated/@tanstac
 const LINES = 300;
 const ATTACKS = 1000;
 
-/** Until the returned function is called. */
+/**
+ * Until the returned function is called. Only while the page is visible: browsers allow six
+ * connections to a server, and hidden tabs would use them up.
+ */
 export function listen(queries: QueryClient): () => void {
-  const events = new EventSource("/api/events");
-  // Also after the connection was lost, because something may have been missed.
-  events.addEventListener("open", () => void queries.invalidateQueries());
-  events.addEventListener("message", (message: MessageEvent<string>) => {
-    apply(queries, JSON.parse(message.data) as Event);
-  });
-  return () => events.close();
+  let events: EventSource | null = null;
+  const close = () => {
+    events?.close();
+    events = null;
+  };
+  const connect = () => {
+    if (document.hidden) return close();
+    if (events) return;
+    events = new EventSource("/api/events");
+    // Also after it was away or lost, because something may have been missed.
+    events.addEventListener("open", () => void queries.invalidateQueries());
+    events.addEventListener("message", (message: MessageEvent<string>) => {
+      apply(queries, JSON.parse(message.data) as Event);
+    });
+  };
+  connect();
+  document.addEventListener("visibilitychange", connect);
+  window.addEventListener("pagehide", close);
+  window.addEventListener("pageshow", connect);
+  return () => {
+    document.removeEventListener("visibilitychange", connect);
+    window.removeEventListener("pagehide", close);
+    window.removeEventListener("pageshow", connect);
+    close();
+  };
 }
 
 function apply(queries: QueryClient, event: Event) {
