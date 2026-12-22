@@ -121,14 +121,6 @@ fn offers_what_players_have() {
         return;
     }
     let choices = known::choices(&assets).unwrap();
-    assert_eq!(
-        choices
-            .units
-            .iter()
-            .filter(|u| u.group == Group::Heroes)
-            .count(),
-        6
-    );
     let units: Vec<_> = choices
         .units
         .iter()

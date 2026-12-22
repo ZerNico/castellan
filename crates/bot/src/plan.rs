@@ -1,16 +1,17 @@
 //! Plans a farming attack: which edges of a base to attack, and where each
 //! troop goes.
 //!
-//! Loot near an edge pulls, defenses that reach it push away. Troops go on free
+//! What the attack goes for pulls, defenses that reach an edge push away. Troops go on free
 //! tiles right outside the zone, spread along the edge the way a player taps.
 
 use std::collections::HashMap;
 
 use coc_vision::Base;
 
+use crate::config::Goal;
 use crate::rng::Rng;
 
-/// How much a building's loot is worth going for.
+/// How much a building is worth going for, by what the attack is after.
 const LOOT: [(&str, f64); 8] = [
     ("Gold Mine", 1.0),
     ("Elixir Collector", 1.0),
@@ -21,6 +22,16 @@ const LOOT: [(&str, f64); 8] = [
     ("Town Hall", 0.8),
     ("Clan Castle", 0.2),
 ];
+const DARK_ELIXIR: [(&str, f64); 3] = [
+    ("Dark Elixir Drill", 2.5),
+    ("Dark Elixir Storage", 3.5),
+    ("Town Hall", 0.3),
+];
+const STARS: [(&str, f64); 1] = [("Town Hall", 4.0)];
+/// For stars every building counts a little. Walls don't.
+const ANY: f64 = 0.25;
+/// Tiles until a building is only worth a third. A Town Hall is worth a longer way.
+const PULL: (f64, f64) = (4.0, 8.0);
 /// How dangerous a defense is.
 const DANGER: [(&str, f64); 11] = [
     ("Cannon", 1.0),
@@ -51,15 +62,28 @@ pub fn danger(name: &str) -> f64 {
     weight(&DANGER, name)
 }
 
-/// What landing on a tile is worth: loot close by minus the defenses that cover
-/// it. `reach` is how many tiles each defense shoots.
-pub fn value(base: &Base, tile: (i32, i32), reach: &HashMap<String, f64>) -> f64 {
+/// What a building is worth, and from how far.
+fn worth(name: &str, goal: Goal) -> (f64, f64) {
+    match goal {
+        Goal::Loot => (weight(&LOOT, name), PULL.0),
+        Goal::DarkElixir => (weight(&DARK_ELIXIR, name), PULL.1),
+        Goal::Stars => match weight(&STARS, name) {
+            0.0 => (ANY, PULL.0),
+            most => (most, PULL.1),
+        },
+    }
+}
+
+/// What landing on a tile is worth: what the attack is after close by, minus the
+/// defenses that cover it. `reach` is how many tiles each defense shoots.
+pub fn value(base: &Base, tile: (i32, i32), goal: Goal, reach: &HashMap<String, f64>) -> f64 {
     let (a, b) = (f64::from(tile.0) + 0.5, f64::from(tile.1) + 0.5);
     let one = |building: &coc_game::Building| {
         let far = building.distance(a, b);
         let reach = reach.get(&building.name).copied().unwrap_or(REACH);
         let danger = 0.35 * weight(&DANGER, &building.name) * (1.0 - far / (reach + 1.0)).max(0.0);
-        weight(&LOOT, &building.name) * (-far / 4.0).exp() - danger
+        let (worth, pull) = worth(&building.name, goal);
+        worth * (-far / pull).exp() - danger
     };
     base.buildings.iter().map(one).sum()
 }
@@ -68,6 +92,7 @@ pub fn value(base: &Base, tile: (i32, i32), reach: &HashMap<String, f64>) -> f64
 /// edges. Empty if there's nowhere to land.
 pub fn plan(
     base: &Base,
+    goal: Goal,
     troops: usize,
     waves: usize,
     reach: &HashMap<String, f64>,
@@ -77,8 +102,10 @@ pub fn plan(
     if edge.is_empty() {
         return Vec::new();
     }
-    let mut ranked: Vec<(f64, (i32, i32))> =
-        edge.iter().map(|t| (value(base, *t, reach), *t)).collect();
+    let mut ranked: Vec<(f64, (i32, i32))> = edge
+        .iter()
+        .map(|t| (value(base, *t, goal, reach), *t))
+        .collect();
     ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
     let far = |a: (i32, i32), b: (i32, i32)| f64::from(a.0 - b.0).hypot(f64::from(a.1 - b.1));
 

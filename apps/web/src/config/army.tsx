@@ -3,7 +3,7 @@
 import type { Farming } from "../generated";
 import { Card, SwitchCard } from "../ui/card";
 import { NumberField, Row, Switch } from "../ui/controls";
-import { DeployOrder } from "./deploy-order";
+import { FirstUnits } from "./first-units";
 import type { SectionProps } from "./sections";
 
 /** Below which health heroes use their abilities, if it's switched on again. */
@@ -27,11 +27,11 @@ export function Army({ config: { farming }, choices, save }: SectionProps) {
           />
         </Row>
       </SwitchCard>
-      <Card title="Deploy order">
-        <DeployOrder
-          order={farming.order}
+      <Card title="Place first">
+        <FirstUnits
+          first={farming.first}
           units={choices.units}
-          onChange={(order) => set({ order })}
+          onChange={(first) => set({ first })}
         />
       </Card>
       <Card title="Spells and heroes">

@@ -3,6 +3,7 @@
 
 use coc_game::Building;
 
+use crate::config::Goal;
 use crate::plan;
 
 /// How far ahead of the units a spell that helps them goes, in tiles. They walk
@@ -58,6 +59,7 @@ pub fn helps(spell: &str) -> bool {
 /// no good place at the moment.
 pub fn place(
     spell: &str,
+    goal: Goal,
     groups: &[(f64, f64)],
     standing: &[&Building],
     busy: &[(f64, f64)],
@@ -67,6 +69,13 @@ pub fn place(
         (f64::from(b.a) + half, f64::from(b.b) + half)
     };
     let apart = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).hypot(a.1 - b.1);
+    // It destroys a drill in a few strikes, wherever it stands.
+    if goal == Goal::DarkElixir && spell == "Lightning" {
+        let drill = |b: &&&Building| b.name == "Dark Elixir Drill";
+        if let Some(drill) = standing.iter().find(drill) {
+            return Some(center(drill));
+        }
+    }
     match aim(spell)? {
         Aim::Units => groups.iter().find_map(|group| {
             let group = *group;
@@ -123,7 +132,7 @@ mod tests {
         let tower = building("Archer Tower", 19, 9);
         let far = building("Gold Mine", 39, 39);
         let groups = [(10.0, 10.0), (30.0, 30.0)];
-        let place = |standing: &[&Building]| place("Rage", &groups, standing, &[]);
+        let place = |standing: &[&Building]| place("Rage", Goal::Loot, &groups, standing, &[]);
         assert_eq!(place(&[&tower]), Some((12.5, 10.0)));
         assert_eq!(place(&[]), None);
         // Not past what's next.
@@ -132,7 +141,7 @@ mod tests {
         assert!(place(&[&tower, &far]).is_some());
         // The first group has a spell already.
         let busy = [(12.0, 10.0)];
-        let next = super::place("Rage", &groups, &[&far], &busy).unwrap();
+        let next = super::place("Rage", Goal::Loot, &groups, &[&far], &busy).unwrap();
         assert!(next.0 > 30.0);
     }
 
@@ -143,9 +152,22 @@ mod tests {
         let scatter = building("Scattershot", 40, 10);
         let storage = building("Gold Storage", 10, 10);
         let standing = [&cannon, &inferno, &scatter, &storage];
-        let at = |groups: &[(f64, f64)]| place("Freeze", groups, &standing, &[]);
+        let at = |groups: &[(f64, f64)]| place("Freeze", Goal::Loot, groups, &standing, &[]);
         assert_eq!(at(&[(10.0, 10.0)]), Some((16.0, 11.0)));
         assert_eq!(at(&[]), None);
         assert_eq!(at(&[(10.0, 40.0)]), None);
+    }
+
+    #[test]
+    fn lightning_hits_drills_for_dark_elixir() {
+        let cannon = building("Cannon", 12, 10);
+        let drill = building("Dark Elixir Drill", 40, 10);
+        let at =
+            |goal, standing: &[&Building]| place("Lightning", goal, &[(10.0, 10.0)], standing, &[]);
+        let both = [&cannon, &drill];
+        assert_eq!(at(Goal::DarkElixir, &both), Some((41.0, 11.0)));
+        assert_eq!(at(Goal::Loot, &both), Some((13.0, 11.0)));
+        // Once they're gone it's like any other attack.
+        assert_eq!(at(Goal::DarkElixir, &[&cannon]), Some((13.0, 11.0)));
     }
 }

@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use chrono::Timelike;
+use coc_bot::check::{Checked, check};
 use coc_bot::player::{self, Player};
 use coc_bot::recovery::{self, Recovery};
 use coc_bot::report::Event as Report;
@@ -137,6 +138,17 @@ impl Fleet {
         let added = self.store.add_accounts(serial, &pictures);
         added.map_err(|e| format!("{e:?}"))?;
         Ok(true)
+    }
+
+    /// Looks whether a device can be played. `None` if the bot is busy there.
+    pub async fn check(&self, serial: &str) -> Option<Vec<Checked>> {
+        let stop = self.claim(serial, State::Looking)?;
+        let _stopped = Stopped(self.shared.clone(), serial.into());
+        let report = reporter(&self.shared, serial);
+        tokio::select! {
+            () = stop.notified() => Some(Vec::new()),
+            checked = check(self.adb.clone(), serial, &self.data, report) => Some(checked),
+        }
     }
 
     /// Takes a device for something, unless it's taken. What stops it again.

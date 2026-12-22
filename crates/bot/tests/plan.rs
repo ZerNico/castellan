@@ -5,6 +5,7 @@ mod common;
 
 use std::collections::{HashMap, HashSet};
 
+use coc_bot::config::Goal;
 use coc_bot::{plan, rng::Rng};
 use coc_game::{Building, Grid};
 use coc_vision::{Base, Ground, line, zone};
@@ -36,6 +37,46 @@ fn base(answer: &Value) -> Base {
     }
 }
 
+/// How far the best place to land is from the nearest building with a name.
+fn way_to(base: &Base, name: &str, goal: Goal, reach: &HashMap<String, f64>) -> Option<f64> {
+    let targets: Vec<_> = base.buildings.iter().filter(|b| b.name == name).collect();
+    let value = |t: &(i32, i32)| plan::value(base, *t, goal, reach);
+    let edge = base.edge();
+    let best = edge.iter().max_by(|a, b| value(a).total_cmp(&value(b)))?;
+    let (a, b) = (f64::from(best.0) + 0.5, f64::from(best.1) + 0.5);
+    let far = targets.iter().map(|target| target.distance(a, b));
+    far.min_by(f64::total_cmp)
+}
+
+#[test]
+fn lands_closer_to_what_it_goes_for() {
+    let Some(bases) = common::answers("plan_ref.json") else {
+        return;
+    };
+    let reach = HashMap::new();
+    for (name, goal) in [
+        ("Town Hall", Goal::Stars),
+        ("Dark Elixir Drill", Goal::DarkElixir),
+    ] {
+        let (mut loot, mut own, mut n) = (0.0, 0.0, 0);
+        for base in bases.iter().map(base) {
+            let ways = (
+                way_to(&base, name, Goal::Loot, &reach),
+                way_to(&base, name, goal, &reach),
+            );
+            if let (Some(a), Some(b)) = ways {
+                (loot, own, n) = (loot + a, own + b, n + 1);
+            }
+        }
+        println!(
+            "{name}: {n} bases, {:.1} tiles away for loot, {:.1} for {goal:?}",
+            loot / f64::from(n),
+            own / f64::from(n)
+        );
+        assert!(n == 0 || own <= loot, "{name}");
+    }
+}
+
 #[test]
 fn same_tiles_and_values_as_the_prototype() {
     let (Some(bases), true) = (
@@ -55,11 +96,11 @@ fn same_tiles_and_values_as_the_prototype() {
         all += tiles.len();
         other += found.symmetric_difference(&tiles).count();
         for (a, b, value) in &truth {
-            worst = worst.max((plan::value(&base, (*a, *b), &reach) - value).abs());
+            worst = worst.max((plan::value(&base, (*a, *b), Goal::Loot, &reach) - value).abs());
         }
         // Every troop gets a place it can land on.
         for seed in 0..20 {
-            let waves = plan::plan(&base, 41, 2, &reach, &mut Rng::new(seed));
+            let waves = plan::plan(&base, Goal::Loot, 41, 2, &reach, &mut Rng::new(seed));
             assert_eq!(waves.iter().map(Vec::len).sum::<usize>(), 41);
             for (a, b) in waves.concat() {
                 assert_eq!(

@@ -1,14 +1,10 @@
-//! Which units are placed first. The user can put groups and single units in
-//! any order. Attack scripts don't use this, they place units themselves.
+//! Which units are placed first: what the user wants, and then by what they're
+//! for. Attack scripts don't use this, they place units themselves.
 
 use std::collections::HashMap;
 
-use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
-
-/// What a unit is for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
+/// What a unit is for, in the order they're placed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Group {
     /// Take a lot of damage and do little.
     Tanks,
@@ -20,18 +16,6 @@ pub enum Group {
     /// Heal others.
     Healers,
 }
-
-/// One entry of the order: a whole group, or a unit that's pulled out of its.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Entry {
-    Group(Group),
-    Unit(String),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(transparent)]
-pub struct Order(pub Vec<Entry>);
 
 /// Tanks have many hitpoints for the damage they do and the space they need.
 const TANK: (f64, f64) = (20.0, 80.0);
@@ -61,50 +45,27 @@ impl Group {
     }
 }
 
-impl Default for Order {
-    fn default() -> Self {
-        let groups = [
-            Group::Tanks,
-            Group::WallBreakers,
-            Group::Sieges,
-            Group::Damage,
-            Group::Heroes,
-            Group::Healers,
-        ];
-        Self(groups.map(Entry::Group).to_vec())
-    }
-}
-
-impl Order {
-    /// Where a unit comes in the order. Units it doesn't have come last.
-    pub fn place(&self, name: Option<&str>, group: Group) -> usize {
-        let unit =
-            |entry: &Entry| matches!(entry, Entry::Unit(unit) if Some(unit.as_str()) == name);
-        let own = self.0.iter().position(unit);
-        let its = || self.0.iter().position(|e| *e == Entry::Group(group));
-        own.or_else(its).unwrap_or(self.0.len())
-    }
-
-    /// Sorts units. Those in the same place stay as they are on the bar.
-    pub fn sort<T>(
-        &self,
-        units: &mut [T],
-        groups: &HashMap<String, Group>,
-        name: impl Fn(&T) -> Option<&str>,
-    ) {
-        units.sort_by_key(|unit| {
-            let name = name(unit);
-            let group = name.and_then(|name| groups.get(name));
-            self.place(name, group.copied().unwrap_or(Group::Damage))
-        });
-    }
+/// Sorts units: those the user wants `first`, in that order, and then by their
+/// groups. Those in the same place stay as they are on the bar.
+pub fn sort<T>(
+    units: &mut [T],
+    first: &[String],
+    groups: &HashMap<String, Group>,
+    name: impl Fn(&T) -> Option<&str>,
+) {
+    units.sort_by_key(|unit| {
+        let name = name(unit);
+        let own = first.iter().position(|unit| Some(unit.as_str()) == name);
+        let group = name.and_then(|name| groups.get(name)).copied();
+        (own.unwrap_or(first.len()), group.unwrap_or(Group::Damage))
+    });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn sorted(order: &Order) -> Vec<&'static str> {
+    fn sorted(first: &[&str]) -> Vec<&'static str> {
         let units = [
             ("Archer", Group::Damage),
             ("Healer", Group::Healers),
@@ -114,8 +75,9 @@ mod tests {
             ("Wall Breaker", Group::WallBreakers),
         ];
         let groups = units.map(|(name, group)| (name.to_string(), group)).into();
+        let first: Vec<String> = first.iter().map(|name| name.to_string()).collect();
         let mut names = units.map(|(name, _)| name).to_vec();
-        order.sort(&mut names, &groups, |name| Some(name));
+        sort(&mut names, &first, &groups, |name| Some(name));
         names
     }
 
@@ -129,20 +91,13 @@ mod tests {
             "Archer Queen",
             "Healer",
         ];
-        assert_eq!(sorted(&Order::default()), expected);
+        assert_eq!(sorted(&[]), expected);
     }
 
     #[test]
-    fn a_unit_can_leave_its_group() {
-        let mut order = Order::default();
-        order.0.insert(0, Entry::Unit("Goblin".into()));
-        assert_eq!(sorted(&order)[..2], ["Goblin", "Giant"]);
-        let json = serde_json::to_string(&order).unwrap();
-        assert!(json.starts_with(r#"[{"unit":"Goblin"},{"group":"tanks"}"#));
-        assert_eq!(serde_json::from_str::<Order>(&json).unwrap(), order);
-        // Whoever isn't listed still gets placed.
-        let only = Order(vec![Entry::Group(Group::Healers)]);
-        assert_eq!(sorted(&only)[0], "Healer");
-        assert_eq!(sorted(&only).len(), 6);
+    fn the_users_come_before_all_others() {
+        let names = sorted(&["Healer", "Dragon", "Goblin"]);
+        assert_eq!(names[..3], ["Healer", "Goblin", "Giant"]);
+        assert_eq!(names.len(), 6);
     }
 }

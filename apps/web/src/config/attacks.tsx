@@ -2,7 +2,7 @@
 
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { useState } from "react";
-import type { End, Farming, Rule } from "../generated";
+import type { End, Farming, Goal, Rule } from "../generated";
 import { Button } from "../ui/button";
 import { SwitchCard } from "../ui/card";
 import { Add, NumberField, RemoveButton, Row, Segments, Switch, TextField } from "../ui/controls";
@@ -48,6 +48,25 @@ const ENDS: Condition<"no_loot" | "no_damage" | "damage" | "not_before">[] = [
   { key: "not_before", name: "But never before damage of", unit: "%", start: 50, max: 100 },
 ];
 
+/** With what usually ends such an attack, because stars take longer than loot. */
+const GOALS: { value: Goal; label: string; end: End }[] = [
+  {
+    value: "loot",
+    label: "Loot",
+    end: { no_loot: 30, no_damage: null, damage: null, not_before: null },
+  },
+  {
+    value: "dark_elixir",
+    label: "Dark elixir",
+    end: { no_loot: 30, no_damage: null, damage: null, not_before: null },
+  },
+  {
+    value: "stars",
+    label: "Stars",
+    end: { no_loot: null, no_damage: 30, damage: null, not_before: null },
+  },
+];
+
 const NEW: Rule = {
   name: "New rule",
   on: false,
@@ -58,6 +77,7 @@ const NEW: Rule = {
   full_collectors: null,
   half_full_collectors: null,
   town_hall: null,
+  goal: "loot",
   sides: 2,
   end: { no_loot: 30, no_damage: null, damage: null, not_before: null },
 };
@@ -190,6 +210,18 @@ function RuleCard({
             </span>
           </Row>
           <Conditions title="The base has all of this" all={LOOT} values={rule} onChange={set} />
+          <div className="flex min-h-12 items-center justify-between gap-3">
+            Go for
+            <Segments
+              label="Go for"
+              value={rule.goal}
+              options={GOALS}
+              onChange={(goal) => {
+                const { end } = GOALS.find(({ value }) => value === goal) ?? {};
+                if (end) set({ goal: goal as Goal, end });
+              }}
+            />
+          </div>
           <div className="flex min-h-12 items-center justify-between gap-3">
             Sides to attack from
             <Segments

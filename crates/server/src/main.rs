@@ -31,7 +31,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         return Err(format!("set COC_PASSWORD, others can reach {address}").into());
     }
     let router = coc_server::router(Config {
-        adb: Adb::new(None),
+        adb: Adb::new(coc_device::program()),
         own: std::env::var_os("COC_SETTINGS").map_or_else(|| data.join("app"), PathBuf::from),
         data,
         password,

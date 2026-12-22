@@ -5,8 +5,6 @@ use coc_vision::Loot;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::order::Order;
-
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
@@ -30,8 +28,8 @@ pub struct Farming {
     /// `None` takes the one that's set.
     #[schema(minimum = 1)]
     pub army: Option<u32>,
-    /// Which units go first.
-    pub order: Order,
+    /// Units that are placed before all others, in this order.
+    pub first: Vec<String>,
     /// Whether spells that help while farming are cast.
     pub spells: bool,
     /// Heroes use their abilities below this health in percent. `None` never
@@ -58,10 +56,23 @@ pub struct Rule {
     pub half_full_collectors: Option<u32>,
     /// The highest Town Hall. One that can't be read doesn't fit.
     pub town_hall: Option<u32>,
+    /// What the attack goes for.
+    pub goal: Goal,
     /// From how many sides troops come.
     #[schema(minimum = 1, maximum = 4)]
     pub sides: u32,
     pub end: End,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Goal {
+    /// The most loot that's close to an edge.
+    Loot,
+    /// Drills and the storage. Lightning goes on the drills.
+    DarkElixir,
+    /// The Town Hall, and as much of the base as possible.
+    Stars,
 }
 
 /// When to go home before a battle is over: at the first of these.
@@ -172,7 +183,7 @@ impl Default for Farming {
             on: true,
             rules: vec![Rule::default()],
             army: None,
-            order: Order::default(),
+            first: Vec::new(),
             spells: true,
             ability_health: Some(50),
             rest: Range { from: 2, to: 8 },
@@ -192,6 +203,7 @@ impl Default for Rule {
             full_collectors: None,
             half_full_collectors: None,
             town_hall: None,
+            goal: Goal::Loot,
             sides: 2,
             end: End::default(),
         }
@@ -302,12 +314,12 @@ mod tests {
 
     #[test]
     fn a_file_only_needs_whats_different() {
-        let some = r#"{"upgrades": {"research": {"on": true}}, "farming": {"order": [{"unit": "Golem"}]}}"#;
+        let some = r#"{"upgrades": {"research": {"on": true}}, "farming": {"first": ["Golem"]}}"#;
         let config: Config = serde_json::from_str(some).unwrap();
         assert!(config.upgrades.research.on && config.collect.on);
         assert!(!config.upgrades.buildings.on && !config.upgrades.town_hall);
         assert_eq!(config.farming.rules, [Rule::default()]);
-        assert_eq!(config.farming.order.0.len(), 1);
+        assert_eq!(config.farming.first.len(), 1);
         // A typo shouldn't be ignored.
         assert!(serde_json::from_str::<Config>(r#"{"upgrade": {}}"#).is_err());
     }

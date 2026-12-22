@@ -3,6 +3,7 @@
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -11,6 +12,13 @@ use crate::{Error, Result};
 
 /// Where adb listens on every computer.
 const PORT: u16 = 5037;
+
+/// Where emulators usually listen: BlueStacks, LDPlayer, MuMu, MEmu and Nox. The
+/// first is also Android's own.
+const EMULATORS: [u16; 17] = [
+    5555, 5557, 5559, 5561, 5565, 5575, 5585, 7555, 16384, 16416, 16448, 21503, 21513, 21523,
+    62001, 62025, 62026,
+];
 
 /// The adb server on this computer.
 #[derive(Clone, Debug)]
@@ -27,6 +35,25 @@ pub struct Listed {
     /// `device` if it's ready, otherwise what's missing, like `unauthorized`.
     pub state: String,
     pub model: Option<String>,
+}
+
+/// adb's program, if it's in the path or where Android's tools usually are.
+pub fn program() -> Option<PathBuf> {
+    let name = format!("adb{}", std::env::consts::EXE_SUFFIX);
+    let paths = std::env::var_os("PATH").unwrap_or_default();
+    let env = |key| std::env::var_os(key).map(PathBuf::from);
+    let sdks = [
+        env("ANDROID_HOME"),
+        env("HOME").map(|home| home.join("Library/Android/sdk")),
+        env("HOME").map(|home| home.join("Android/Sdk")),
+        env("LOCALAPPDATA").map(|local| local.join("Android/Sdk")),
+    ];
+    let tools = sdks
+        .into_iter()
+        .flatten()
+        .map(|sdk| sdk.join("platform-tools"));
+    let mut folders = std::env::split_paths(&paths).chain(tools);
+    folders.find_map(|folder| Some(folder.join(&name)).filter(|file| file.is_file()))
 }
 
 impl Server {
@@ -86,6 +113,29 @@ impl Server {
         } else {
             Err(Error::Refused(text))
         }
+    }
+
+    /// Connects the emulators that run on this computer. How many are new.
+    pub async fn find_emulators(&self) -> Result<usize> {
+        let known = self.devices().await?;
+        let taken = |port: u16| {
+            // An emulator that adb found itself has the port before it as its name.
+            let own = format!("emulator-{}", port - 1);
+            let end = format!(":{port}");
+            let same = |d: &Listed| d.serial == own || d.serial.ends_with(&end);
+            known.iter().any(same)
+        };
+        let mut found = 0;
+        for port in EMULATORS.into_iter().filter(|port| !taken(*port)) {
+            let open = TcpStream::connect(("127.0.0.1", port));
+            let open = tokio::time::timeout(Duration::from_millis(200), open).await;
+            // Other programs may listen there, too, and adb refuses those.
+            if matches!(open, Ok(Ok(_))) && self.connect(&format!("127.0.0.1:{port}")).await.is_ok()
+            {
+                found += 1;
+            }
+        }
+        Ok(found)
     }
 
     /// A stream to a service on a device, like `exec:screencap`.

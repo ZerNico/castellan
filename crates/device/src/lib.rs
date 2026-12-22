@@ -7,7 +7,7 @@ mod dialog;
 mod live;
 mod turn;
 
-pub use adb::{Listed, Server};
+pub use adb::{Listed, Server, program};
 pub use device::Device;
 pub use dialog::Dialog;
 pub use live::{Hand, Move, Unit, Video};

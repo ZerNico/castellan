@@ -9,6 +9,7 @@ use axum::extract::{Path, State as Shared, WebSocketUpgrade};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::sse::{Event as Message, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
+use coc_bot::check::Checked;
 use coc_bot::config::Config;
 use coc_bot::known::Choices;
 use coc_bot::report::Doing;
@@ -41,6 +42,9 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(alerts, save_when))
         .routes(routes!(save_target, remove_target))
         .routes(routes!(find_accounts))
+        .routes(routes!(find_devices))
+        .routes(routes!(connect))
+        .routes(routes!(check))
         .routes(routes!(save_setup))
         .routes(routes!(settings))
         .routes(routes!(add_config))
@@ -188,12 +192,18 @@ async fn start(
     Shared(app): Shared<Arc<App>>,
     Path(serial): Path<String>,
 ) -> Result<StatusCode, Failure> {
-    let listed = app.fleet.adb().devices().await.unwrap_or_default();
-    if !listed.iter().any(|d| d.serial == serial) {
-        return Err(Failure(StatusCode::NOT_FOUND, "No such device".into()));
-    }
+    known(&app, &serial).await?;
     app.fleet.start(&serial);
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn known(app: &App, serial: &str) -> Result<(), Failure> {
+    let listed = app.fleet.adb().devices().await.unwrap_or_default();
+    if listed.iter().any(|d| d.serial == serial) {
+        Ok(())
+    } else {
+        Err(Failure(StatusCode::NOT_FOUND, "No such device".into()))
+    }
 }
 
 /// Stops the bot. The game stays open as it is.
@@ -254,6 +264,52 @@ async fn save_target(
 async fn remove_target(Shared(app): Shared<Arc<App>>) -> Result<Json<Shown>, Failure> {
     app.alerts.set_target(None).map_err(Refused::from)?;
     Ok(Json(app.alerts.shown()))
+}
+
+/// Connects the emulators that run on this computer. How many are new.
+#[utoipa::path(post, path = "/api/devices/find", responses(
+    (status = 200, body = usize), (status = 502, body = Problem)))]
+async fn find_devices(Shared(app): Shared<Arc<App>>) -> Result<Json<usize>, Failure> {
+    let found = app.fleet.adb().find_emulators().await;
+    let found = found.map_err(|e| Failure(StatusCode::BAD_GATEWAY, e.to_string()))?;
+    Ok(Json(found))
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, ToSchema)]
+pub struct Address {
+    /// Like `127.0.0.1:5555`.
+    pub address: String,
+}
+
+/// Connects a device in the network, or an emulator.
+#[utoipa::path(post, path = "/api/devices/connect", request_body = Address,
+    responses((status = 204), (status = 502, body = Problem)))]
+async fn connect(
+    Shared(app): Shared<Arc<App>>,
+    Json(Address { address }): Json<Address>,
+) -> Result<StatusCode, Failure> {
+    let done = app.fleet.adb().connect(address.trim()).await;
+    done.map_err(|e| Failure(StatusCode::BAD_GATEWAY, e.to_string()))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Looks whether a device can be played, step by step, up to the first one that
+/// isn't fine. Opens the game, so it can take a minute.
+#[utoipa::path(post, path = "/api/devices/{serial}/check",
+    params(("serial" = String, Path)), responses((status = 200, body = Vec<Checked>),
+    (status = 404, body = Problem), (status = 409, body = Problem)))]
+async fn check(
+    Shared(app): Shared<Arc<App>>,
+    Path(serial): Path<String>,
+) -> Result<Json<Vec<Checked>>, Failure> {
+    // On a thread of its own, because it calculates a lot in between.
+    let runtime = tokio::runtime::Handle::current();
+    known(&app, &serial).await?;
+    let look = move || runtime.block_on(app.fleet.check(&serial));
+    let checked = tokio::task::spawn_blocking(look).await;
+    let checked = checked.map_err(|e| Failure(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let checked = checked.ok_or(Failure(StatusCode::CONFLICT, "Stop the bot first".into()))?;
+    Ok(Json(checked))
 }
 
 /// Looks up the accounts that are signed in on a device, and adds new ones to its

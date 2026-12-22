@@ -10,8 +10,9 @@ use coc_vision::motion::Before;
 use coc_vision::{Base, Loot, Outcome, Word, base, gray};
 
 use crate::bar::{Bar, Slot};
-use crate::config::{End, Farming, Rule, Scouted};
+use crate::config::{End, Farming, Goal, Rule, Scouted};
 use crate::end::Watch;
+use crate::order;
 use crate::plan;
 use crate::report::{Attack, Doing, Event, Village};
 use crate::rng::Rng;
@@ -58,6 +59,7 @@ struct Support {
     /// they should.
     heroes: Vec<Slot>,
     limit: Option<u32>,
+    goal: Goal,
 }
 
 pub struct Farm {
@@ -202,15 +204,16 @@ impl Farm {
             .partition(|slot| slot.kind == Kind::Spell);
         let mut units = units;
         let groups = &self.screen.known.groups;
-        settings
-            .order
-            .sort(&mut units, groups, |slot| slot.name.as_deref());
+        order::sort(&mut units, &settings.first, groups, |slot| {
+            slot.name.as_deref()
+        });
         let count = |slot: &Slot| slot.count.unwrap_or(1) as usize;
         let mut left: Vec<usize> = units.iter().map(count).collect();
         let troops = left.iter().sum();
         let known = &self.screen.known;
         let waves = plan::plan(
             base,
+            rule.goal,
             troops,
             rule.sides as usize,
             &known.reach,
@@ -279,6 +282,7 @@ impl Farm {
             spells,
             heroes,
             limit,
+            goal: rule.goal,
         };
         self.see_through(start, &rule.end, offered, base, support)
             .await
@@ -410,7 +414,7 @@ impl Farm {
         }
         support.busy.retain(|(_, until)| now < *until);
         let busy: Vec<(f64, f64)> = support.busy.iter().map(|(place, _)| *place).collect();
-        let place = support::place(name, &scene.groups, &scene.standing, &busy);
+        let place = support::place(name, support.goal, &scene.groups, &scene.standing, &busy);
         let Some(place) = place else {
             // Another one may have a good place now.
             support.order.rotate_left(1);

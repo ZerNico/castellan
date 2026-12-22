@@ -81,6 +81,12 @@ impl Player {
         Ok(self.farm.screen.switch_to(account).await?)
     }
 
+    /// Shows the village, whatever the game shows now.
+    pub async fn come_home(&mut self) -> Result<(), Error> {
+        self.farm.screen.wake().await?;
+        Ok(self.farm.screen.home().await?)
+    }
+
     /// Closes the game, so the village isn't online.
     pub async fn close(&mut self) -> Result<(), Error> {
         Ok(self.farm.screen.device.stop(GAME).await?)

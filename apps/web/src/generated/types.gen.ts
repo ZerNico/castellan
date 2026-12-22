@@ -13,6 +13,13 @@ export type Account = {
     on: boolean;
 };
 
+export type Address = {
+    /**
+     * Like `127.0.0.1:5555`.
+     */
+    address: string;
+};
+
 export type Attack = {
     /**
      * `None` if the device had no accounts.
@@ -77,6 +84,15 @@ export type Builder = {
 export type Change = {
     config: Config;
     name: string;
+};
+
+export type Checked = {
+    fine: boolean;
+    step: Step;
+    /**
+     * What was found, or what's missing.
+     */
+    text: string;
 };
 
 export type Choice = {
@@ -167,15 +183,6 @@ export type End = {
 };
 
 /**
- * One entry of the order: a whole group, or a unit that's pulled out of its.
- */
-export type Entry = {
-    group: Group;
-} | {
-    unit: string;
-};
-
-/**
  * What `/api/events` sends.
  */
 export type Event = {
@@ -204,11 +211,11 @@ export type Farming = {
      * `None` takes the one that's set.
      */
     army: number | null;
-    on: boolean;
     /**
-     * Which units go first.
+     * Units that are placed before all others, in this order.
      */
-    order: Order;
+    first: Array<string>;
+    on: boolean;
     /**
      * Seconds to rest at home after an attack, at least and at most.
      */
@@ -223,10 +230,7 @@ export type Farming = {
     spells: boolean;
 };
 
-/**
- * What a unit is for.
- */
-export type Group = 'tanks' | 'wall_breakers' | 'sieges' | 'damage' | 'heroes' | 'healers';
+export type Goal = 'loot' | 'dark_elixir' | 'stars';
 
 /**
  * A part of the day, in minutes after midnight. It can go past midnight.
@@ -277,8 +281,6 @@ export type NewConfig = {
 export type Obstacles = {
     on: boolean;
 };
-
-export type Order = Array<Entry>;
 
 export type Phase = 'down' | 'move' | 'up';
 
@@ -332,6 +334,10 @@ export type Rule = {
      * nobody has been there for a while.
      */
     full_collectors: number | null;
+    /**
+     * What the attack goes for.
+     */
+    goal: Goal;
     /**
      * The least loot, all of what's given.
      */
@@ -398,6 +404,8 @@ export type Shown = {
 
 export type State = 'stopped' | 'starting' | 'looking' | 'playing' | 'waiting' | 'resting';
 
+export type Step = 'game' | 'screen' | 'touch' | 'village';
+
 export type Target = {
     kind: 'discord';
     /**
@@ -436,7 +444,6 @@ export type Touch = {
  * A unit the player can train, for choosing it.
  */
 export type Unit = {
-    group: Group;
     /**
      * How the game writes it.
      */
@@ -661,6 +668,44 @@ export type DevicesResponses = {
 
 export type DevicesResponse = DevicesResponses[keyof DevicesResponses];
 
+export type ConnectData = {
+    body: Address;
+    path?: never;
+    query?: never;
+    url: '/api/devices/connect';
+};
+
+export type ConnectErrors = {
+    502: Problem;
+};
+
+export type ConnectError = ConnectErrors[keyof ConnectErrors];
+
+export type ConnectResponses = {
+    204: void;
+};
+
+export type ConnectResponse = ConnectResponses[keyof ConnectResponses];
+
+export type FindDevicesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/devices/find';
+};
+
+export type FindDevicesErrors = {
+    502: Problem;
+};
+
+export type FindDevicesError = FindDevicesErrors[keyof FindDevicesErrors];
+
+export type FindDevicesResponses = {
+    200: number;
+};
+
+export type FindDevicesResponse = FindDevicesResponses[keyof FindDevicesResponses];
+
 export type FindAccountsData = {
     body?: never;
     path: {
@@ -682,6 +727,28 @@ export type FindAccountsResponses = {
 };
 
 export type FindAccountsResponse = FindAccountsResponses[keyof FindAccountsResponses];
+
+export type CheckData = {
+    body?: never;
+    path: {
+        serial: string;
+    };
+    query?: never;
+    url: '/api/devices/{serial}/check';
+};
+
+export type CheckErrors = {
+    404: Problem;
+    409: Problem;
+};
+
+export type CheckError = CheckErrors[keyof CheckErrors];
+
+export type CheckResponses = {
+    200: Array<Checked>;
+};
+
+export type CheckResponse = CheckResponses[keyof CheckResponses];
 
 export type LogData = {
     body?: never;

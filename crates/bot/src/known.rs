@@ -285,7 +285,6 @@ pub struct Unit {
     pub name: String,
     /// How the game writes it.
     pub label: String,
-    pub group: Group,
 }
 
 /// What a config can name.
@@ -326,7 +325,7 @@ pub fn choices(assets: &Path) -> Result<Choices, Error> {
             continue;
         };
         let known = units.iter().any(|unit| unit.label == label);
-        if let Some(group) = groups.get(name).filter(|_| real && home(&row) && !known) {
+        if groups.contains_key(name) && real && home(&row) && !known {
             // Super troops follow their normal ones.
             if !is(&row, "EnabledBySuperLicence") {
                 army.push(label.clone());
@@ -334,7 +333,6 @@ pub fn choices(assets: &Path) -> Result<Choices, Error> {
             units.push(Unit {
                 name: name.clone(),
                 label,
-                group: *group,
             });
         }
     }
@@ -346,7 +344,6 @@ pub fn choices(assets: &Path) -> Result<Choices, Error> {
             units.push(Unit {
                 name: name.clone(),
                 label,
-                group: Group::Heroes,
             });
         }
     }

@@ -1,0 +1,123 @@
+//! Looks whether a device can be played, step by step, and tells what's missing.
+
+use std::path::Path;
+use std::time::Duration;
+
+use coc_device::{Device, Server};
+use humantouch::{Gesture, Sample, Touch};
+use serde::Serialize;
+use utoipa::ToSchema;
+
+use crate::home::GAME;
+use crate::player::{Player, prepare_touch};
+use crate::report::Report;
+
+/// The screen's least height in pixels. Texts can't be read on smaller ones.
+const HEIGHT: usize = 700;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Step {
+    /// The game is installed.
+    Game,
+    /// There's a picture, and it's large enough.
+    Screen,
+    /// The bot can touch.
+    Touch,
+    /// It sees the village.
+    Village,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Checked {
+    pub step: Step,
+    pub fine: bool,
+    /// What was found, or what's missing.
+    pub text: String,
+}
+
+/// All steps up to the first one that isn't fine. Opens the game.
+pub async fn check(server: Server, serial: &str, data: &Path, report: Report) -> Vec<Checked> {
+    let mut out = Vec::new();
+    for step in [Step::Game, Step::Screen, Step::Touch] {
+        let found = one(&server, serial, data, step).await;
+        out.push(checked(step, found));
+        if out.last().is_some_and(|last| !last.fine) {
+            return out;
+        }
+    }
+    let village = async {
+        let mut player = Player::open(server, serial, data, report).await?;
+        player.come_home().await
+    };
+    let limit = Duration::from_secs(150);
+    let found = match tokio::time::timeout(limit, village).await {
+        Ok(Ok(())) => Ok("In view".into()),
+        Ok(Err(e)) => Err(e.to_string()),
+        Err(_) => Err("Not found, set the game to English and open your village".into()),
+    };
+    out.push(checked(Step::Village, found));
+    out
+}
+
+fn checked(step: Step, found: Result<String, String>) -> Checked {
+    Checked {
+        step,
+        fine: found.is_ok(),
+        text: found.unwrap_or_else(|missing| missing),
+    }
+}
+
+async fn one(server: &Server, serial: &str, data: &Path, step: Step) -> Result<String, String> {
+    let device = Device::open(server.clone(), serial).await;
+    let device = device.map_err(|e| e.to_string())?;
+    match step {
+        Step::Game => match device.version(GAME).await {
+            Ok(Some(version)) => Ok(format!("Version {version}")),
+            Ok(None) => Err("Install Clash of Clans first".into()),
+            Err(e) => Err(e.to_string()),
+        },
+        Step::Screen => {
+            let frame = device.frame().await.map_err(|e| e.to_string())?;
+            let (long, short) = (frame.width.max(frame.height), frame.width.min(frame.height));
+            if short < HEIGHT {
+                Err(format!(
+                    "{long} × {short} is too small, 1280 × 720 is enough"
+                ))
+            } else {
+                Ok(format!("{long} × {short}"))
+            }
+        }
+        Step::Touch => {
+            let touch = async {
+                prepare_touch(&device, data).await?;
+                device.play(&nothing()).await?;
+                Ok::<_, Box<dyn std::error::Error + Send + Sync>>(())
+            };
+            match touch.await {
+                Ok(()) => Ok("Works".into()),
+                Err(e) => Err(format!("Doesn't work: {e}")),
+            }
+        }
+        Step::Village => unreachable!("it takes a player"),
+    }
+}
+
+/// A touch of the corner, where there's nothing to tap.
+fn nothing() -> Gesture {
+    let sample = |t| Sample {
+        t,
+        x: 1.0,
+        y: 1.0,
+        pressure: 0.4,
+        major: 5.0,
+        minor: 5.0,
+        orientation: 0.0,
+    };
+    Gesture {
+        fingers: vec![Touch {
+            samples: vec![sample(0.0), sample(0.03)],
+            palm: false,
+        }],
+    }
+}

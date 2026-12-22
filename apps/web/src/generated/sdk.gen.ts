@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddConfigData, AddConfigErrors, AddConfigResponses, AlertsData, AlertsResponses, AttacksData, AttacksResponses, ChoicesData, ChoicesResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, RemoveTargetData, RemoveTargetResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveSetupData, SaveSetupErrors, SaveSetupResponses, SaveTargetData, SaveTargetErrors, SaveTargetResponses, SaveWhenData, SaveWhenErrors, SaveWhenResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, StartData, StartErrors, StartResponses, StopData, StopResponses } from './types.gen';
+import type { AddConfigData, AddConfigErrors, AddConfigResponses, AlertsData, AlertsResponses, AttacksData, AttacksResponses, CheckData, CheckErrors, CheckResponses, ChoicesData, ChoicesResponses, ConnectData, ConnectErrors, ConnectResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, FindDevicesData, FindDevicesErrors, FindDevicesResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, RemoveTargetData, RemoveTargetResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveSetupData, SaveSetupErrors, SaveSetupResponses, SaveTargetData, SaveTargetErrors, SaveTargetResponses, SaveWhenData, SaveWhenErrors, SaveWhenResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, StartData, StartErrors, StartResponses, StopData, StopResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -88,10 +88,33 @@ export const saveConfig = <ThrowOnError extends boolean = false>(options: Option
 export const devices = <ThrowOnError extends boolean = false>(options?: Options<DevicesData, ThrowOnError>): RequestResult<DevicesResponses, DevicesErrors, ThrowOnError> => (options?.client ?? client).get<DevicesResponses, DevicesErrors, ThrowOnError>({ url: '/api/devices', ...options });
 
 /**
+ * Connects a device in the network, or an emulator.
+ */
+export const connect = <ThrowOnError extends boolean = false>(options: Options<ConnectData, ThrowOnError>): RequestResult<ConnectResponses, ConnectErrors, ThrowOnError> => (options.client ?? client).post<ConnectResponses, ConnectErrors, ThrowOnError>({
+    url: '/api/devices/connect',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Connects the emulators that run on this computer. How many are new.
+ */
+export const findDevices = <ThrowOnError extends boolean = false>(options?: Options<FindDevicesData, ThrowOnError>): RequestResult<FindDevicesResponses, FindDevicesErrors, ThrowOnError> => (options?.client ?? client).post<FindDevicesResponses, FindDevicesErrors, ThrowOnError>({ url: '/api/devices/find', ...options });
+
+/**
  * Looks up the accounts that are signed in on a device, and adds new ones to its
  * setup, switched off. Takes some seconds.
  */
 export const findAccounts = <ThrowOnError extends boolean = false>(options: Options<FindAccountsData, ThrowOnError>): RequestResult<FindAccountsResponses, FindAccountsErrors, ThrowOnError> => (options.client ?? client).post<FindAccountsResponses, FindAccountsErrors, ThrowOnError>({ url: '/api/devices/{serial}/accounts/find', ...options });
+
+/**
+ * Looks whether a device can be played, step by step, up to the first one that
+ * isn't fine. Opens the game, so it can take a minute.
+ */
+export const check = <ThrowOnError extends boolean = false>(options: Options<CheckData, ThrowOnError>): RequestResult<CheckResponses, CheckErrors, ThrowOnError> => (options.client ?? client).post<CheckResponses, CheckErrors, ThrowOnError>({ url: '/api/devices/{serial}/check', ...options });
 
 /**
  * A device's last lines of log, the newest last.

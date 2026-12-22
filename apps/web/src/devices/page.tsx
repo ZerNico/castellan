@@ -2,7 +2,9 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { AddDevice } from "./add";
 import { Alerts } from "./alerts";
+import { Check } from "./check";
 import { nameOf, useDevice } from "../device";
 import type { Device, Named, Setup } from "../generated";
 import { findAccountsMutation, settingsOptions } from "../generated/@tanstack/react-query.gen";
@@ -23,7 +25,6 @@ export function DevicesPage() {
           {problem}
         </p>
       )}
-      {!devices.length && <p className="py-8 text-center text-muted">No device connected</p>}
       <div className="grid items-start gap-3 lg:grid-cols-2">
         {devices.map((device) => (
           <DeviceCard
@@ -34,6 +35,7 @@ export function DevicesPage() {
             onChange={(setup) => saveSetup(device.serial, setup)}
           />
         ))}
+        <AddDevice />
         <Alerts />
       </div>
     </div>
@@ -52,6 +54,7 @@ function DeviceCard({
   onChange: (setup: Setup) => void;
 }) {
   const { accounts, minutes } = setup;
+  const busy = !ready || bot.state !== "stopped";
   const options = configs.map(({ id, name }) => ({ value: id, label: name }));
   const fallback = options.find(({ value }) => value === setup.config) ?? options[0];
   return (
@@ -134,7 +137,8 @@ function DeviceCard({
           );
         }}
       />
-      <FindAccounts serial={serial} disabled={!ready || bot.state !== "stopped"} />
+      <FindAccounts serial={serial} disabled={busy} />
+      <Check serial={serial} disabled={busy} />
     </Card>
   );
 }

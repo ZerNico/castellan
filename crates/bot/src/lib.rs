@@ -4,6 +4,7 @@
 pub mod army;
 pub mod bar;
 pub mod builder;
+pub mod check;
 pub mod chores;
 pub mod config;
 pub mod end;

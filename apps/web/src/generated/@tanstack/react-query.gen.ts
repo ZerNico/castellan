@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { addConfig, alerts, attacks, choices, devices, findAccounts, log, login, type Options, removeConfig, removeTarget, saveConfig, saveSetup, saveTarget, saveWhen, session, settings, start, stop } from '../sdk.gen';
-import type { AddConfigData, AddConfigError, AddConfigResponse, AlertsData, AlertsResponse, AttacksData, AttacksResponse, ChoicesData, ChoicesResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, RemoveTargetData, RemoveTargetResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveSetupData, SaveSetupError, SaveSetupResponse, SaveTargetData, SaveTargetError, SaveTargetResponse, SaveWhenData, SaveWhenError, SaveWhenResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, StartData, StartError, StartResponse, StopData, StopResponse } from '../types.gen';
+import { addConfig, alerts, attacks, check, choices, connect, devices, findAccounts, findDevices, log, login, type Options, removeConfig, removeTarget, saveConfig, saveSetup, saveTarget, saveWhen, session, settings, start, stop } from '../sdk.gen';
+import type { AddConfigData, AddConfigError, AddConfigResponse, AlertsData, AlertsResponse, AttacksData, AttacksResponse, CheckData, CheckError, CheckResponse, ChoicesData, ChoicesResponse, ConnectData, ConnectError, ConnectResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, FindDevicesData, FindDevicesError, FindDevicesResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, RemoveTargetData, RemoveTargetResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveSetupData, SaveSetupError, SaveSetupResponse, SaveTargetData, SaveTargetError, SaveTargetResponse, SaveWhenData, SaveWhenError, SaveWhenResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, StartData, StartError, StartResponse, StopData, StopResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -205,6 +205,40 @@ export const devicesOptions = (options?: Options<DevicesData>) => queryOptions<D
 });
 
 /**
+ * Connects a device in the network, or an emulator.
+ */
+export const connectMutation = (options?: Partial<Options<ConnectData>>): UseMutationOptions<ConnectResponse, ConnectError, Options<ConnectData>> => {
+    const mutationOptions: UseMutationOptions<ConnectResponse, ConnectError, Options<ConnectData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await connect({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Connects the emulators that run on this computer. How many are new.
+ */
+export const findDevicesMutation = (options?: Partial<Options<FindDevicesData>>): UseMutationOptions<FindDevicesResponse, FindDevicesError, Options<FindDevicesData>> => {
+    const mutationOptions: UseMutationOptions<FindDevicesResponse, FindDevicesError, Options<FindDevicesData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await findDevices({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
  * Looks up the accounts that are signed in on a device, and adds new ones to its
  * setup, switched off. Takes some seconds.
  */
@@ -212,6 +246,24 @@ export const findAccountsMutation = (options?: Partial<Options<FindAccountsData>
     const mutationOptions: UseMutationOptions<FindAccountsResponse, FindAccountsError, Options<FindAccountsData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await findAccounts({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Looks whether a device can be played, step by step, up to the first one that
+ * isn't fine. Opens the game, so it can take a minute.
+ */
+export const checkMutation = (options?: Partial<Options<CheckData>>): UseMutationOptions<CheckResponse, CheckError, Options<CheckData>> => {
+    const mutationOptions: UseMutationOptions<CheckResponse, CheckError, Options<CheckData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await check({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

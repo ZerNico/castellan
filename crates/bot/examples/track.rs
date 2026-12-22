@@ -9,7 +9,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use coc_bot::{known::Known, support, track::Track};
+use coc_bot::{config::Goal, known::Known, support, track::Track};
 use coc_game::Frame;
 use coc_vision::{base, motion::Before};
 
@@ -46,7 +46,9 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let now = Duration::from_millis((at - start) as u64 * 250);
         let scene = track.look(&[a, b, c], &base, now);
         let pixels = |place: (f64, f64)| base.grid.screen(place.0, place.1);
-        let spell = |name| support::place(name, &scene.groups, &scene.standing, &[]).map(pixels);
+        let spell = |name| {
+            support::place(name, Goal::Loot, &scene.groups, &scene.standing, &[]).map(pixels)
+        };
         let groups: Vec<_> = scene.groups.iter().map(|g| pixels(*g)).collect();
         let (rage, freeze) = (spell("Rage"), spell("Freeze"));
         println!(
