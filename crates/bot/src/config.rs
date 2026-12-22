@@ -27,9 +27,9 @@ pub struct Farming {
     pub order: Order,
     /// Whether spells that help while farming are cast.
     pub spells: bool,
-    /// Seconds after the last troop until heroes use their abilities. `None`
-    /// leaves them, then the game uses them when a hero falls.
-    pub abilities: Option<u32>,
+    /// Heroes use their abilities below this health in percent. `None` never
+    /// uses them.
+    pub ability_health: Option<u32>,
     /// Seconds to rest at home after an attack, at least and at most.
     pub rest: Range,
 }
@@ -128,7 +128,7 @@ impl Default for Farming {
             rules: vec![Rule::default()],
             order: Order::default(),
             spells: true,
-            abilities: Some(15),
+            ability_health: Some(50),
             rest: Range { from: 2, to: 8 },
         }
     }

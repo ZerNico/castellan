@@ -4,8 +4,8 @@ import { NumberField, Row, Switch } from "../ui/controls";
 import { DeployOrder } from "./deploy-order";
 import type { SectionProps } from "./sections";
 
-/** When heroes use their abilities, if it's switched on again. */
-const ABILITIES = 15;
+/** Below which health heroes use their abilities, if it's switched on again. */
+const HEALTH = 50;
 
 export function Deploying({ config: { farming }, choices, save }: SectionProps) {
   const set = (change: Partial<Farming>) => save({ farming: { ...farming, ...change } });
@@ -24,17 +24,17 @@ export function Deploying({ config: { farming }, choices, save }: SectionProps) 
         </Row>
         <Row label="Use hero abilities">
           <Switch
-            checked={farming.abilities !== null}
-            onChange={(on) => set({ abilities: on ? ABILITIES : null })}
+            checked={farming.ability_health !== null}
+            onChange={(on) => set({ ability_health: on ? HEALTH : null })}
           />
         </Row>
-        {farming.abilities !== null && (
-          <Row label="Seconds until then">
+        {farming.ability_health !== null && (
+          <Row label="Below this health in percent">
             <NumberField
-              value={farming.abilities}
-              min={0}
-              max={180}
-              onChange={(abilities) => set({ abilities })}
+              value={farming.ability_health}
+              min={1}
+              max={100}
+              onChange={(ability_health) => set({ ability_health })}
             />
           </Row>
         )}

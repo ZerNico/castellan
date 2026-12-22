@@ -162,10 +162,10 @@ export type Event = {
 
 export type Farming = {
     /**
-     * Seconds after the last troop until heroes use their abilities. `None`
-     * leaves them, then the game uses them when a hero falls.
+     * Heroes use their abilities below this health in percent. `None` never
+     * uses them.
      */
-    abilities: number | null;
+    ability_health: number | null;
     on: boolean;
     /**
      * Which units go first.

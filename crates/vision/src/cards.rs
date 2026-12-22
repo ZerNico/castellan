@@ -152,6 +152,51 @@ fn rim(frame: &Frame, x: usize) -> Option<Kind> {
     })
 }
 
+/// A hero's health bar while fighting, in units: its row on the screen, where it
+/// can start from the card's left edge, and how long it is if it's full.
+const HEALTH: (f64, std::ops::Range<f64>, f64) = (512.0, 0.0..14.0, 64.0);
+
+/// A hero that's fighting.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Health {
+    /// What's left of it, from 0 to 1.
+    pub left: f64,
+    /// Whether the ability can still be used. The card is gray afterwards.
+    pub ready: bool,
+}
+
+/// The health of the hero whose card has its left edge at `left`. `None` if the
+/// hero isn't fighting, or not any more.
+pub fn health(frame: &Frame, left: usize) -> Option<Health> {
+    let unit = frame.height as f64 / UNITS;
+    let (row, start, full) = HEALTH;
+    let y = (row * unit) as usize;
+    let at = |units: f64| left + (units * unit) as usize;
+    if at(start.end + full) >= frame.width {
+        return None;
+    }
+    // Green, orange or red, and always strong.
+    let filled = |x: &usize| {
+        let [r, g, b] = pixel(frame, *x, y);
+        b < 50.0 && r.max(g) > 150.0
+    };
+    let first = (at(start.start)..at(start.end)).find(filled)?;
+    let length = (first..frame.width).take_while(filled).count();
+    // The picture below it, without the level.
+    let (mut color, mut n) = (0.0, 0.0);
+    for y in ((row + 12.0) * unit) as usize..((row + 60.0) * unit) as usize {
+        for x in (at(8.0)..at(66.0)).step_by(3) {
+            let [r, g, b] = pixel(frame, x, y);
+            color += r.max(g).max(b) - r.min(g).min(b);
+            n += 1.0;
+        }
+    }
+    Some(Health {
+        left: (length as f64 / (full * unit)).min(1.0),
+        ready: color / n > 40.0,
+    })
+}
+
 /// Whether the card with its left edge at `left` is the selected one, which has
 /// a white frame.
 pub fn selected(frame: &Frame, left: usize) -> bool {

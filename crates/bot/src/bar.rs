@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use coc_device::Error;
 use coc_game::Frame;
-use coc_vision::cards::{self, Card, Kind};
+use coc_vision::cards::{self, Card, Health, Kind};
 use humantouch::Point;
 
 use crate::screen::Screen;
@@ -95,6 +95,12 @@ impl Bar {
         while self.drag(screen, -width).await?.is_none_or(|by| by < -10) {}
         self.pushed = 0;
         Ok(())
+    }
+
+    /// A fighting hero's health. `None` also if the card isn't in view.
+    pub fn health(&self, frame: &Frame, slot: &Slot) -> Option<Health> {
+        let left = usize::try_from(slot.left - self.pushed).ok()?;
+        cards::health(frame, left)
     }
 
     /// Uses the ability of a hero that's fighting.

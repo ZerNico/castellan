@@ -54,8 +54,10 @@ struct Support {
     /// When to look for a place for the next one.
     next: Duration,
     spells: Vec<Slot>,
+    /// Those that didn't use their ability yet, and below which health in percent
+    /// they should.
     heroes: Vec<Slot>,
-    abilities: Option<Duration>,
+    limit: Option<u32>,
 }
 
 pub struct Farm {
@@ -216,6 +218,12 @@ impl Farm {
             let frames = self.frames(5).await?;
             before = Before::new(frames, &base.hud);
         }
+        let limit = settings.ability_health;
+        let mut heroes: Vec<Slot> = units
+            .iter()
+            .filter(|slot| slot.kind == Kind::Hero)
+            .cloned()
+            .collect();
         for (i, wave) in waves.iter().enumerate() {
             let shares = share(&mut left, wave.len(), waves[i..].iter().map(Vec::len).sum());
             let mut rest = &wave[..];
@@ -225,6 +233,9 @@ impl Farm {
                 if !part.is_empty() && bar.pick(&mut self.screen, slot).await? {
                     self.screen.taps(&on_screen(base, part)).await?;
                 }
+                // The first heroes already fight while the others are placed.
+                let frame = self.screen.device.frame().await?;
+                self.abilities(&mut bar, &mut heroes, limit, &frame).await?;
             }
             self.screen.pause(0.6, 1.8).await;
         }
@@ -243,7 +254,6 @@ impl Farm {
             let places: Vec<_> = waves[0].iter().copied().cycle().take(count).collect();
             self.screen.taps(&on_screen(base, &places)).await?;
         }
-        let heroes = units.iter().filter(|slot| slot.kind == Kind::Hero);
         let support = Support {
             since: Instant::now(),
             bar,
@@ -252,8 +262,8 @@ impl Farm {
             order: order.into(),
             next: FIRST_SPELL,
             spells,
-            heroes: heroes.cloned().collect(),
-            abilities: settings.abilities.map(|s| Duration::from_secs(s.into())),
+            heroes,
+            limit,
         };
         self.see_through(start, &rule.end, offered, base, support)
             .await
@@ -312,7 +322,7 @@ impl Farm {
                     left = now.unwrap_or(left);
                     damage = done.unwrap_or(damage);
                     if ended.is_none() {
-                        self.help(&mut support, base).await?;
+                        self.help(&mut support, base, &look.frame).await?;
                     }
                     let why = watch.over(end, start.elapsed(), now, done);
                     let waited = ended.is_none_or(|at| at.elapsed() > Duration::from_secs(8));
@@ -329,17 +339,42 @@ impl Farm {
         Err(Error::Odd("a battle that doesn't end".into()))
     }
 
-    /// Casts the next spell or uses the abilities, if it's time.
-    async fn help(&mut self, support: &mut Support, base: &Base) -> Result<(), Error> {
-        let now = support.since.elapsed();
-        if support.abilities.is_some_and(|at| now >= at) {
-            support.abilities = None;
-            for hero in std::mem::take(&mut support.heroes) {
-                let name = hero.name.as_deref().unwrap_or("Hero");
-                self.screen.log(format!("{name} uses the ability"));
-                support.bar.use_ability(&mut self.screen, &hero).await?;
+    /// Lets heroes use their ability whose health is below `limit` in percent.
+    /// Forgets those that used it.
+    async fn abilities(
+        &mut self,
+        bar: &mut Bar,
+        heroes: &mut Vec<Slot>,
+        limit: Option<u32>,
+        frame: &Frame,
+    ) -> Result<(), Error> {
+        let Some(limit) = limit else { return Ok(()) };
+        heroes.retain(|hero| bar.health(frame, hero).is_none_or(|health| health.ready));
+        for hero in heroes.iter() {
+            let Some(health) = bar.health(frame, hero) else {
+                continue;
+            };
+            let left = (health.left * 100.0).round() as u32;
+            if left < limit {
+                let name = hero.name.as_deref().unwrap_or("A hero");
+                self.screen
+                    .log(format!("{name} uses the ability at {left}% health"));
+                bar.use_ability(&mut self.screen, hero).await?;
             }
         }
+        Ok(())
+    }
+
+    /// Casts the next spell or uses the abilities, if it's time.
+    async fn help(
+        &mut self,
+        support: &mut Support,
+        base: &Base,
+        frame: &Frame,
+    ) -> Result<(), Error> {
+        let now = support.since.elapsed();
+        self.abilities(&mut support.bar, &mut support.heroes, support.limit, frame)
+            .await?;
         let (Some(track), Some(spell)) = (&mut support.track, support.order.front()) else {
             return Ok(());
         };

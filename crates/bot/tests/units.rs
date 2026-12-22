@@ -173,3 +173,36 @@ fn ground_isnt_a_unit() {
     ];
     assert_eq!(names, real);
 }
+
+#[test]
+fn reads_a_heros_health() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let folder = data.join("screens/health");
+    if !folder.exists() {
+        return;
+    }
+    // Pictures, the health in percent looked at by eye, and whether the ability
+    // is left.
+    for (name, truth) in [
+        ("full", Some((100, true))),
+        ("most", Some((86, true))),
+        ("half", Some((52, true))),
+        ("orange", Some((40, true))),
+        ("red", Some((32, true))),
+        ("last", Some((7, true))),
+        ("used", Some((92, false))),
+        ("later", Some((72, false))),
+        ("before", None),
+    ] {
+        let frame = read(&folder.join(format!("{name}.png")));
+        let found = cards::health(&frame, 408);
+        println!("{name}: {found:?}");
+        match (found, truth) {
+            (Some(found), Some((left, ready))) => {
+                assert!((found.left * 100.0 - f64::from(left)).abs() < 6.0, "{name}");
+                assert_eq!(found.ready, ready, "{name}");
+            }
+            (found, truth) => assert!(found.is_none() && truth.is_none(), "{name}"),
+        }
+    }
+}
