@@ -104,11 +104,11 @@ impl Screen {
     pub async fn upgrade(&mut self, settings: &Upgrades, list: List) -> Result<Vec<Offer>, Error> {
         self.doing(Doing::Upgrading);
         let mut started = Vec::new();
-        self.home().await?;
+        self.village(list).await?;
         // More than there are builders, in case something doesn't start.
         for _ in 0..8 {
             let look = self.look().await?;
-            if look.view != View::Home {
+            if ![View::Home, View::BuilderHome].contains(&look.view) {
                 break;
             }
             self.go(&look, Word::Build).await?;
@@ -124,21 +124,30 @@ impl Screen {
             let done = if offer.new {
                 self.place().await?
             } else {
-                self.confirm(&offer).await?
+                self.confirm(&offer, list).await?
             };
-            self.home().await?;
+            self.village(list).await?;
             if !done {
                 self.log("That didn't work, trying again later");
                 break;
             }
             started.push(offer);
         }
-        self.home().await?;
+        self.village(list).await?;
         Ok(started)
     }
 
+    /// Back to the village a list belongs to.
+    async fn village(&mut self, list: List) -> Result<(), Error> {
+        if list.is_builder() {
+            self.builder_home().await
+        } else {
+            self.home().await
+        }
+    }
+
     /// Confirms an upgrade, once the window asks for just this one.
-    async fn confirm(&mut self, offer: &Offer) -> Result<bool, Error> {
+    async fn confirm(&mut self, offer: &Offer, list: List) -> Result<bool, Error> {
         let start = Instant::now();
         // Walls are only selected, and then have a button.
         let mut pressed = offer.name != "Wall";
@@ -151,7 +160,12 @@ impl Screen {
                 pressed = true;
                 continue;
             }
-            if let Some((x, y)) = upgrades::confirm(&frame, &self.known.lettering, offer) {
+            let confirm = if list.is_builder() {
+                upgrades::confirm_builder
+            } else {
+                upgrades::confirm
+            };
+            if let Some((x, y)) = confirm(&frame, &self.known.lettering, offer) {
                 self.pause(0.4, 1.2).await;
                 self.tap(x, y, 0.12, 0.05).await?;
                 self.pause(1.0, 1.8).await;
@@ -192,7 +206,7 @@ impl Screen {
         let free = loop {
             let frame = self.device.frame().await?;
             if let Some(free) = upgrades::free(&frame, &self.known.lettering, list) {
-                if free > 0 && list == List::Army {
+                if free > 0 && list.is_army() {
                     let (x, y) = list.tab(&frame);
                     self.tap(x, y, 0.05, 0.05).await?;
                     self.pause(0.5, 1.0).await;
@@ -206,9 +220,10 @@ impl Screen {
         if free == 0 {
             return Ok(None);
         }
-        let choice = match list {
-            List::Buildings => &settings.buildings,
-            List::Army => &settings.research,
+        let choice = if list.is_army() {
+            &settings.research
+        } else {
+            &settings.buildings
         };
         // What's wanted first can be further down, so all pages are read.
         let mut best: Option<(usize, usize, Offer)> = None;
@@ -262,6 +277,8 @@ impl Screen {
             let names = match list {
                 List::Buildings => &known.buildings,
                 List::Army => &known.army,
+                List::BuilderBuildings => &known.builder_buildings,
+                List::BuilderArmy => &known.builder_army,
             };
             let offers = upgrades::read(&frame, &known.lettering, names);
             let steady = last.as_ref() == Some(&offers) && !offers.is_empty();
@@ -292,7 +309,7 @@ fn rank(settings: &Upgrades, choice: &Choice, offer: &Offer) -> Option<usize> {
         // They'd be put wherever there's room.
         ("Wall", true) => false,
         ("Wall", false) => settings.walls,
-        ("Town Hall", _) => settings.town_hall,
+        ("Town Hall" | "Builder Hall", _) => settings.town_hall,
         (_, true) => settings.new_buildings,
         (_, false) => true,
     };

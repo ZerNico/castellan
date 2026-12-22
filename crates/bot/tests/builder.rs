@@ -110,6 +110,8 @@ fn reads_the_builder_base() {
         ("builder/home-th13", 310.0, 598.0),
         ("bubbles/th13", 310.0, 598.0),
         ("builder/boat", 975.0, 178.0),
+        // Close to the season pass, whose button looks similar.
+        ("builder/home-boat-low", 241.0, 597.0),
     ] {
         let found = boat(file);
         assert!(near(found, x, y), "{file}: {found:?}");

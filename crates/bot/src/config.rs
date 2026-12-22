@@ -130,9 +130,13 @@ pub struct Builder {
     #[schema(minimum = 1, maximum = 48)]
     pub every: u32,
     pub collect: bool,
+    /// Starts the clock tower's boost, which is free.
+    pub boost: bool,
     /// How many battles in each visit. The star bonus takes two or three.
     #[schema(maximum = 20)]
     pub battles: u32,
+    /// Its own upgrades. The Town Hall is the Builder Hall there.
+    pub upgrades: Upgrades,
 }
 
 /// Spends what can't be taken back, so all of it is off until the user wants it.
@@ -273,7 +277,9 @@ impl Default for Builder {
             on: false,
             every: 8,
             collect: true,
+            boost: true,
             battles: 3,
+            upgrades: Upgrades::default(),
         }
     }
 }

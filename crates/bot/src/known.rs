@@ -25,6 +25,8 @@ pub struct Known {
     /// What can be upgraded by builders and in the laboratory.
     pub buildings: Vec<String>,
     pub army: Vec<String>,
+    pub builder_buildings: Vec<String>,
+    pub builder_army: Vec<String>,
     pub collectors: Looks,
     pub halls: Looks,
     pub detector: Detector,
@@ -74,6 +76,8 @@ impl Known {
             obstacles: obstacles(&assets)?,
             buildings: upgrades(&assets, List::Buildings)?,
             army: upgrades(&assets, List::Army)?,
+            builder_buildings: upgrades(&assets, List::BuilderBuildings)?,
+            builder_army: upgrades(&assets, List::BuilderArmy)?,
             collectors: collectors(&assets)?,
             halls: halls(&assets)?,
             detector: Detector::open(&detector)?,
@@ -169,6 +173,9 @@ pub fn bubbles(assets: &Path, height: usize) -> Result<Bubbles, Error> {
             pictures.push((resource, full, image(&folder, export)?));
         }
     }
+    let name = "building_clock_tower_boost_now";
+    let export = exports.get(name).ok_or_else(|| format!("no {name}"))?;
+    pictures.push((Resource::ClockTower, false, image(&folder, export)?));
     Ok(Bubbles::new(&pictures, height))
 }
 
@@ -254,17 +261,16 @@ pub fn units(assets: &Path) -> Result<Units, Error> {
 pub fn upgrades(assets: &Path, list: List) -> Result<Vec<String>, Error> {
     let texts = texts(assets)?;
     let files: &[&str] = match list {
-        List::Buildings => &["buildings", "traps", "heroes"],
-        List::Army => &["characters", "spells"],
+        List::Buildings | List::BuilderBuildings => &["buildings", "traps", "heroes"],
+        List::Army | List::BuilderArmy => &["characters", "spells"],
     };
     let mut names = Vec::new();
     for file in files {
         for row in table(assets, file)? {
-            let home = row
-                .get("VillageType")
-                .is_none_or(|v| v.is_empty() || v == "0");
+            let builder = row.get("VillageType").is_some_and(|v| v == "1");
+            let own = builder == list.is_builder();
             let name = row.get("TID").and_then(|tid| texts.get(tid));
-            if let Some(name) = name.filter(|name| home && !names.contains(*name)) {
+            if let Some(name) = name.filter(|name| own && !names.contains(*name)) {
                 names.push(name.clone());
             }
         }
@@ -290,6 +296,9 @@ pub struct Choices {
     pub buildings: Vec<String>,
     /// Troops, spells and sieges, for the laboratory.
     pub army: Vec<String>,
+    /// The same two for the Builder Base.
+    pub builder_buildings: Vec<String>,
+    pub builder_army: Vec<String>,
 }
 
 pub fn choices(assets: &Path) -> Result<Choices, Error> {
@@ -366,10 +375,24 @@ pub fn choices(assets: &Path) -> Result<Choices, Error> {
             }
         }
     }
+    let mut builder_buildings = upgrades(assets, List::BuilderBuildings)?;
+    builder_buildings.retain(|label| !label.is_empty());
+    // Only what the barracks train, not what others bring along.
+    let mut builder_army = Vec::new();
+    for row in table(assets, "characters")? {
+        let trained = row
+            .get("ProductionBuilding")
+            .is_some_and(|from| from == "BB Barracks");
+        if let Some(label) = label(&row).filter(|l| trained && !builder_army.contains(l)) {
+            builder_army.push(label);
+        }
+    }
     Ok(Choices {
         units,
         buildings,
         army,
+        builder_buildings,
+        builder_army,
     })
 }
 

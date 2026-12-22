@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use coc_device::Error;
 use coc_vision::builder::{self, Card, Outcome, State};
+use coc_vision::upgrades::List;
 use coc_vision::{Loot, Resource, Word};
 use humantouch::Point;
 
@@ -37,10 +38,84 @@ impl Screen {
         if settings.collect {
             self.collect_builder().await?;
         }
+        if settings.boost {
+            self.boost().await?;
+        }
         for _ in 0..settings.battles {
             self.builder_battle().await?;
         }
+        // Last, with what the battles brought.
+        for (list, on) in [
+            (List::BuilderBuildings, settings.upgrades.buildings.on),
+            (List::BuilderArmy, settings.upgrades.research.on),
+        ] {
+            if on {
+                self.upgrade(&settings.upgrades, list).await?;
+            }
+        }
         self.home().await
+    }
+
+    /// Closes everything that's over the Builder Base.
+    pub async fn builder_home(&mut self) -> Result<(), Error> {
+        for turn in 1..=20 {
+            let look = self.look().await?;
+            match look.view {
+                View::BuilderHome => return Ok(()),
+                // It may just be fading in.
+                View::Unknown if turn % 5 > 0 => {
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                }
+                View::Home => break,
+                _ => self.clear(&look).await?,
+            }
+        }
+        Err(Error::Odd("not in the Builder Base any more".into()))
+    }
+
+    /// Starts the clock tower's free boost, if it's ready.
+    async fn boost(&mut self) -> Result<(), Error> {
+        self.builder_home().await?;
+        self.zoom_out().await?;
+        // It can stand in the second village, too.
+        let mut away = false;
+        let mut found = self.clock().await?;
+        if found.is_none() {
+            away = true;
+            for _ in 0..2 {
+                self.drag_map((0.7, 0.42)).await?;
+            }
+            found = self.clock().await?;
+        }
+        if let Some((x, y)) = found {
+            self.tap(x, y, 0.03, 0.03).await?;
+            self.pause(0.8, 1.3).await;
+            let frame = self.device.frame().await?;
+            if let Some((x, y)) = builder::free_boost(&frame, &self.known.lettering) {
+                self.tap(x, y, 0.06, 0.05).await?;
+                self.pause(1.0, 1.6).await;
+                let frame = self.device.frame().await?;
+                if let Some((x, y)) = builder::confirm_boost(&frame, &self.known.lettering) {
+                    self.tap(x, y, 0.1, 0.05).await?;
+                    self.pause(1.0, 1.6).await;
+                    self.log("Started the clock tower's boost");
+                }
+            }
+            self.builder_home().await?;
+        }
+        if away {
+            for _ in 0..2 {
+                self.drag_map((-0.7, -0.42)).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The bubble over a clock tower that's ready.
+    async fn clock(&mut self) -> Result<Option<(f64, f64)>, Error> {
+        let bubbles = self.known.bubbles.find(&self.device.frame().await?);
+        let clock = bubbles.iter().find(|b| b.resource == Resource::ClockTower);
+        Ok(clock.map(|b| (b.at.0 as f64, b.at.1 as f64)))
     }
 
     /// Takes the boat to the other side. `back` if it goes home. `false` if
@@ -62,15 +137,28 @@ impl Screen {
         } else {
             &[(0.35, -0.3), (0.2, 0.2)]
         };
-        let mut drags = drags.iter();
-        for _ in 0..12 {
+        let (mut left, mut again) = (drags.iter(), true);
+        let here = if back { View::BuilderHome } else { View::Home };
+        for _ in 0..24 {
+            // Nothing is tapped or dragged on any other page.
+            let look = self.look().await?;
+            if look.view != here {
+                if look.view != View::Unknown {
+                    self.clear(&look).await?;
+                }
+                continue;
+            }
             if let Some((x, y)) = self.still_boat().await? {
                 self.tap(x, y, 0.02, 0.02).await?;
                 if self.arrived(back).await? {
                     return Ok(true);
                 }
-            } else if let Some(by) = drags.next() {
+            } else if let Some(by) = left.next() {
                 self.drag_map(*by).await?;
+            } else if again {
+                // Sometimes a pinch does nothing, and then the boat is too large.
+                self.zoom_out().await?;
+                (left, again) = (drags.iter(), false);
             } else {
                 break;
             }
@@ -145,7 +233,7 @@ impl Screen {
     async fn tap_bubbles(&mut self) -> Result<usize, Error> {
         let frame = self.device.frame().await?;
         let mut found = self.known.bubbles.find(&frame);
-        found.retain(|bubble| !bubble.full);
+        found.retain(|bubble| !bubble.full && bubble.resource != Resource::ClockTower);
         for bubble in &found {
             let (x, y) = bubble.at;
             self.tap(x as f64, y as f64, 0.03, 0.03).await?;

@@ -56,8 +56,9 @@ const BUILDER_CHARACTERS: [&str; 12] = [
 ];
 
 /// What the game draws over buildings.
-const OVERLAYS: [&str; 20] = [
+const OVERLAYS: [&str; 21] = [
     "building_clan_games_task",
+    "building_clock_tower_boost_now",
     "building_generic_claim",
     "building_generic_notification",
     "building_progress_bar",

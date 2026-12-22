@@ -20,7 +20,7 @@ import { Farming } from "./farming";
 import { Obstacles } from "./obstacles";
 import { PlayingTimes } from "./playing-times";
 import { Recovery } from "./recovery";
-import { Research, Upgrades } from "./upgrades";
+import { BuilderResearch, BuilderUpgrades, Research, Upgrades } from "./upgrades";
 
 export type SectionProps = {
   config: Config;
@@ -82,6 +82,20 @@ export const GROUPS: { name: string; sections: Section[] }[] = [
         Icon: BuilderIcon,
         Page: Builder,
         on: (c) => c.builder.on,
+      },
+      {
+        id: "builder-upgrades",
+        name: "Upgrades",
+        Icon: UpgradeIcon,
+        Page: BuilderUpgrades,
+        on: (c) => c.builder.upgrades.buildings.on,
+      },
+      {
+        id: "builder-research",
+        name: "Research",
+        Icon: ResearchIcon,
+        Page: BuilderResearch,
+        on: (c) => c.builder.upgrades.research.on,
       },
     ],
   },

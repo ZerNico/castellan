@@ -55,12 +55,20 @@ export type Builder = {
      * How many battles in each visit. The star bonus takes two or three.
      */
     battles: number;
+    /**
+     * Starts the clock tower's boost, which is free.
+     */
+    boost: boolean;
     collect: boolean;
     /**
      * Hours between two visits.
      */
     every: number;
     on: boolean;
+    /**
+     * Its own upgrades. The Town Hall is the Builder Hall there.
+     */
+    upgrades: Upgrades;
 };
 
 /**
@@ -92,6 +100,11 @@ export type Choices = {
      * Troops, spells and sieges, for the laboratory.
      */
     army: Array<string>;
+    builder_army: Array<string>;
+    /**
+     * The same two for the Builder Base.
+     */
+    builder_buildings: Array<string>;
     /**
      * Buildings, traps and heroes, for builders.
      */

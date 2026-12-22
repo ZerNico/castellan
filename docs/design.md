@@ -217,6 +217,8 @@ The boat's bubble is found by its colors, and dragging the map leads from one of
 
 The units all start in one spot. The detector finds the opponent's buildings, and `landing.rs` looks around the base for the place with the fewest defenses in range and a short way to the hall. If that's too close, it tries further out. A base it can't read is attacked from fixed places.
 
+A visit also starts the clock tower's free boost and, last, upgrades. The lists are the home village's, the windows that confirm are others: they don't always say what is upgraded, so the title, the price and its resource have to fit.
+
 ### Alerts
 
 Discord, Telegram or ntfy. The bot writes when it has been stuck for 5 minutes, when it plays again, when it crashed, and a summary once a day if the user wants one. Trying again for a moment doesn't count as playing, only an attack does. Connecting sends a test first. The address or token is in a file of its own that only the user can read, and the API never sends it back.

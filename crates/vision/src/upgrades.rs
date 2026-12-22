@@ -47,6 +47,32 @@ const TITLE: (f64, f64) = (52.9, 21.2);
 const COST: (f64, f64, f64) = (211.2, 574.7, 14.7);
 const COST_RESOURCE: (f64, f64) = (296.0, 573.0);
 
+/// The Builder Base's windows to confirm an upgrade: for buildings, heroes and troops.
+/// Middles are from the screen's, then follow lines and sizes.
+struct Window {
+    title: (f64, f64, f64),
+    price: (f64, f64, f64),
+    resource: (f64, f64),
+}
+
+const WINDOWS: [Window; 3] = [
+    Window {
+        title: (-28.9, 52.7, 25.4),
+        price: (-23.6, 565.8, 18.8),
+        resource: (79.1, 558.2),
+    },
+    Window {
+        title: (-2.7, 45.9, 18.8),
+        price: (280.0, 572.0, 16.1),
+        resource: (367.1, 565.3),
+    },
+    Window {
+        title: (-5.3, 51.9, 18.4),
+        price: (259.6, 561.5, 16.4),
+        resource: (344.0, 553.8),
+    },
+];
+
 /// The two lists, each behind a tab at the bottom.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum List {
@@ -54,6 +80,9 @@ pub enum List {
     Buildings,
     /// Troops, spells and sieges, in the laboratory.
     Army,
+    /// The same two in the Builder Base.
+    BuilderBuildings,
+    BuilderArmy,
 }
 
 impl List {
@@ -62,7 +91,18 @@ impl List {
         match self {
             Self::Buildings => 268.4,
             Self::Army => 191.1,
+            Self::BuilderBuildings => 229.3,
+            Self::BuilderArmy => 75.6,
         }
+    }
+
+    pub fn is_army(self) -> bool {
+        matches!(self, Self::Army | Self::BuilderArmy)
+    }
+
+    /// Whether it's the Builder Base's.
+    pub fn is_builder(self) -> bool {
+        matches!(self, Self::BuilderBuildings | Self::BuilderArmy)
     }
 
     /// Where to tap to open it, in pixels.
@@ -191,6 +231,39 @@ pub fn confirm(frame: &Frame, lettering: &Lettering, offer: &Offer) -> Option<(f
     (title && same && price).then_some((middle + x * unit, (line - 15.0) * unit))
 }
 
+/// The same for the Builder Base. Its windows only name some things, so there it's
+/// the title and the price, which is the one that was tapped.
+pub fn confirm_builder(frame: &Frame, lettering: &Lettering, offer: &Offer) -> Option<(f64, f64)> {
+    let unit = frame.height as f64 / UNITS;
+    let middle = frame.width as f64 / 2.0;
+    let gray = gray(frame);
+    WINDOWS.iter().find_map(|window| {
+        let (x, line, size) = window.title;
+        let start = "Upgrade to level ";
+        let title = [1, 2, 10].iter().any(|level| {
+            let whole = width(lettering, &format!("{start}{level}?"));
+            let left = middle + (x - whole * size / 2.0) * unit;
+            let shape = lettering.draw(start.trim(), left, line * unit, size * unit, unit);
+            shape.best(&gray, (-5, -3), (5, 3)).0 > FIT
+        });
+        let (x, line, size) = window.price;
+        let field = Field {
+            x: middle / unit + x - width(lettering, &spaced(offer.price)) * size / 2.0,
+            baseline: line,
+            size,
+            from_right: false,
+        };
+        let price = lettering.number(&gray, field) == Some(offer.price);
+        let paid = pixel(
+            frame,
+            (middle + window.resource.0 * unit) as usize,
+            (window.resource.1 * unit) as usize,
+        );
+        let same = resource(paid) == Some(offer.resource);
+        (title && price && same).then_some((middle + x * unit, (line - 6.0) * unit))
+    })
+}
+
 /// Where to tap to upgrade what's selected, while the list is open. Walls need
 /// it, for everything else the window comes by itself.
 pub fn button(frame: &Frame, lettering: &Lettering, offer: &Offer) -> Option<(f64, f64)> {
@@ -278,7 +351,8 @@ pub(crate) fn pixel(frame: &Frame, x: usize, y: usize) -> [u8; 3] {
 
 pub(crate) fn resource(color: [u8; 3]) -> Option<Resource> {
     let [r, g, b] = color.map(i32::from);
-    if r > 150 && b > 200 && g < 100 {
+    // Also where light falls on the drop, which is violet in the Builder Base.
+    if r > 130 && b > 200 && b > g + 60 {
         Some(Resource::Elixir)
     } else if r > 200 && g > 150 && b < 100 {
         Some(Resource::Gold)

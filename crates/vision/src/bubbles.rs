@@ -13,6 +13,8 @@ pub enum Resource {
     Gems,
     BuilderGold,
     BuilderElixir,
+    /// Not a resource: the clock tower's free boost.
+    ClockTower,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,6 +28,8 @@ pub struct Bubble {
 
 /// A bubble's height with the village zoomed out, in parts of the screen's.
 const SIZE: f64 = 0.0542;
+/// The same in the Builder Base, which doesn't zoom out as far.
+const BUILDER: f64 = 0.0569;
 /// How well one has to fit, from -1 to 1. Real ones reach 0.8, others 0.55.
 const FIT: f32 = 0.7;
 /// The same for the few places that are checked first.
@@ -48,15 +52,21 @@ impl Bubbles {
     /// `pictures` with their resource and whether it's the full one, for
     /// screens of one height.
     pub fn new(pictures: &[(Resource, bool, Image)], height: usize) -> Self {
-        let size = SIZE * height as f64;
-        let mask = |(resource, full, picture): &(Resource, bool, Image)| Mask {
-            resource: *resource,
-            full: *full,
-            size: (
-                (picture.width as f64 * size / picture.height as f64) as i32,
-                size as i32,
-            ),
-            places: places(picture, size),
+        let mask = |(resource, full, picture): &(Resource, bool, Image)| {
+            let part = match resource {
+                Resource::Gold | Resource::Elixir | Resource::DarkElixir => SIZE,
+                _ => BUILDER,
+            };
+            let size = part * height as f64;
+            Mask {
+                resource: *resource,
+                full: *full,
+                size: (
+                    (picture.width as f64 * size / picture.height as f64) as i32,
+                    size as i32,
+                ),
+                places: places(picture, size),
+            }
         };
         Self {
             masks: pictures.iter().map(mask).collect(),

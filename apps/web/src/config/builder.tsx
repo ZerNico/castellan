@@ -18,6 +18,9 @@ export function Builder({ config: { builder }, save }: SectionProps) {
       <Row label="Collect, also from the elixir cart">
         <Switch checked={builder.collect} onChange={(collect) => set({ collect })} />
       </Row>
+      <Row label="Clock tower boost">
+        <Switch checked={builder.boost} onChange={(boost) => set({ boost })} />
+      </Row>
       <Row label="Battles per visit">
         <NumberField
           value={builder.battles}

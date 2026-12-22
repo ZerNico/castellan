@@ -22,6 +22,12 @@ const HERO_BAR: f64 = 512.0;
 /// lines and sizes.
 const TOTAL: (f64, f64, f64) = (0.0, 297.8, 36.8);
 const GOLD: (f64, f64, f64) = (148.2, 403.3, 14.7);
+/// The window that asks whether to start it: its title and its button. Middles
+/// from the screen's, lines and sizes.
+const ASKS: (f64, f64, f64) = (-6.2, 165.3, 22.2);
+const BOOST: (f64, f64, f64) = (2.7, 441.2, 25.5);
+/// The line and size of "Free" on the clock tower's button.
+const FREE: (f64, f64) = (526.0, 14.1);
 /// How well a text has to fit, from -1 to 1.
 const FIT: f32 = 0.75;
 /// Texts that fit this much worse than the best one can still be the right one.
@@ -29,6 +35,11 @@ const CLOSE: f32 = 0.06;
 /// The boat's bubble: its size in units and how well it has to fit.
 const BOAT: (f64, f64) = (29.6, 32.0);
 const BOAT_FIT: f32 = 0.72;
+/// Where the game's buttons are, in parts of the screen's height: below a line,
+/// at both sides, and the large ones in the corners by width and top.
+const LOWEST: f64 = 0.865;
+const SIDES: f64 = 0.17;
+const BUTTONS: (f64, f64) = (0.24, 0.73);
 
 /// Whether a village, or a window over it, is in the Builder Base.
 pub fn shown(frame: &Frame) -> bool {
@@ -162,6 +173,34 @@ fn centered(
     best.map(|(_, _, value)| *value)
 }
 
+/// Where to tap for the free boost of the selected clock tower. Next to it is a
+/// button that uses up a potion, so only the word "Free" counts.
+pub fn free_boost(frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
+    let unit = frame.height as f64 / UNITS;
+    let (line, size) = FREE;
+    let text = lettering.draw("Free", 0.0, line * unit, size * unit, unit);
+    let half = width(lettering, "Free") * size * unit / 2.0;
+    let (from, to) = (0.25 * frame.width as f64, 0.75 * frame.width as f64);
+    let (fit, x, _) = text.best(&gray(frame), (from as i64, -2), (to as i64, 2));
+    (fit > FIT).then_some((x as f64 + half, (line - 12.0) * unit))
+}
+
+/// Where to tap in the window that asks whether to start it.
+pub fn confirm_boost(frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
+    let unit = frame.height as f64 / UNITS;
+    let gray = gray(frame);
+    let fits = |text: &str, (right, line, size): (f64, f64, f64)| {
+        let left = right - width(lettering, text) * size / 2.0;
+        let x = frame.width as f64 / 2.0 + left * unit;
+        let shape = lettering.draw(text, x, line * unit, size * unit, unit);
+        shape.best(&gray, (-3, -3), (3, 3)).0 > FIT
+    };
+    let (right, line, size) = BOOST;
+    let asks = fits("Free Boost!", ASKS) && fits("Boost", BOOST);
+    let middle = frame.width as f64 / 2.0 + right * unit;
+    asks.then_some((middle, (line - 0.36 * size) * unit))
+}
+
 /// Where the bubble over the boat is, in pixels, with the village zoomed out.
 /// It isn't among the game's pictures that can be found by name, but it's
 /// simple: pale at the top, red and white sails, a brown hull, blue water.
@@ -184,8 +223,13 @@ pub fn boat(frame: &Frame) -> Option<(f64, f64)> {
     let few: Vec<_> = places.iter().copied().step_by(places.len() / 14).collect();
     let (w, h) = (frame.width as i32, frame.height as i32);
     let mut best = (BOAT_FIT, None);
-    for y in high / 2 + 1..h - high / 2 - 1 {
-        for x in wide / 2 + 1..w - wide / 2 - 1 {
+    // Not where the game's buttons are.
+    let part = |part: f64| (part * f64::from(h)) as i32;
+    for y in high / 2 + 1..part(LOWEST) {
+        for x in part(SIDES)..w - part(SIDES) {
+            if y > part(BUTTONS.1) && x.min(w - x) < part(BUTTONS.0) {
+                continue;
+            }
             if fit(frame, &few, x, y) < BOAT_FIT - 0.25 {
                 continue;
             }
