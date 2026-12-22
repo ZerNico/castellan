@@ -1,0 +1,25 @@
+// The app's button, on ui-sdk's.
+
+import { Button as Base } from "@ui-sdk/react/button";
+import type { ComponentProps } from "react";
+
+const variants = {
+  primary: "bg-accent text-white hover:bg-accent-deep",
+  /** On the header. */
+  stop: "bg-card text-danger hover:bg-white",
+  plain: "border border-line bg-card hover:bg-page",
+};
+
+type Props = Omit<ComponentProps<typeof Base>, "className"> & {
+  variant?: keyof typeof variants;
+};
+
+/** Returning a Promise from `onClick` keeps the button pending until it settles. */
+export function Button({ variant = "plain", ...props }: Props) {
+  return (
+    <Base
+      className={`inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg px-4 font-semibold transition-colors disabled:pointer-events-none disabled:opacity-50 data-pending:opacity-60 [&_svg]:size-4 ${variants[variant]}`}
+      {...props}
+    />
+  );
+}

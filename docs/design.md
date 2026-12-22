@@ -246,11 +246,14 @@ No macro for this. A plain list is easier to read and to change.
 
 ## Server and UI
 
-Same approach as Orbiter. Its login, storage and WebSocket pattern can be reused, its fleet can't, because everything there hangs together.
+Stack: axum, React, TanStack Router and Query, Tailwind and ui-sdk.
 
-- TypeScript types are written by `cargo test`, from `server/src/api/` and from the config types in `bot`. Never by hand.
-- The UI subscribes to topics: fleet, one account's live view, history. The server sends changes.
-- The live picture is only encoded and sent while someone looks at it.
+- **The API is typed from Rust to the browser.** Every route is registered together with its description (`utoipa`). From that, `pnpm api` generates the client, with ready-made queries. A field renamed in Rust stops the web app from compiling.
+- **Plain HTTP** for everything someone does, and one event stream from the server for everything that changes.
+- **One WebSocket, only for the live video**, because touches go up on it. Nothing else uses it.
+- **The video is off until someone asks for it**, and off again when the page isn't visible. It's Android's own recorder, so there's nothing to install, and the server only wraps it as MP4 without converting it.
+- **The picture can be touched at any time**, also while the bot plays. There's no mode for it: whoever wants the bot out of the way stops it, and Start goes on from whatever the screen shows.
+- Until there's a login, the server only answers this computer, and only its own page.
 
 | What | Stored as |
 | --- | --- |

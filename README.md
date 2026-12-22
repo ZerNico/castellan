@@ -10,6 +10,8 @@ The Python prototype is being replaced by Rust, see `docs/design.md`.
 - `crates/vision`: from a frame to facts: buildings (`detector`), the tile grid, where troops can't land (`zone`), numbers, buttons (`words`), troop cards and which unit is on them (`units`).
 - `crates/device`: screenshots, touches and apps on an Android device, through adb.
 - `crates/bot`: farms (`farm`): searches, plans the attack (`plan`), plays it and comes home. Collects, upgrades, builds and researches in between (`chores`). `config` has what the user can choose, like which units go first (`order`). Also camera tracking and navigation, plus a simulator to test them offline.
+- `crates/server`: runs a bot per device, with an HTTP API, events and live video. Only answers this computer, because there's no login yet.
+- `apps/web`: the UI. Its client in `src/generated` is made from the server's own description by `pnpm api`.
 - `crates/humantouch`: human-like taps, drags and pinches from a fitted profile.
 - `crates/touchd`: runs on the Android device and plays gestures on its touchscreen. It uses the existing one where it may, and creates one otherwise.
 - `crates/assets`: downloads the game's files and exports the sprites training needs.
@@ -21,6 +23,8 @@ The Python prototype is being replaced by Rust, see `docs/design.md`.
 
 ## Commands
 
+- `pnpm dev`: the server and the UI with live reload. `pnpm build` makes one program of both, `target/release/coc-server`, which serves http://127.0.0.1:7450.
+- `pnpm check`: everything that must pass before committing.
 - `cargo test --workspace`: all Rust tests.
 - `cargo build --release -p touchd --target aarch64-unknown-linux-musl`: `touchd` for ARM devices (`x86_64-unknown-linux-musl` for Intel ones).
 - `cargo run --release -p coc-device --example device -- list`: devices adb knows. With a serial it also takes screenshots and taps.

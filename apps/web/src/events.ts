@@ -1,0 +1,39 @@
+// Keeps what was loaded up to date with what the server tells.
+
+import type { QueryClient } from "@tanstack/react-query";
+import type { Event } from "./generated";
+import { devicesOptions, logOptions } from "./generated/@tanstack/react-query.gen";
+
+/** The server keeps this many, too. */
+const LINES = 300;
+
+export function listen(queries: QueryClient) {
+  const events = new EventSource("/api/events");
+  // Also after the connection was lost, because something may have been missed.
+  events.addEventListener("open", () => void queries.invalidateQueries());
+  events.addEventListener("message", (message: MessageEvent<string>) => {
+    apply(queries, JSON.parse(message.data) as Event);
+  });
+}
+
+function apply(queries: QueryClient, event: Event) {
+  switch (event.type) {
+    case "bot": {
+      const { serial, bot } = event;
+      queries.setQueryData(devicesOptions().queryKey, (devices) =>
+        devices?.map((device) => (device.serial === serial ? { ...device, bot } : device)),
+      );
+      break;
+    }
+    case "log": {
+      const { serial, line } = event;
+      queries.setQueryData(
+        logOptions({ path: { serial } }).queryKey,
+        (lines) => lines && [...lines, line].slice(-LINES),
+      );
+      break;
+    }
+    case "reload":
+      void queries.invalidateQueries();
+  }
+}

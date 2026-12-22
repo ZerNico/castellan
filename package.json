@@ -1,0 +1,20 @@
+{
+  "name": "coc-bot",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -k -n server,web -c blue,magenta \"cargo run --release -p coc-server\" \"pnpm -C apps/web dev\"",
+    "build": "pnpm -C apps/web build && cargo build --release -p coc-server",
+    "api": "pnpm -C tools/api-client api",
+    "check": "pnpm check:rust && pnpm check:web",
+    "check:rust": "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace",
+    "check:web": "pnpm api && git diff --exit-code -- apps/web/src/generated && oxfmt --check . && oxlint --type-aware --deny-warnings && pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.7",
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
+    "oxlint-tsgolint": "^7.0.2009"
+  },
+  "packageManager": "pnpm@10.33.2"
+}

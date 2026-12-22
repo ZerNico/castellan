@@ -1,0 +1,39 @@
+/* ui-sdk's own few rules go in this layer; declaring it first lets ours win. */
+@layer ui-sdk;
+
+@import "tailwindcss";
+
+/* Every color is a token. */
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --color-head: #3d2f28;
+  --color-head-line: #54433a;
+  --color-head-fg: #ffffff;
+  --color-head-muted: #cfbfb1;
+  --color-page: #f1eadd;
+  --color-card: #fffdf9;
+  --color-line: #e2d8c6;
+  --color-tint: #edf4e3;
+  --color-fg: #2d231d;
+  --color-muted: #74665a;
+  --color-accent: #4b8a1c;
+  --color-accent-deep: #3d7315;
+  --color-gold: #c98500;
+  --color-elixir: #a63bbd;
+  --color-danger: #b93a26;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  body {
+    @apply bg-page font-sans text-sm text-fg tabular-nums antialiased;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "ignorePatterns": [
+    "apps/web/src/generated/**",
+    "data/**",
+    "docs/**",
+    "training/**",
+    "prototype/**",
+    "*.md",
+    "crates/**"
+  ]
+}
