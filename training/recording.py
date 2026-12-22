@@ -36,22 +36,6 @@ PERCENT = (1150, 515, 1250, 565)
 COUNT = (150, 584, 206, 622)
 
 
-def grouped(glyphs, scale):
-    """Like loot.py's, but the thousands space only has to be wider than the
-    others. That one cuts numbers short whose thousands space is narrow."""
-    for end in range(len(glyphs), 0, -1):
-        gs = glyphs[:end]
-        gaps = [b[0] - a[0] - a[1] for a, b in zip(gs, gs[1:])]
-        wide = [g for i, g in enumerate(gaps) if (end - 1 - i) % 3 == 0]
-        close = [g for i, g in enumerate(gaps) if (end - 1 - i) % 3]
-        if min(wide, default=99) > max(close, default=-99) + scale and max(close, default=0) < 3 * scale:
-            return gs
-    return []
-
-
-loot.grouped = grouped
-
-
 class Numbers:
     """Percent, loot and troops left on battle frames."""
 

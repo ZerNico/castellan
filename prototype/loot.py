@@ -168,25 +168,16 @@ def read_row(g, strip, digits, scale, min_score):
 
 
 def grouped(glyphs, scale):
-    """Keeps the longest prefix that is laid out like a number: groups of
-    three digits split by a wider space, the first group one to three long.
-    Drops scenery read as extra digits at the end."""
-    def valid(gs):
-        if not gs:
-            return False
-        gaps = [b[0] - (a[0] + a[1]) for a, b in zip(gs, gs[1:])]
-        sizes, n = [], 1
-        for g in gaps:
-            if g > 0:  # the thousands space (boxes overlap inside a group)
-                sizes.append(n)
-                n = 1
-            else:
-                n += 1
-        sizes.append(n)
-        return 1 <= sizes[0] <= 3 and all(k == 3 for k in sizes[1:])
+    """Keeps the longest prefix that is laid out like a number: groups of three
+    digits from the right, split by a space wider than the others. Drops
+    scenery read as extra digits at the end."""
     for end in range(len(glyphs), 0, -1):
-        if valid(glyphs[:end]):
-            return glyphs[:end]
+        gs = glyphs[:end]
+        gaps = [b[0] - a[0] - a[1] for a, b in zip(gs, gs[1:])]
+        wide = [g for i, g in enumerate(gaps) if (end - 1 - i) % 3 == 0]
+        close = [g for i, g in enumerate(gaps) if (end - 1 - i) % 3]
+        if min(wide, default=99) > max(close, default=-99) + scale and max(close, default=0) < 3 * scale:
+            return gs
     return []
 
 
@@ -200,6 +191,15 @@ def read(frame, layout, T, min_score=0.6):
         vals[name] = v
         worst = min(worst, s)
     return vals, worst
+
+
+def count(frame, left, T):
+    """How many troops the card starting at `left` has, or None."""
+    k = frame.shape[0] / 720
+    strip = [round(v) for v in (left + 40 * k, 584 * k, left + 96 * k, 622 * k)]
+    digits = {n[6:]: (T[n], T[n + "_m"]) for n in T if n.startswith("digit_") and len(n) == 7}
+    v, _ = read_row(gray(frame), strip, digits, 1.32 * k, 0.62)
+    return int(v) if v else None
 
 
 class Reader:

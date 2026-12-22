@@ -11,7 +11,7 @@ spread along the edge the way a player taps them.
 import math
 import random
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import cv2
@@ -75,6 +75,18 @@ def read_base(frame: np.ndarray, detections) -> Base | None:
     buildings = [Building(n, a, b, s) for n, a, b, s in zone.snap(grid, [(n, x, y) for (n, _), (x, y, _, _) in zip(sure, boxes)], {k: t.size for k, t in types.items()})]
     state, origin, _ = zone.zone_map(frame, grid, [(b.a, b.b, b.size) for b in buildings])
     return Base(frame, grid, buildings, state, origin)
+
+
+def around(base: Base, margin: int = 2) -> Base:
+    """The base with one block around all buildings as its zone, for when the
+    game shows no red line. Wastes a few tiles, but troops can land outside it."""
+    state = base.state.copy()
+    state[state == zone.BLOCKED] = zone.FREE
+    a0, b0 = base.origin
+    lo = [min(getattr(b, k) for b in base.buildings) - margin for k in "ab"]
+    hi = [max(getattr(b, k) + b.size for b in base.buildings) + margin for k in "ab"]
+    state[max(0, lo[0] - a0) : hi[0] - a0, max(0, lo[1] - b0) : hi[1] - b0] = zone.BLOCKED
+    return replace(base, state=state)
 
 
 def edge_tiles(base: Base) -> list[tuple[int, int]]:

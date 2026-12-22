@@ -221,31 +221,30 @@ class Bot:
         return seen
 
     def troop_cards(self, frame):
-        """Centers of the cards in the troop bar that still have troops. Cards
-        with a colored top are troops and spells, used-up ones are grey."""
+        """(left edge, troops left) of each card in the troop bar that still has
+        troops. Those have a blue top, used-up ones are grey."""
         h, w = frame.shape[:2]
         y = int(h * 0.845)
         row = cv2.cvtColor(frame[y : y + max(2, h // 200)], cv2.COLOR_BGR2HSV).astype(int).mean(0)
         blue = (abs(row[:, 0] - 106) < 9) & (row[:, 1] > 120) & (row[:, 2] > 120)
-        out, start = [], None
+        lefts, start = [], None
         for x in range(w + 1):
             on = x < w and blue[x]
             if on and start is None:
                 start = x
             elif not on and start is not None:
-                if x - start > h * 0.03:
-                    out.append((start + x) / 2)
+                # The count's outline splits a card's top, so skip what belongs to the last card.
+                if x - start > h * 0.03 and not (lefts and start - lefts[-1] < h * 0.12):
+                    lefts.append(start)
                 start = None
-        # The count's outline splits a card's top, so join what belongs together.
-        cards = []
-        for c in out:
-            if cards and c - cards[-1][-1] < h * 0.09:
-                cards[-1].append(c)
-            else:
-                cards.append([c])
-        return [(sum(c) / len(c), h * 0.915) for c in cards]
+        return [(x, loot.count(frame, x, self.loot.T)) for x in lefts]
 
-    def attack(self, detector, troops=20, probe=False):
+    def pick(self, card, h):
+        """Selects a troop card."""
+        self.tap(card[0] + h * 0.02, h * 0.875, h * 0.08, h * 0.08)
+        self.pause(0.3, 0.8)
+
+    def attack(self, detector, probe=False):
         """On a scouted base: plan, deploy, watch the battle, go home. A probe
         places troops one by one, each with time to act on its own."""
         t = time.time()
@@ -254,12 +253,18 @@ class Bot:
             frame = screenshot()
             found = detector(Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)), 0.5)
             base = attack.read_base(frame, found)
-            waves = (attack.probe if probe else attack.plan)(base, troops, self.rng) if base else []
             cards = self.troop_cards(frame)
+            troops = [n or 1 for _, n in cards]
+            waves = (attack.probe if probe else attack.plan)(base, sum(troops), self.rng) if base else []
+            if not waves and base and base.buildings and attempt == 2:
+                log("still no red line, attacking around the buildings")
+                base = attack.around(base)
+                waves = (attack.probe if probe else attack.plan)(base, sum(troops), self.rng)
             if waves and cards:
                 break
             log(f"no plan: {len(found)} found, base {bool(base)}, waves {len(waves)}, cards {len(cards)}")
             cv2.imwrite(str(LOG / f"noplan-{stamp}-{attempt}.png"), frame)
+            # The game doesn't always draw the red line, so look again.
             time.sleep(1)
         else:
             return False
@@ -269,21 +274,34 @@ class Bot:
         cv2.imwrite(str(folder / "plan.png"), attack.draw(base, waves))
         g = base.grid
         rec.note("base", grid=[float(g.x), float(g.y), float(g.t)], buildings=[[b.type, b.a, b.b, b.size] for b in base.buildings], origin=list(base.origin), zone=base.state.tolist())
-        log(f"{len(base.buildings)} buildings, planned in {time.time() - t:.1f} s, cards at {[round(x) for x, _ in cards]}")
+        log(f"{len(base.buildings)} buildings, planned in {time.time() - t:.1f} s, troops {troops}")
         h = frame.shape[0]
-        self.tap(cards[0][0] - h * 0.04, cards[0][1] - h * 0.04, h * 0.08, h * 0.08)
-        self.pause(0.3, 0.8)
+        left, picked = list(troops), None
         for i, wave in enumerate(waves):
-            spots = [round(v, 1) for p in wave for v in p]
-            rec.note("deploy", spots=spots, tiles=[[round(float(v), 2) for v in g.tile(*p)] for p in wave])
-            self.dev.play("taps", *spots)
-            time.sleep(0.25 * len(wave))
+            # Every wave gets its share of each troop, front troops first as in the bar.
+            shares, at = [], 0
+            rest = sum(len(w) for w in waves[i:])
+            for k, n in enumerate(left):
+                shares.append(min(n, len(wave) - sum(shares)) if k == len(left) - 1 else round(n * len(wave) / rest))
+            for k, n in enumerate(shares):
+                part, at = wave[at : at + n], at + n
+                if not part:
+                    continue
+                if picked != k:
+                    self.pick(cards[k], h)
+                    picked = k
+                left[k] -= len(part)
+                spots = [round(v, 1) for p in part for v in p]
+                rec.note("deploy", card=k, spots=spots, tiles=[[round(float(v), 2) for v in g.tile(*p)] for p in part])
+                self.dev.play("taps", *spots)
+                time.sleep(0.25 * len(part))
             self.pause(7, 9) if probe else self.pause(0.6, 1.8)
         # Anything left over goes to the best spots again.
-        left = self.troop_cards(screenshot())
-        if left and not probe:
-            log("troops left, tapping the first wave's spots again")
-            self.dev.play("taps", *[round(v, 1) for p in waves[0][: 8] for v in p])
+        for card in [] if probe else self.troop_cards(screenshot()):
+            log(f"{card[1]} troops left, tapping the first wave's spots again")
+            self.pick(card, h)
+            self.dev.play("taps", *[round(v, 1) for p in waves[0][: card[1] or 8] for v in p])
+            self.pause(0.6, 1.5)
         start = time.time()
         while time.time() - start < 200:
             frame, screen, hit, action = self.look()
@@ -321,7 +339,9 @@ class Bot:
                 time.sleep(0.4)
                 continue
             self.unknown_since = None
-            if screen == "battle_menu":
+            if "close_x" in hit and screen in ("army", "army_attack"):
+                self.button(hit, "close_x", 24, 24)
+            elif screen in ("battle_menu", "army", "army_attack"):
                 adb("shell", "input", "keyevent", "4")
             elif screen == "scout":
                 self.button(hit, "end_battle", 80, 24)
