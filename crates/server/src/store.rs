@@ -88,6 +88,11 @@ impl Settings {
             config.farming.army != Some(0)
                 && (1..=48).contains(&config.builder.every)
                 && config.builder.battles <= 20
+                && config.recovery.elsewhere <= 720
+                && config
+                    .recovery
+                    .restart
+                    .is_none_or(|h| (1..=48).contains(&h))
                 && rules.iter().all(|rule| (1..=4).contains(&rule.sides))
                 && config.playing.iter().all(|h| h.from < 1440 && h.to < 1440)
         };

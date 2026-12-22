@@ -7,6 +7,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use chrono::Timelike;
 use coc_bot::player::{self, Player};
+use coc_bot::recovery::{self, Recovery};
 use coc_bot::report::Event as Report;
 use coc_device::{Device, Server as Adb};
 use coc_game::Frame;
@@ -247,11 +248,18 @@ fn reporter(shared: &Arc<Shared>, serial: &str) -> Box<dyn Fn(Report) + Send> {
     Box::new(move |event| shared.report(&serial, event))
 }
 
-/// Plays until it's dropped, and tries again if something goes wrong.
+/// Why there's no point in going on.
+struct Over(String);
+
+/// Plays until it's dropped or it's over, and tries again if something goes wrong.
 async fn keep_playing(adb: Adb, serial: &str, data: &Path, store: &Store, shared: &Arc<Shared>) {
     loop {
         let problem = match play(adb.clone(), serial, data, store, shared).await {
-            Ok(never) => match never {},
+            Ok(Over(problem)) => {
+                shared.log(serial, format!("Stopping: {problem}"));
+                shared.change(serial, |entry| entry.bot.problem = Some(problem));
+                return;
+            }
             Err(problem) => problem.to_string(),
         };
         shared.log(serial, format!("Problem: {problem}"));
@@ -271,10 +279,11 @@ async fn play(
     data: &Path,
     store: &Store,
     shared: &Arc<Shared>,
-) -> Result<std::convert::Infallible, Error> {
+) -> Result<Over, Error> {
     let mut player = Player::open(adb, serial, data, reporter(shared, serial)).await?;
     // Whose turn it is and since when. It isn't known which village is open.
     let mut turn: Option<(String, Instant)> = None;
+    let mut opened = Instant::now();
     loop {
         // Changes count from the next round on.
         let settings = store.settings();
@@ -297,26 +306,75 @@ async fn play(
             Next::Open => None,
             Next::Account(account) => Some(account),
         };
-        if let Some(account) = account {
-            let new = current.is_none_or(|(id, _)| id != account.id);
-            if new {
-                let picture: Frame = read_picture(&store.picture_file(&account.id))?;
+        let config = config(account);
+        let hours = |hours: u32| Duration::from_secs(u64::from(hours) * 60 * 60);
+        if config
+            .recovery
+            .restart
+            .is_some_and(|h| opened.elapsed() > hours(h))
+        {
+            shared.log(serial, "Closing the game and opening it again".into());
+            player.close().await?;
+            opened = Instant::now();
+        }
+        let new = account.filter(|a| current.is_none_or(|(id, _)| id != a.id));
+        let picture = new.map(|a| read_picture(&store.picture_file(&a.id)));
+        let picture: Option<Frame> = picture.transpose()?;
+        let over = current.is_some_and(|(_, since)| since > turn_length(&setup));
+        let round = async {
+            if let (Some(account), Some(picture)) = (new, picture) {
                 player.switch_to(&picture).await?;
                 shared.change(serial, |entry| {
                     entry.bot.account = Some(account.id.clone());
                     entry.bot.stored = None;
                 });
             }
-            if new || current.is_some_and(|(_, since)| since > turn_length(&setup)) {
+            if let Some(account) = account.filter(|_| new.is_some() || over) {
                 turn = Some((account.id.clone(), Instant::now()));
             }
+            player.chores(config).await?;
+            let village = account.map_or("", |account| &account.id);
+            player.builder(config, village).await?;
+            player.attack(config).await
+        };
+        let Err(problem) = round.await else {
+            continue;
+        };
+        let Some(coc_device::Error::Told(dialog)) = problem.downcast_ref() else {
+            return Err(problem);
+        };
+        shared.log(serial, format!("The game says {dialog}"));
+        // The message stays until it's opened again.
+        player.close().await?;
+        opened = Instant::now();
+        match recovery::after(dialog) {
+            Recovery::Reload => wait(serial, shared, dialog.title.clone(), RETRY).await,
+            Recovery::Elsewhere => {
+                let minutes = u64::from(config.recovery.elsewhere);
+                let what = "Played on another device".into();
+                wait(serial, shared, what, Duration::from_secs(minutes * 60)).await;
+            }
+            Recovery::Break(time) => wait(serial, shared, dialog.title.clone(), time).await,
+            Recovery::Stop(problem) => return Ok(Over(problem)),
         }
-        let config = config(account);
-        player.chores(config).await?;
-        let village = account.map_or("", |account| &account.id);
-        player.builder(config, village).await?;
-        player.attack(config).await?;
     }
+}
+
+/// Waits before going on, and tells why and until when.
+async fn wait(serial: &str, shared: &Arc<Shared>, why: String, time: Duration) {
+    let problem = if time > Duration::from_secs(60) {
+        let until = chrono::Local::now() + time;
+        format!("{why}, waiting until {}", until.format("%H:%M"))
+    } else {
+        why
+    };
+    shared.log(serial, problem.clone());
+    shared.change(serial, |entry| {
+        entry.bot.state = State::Waiting;
+        entry.bot.doing = None;
+        entry.bot.problem = Some(problem);
+    });
+    tokio::time::sleep(time).await;
 }
 
 /// Closes the game and waits a minute.

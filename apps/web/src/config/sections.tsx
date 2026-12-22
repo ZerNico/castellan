@@ -7,6 +7,7 @@ import {
   FarmIcon,
   HoursIcon,
   ObstacleIcon,
+  RecoveryIcon,
   ResearchIcon,
   UpgradeIcon,
 } from "./icons";
@@ -18,6 +19,7 @@ import { Deploying } from "./deploying";
 import { Farming } from "./farming";
 import { Obstacles } from "./obstacles";
 import { PlayingTimes } from "./playing-times";
+import { Recovery } from "./recovery";
 import { Research, Upgrades } from "./upgrades";
 
 export type SectionProps = {
@@ -93,6 +95,13 @@ export const GROUPS: { name: string; sections: Section[] }[] = [
         Page: PlayingTimes,
         // Without any it plays all day, which isn't off.
         on: (c) => c.playing.length > 0 || null,
+      },
+      {
+        id: "recovery",
+        name: "Recovery",
+        Icon: RecoveryIcon,
+        Page: Recovery,
+        on: () => null,
       },
     ],
   },

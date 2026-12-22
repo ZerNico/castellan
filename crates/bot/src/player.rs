@@ -40,15 +40,28 @@ impl Player {
     ) -> Result<Self, Error> {
         let device = Device::open(server, serial).await?;
         prepare_touch(&device, data).await?;
-        if !device.is_running(GAME).await? {
+        let closed = !device.is_running(GAME).await?;
+        if closed {
             device.start(GAME).await?;
+        }
+        // On a phone it turns the screen, and everything goes by its size.
+        for _ in 0..30 {
+            let frame = device.frame().await?;
+            if frame.width > frame.height {
+                break;
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
         }
         let known = Known::load(data, device.frame().await?.height)?;
         let profile = serde_json::from_slice(&std::fs::read(data.join("touch/profile.json"))?)?;
         let seed = std::time::UNIX_EPOCH.elapsed()?.as_nanos() as u64;
+        let mut screen = Screen::new(device, known, profile, seed, report).await?;
+        if closed {
+            screen.loaded().await?;
+        }
         Ok(Self {
             farm: Farm {
-                screen: Screen::new(device, known, profile, seed, report).await?,
+                screen,
                 rng: Rng::new(seed),
                 army: None,
             },
@@ -62,6 +75,7 @@ impl Player {
     }
 
     pub async fn switch_to(&mut self, account: &Frame) -> Result<(), Error> {
+        self.farm.screen.wake().await?;
         // Each village has its own.
         self.farm.army = None;
         Ok(self.farm.screen.switch_to(account).await?)
@@ -75,9 +89,7 @@ impl Player {
     /// Collects, upgrades and researches, as far as the config says so.
     pub async fn chores(&mut self, config: &Config) -> Result<(), Error> {
         let screen = &mut self.farm.screen;
-        if !screen.device.is_running(GAME).await? {
-            screen.device.start(GAME).await?;
-        }
+        screen.wake().await?;
         screen.home().await?;
         screen.stored().await?;
         if config.collect.on {

@@ -317,7 +317,13 @@ impl Farm {
                         },
                     };
                     if look.view == View::Result {
+                        let seen = outcome.loot;
                         outcome = self.outcome().await?.unwrap_or(outcome);
+                        // A digit that can't be read makes it too small.
+                        let loot = &mut outcome.loot;
+                        loot.gold = loot.gold.max(seen.gold);
+                        loot.elixir = loot.elixir.max(seen.elixir);
+                        loot.dark_elixir = loot.dark_elixir.max(seen.dark_elixir);
                     }
                     let Outcome { damage, loot } = outcome;
                     self.screen.log(format!(

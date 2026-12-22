@@ -97,12 +97,25 @@ impl Screen {
         Err(Error::Odd("no way home".into()))
     }
 
-    /// Starts the game again and waits until it shows something known.
+    /// Starts the game again.
     async fn restart(&mut self) -> Result<(), Error> {
         self.log("Restarting the game");
         self.device.stop(GAME).await?;
         self.pause(1.0, 3.0).await;
+        self.wake().await
+    }
+
+    /// Opens the game if it's closed, and waits until it shows something known.
+    pub async fn wake(&mut self) -> Result<(), Error> {
+        if self.device.is_running(GAME).await? {
+            return Ok(());
+        }
         self.device.start(GAME).await?;
+        self.loaded().await
+    }
+
+    /// Waits until the game shows something known, a minute at most.
+    pub async fn loaded(&mut self) -> Result<(), Error> {
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(60) {
             tokio::time::sleep(Duration::from_secs(1)).await;

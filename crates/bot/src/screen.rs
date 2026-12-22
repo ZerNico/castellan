@@ -9,12 +9,16 @@ use coc_vision::lettering::UNITS;
 use coc_vision::{Seen, Word, Words};
 use humantouch::{Human, Point, Profile, Rect};
 
+use crate::home::GAME;
 use crate::known::Known;
 use crate::report::{Doing, Event, Report};
 use crate::view::View;
 
 /// How often to look while waiting.
 const LOOK: Duration = Duration::from_millis(150);
+/// How long the screen may be unknown before asking Android what it shows, and
+/// how long until the next time.
+const UNKNOWN: Duration = Duration::from_secs(5);
 
 pub struct Screen {
     pub device: Device,
@@ -23,6 +27,9 @@ pub struct Screen {
     human: Human,
     size: (usize, usize),
     report: Report,
+    /// Since when nothing on the screen is known, and when it was last asked
+    /// whether there's a message.
+    unknown: Option<(Instant, Instant)>,
 }
 
 /// One steady look at the screen.
@@ -49,6 +56,7 @@ impl Screen {
             human: Human::new(profile, frame.height as f64, seed),
             size: (frame.width, frame.height),
             report,
+            unknown: None,
         })
     }
 
@@ -79,8 +87,26 @@ impl Screen {
     }
 
     /// Looks until two pictures in a row show the same view, because screens
-    /// fade in and out. After a while the last one has to do.
+    /// fade in and out. After a while the last one has to do. If the game shows
+    /// a message instead, like after losing its connection, that's the error.
     pub async fn look(&mut self) -> Result<Look, Error> {
+        let look = self.steady().await?;
+        if look.view != View::Unknown {
+            self.unknown = None;
+            return Ok(look);
+        }
+        let now = Instant::now();
+        let (since, asked) = self.unknown.unwrap_or((now, now));
+        let ask = since.elapsed() > UNKNOWN && (asked == since || asked.elapsed() > UNKNOWN);
+        self.unknown = Some((since, if ask { now } else { asked }));
+        if ask && let Some(dialog) = self.device.dialog(GAME).await? {
+            self.unknown = None;
+            return Err(Error::Told(dialog));
+        }
+        Ok(look)
+    }
+
+    async fn steady(&self) -> Result<Look, Error> {
         let start = Instant::now();
         let mut last = None;
         loop {

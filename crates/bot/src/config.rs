@@ -17,6 +17,7 @@ pub struct Config {
     pub builder: Builder,
     /// When it plays. Always if there are none.
     pub playing: Vec<Hours>,
+    pub recovery: Recovery,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -106,6 +107,18 @@ pub struct Collect {
 #[serde(default, deny_unknown_fields)]
 pub struct Obstacles {
     pub on: bool,
+}
+
+/// What happens when playing is interrupted.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Recovery {
+    /// Minutes to wait after someone opened the village on another device.
+    #[schema(maximum = 720)]
+    pub elsewhere: u32,
+    /// Hours after which the game is closed and opened again. `None` never does.
+    #[schema(minimum = 1, maximum = 48)]
+    pub restart: Option<u32>,
 }
 
 /// Visits to the Builder Base.
@@ -242,6 +255,15 @@ impl Config {
 impl Default for Collect {
     fn default() -> Self {
         Self { on: true }
+    }
+}
+
+impl Default for Recovery {
+    fn default() -> Self {
+        Self {
+            elsewhere: 15,
+            restart: None,
+        }
     }
 }
 

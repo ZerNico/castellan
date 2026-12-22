@@ -26,6 +26,7 @@ pub mod layout;
 pub mod order;
 pub mod plan;
 pub mod player;
+pub mod recovery;
 pub mod report;
 pub mod rng;
 pub mod run;

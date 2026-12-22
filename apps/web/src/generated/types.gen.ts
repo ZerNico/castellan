@@ -112,6 +112,7 @@ export type Config = {
      * When it plays. Always if there are none.
      */
     playing: Array<Hours>;
+    recovery: Recovery;
     upgrades: Upgrades;
 };
 
@@ -293,6 +294,20 @@ export type Problem = {
 export type Range = {
     from: number;
     to: number;
+};
+
+/**
+ * What happens when playing is interrupted.
+ */
+export type Recovery = {
+    /**
+     * Minutes to wait after someone opened the village on another device.
+     */
+    elsewhere: number;
+    /**
+     * Hours after which the game is closed and opened again. `None` never does.
+     */
+    restart: number | null;
 };
 
 /**

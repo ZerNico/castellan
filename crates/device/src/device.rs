@@ -6,7 +6,7 @@ use humantouch::Gesture;
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
 
-use crate::{Error, Result, Server, Turn};
+use crate::{Dialog, Error, Result, Server, Turn};
 
 pub(crate) const FOLDER: &str = "/data/local/tmp";
 /// Android's number for the Back key.
@@ -81,6 +81,24 @@ impl Device {
     pub async fn stop(&self, app: &str) -> Result<()> {
         self.run(&format!("am force-stop {app}")).await?;
         Ok(())
+    }
+
+    /// The message an app shows in an Android dialog, if there's one. `None`
+    /// also if Android can't tell, like when a test tool is connected.
+    pub async fn dialog(&self, app: &str) -> Result<Option<Dialog>> {
+        // That takes two seconds, so first whether there's more than its one window.
+        let windows = self.text("dumpsys window windows").await?;
+        let own = format!(" {app}/");
+        let count = windows
+            .lines()
+            .filter(|l| l.trim_start().starts_with("Window #") && l.contains(&own))
+            .count();
+        if count == 1 {
+            return Ok(None);
+        }
+        let file = format!("{FOLDER}/window.xml");
+        let command = format!("uiautomator dump {file} > /dev/null 2>&1; cat {file}; rm -f {file}");
+        Ok(Dialog::read(&self.text(&command).await?, app))
     }
 
     /// An app's version, or `None` if it isn't installed.

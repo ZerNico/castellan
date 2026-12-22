@@ -3,11 +3,13 @@
 
 mod adb;
 mod device;
+mod dialog;
 mod live;
 mod turn;
 
 pub use adb::{Listed, Server};
 pub use device::Device;
+pub use dialog::Dialog;
 pub use live::{Hand, Move, Unit, Video};
 pub use turn::Turn;
 
@@ -21,6 +23,8 @@ pub enum Error {
     Refused(String),
     /// The device answered something unexpected.
     Odd(String),
+    /// The app shows a message instead of going on.
+    Told(Dialog),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -31,6 +35,7 @@ impl fmt::Display for Error {
             Self::Lost(e) => write!(f, "lost the device: {e}"),
             Self::Refused(why) => write!(f, "adb: {why}"),
             Self::Odd(what) => write!(f, "{what}"),
+            Self::Told(dialog) => write!(f, "{dialog}"),
         }
     }
 }

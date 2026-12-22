@@ -54,7 +54,7 @@ export function botStatus(bot: Bot): string {
     case "resting":
       return "Outside playing times";
     case "waiting":
-      return "Trying again soon";
+      return "Waiting";
     case "playing":
       return bot.doing ? DOING[bot.doing] : "Playing";
   }
