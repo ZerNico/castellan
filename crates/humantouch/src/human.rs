@@ -183,6 +183,15 @@ impl Human {
     }
 
     fn stroke(&mut self, start: f64, a: Point, b: Point, k: f64) -> Touch {
+        let d = &self.profile.drag;
+        let (mu, sigma) = (d.mu, d.sigma);
+        let mu = self.rng.gauss(mu.mean, mu.sd);
+        let sigma = self.normal(sigma, 0.2, 4.0);
+        self.shaped(start, a, b, k, mu, sigma)
+    }
+
+    /// A stroke whose speed over time follows `mu` and `sigma`.
+    fn shaped(&mut self, start: f64, a: Point, b: Point, k: f64, mu: f64, sigma: f64) -> Touch {
         let d = self.profile.drag.clone();
         let length = (a.dist(b) / self.h).max(1e-3);
         let dl = d.duration;
@@ -190,8 +199,6 @@ impl Human {
             ((dl.my + dl.slope * (length.ln() - dl.mx) + self.rng.gauss(0.0, dl.noise)).exp() * k)
                 .clamp(0.06, 3.0);
         let dwell = (self.lognormal(d.dwell) * k).min(0.25);
-        let mu = self.rng.gauss(d.mu.mean, d.mu.sd);
-        let sigma = self.normal(d.sigma, 0.2, 4.0);
         let bow = self.rng.laplace(d.bow.median, d.bow.scale).clamp(-0.5, 0.5);
         // The bend peaks late (where the profile says) and the path leaves the
         // start almost straight: shape s^q (1 - s), scaled to peak at 1.
@@ -239,6 +246,16 @@ impl Human {
         let k = self.step_tempo();
         Gesture {
             fingers: vec![self.stroke(0.0, from, to, k)],
+        }
+    }
+
+    /// A slow drag that gets even slower before it lets go, for lists that
+    /// would roll on. The game goes by the last speed, resting doesn't help.
+    pub fn pull(&mut self, from: Point, to: Point) -> Gesture {
+        let k = self.step_tempo() * self.rng.range(2.0, 2.8);
+        let (mu, sigma) = (self.rng.range(-1.35, -1.15), self.rng.range(0.4, 0.5));
+        Gesture {
+            fingers: vec![self.shaped(0.0, from, to, k, mu, sigma)],
         }
     }
 

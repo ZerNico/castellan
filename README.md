@@ -7,9 +7,9 @@ A Clash of Clans bot that plays through the screen: it reads frames, finds build
 The Python prototype is being replaced by Rust, see `docs/design.md`.
 
 - `crates/game`: what the others share, like frames, the tile grid and buildings.
-- `crates/vision`: from a frame to facts: buildings (`detector`), the tile grid, where troops can't land (`zone`), numbers, buttons (`words`) and troop cards.
+- `crates/vision`: from a frame to facts: buildings (`detector`), the tile grid, where troops can't land (`zone`), numbers, buttons (`words`), troop cards and which unit is on them (`units`).
 - `crates/device`: screenshots, touches and apps on an Android device, through adb.
-- `crates/bot`: plans attacks (`plan`). Also camera tracking and navigation, plus a simulator to test them offline.
+- `crates/bot`: farms (`farm`): searches, plans the attack (`plan`), plays it and comes home. Also camera tracking and navigation, plus a simulator to test them offline.
 - `crates/humantouch`: human-like taps, drags and pinches from a fitted profile.
 - `crates/touchd`: runs on the Android device and plays gestures on its touchscreen. It uses the existing one where it may, and creates one otherwise.
 - `crates/assets`: downloads the game's files and exports the sprites training needs.
@@ -24,6 +24,8 @@ The Python prototype is being replaced by Rust, see `docs/design.md`.
 - `cargo test --workspace`: all Rust tests.
 - `cargo build --release -p touchd --target aarch64-unknown-linux-musl`: `touchd` for ARM devices (`x86_64-unknown-linux-musl` for Intel ones).
 - `cargo run --release -p coc-device --example device -- list`: devices adb knows. With a serial it also takes screenshots and taps.
+- `cargo run --release -p coc-bot --bin farm -- SERIAL 3`: three attacks on a device. Needs `touchd` running on it.
+- `cargo run --release -p coc-bot --example bar -- SERIAL 0 12`: during an attack, reads the army and selects units 0 and 12 without placing any.
 - `cargo run -p coc-bot --bin sim`: simulator runs, replay them in `crates/bot/viewer.html`.
 
 From `training/`, with `uv run`:

@@ -153,11 +153,15 @@ dependencies = [
 name = "coc-bot"
 version = "0.1.0"
 dependencies = [
+ "coc-assets",
+ "coc-device",
  "coc-game",
  "coc-vision",
+ "humantouch",
  "png",
  "serde",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]

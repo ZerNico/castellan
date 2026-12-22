@@ -91,7 +91,7 @@ Pure functions from a frame to facts. Sprites and templates are loaded elsewhere
 | --- | --- | --- |
 | `screens` | which screen, where its buttons are | `screens.py` |
 | `numbers` | loot, counts, percent, timers | `loot.py`, `recording.py` |
-| `cards` | troops, heroes and spells in the bar | `loop.py` |
+| `cards` | troops, heroes and spells in the visible part of the bar | `loop.py` |
 | `detector` | buildings with boxes, through ONNX Runtime | `detect.py` |
 | `grid`, `zone` | tile grid, where troops can land | `zone.py` |
 | `levels` | building levels, how full collectors are | `verify.py`, `data/dev/fill.py` |
@@ -178,6 +178,10 @@ trait Battlefield: Send {
 ```
 
 The real battle implements it first. The simulator follows when attack scripts need it, limited to the same `BattleState`, so a script can't rely on something it won't see in a real battle. Farming doesn't wait for that.
+
+A big army doesn't fit on the bar. Before the first troop is placed, `Bar` drags it to the end and reads every card. It keeps each unit's place and brings it into view before tapping. How far the bar moved is measured by lining up two frames, because it rolls on after a drag. A tap only counts if the card then has the selected one's white frame.
+
+Units get their names from the game's tables, by comparing the card with the game's own picture of each unit. Nothing about single units is written in the code, so new ones only need the assets to be downloaded again.
 
 End conditions are a pure function over the history of `BattleState`, tested against recorded battles.
 

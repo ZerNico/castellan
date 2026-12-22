@@ -1,0 +1,87 @@
+//! Names the units on the bar of a Town Hall 13 army with one of nearly
+//! everything. Skipped without `data/`.
+
+use std::path::Path;
+
+use coc_bot::known;
+use coc_game::Frame;
+use coc_vision::{Lettering, cards};
+
+const BAR: [&str; 30] = [
+    "Electro Dragon",
+    "Balloon",
+    "Barbarian",
+    "Giant",
+    "Wall Breaker",
+    "Archer",
+    "Goblin",
+    "Wizard",
+    "Dragon",
+    "Healer",
+    "PEKKA",
+    "Baby Dragon",
+    "Miner",
+    "Minion",
+    "Valkyrie",
+    "Witch",
+    "Bowler",
+    "Headhunter",
+    "Hog Rider",
+    "Ice Golem",
+    "Stone Slammer",
+    "Royal Champion",
+    "Rage",
+    "Freeze",
+    "Lightning",
+    "Poison",
+    "Earthquake",
+    "Haste",
+    "Skeleton Spell",
+    "Bat Spell",
+];
+
+fn read(path: &Path) -> Frame {
+    let file = std::io::BufReader::new(std::fs::File::open(path).unwrap());
+    let mut reader = png::Decoder::new(file).read_info().unwrap();
+    let mut data = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut data).unwrap();
+    let pixels = data.chunks_exact(info.color_type.samples());
+    let pixels = pixels.flat_map(|p| [p[0], p[1], p[2]]).collect();
+    Frame::new(info.width as usize, info.height as usize, pixels)
+}
+
+#[test]
+fn names_every_unit() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let screens = data.join("screens/bar");
+    if !screens.exists() {
+        eprintln!("skipped: no {}", screens.display());
+        return;
+    }
+    let units = known::units(&data.join("assets")).unwrap();
+    let font = std::fs::read(data.join("assets/font/Supercell-Magic.ttf")).unwrap();
+    let lettering = Lettering::new(font).unwrap();
+    // Each picture and the first unit that's whole in it.
+    let mut files = vec![
+        ("bar-0", 0),
+        ("bar-1", 6),
+        ("bar-2", 11),
+        ("bar-3", 17),
+        ("bar-4", 18),
+    ];
+    files.extend(["selected-1", "selected-2", "selected-3", "selected-4"].map(|f| (f, 18)));
+    for (file, first) in files {
+        let frame = read(&screens.join(format!("{file}.png")));
+        let whole =
+            |c: &cards::Card| c.left > if first == 0 { 0 } else { 30 } && c.left + 86 < frame.width;
+        let found = cards::read(&frame, &lettering).into_iter().filter(whole);
+        let names: Vec<_> = found
+            .map(|card| {
+                units
+                    .name(&frame, &card)
+                    .map_or("?".into(), |n| n.0.to_string())
+            })
+            .collect();
+        assert_eq!(names, BAR[first..first + names.len()], "{file}");
+    }
+}

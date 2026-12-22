@@ -7,15 +7,20 @@
 //! camera, applies the bot's gestures with the game's limits and fling, and
 //! reports what each tap hit.
 
+pub mod bar;
 pub mod bot;
 pub mod camera;
+pub mod farm;
 pub mod frame;
 pub mod geom;
 pub mod gesture;
+pub mod known;
 pub mod layout;
 pub mod plan;
 pub mod rng;
 pub mod run;
+pub mod screen;
 pub mod sim;
+pub mod view;
 pub mod village;
 pub mod vision;

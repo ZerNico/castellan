@@ -11,6 +11,7 @@ publish = false
 [workspace.dependencies]
 ab_glyph = "0.2.33"
 coc-game = { path = "crates/game" }
+coc-assets = { path = "crates/assets" }
 coc-device = { path = "crates/device" }
 coc-vision = { path = "crates/vision" }
 humantouch = { path = "crates/humantouch" }

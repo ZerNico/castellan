@@ -1,0 +1,130 @@
+//! Plays the game on a device: looks until the picture is steady, and taps
+//! what was found on it.
+
+use std::time::{Duration, Instant};
+
+use coc_device::{Device, Error};
+use coc_game::Frame;
+use coc_vision::lettering::UNITS;
+use coc_vision::{Seen, Word, Words};
+use humantouch::{Human, Point, Profile, Rect};
+
+use crate::known::Known;
+use crate::view::View;
+
+/// How often to look while waiting.
+const LOOK: Duration = Duration::from_millis(150);
+
+pub struct Screen {
+    pub device: Device,
+    pub known: Known,
+    words: Words,
+    human: Human,
+    size: (usize, usize),
+}
+
+/// One steady look at the screen.
+pub struct Look {
+    pub view: View,
+    pub words: Vec<Seen>,
+    pub frame: Frame,
+}
+
+impl Screen {
+    pub async fn new(
+        device: Device,
+        known: Known,
+        profile: Profile,
+        seed: u64,
+    ) -> Result<Self, Error> {
+        let frame = device.frame().await?;
+        let words = Words::new(&known.lettering, frame.height);
+        Ok(Self {
+            device,
+            known,
+            words,
+            human: Human::new(profile, frame.height as f64, seed),
+            size: (frame.width, frame.height),
+        })
+    }
+
+    /// The screen's height in pixels.
+    pub fn height(&self) -> f64 {
+        self.size.1 as f64
+    }
+
+    /// How many pixels a unit of the game's screen has.
+    pub fn unit(&self) -> f64 {
+        self.height() / UNITS
+    }
+
+    /// Looks until two pictures in a row show the same view, because screens
+    /// fade in and out. After a while the last one has to do.
+    pub async fn look(&mut self) -> Result<Look, Error> {
+        let start = Instant::now();
+        let mut last = None;
+        loop {
+            let frame = self.device.frame().await?;
+            let words = self.words.find(&frame);
+            let view = View::of(&words);
+            if last == Some(view) || start.elapsed() > Duration::from_secs(3) {
+                return Ok(Look { view, words, frame });
+            }
+            last = Some(view);
+            tokio::time::sleep(LOOK).await;
+        }
+    }
+
+    /// Waits like a person does between two actions, some seconds.
+    pub async fn pause(&mut self, from: f64, to: f64) {
+        let pause = self.human.pause(from, to);
+        tokio::time::sleep(Duration::from_secs_f64(pause)).await;
+    }
+
+    /// Taps somewhere in an area around a place, in parts of the screen's height.
+    pub async fn tap(&mut self, x: f64, y: f64, w: f64, h: f64) -> Result<(), Error> {
+        let (w, h) = (w * self.height(), h * self.height());
+        let area = Rect {
+            x: x - w / 2.0,
+            y: y - h / 2.0,
+            w,
+            h,
+        };
+        let gesture = self.human.tap(area);
+        self.device.play(&gesture).await
+    }
+
+    /// Taps a word that was seen. `false` if it wasn't.
+    pub async fn press(&mut self, look: &Look, word: Word) -> Result<bool, Error> {
+        let Some(seen) = look.words.iter().find(|s| s.word == word && s.lit) else {
+            return Ok(false);
+        };
+        let (x, y) = seen.at;
+        self.tap(x as f64, y as f64, 0.07, 0.03).await?;
+        Ok(true)
+    }
+
+    /// Taps places one after the other, quickly, like for placing troops.
+    pub async fn taps(&mut self, places: &[(f64, f64)]) -> Result<(), Error> {
+        let size = 0.004 * self.height();
+        let place = |&(x, y): &(f64, f64)| Rect::around(Point::new(x, y), size);
+        let areas: Vec<Rect> = places.iter().map(place).collect();
+        let gesture = self.human.taps(&areas);
+        self.device.play(&gesture).await
+    }
+
+    /// Drags slowly, so a list doesn't roll on.
+    pub async fn pull(&mut self, from: Point, to: Point) -> Result<(), Error> {
+        let gesture = self.human.pull(from, to);
+        self.device.play(&gesture).await
+    }
+
+    /// Zooms out as far as the game goes.
+    pub async fn zoom_out(&mut self) -> Result<(), Error> {
+        let center = Point::new(self.size.0 as f64 / 2.0, self.height() * 0.45);
+        let gesture = self.human.pinch(center, 0.4);
+        self.device.play(&gesture).await?;
+        tokio::time::sleep(Duration::from_millis(1200)).await;
+        Ok(())
+    }
+}

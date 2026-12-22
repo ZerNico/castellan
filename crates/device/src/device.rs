@@ -62,10 +62,16 @@ impl Device {
         Ok(!self.text(&format!("pidof {app}")).await?.is_empty())
     }
 
-    /// Starts an app's activity, like `com.example/.Main`.
-    pub async fn start(&self, activity: &str) -> Result<()> {
-        let said = self.text(&format!("am start -n {activity}")).await?;
-        if said.contains("Error") {
+    /// Starts an app the way its icon does.
+    pub async fn start(&self, app: &str) -> Result<()> {
+        let launcher = "cmd package resolve-activity --brief -c android.intent.category.LAUNCHER";
+        let found = self.text(&format!("{launcher} {app}")).await?;
+        let activity = found.lines().last().unwrap_or_default().trim();
+        if !activity.starts_with(&format!("{app}/")) {
+            return Err(Error::Odd(format!("can't start {app}: {found}")));
+        }
+        let said = self.text(&format!("am start -n {activity} 2>&1")).await?;
+        if said.contains("Error") || said.contains("Exception") {
             return Err(Error::Odd(said));
         }
         Ok(())

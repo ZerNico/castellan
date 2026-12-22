@@ -1,0 +1,35 @@
+//! Reads the army on the bar and selects some units, without placing any:
+//!
+//!     bar SERIAL [UNIT NUMBERS]
+
+use std::path::PathBuf;
+use std::time::Instant;
+
+use coc_bot::{bar::Bar, known::Known, screen::Screen};
+use coc_device::{Device, Server};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let serial = args.first().ok_or("bar SERIAL [UNIT NUMBERS]")?;
+    let data = PathBuf::from(std::env::var("COC_DATA").unwrap_or("data".into()));
+    let profile = serde_json::from_slice(&std::fs::read(data.join("touch/profile.json"))?)?;
+    let device = Device::open(Server::new(None), serial).await?;
+    let mut screen = Screen::new(device, Known::load(&data)?, profile, 1).await?;
+    let start = Instant::now();
+    let mut bar = Bar::read(&mut screen).await?;
+    for (i, slot) in bar.slots.iter().enumerate() {
+        println!("{i}: {slot:?}");
+    }
+    println!("read in {} ms", start.elapsed().as_millis());
+    for number in &args[1..] {
+        let slot = bar
+            .slots
+            .get(number.parse::<usize>()?)
+            .cloned()
+            .ok_or("no such unit")?;
+        bar.pick(&mut screen, &slot).await?;
+        println!("selected {number} after {} ms", start.elapsed().as_millis());
+    }
+    Ok(())
+}

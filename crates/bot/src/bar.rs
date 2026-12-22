@@ -1,0 +1,175 @@
+//! The bar with the army during an attack. A big army doesn't fit on the
+//! screen, so the bar is dragged to see and use all of it.
+
+use std::time::{Duration, Instant};
+
+use coc_device::Error;
+use coc_game::Frame;
+use coc_vision::cards::{self, Card, Kind};
+use humantouch::Point;
+
+use crate::screen::Screen;
+
+/// A unit on the bar.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Slot {
+    /// Its name in the game's tables, if its picture is known.
+    pub name: Option<String>,
+    pub kind: Kind,
+    pub count: Option<u32>,
+    /// Its card's left edge when the bar isn't dragged.
+    left: i32,
+}
+
+pub struct Bar {
+    pub slots: Vec<Slot>,
+    /// How far the bar is dragged to the left.
+    pushed: i32,
+    frame: Frame,
+}
+
+impl Bar {
+    /// Reads the whole bar. It has to be at its start.
+    pub async fn read(screen: &mut Screen) -> Result<Self, Error> {
+        let mut bar = Self {
+            slots: Vec::new(),
+            pushed: 0,
+            frame: screen.device.frame().await?,
+        };
+        loop {
+            let width = bar.frame.width as i32;
+            let cards = cards::read(&bar.frame, &screen.known.lettering);
+            bar.add(&cards, screen);
+            // Is there room for another card after the last one? The gaps
+            // between troops, sieges, heroes and spells are wider.
+            let last = cards.last().map_or(0, |card| card.left as i32);
+            let next = last + (1.3 * cards::PITCH * screen.unit()) as i32;
+            let more = next + (cards::WIDTH * screen.unit()) as i32 > width;
+            if !more {
+                return Ok(bar);
+            }
+            match bar.drag(screen, width * 9 / 20).await? {
+                Some(pushed) if pushed < 10 => return Ok(bar),
+                Some(_) => {}
+                None => bar.rewind(screen).await?,
+            }
+        }
+    }
+
+    /// Adds the cards that are whole and weren't seen before.
+    fn add(&mut self, cards: &[Card], screen: &Screen) {
+        let unit = screen.unit();
+        for card in cards {
+            let left = card.left as i32 + self.pushed;
+            let seen = self.slots.last().map_or(i32::MIN, |slot| slot.left);
+            let new = f64::from(left) > f64::from(seen) + 0.5 * cards::PITCH * unit;
+            let whole = card.left as f64 + cards::WIDTH * unit < self.frame.width as f64;
+            if new && whole {
+                let name = screen.known.units.name(&self.frame, card);
+                self.slots.push(Slot {
+                    name: name.map(|(name, _)| name.to_string()),
+                    kind: card.kind,
+                    count: card.count,
+                    left,
+                });
+            }
+        }
+    }
+
+    /// Reads the bar again, from its start.
+    pub async fn again(&mut self, screen: &mut Screen) -> Result<(), Error> {
+        if self.pushed > 0 {
+            self.rewind(screen).await?;
+        }
+        *self = Self::read(screen).await?;
+        Ok(())
+    }
+
+    /// Drags the bar back to its start, where its position is known.
+    async fn rewind(&mut self, screen: &mut Screen) -> Result<(), Error> {
+        let width = self.frame.width as i32;
+        while self.drag(screen, -width).await?.is_none_or(|by| by < -10) {}
+        self.pushed = 0;
+        Ok(())
+    }
+
+    /// Selects a unit, after dragging it into view.
+    pub async fn pick(&mut self, screen: &mut Screen, slot: &Slot) -> Result<(), Error> {
+        let card = (cards::WIDTH * screen.unit()) as i32;
+        let width = self.frame.width as i32;
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(20) {
+            // Tapping a bar that's still rolling would only stop it.
+            while self.follow(screen).await?.abs() > 2 {}
+            let left = slot.left - self.pushed;
+            if left < 0 || left + card > width {
+                if self.drag(screen, left - width / 2).await?.is_none() {
+                    self.rewind(screen).await?;
+                }
+                continue;
+            }
+            let shown = Card {
+                left: left as usize,
+                kind: slot.kind,
+                count: slot.count,
+            };
+            let (x, y, w, h) = shown.area(self.frame.height);
+            screen.tap(x + w / 2.0, y + h / 2.0, 0.06, 0.06).await?;
+            screen.pause(0.2, 0.4).await;
+            self.follow(screen).await?;
+            let left = usize::try_from(slot.left - self.pushed);
+            if left.is_ok_and(|left| cards::selected(&self.frame, left)) {
+                return Ok(());
+            }
+        }
+        Err(Error::Odd("a unit that can't be selected".into()))
+    }
+
+    /// Looks how far the bar moved since the last frame, in pixels.
+    async fn follow(&mut self, screen: &mut Screen) -> Result<i32, Error> {
+        let frame = screen.device.frame().await?;
+        // If too many cards changed to tell, it's because units were placed,
+        // and the bar doesn't move while that happens.
+        let pushed = cards::pushed(&self.frame, &frame).unwrap_or(0);
+        self.pushed += pushed;
+        self.frame = frame;
+        Ok(pushed)
+    }
+
+    /// Drags the bar to the left, or to the right if `by` is negative, but not
+    /// further than one drag goes. How far it really went, in pixels, or `None`
+    /// if it went too fast to follow.
+    async fn drag(&mut self, screen: &mut Screen, by: i32) -> Result<Option<i32>, Error> {
+        let (w, h) = (self.frame.width as f64, self.frame.height as f64);
+        let by = f64::from(by).clamp(-0.45 * w, 0.45 * w);
+        // Very short ones would be taps.
+        let by = if by.abs() < 0.1 * w {
+            0.1 * w * by.signum()
+        } else {
+            by
+        };
+        let y = 0.92 * h;
+        let from = Point::new(w / 2.0 + by / 2.0, y);
+        let to = Point::new(w / 2.0 - by / 2.0, y);
+        screen.pull(from, to).await?;
+        // The touch arrives a little later, and the bar can roll on, or spring
+        // back from its end. Every frame is compared with the one before.
+        let (start, mut all) = (Instant::now(), 0);
+        while start.elapsed() < Duration::from_secs(5) {
+            let frame = screen.device.frame().await?;
+            let pushed = cards::pushed(&self.frame, &frame);
+            self.frame = frame;
+            let Some(pushed) = pushed else {
+                return Ok(None);
+            };
+            self.pushed += pushed;
+            all += pushed;
+            let slow = f64::from(pushed).abs() < 0.004 * w;
+            let late = start.elapsed() > Duration::from_millis(1200);
+            if slow && (late || f64::from(all).abs() > 0.05 * w) {
+                return Ok(Some(all));
+            }
+        }
+        Err(Error::Odd("a bar that doesn't stop".into()))
+    }
+}
