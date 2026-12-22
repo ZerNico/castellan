@@ -5,7 +5,7 @@ import functools
 import json
 import os
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import cv2
@@ -148,7 +148,17 @@ GUARDIAN = {"guardian_house_lvl1": 0.58, "town_hall_lvl18_t1": 1.23}
 
 
 def guardians() -> list[str]:
-    return [k for k in sprites() if k.startswith("model:")]
+    return [k for k in sprites() if k.startswith("model:guardian:")]
+
+
+def shadow(img: Image.Image, x: float, y: float, rng: random.Random) -> None:
+    """The soft dark spot under a figure."""
+    r = TILE * rng.uniform(0.35, 0.55)
+    size = round(r * 3)
+    a = np.hypot(*np.meshgrid(np.linspace(-1.5, 1.5, size), np.linspace(-1.5, 1.5, round(size * RATIO))))
+    dark = np.zeros((*a.shape, 4), np.uint8)
+    dark[..., 3] = 95 * np.clip(1.4 - a, 0, 1)
+    blit(img, Image.fromarray(dark), round(x - size / 2), round(y - size * RATIO / 2))
 
 
 TREES = ("env_square_tree", "env_square_bush", "env_pinetree", "env_pine", "env_small_pine", "env_big_pine", "env_treetrunk", "env_fallen_tree", "env_tree")
@@ -204,7 +214,7 @@ def draw(village: list[Placed], rng: random.Random, scenery: Scenery | None = No
     # Sceneries bring their own patches. The default ones hold several looks,
     # frame 0 is the home village's plain grass.
     for p in buildings:
-        if p.type in ("trap", "banner"):
+        if p.type in ("trap", "banner", "hero"):
             continue
         kind = "obstacle_base" if p.type == "obstacle" else "base"
         name = f"{kind}_{p.size}x{p.size}"
@@ -223,7 +233,7 @@ def draw(village: list[Placed], rng: random.Random, scenery: Scenery | None = No
     for p in sorted(village, key=lambda p: (p.x + p.y + p.size, p.x)):
         if p.type == "Wall":
             name = _wall_piece(p, walls)
-        elif p.type in ("obstacle", "trap", "banner", "ruin"):
+        elif p.type in ("obstacle", "trap", "banner", "ruin", "hero"):
             name = p.export
         else:
             # A random state: fill, aim, loaded or empty, mode or skin.
@@ -231,10 +241,15 @@ def draw(village: list[Placed], rng: random.Random, scenery: Scenery | None = No
             # The crafting platform is rarely empty.
             plain = 0.08 if p.export == PLATFORM else 0.25
             name = options[0] if rng.random() < plain else rng.choice(options)
+        if p.type == "hero":
+            # Heroes in the air have their shadow below them.
+            shadow(img, *to_canvas(p.x, p.y, top), rng)
+            if "fly" in name:
+                p = replace(p, x=p.x - 0.7, y=p.y - 0.7)
         box = put(name, p, rng.choice(full_frames(name)) if name in sprites() else 0)
         if name in GUARDIAN and guardians() and rng.random() < 0.9:
             # Waiting ones look to the lower left.
-            waiting = [k for k in guardians() if k.endswith("idle1_2")]
+            waiting = [k for k in guardians() if k.endswith(":idle1:2")]
             who = rng.choice(waiting if waiting and rng.random() < 0.6 else guardians())
             f = frame(who, 0)
             # They're a little see-through until someone attacks.

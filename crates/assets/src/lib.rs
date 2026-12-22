@@ -186,11 +186,15 @@ impl<'a> Game<'a> {
         self.store.names()
     }
 
+    /// A data table as plain CSV text.
+    pub fn text(&self, path: &str) -> Result<Vec<u8>> {
+        tables::decode(&self.store.read(path)?).map_err(|e| err(format!("{path}: {e}")))
+    }
+
     /// The rows of a data table, to pick what to export. Rows without a name
     /// repeat the blank values of the row above.
     pub fn table(&self, path: &str) -> Result<Vec<Row>> {
-        tables::rows(&tables::decode(&self.store.read(path)?)?)
-            .map_err(|e| err(format!("{path}: {e}")))
+        tables::rows(&self.text(path)?).map_err(|e| err(format!("{path}: {e}")))
     }
 
     /// The names of the clips in a `.sc` file, and what each one is made of.

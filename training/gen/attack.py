@@ -20,7 +20,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from . import hud, layout, render
+from . import hud, layout, models, render
 from .assets import ASSETS, MAP, ROOT, _rows, building_types, characters, decorations, frame, frame_count, sprites, town_hall_counts, traps
 
 LINE = (255, 40, 0)
@@ -179,6 +179,8 @@ def add_decorations(village, rng, n):
     return out
 
 
+HEROES = {"BK_rally_point": "Barbarian King", "AQ_rally_point": "Archer Queen", "MH_rally_point": "Minion Prince",
+          "GW_rally_point": "Grand Warden", "RC_rally_point": "Royal Champion", "DD_rally_point": "Dragon Duke"}
 BANNERS = {"BK_rally_point": 7, "AQ_rally_point": 8, "MH_rally_point": 9, "GW_rally_point": 11, "RC_rally_point": 13, "DD_rally_point": 15}
 
 
@@ -197,6 +199,66 @@ def add_banners(village, th, rng):
                 out.append(layout.Placed("banner", 1, x, y, 2, name, name + "_base"))
                 break
     return out
+
+
+@functools.cache
+def hero_sprites() -> dict[str, dict[str, dict[str, list[str]]]]:
+    """The heroes' sprites by hero, skin and pose, the default skin first."""
+    who = {f.name: f.character for f in models.figures()}
+    out: dict[str, dict[str, dict[str, list[str]]]] = {}
+    for k in sprites():
+        if k.startswith("model:hero:"):
+            skin, pose = k.split(":")[2:4]
+            out.setdefault(who[skin], {}).setdefault(skin, {}).setdefault(pose, []).append(k)
+    return out
+
+
+def add_heroes(banners, rng, asleep: float):
+    """Heroes around their banners. Those being upgraded sleep right there."""
+    out = []
+    for b in banners:
+        skins = hero_sprites().get(HEROES.get(b.export, ""), {})
+        if b.type != "banner" or not skins or rng.random() < 0.25:
+            continue
+        poses = skins[next(iter(skins)) if rng.random() < 0.4 else rng.choice(list(skins))]
+        sleeps = rng.random() < asleep
+        kinds = [p for p in poses if ("sleep" in p) == sleeps and (p != "attack1" or rng.random() < 0.3)]
+        if not kinds:
+            continue
+        a, r = rng.uniform(0, 2 * math.pi), rng.uniform(0.6, 1.2) if sleeps else rng.uniform(0.7, 3.2)
+        x, y = b.x + 1 + r * math.cos(a), b.y + 1 + r * math.sin(a)
+        out.append(layout.Placed("hero", rng.randint(1, 105), min(max(x, 0), MAP), min(max(y, 0), MAP), 0, rng.choice(poses[rng.choice(kinds)]), ""))
+    return out
+
+
+def hero_signs(img: Image.Image, labels, view, origin, scale, h, rng) -> None:
+    """The level over each hero, with a health bar on other people's bases.
+    Sleeping ones have a Z, and at home the time left."""
+    d = ImageDraw.Draw(img, "RGBA")
+    k = ui_scale(scale, h)
+    font = ImageFont.truetype(str(hud.FONTS["magic"]), max(6, 11 * k))
+    for lb in labels:
+        if lb.type != "hero":
+            continue
+        x, y = ((lb.box[0] + lb.box[2]) / 2 - origin[0]) * scale, (lb.box[1] - origin[1]) * scale - 9 * k
+        if "sleep" in lb.sprite:
+            z = frame(rng.choice(["sleep_zzz", "sleep_zzz_2", "sleep_zzz_3"]), 20)
+            z = z.resize((max(3, round(16 * k)), max(3, round(16 * k * z.height / z.width))), Image.LANCZOS)
+            img.paste(z, (int(x - 14 * k), int(y)), z)
+            if view == "home" and rng.random() < 0.8:
+                bar = overlay("building_progress_bar")
+                bar = bar.resize((max(4, round(62 * k)), max(3, round(62 * k * bar.height / bar.width))), Image.LANCZOS)
+                img.paste(bar, (int(x - bar.width / 2), int(y - bar.height)), bar)
+            continue
+        if rng.random() < 0.1:
+            continue
+        w = d.textlength(str(lb.level), font=font) / 2 + 3 * k
+        if view != "home":
+            full = 1 if view == "scout" else rng.uniform(0.2, 1)
+            d.rectangle((x + w, y - 3 * k, x + w + 40 * k, y + 3 * k), fill=(35, 25, 45, 210))
+            d.rectangle((x + w, y - 2 * k, x + w + 40 * k * full, y + 2 * k), fill=(140, 60, 200, 255))
+        d.rounded_rectangle((x - w, y - 7 * k, x + w, y + 7 * k), 3 * k, fill=(40, 35, 45, 235))
+        d.text((x, y), str(lb.level), font=font, anchor="mm", fill=(255, 255, 255), stroke_width=1, stroke_fill=(20, 20, 20))
 
 
 def destroy(village, rng):
@@ -394,6 +456,7 @@ def sample(i: int, seed: int, high: bool = False) -> tuple[Image.Image, dict]:
         obs += add_traps(village + obs, rng, rng.randrange(3, 30))
     if rng.random() < 0.6:
         obs += add_decorations(village + obs, rng, rng.randrange(2, 25))
+    obs += add_heroes(obs, rng, {"home": 0.3, "scout": 0.15, "battle": 0.1}[view])
     w, h = rng.choice([(1280, 720), (1280, 720), (1600, 720), (1520, 720)])
     # Scouting shows the base zoomed out; at home the player zooms anywhere.
     scale = (rng.uniform(0.38, 0.72) if base else rng.uniform(0.32, 1.4)) * h / 720
@@ -423,6 +486,7 @@ def sample(i: int, seed: int, high: bool = False) -> tuple[Image.Image, dict]:
         overlays(img, labels, village, (cx - w / 2 / scale, cy - h / 2 / scale), scale, h, rng)
     if view == "battle":
         health_bars(img, labels, (cx - w / 2 / scale, cy - h / 2 / scale), scale, h, rng)
+    hero_signs(img, labels, view, (cx - w / 2 / scale, cy - h / 2 / scale), scale, h, rng)
     clan_signs(img, labels, (cx - w / 2 / scale, cy - h / 2 / scale), scale, h, rng)
     if view == "scout" and rng.random() < 0.15:
         img = haze(img, rng)

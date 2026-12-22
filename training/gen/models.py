@@ -1,5 +1,5 @@
 """Draws the game's 3D figures as sprites: the Guardians, which stand on their
-building or on the Town Hall.
+building or on the Town Hall, and the heroes with some of their skins.
 
 The models are glTF files whose JSON part is a FlatBuffers table instead (chunk
 "FLA2"), with vertices and bones described in Supercell's own extension.
@@ -7,10 +7,13 @@ The models are glTF files whose JSON part is a FlatBuffers table instead (chunk
     python -m gen.models        # writes data/assets/models/manifest.json and the sprites
 """
 
+import csv
 import functools
 import json
 import math
+import re
 import struct
+from dataclasses import dataclass
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -19,17 +22,65 @@ import numpy as np
 from flatbuffers import flexbuffers
 from PIL import Image
 
-from .assets import ASSETS, RATIO, TILE
+from .assets import ASSETS, RATIO, TILE, _rows
 
 FOLDER = ASSETS / "models"
-FIGURES = ("guardianlogger", "guardianmelee", "guardianranged")
-POSES = ("idle1", "attack1", "attack2", "jump1", "stunned1", "walk1")
+GUARDIANS = ("Longshot", "Smasher", "Guardian Logger")
+HEROES = ("Barbarian King", "Archer Queen", "Grand Warden", "Royal Champion", "Minion Prince", "Dragon Duke")
+GUARDIAN_POSES = ("idle1", "attack1", "attack2", "jump1", "stunned1", "walk1")
+HERO_POSES = ("idle1", "walk1", "fly1", "sleep1", "attack1", "fly_idle1", "fly_sleep1")
 TURNS = 16
 # Tiles per model unit, fitted to real screenshots.
-UNIT = 0.09
+GUARDIAN_UNIT, HERO_UNIT = 0.09, 0.07
 EXT = "SC_odin_format"
 # Fields of glTF objects, numbered by name in alphabetical order.
 ACCESSORS, VIEWS, ROOT_EXT, MESHES, NODES, SKINS = 0, 3, 6, 12, 13, 17
+
+
+@dataclass
+class Figure:
+    name: str
+    character: str
+    shape: Path
+    # Texture maps by kind: a color, m material, n bumps, e light.
+    maps: dict[str, Path]
+    poses: dict[str, Path]
+
+
+def _file(path: str) -> Path | None:
+    """Where the extractor puts a game file."""
+    file = FOLDER / Path(path).name.replace(".sctx", ".png")
+    return file if path and file.exists() else None
+
+
+def figures() -> list[Figure]:
+    """Every skin of the Guardians and heroes whose files are there."""
+    animations: dict[str, list[str]] = {}
+    current: list[str] = []
+    for row in csv.reader(open(ASSETS / "tables/csv/animations.csv", encoding="utf-8")):
+        if row[0]:
+            current = animations.setdefault(row[0], [])
+        current += [v for v in row if v.endswith(".glb")]
+    out = []
+    for r in _rows("skins"):
+        character = r["Character"]
+        if character not in GUARDIANS + HEROES or r["Name"] in {f.name for f in out}:
+            continue
+        maps = {k: f for k, column in (("a", "Texture"), ("m", "MaterialMap"), ("n", "NormalMap"), ("e", "EmissionMap")) if (f := _file(r[column]))}
+        poses = {}
+        if character in GUARDIANS:
+            stem = Path(r["Geometry"]).name.removesuffix("_geo.glb")
+            poses = {p: f for p in GUARDIAN_POSES if (f := _file(f"{stem}_{p}.glb"))}
+        paths = animations.get(r["Animation"], []) if character in HEROES else []
+        # The Grand Warden hovers in air mode.
+        for path in paths + [p.replace("_ig_", "_ig_fly_") for p in paths if "_ig_" in p]:
+            p = re.search(r"_((?:fly_)?[a-z]+1)(?:_dl_opt)?\.glb$", path)
+            if p and p[1] in HERO_POSES and "_rage_" not in path and p[1] not in poses and (f := _file(path)):
+                poses[p[1]] = f
+        model = _file(r["Geometry"])
+        if model and "a" in maps and poses:
+            out.append(Figure(r["Name"], character, model, maps, poses))
+    return out
 
 
 class Table:
@@ -136,8 +187,10 @@ def shape(path: Path, bones: dict[str, np.ndarray]) -> tuple[tuple, np.ndarray]:
     w = np.stack([(packed >> 21) / 2047 / 2, (packed >> 10 & 2047) / 2047 / 2, (packed & 1023) / 1023 / 4], 1)
     w = np.c_[1 - w.sum(1), w]
     mix = np.einsum("nk,nkij->nij", w, move[a[:, 12:16]])
-    normal, tangent = b[:, :4].copy().view("i1") / 127, b[:, 4:8].copy().view("i1") / 127
-    uv = b[:, 8:12].copy().view("<i2") / 32767
+    part = {v["name"]: b[:, v["offset"] : v["offset"] + 4].copy() for v in second["attributes"]}
+    normal, uv = part["a_normal"].view("i1") / 127, part["a_uv0"].view("<i2") / 32767
+    # Without tangents there are no bumps to turn.
+    tangent = part["a_tangent"].view("i1") / 127 if "a_tangent" in part else np.tile([1.0, 0, 0, 1], (n, 1))
     # Corners are the only 16 bit numbers.
     corners = [m.numbers(i, "<u2", c.value(3, "I")) for i, c in enumerate(m.accessors) if c.value(2, "H") == 5123]
     turn = mix[:, :3, :3]
@@ -146,11 +199,15 @@ def shape(path: Path, bones: dict[str, np.ndarray]) -> tuple[tuple, np.ndarray]:
     return vertices, np.concatenate(corners).reshape(-1, 3)
 
 
-def textures(figure: str) -> dict[str, np.ndarray]:
+# What a figure without a material or bump map gets: nothing hidden, rough, no metal, flat.
+PLAIN = {"a": (1, 1, 1, 1), "m": (1, 0.8, 0, 0), "n": (0.5, 0.5, 0.5, 0.5), "e": (0, 0, 0, 1)}
+
+
+def textures(figure: Figure) -> dict[str, np.ndarray]:
     """The figure's texture maps as RGBA from 0 to 1."""
-    out = {}
-    for k in "amne":
-        im = cv2.imread(str(FOLDER / f"{figure}_default_{k}.png"), cv2.IMREAD_UNCHANGED)
+    out = {k: np.full((1, 1, 4), v, np.float32) for k, v in PLAIN.items()}
+    for k, file in figure.maps.items():
+        im = cv2.imread(str(file), cv2.IMREAD_UNCHANGED)
         out[k] = cv2.cvtColor(im, cv2.COLOR_BGRA2RGBA).astype(np.float32) / 255
     return out
 
@@ -255,25 +312,24 @@ def draw(vertices, corners: np.ndarray, maps: dict, turn: float, scale: float, s
     return (small.clip(0, 1) * 255).round().astype(np.uint8), feet
 
 
-def _export(job: tuple[str, str]) -> list[dict]:
-    figure, action = job
-    file = FOLDER / f"{figure}_default_{action}.glb"
-    if not file.exists():
-        return []
-    vertices, corners = shape(FOLDER / f"{figure}_default_geo.glb", pose(file))
+def _export(figure: Figure) -> list[dict]:
     maps = textures(figure)
+    guardian = figure.character in GUARDIANS
     out = []
-    for i in range(TURNS):
-        im, (x, y) = draw(vertices, corners, maps, 2 * math.pi * i / TURNS, UNIT * TILE)
-        name = f"{figure}_{action}_{i}"
-        Image.fromarray(im).save(FOLDER / f"sprite_{name}.png")
-        out.append({"name": name, "file": f"sprite_{name}.png", "frames": 1, "origin_x": round(x), "origin_y": round(y)})
+    for action, file in figure.poses.items():
+        vertices, corners = shape(figure.shape, pose(file))
+        for i in range(0, TURNS, 1 if guardian else 2):
+            im, (x, y) = draw(vertices, corners, maps, 2 * math.pi * i / TURNS, (GUARDIAN_UNIT if guardian else HERO_UNIT) * TILE)
+            name = f"{'guardian' if guardian else 'hero'}:{figure.name}:{action}:{i}"
+            path = "sprite_" + name.replace(":", "_") + ".png"
+            Image.fromarray(im).save(FOLDER / path)
+            out.append({"name": name, "file": path, "frames": 1, "origin_x": round(x), "origin_y": round(y)})
     return out
 
 
 def main():
     with Pool(8) as pool:
-        exports = sum(pool.map(_export, [(f, p) for f in FIGURES for p in POSES], chunksize=1), [])
+        exports = sum(pool.imap(_export, figures()), [])
     (FOLDER / "manifest.json").write_text(json.dumps({"exports": exports}, indent=1))
     print(len(exports), "sprites")
 

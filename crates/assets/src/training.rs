@@ -1,7 +1,8 @@
 //! What the training generator needs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
+use crate::tables::Row;
 use crate::{Clips, Game, Part, Pose, Rect, Result, Selection, Set};
 
 const CHARACTERS: [&str; 31] = [
@@ -108,25 +109,97 @@ pub fn selection(game: &Game) -> Result<Selection> {
         ]
         .map(|(from, to)| (from.into(), to.into()))
         .into_iter()
-        .chain(models(game))
+        .chain(models(game)?)
         .collect(),
         sets,
     })
 }
 
-/// The Guardians, which are 3D: shape, poses, textures and the game's light.
-fn models(game: &Game) -> Vec<(String, String)> {
-    let light = ["sc3d/env_game.png", "sc3d/irradiance_game.png"];
-    game.files()
-        .filter(|f| {
-            let figure = f.starts_with("sc3d/guardian") && !f.contains(".loda");
-            figure || light.contains(f)
-        })
+const HEROES: [&str; 6] = [
+    "Barbarian King",
+    "Archer Queen",
+    "Grand Warden",
+    "Royal Champion",
+    "Minion Prince",
+    "Dragon Duke",
+];
+/// Skins per hero, the default one included. The game has up to 90.
+const SKINS: usize = 12;
+
+/// The Guardians and heroes, which are 3D: shape, poses, textures and the game's light.
+fn models(game: &Game) -> Result<Vec<(String, String)>> {
+    let all: BTreeSet<&str> = game.files().collect();
+    let mut files: BTreeSet<String> = all
+        .iter()
+        .filter(|f| f.starts_with("sc3d/guardian") && !f.contains(".loda"))
+        .map(|f| f.to_string())
+        .collect();
+    files.extend(["env_game", "irradiance_game"].map(|f| format!("sc3d/{f}.png")));
+
+    let animations = animations(&game.text("csv/animations.csv")?)?;
+    let skins = game.table("logic/skins.csv")?;
+    for hero in HEROES {
+        let (default, other): (Vec<&Row>, Vec<&Row>) = skins
+            .iter()
+            .filter(|r| r.get("Character").is_some_and(|c| c == hero))
+            .partition(|r| r.get("IsDefaultSkin").is_some_and(|v| v == "TRUE"));
+        // Spread over all years, because newer skins look different.
+        let step = other.len().div_ceil(SKINS - 1).max(1);
+        for skin in default
+            .into_iter()
+            .take(1)
+            .chain(other.into_iter().step_by(step))
+        {
+            let columns = [
+                "Geometry",
+                "Texture",
+                "NormalMap",
+                "MaterialMap",
+                "EmissionMap",
+            ];
+            files.extend(columns.iter().filter_map(|c| skin.get(*c).cloned()));
+            let poses = skin.get("Animation").and_then(|a| animations.get(a));
+            for path in poses.into_iter().flatten() {
+                if ["_idle1", "_walk1", "_fly1", "_sleep1", "_attack1"]
+                    .iter()
+                    .any(|p| path.contains(p))
+                {
+                    files.insert(path.clone());
+                    // The Grand Warden hovers in air mode.
+                    files.insert(path.replace("_ig_", "_ig_fly_"));
+                }
+            }
+        }
+    }
+    Ok(files
+        .into_iter()
+        .filter(|f| all.contains(f.as_str()))
         .map(|f| {
             let to = f.replace("sc3d/", "models/").replace(".sctx", ".png");
-            (f.into(), to)
+            (f, to)
         })
-        .collect()
+        .collect())
+}
+
+/// The pose files of every animation. Its table has no column names.
+fn animations(text: &[u8]) -> Result<BTreeMap<String, Vec<String>>> {
+    let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut name = String::new();
+    let mut reader = csv::ReaderBuilder::new()
+        .has_headers(false)
+        .flexible(true)
+        .from_reader(text);
+    for record in reader.records() {
+        let record = record?;
+        if let Some(new) = record.get(0).filter(|v| !v.is_empty()) {
+            name = new.into();
+        }
+        let files = record.iter().filter(|v| v.ends_with(".glb"));
+        out.entry(name.clone())
+            .or_default()
+            .extend(files.map(String::from));
+    }
+    Ok(out)
 }
 
 fn set(dir: &str, parts: Vec<Part>, frames: usize) -> Set {
