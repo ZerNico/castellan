@@ -1,7 +1,6 @@
 //! Plays one device: opens it, and then collects, upgrades and attacks in turn.
 
 use std::collections::HashMap;
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 use coc_device::{Device, Server};
@@ -11,7 +10,7 @@ use coc_vision::upgrades::List;
 use crate::config::Config;
 use crate::farm::Farm;
 use crate::home::GAME;
-use crate::known::Known;
+use crate::known::{Folders, Known};
 use crate::report::{Doing, Report};
 use crate::rng::Rng;
 use crate::screen::Screen;
@@ -30,16 +29,14 @@ pub struct Player {
 }
 
 impl Player {
-    /// Everything it needs is under `data`: what the asset extractor made, the
-    /// detector, a touch profile, and `touchd` by processor.
     pub async fn open(
         server: Server,
         serial: &str,
-        data: &Path,
+        folders: &Folders,
         report: Report,
     ) -> Result<Self, Error> {
         let device = Device::open(server, serial).await?;
-        prepare_touch(&device, data).await?;
+        prepare_touch(&device, folders).await?;
         let closed = !device.is_running(GAME).await?;
         if closed {
             device.start(GAME).await?;
@@ -52,8 +49,8 @@ impl Player {
             }
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
-        let known = Known::load(data, device.frame().await?.height)?;
-        let profile = serde_json::from_slice(&std::fs::read(data.join("touch/profile.json"))?)?;
+        let known = Known::load(folders, device.frame().await?.height)?;
+        let profile = folders.touch_profile()?;
         let seed = std::time::UNIX_EPOCH.elapsed()?.as_nanos() as u64;
         let mut screen = Screen::new(device, known, profile, seed, report).await?;
         if closed {
@@ -150,8 +147,9 @@ impl Player {
 }
 
 /// Makes sure the touch daemon runs on a device.
-pub async fn prepare_touch(device: &Device, data: &Path) -> Result<(), Error> {
-    let touchd = data.join("touchd").join(device.processor().await?);
+pub async fn prepare_touch(device: &Device, folders: &Folders) -> Result<(), Error> {
+    let touchd = format!("touchd-{}", device.processor().await?);
+    let touchd = folders.bundle.join(touchd);
     let touchd = std::fs::read(&touchd).map_err(|e| format!("{}: {e}", touchd.display()))?;
     device.prepare_touch(&touchd).await?;
     Ok(())

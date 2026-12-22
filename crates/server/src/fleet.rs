@@ -1,12 +1,12 @@
 //! The devices, and the bots that play on them.
 
 use std::collections::{BTreeMap, VecDeque};
-use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use chrono::Timelike;
 use coc_bot::check::{Checked, check};
+use coc_bot::known::Folders;
 use coc_bot::player::{self, Player};
 use coc_bot::recovery::{self, Recovery};
 use coc_bot::report::Event as Report;
@@ -27,7 +27,7 @@ const RETRY: Duration = Duration::from_secs(15);
 
 pub struct Fleet {
     adb: Adb,
-    data: PathBuf,
+    folders: Folders,
     store: Arc<Store>,
     shared: Arc<Shared>,
 }
@@ -48,7 +48,7 @@ struct Entry {
 }
 
 impl Fleet {
-    pub fn new(adb: Adb, data: PathBuf, store: Arc<Store>, history: Arc<History>) -> Self {
+    pub fn new(adb: Adb, folders: Folders, store: Arc<Store>, history: Arc<History>) -> Self {
         let shared = Shared {
             bots: Mutex::default(),
             events: broadcast::Sender::new(256),
@@ -56,7 +56,7 @@ impl Fleet {
         };
         Self {
             adb,
-            data,
+            folders,
             store,
             shared: Arc::new(shared),
         }
@@ -70,7 +70,7 @@ impl Fleet {
     pub async fn device(&self, serial: &str) -> Result<Device, coc_device::Error> {
         let device = Device::open(self.adb.clone(), serial).await?;
         // Without it there's still a picture.
-        if let Err(e) = player::prepare_touch(&device, &self.data).await {
+        if let Err(e) = player::prepare_touch(&device, &self.folders).await {
             self.note(serial, format!("No touches: {e}"));
         }
         Ok(device)
@@ -105,7 +105,7 @@ impl Fleet {
             return;
         };
         let (shared, serial) = (self.shared.clone(), serial.to_string());
-        let (adb, data, store) = (self.adb.clone(), self.data.clone(), self.store.clone());
+        let (adb, folders, store) = (self.adb.clone(), self.folders.clone(), self.store.clone());
         let runtime = tokio::runtime::Handle::current();
         // It has a thread of its own, because it calculates a lot in between.
         std::thread::spawn(move || {
@@ -113,7 +113,7 @@ impl Fleet {
             runtime.block_on(async {
                 tokio::select! {
                     () = stop.notified() => {}
-                    () = keep_playing(adb, &serial, &data, &store, &shared) => {}
+                    () = keep_playing(adb, &serial, &folders, &store, &shared) => {}
                 }
             });
         });
@@ -128,7 +128,7 @@ impl Fleet {
         let _stopped = Stopped(self.shared.clone(), serial.into());
         let find = async {
             let report = reporter(&self.shared, serial);
-            let mut player = Player::open(self.adb.clone(), serial, &self.data, report).await?;
+            let mut player = Player::open(self.adb.clone(), serial, &self.folders, report).await?;
             player.accounts().await
         };
         let pictures = tokio::select! {
@@ -147,7 +147,7 @@ impl Fleet {
         let report = reporter(&self.shared, serial);
         tokio::select! {
             () = stop.notified() => Some(Vec::new()),
-            checked = check(self.adb.clone(), serial, &self.data, report) => Some(checked),
+            checked = check(self.adb.clone(), serial, &self.folders, report) => Some(checked),
         }
     }
 
@@ -264,9 +264,15 @@ fn reporter(shared: &Arc<Shared>, serial: &str) -> Box<dyn Fn(Report) + Send> {
 struct Over(String);
 
 /// Plays until it's dropped or it's over, and tries again if something goes wrong.
-async fn keep_playing(adb: Adb, serial: &str, data: &Path, store: &Store, shared: &Arc<Shared>) {
+async fn keep_playing(
+    adb: Adb,
+    serial: &str,
+    folders: &Folders,
+    store: &Store,
+    shared: &Arc<Shared>,
+) {
     loop {
-        let problem = match play(adb.clone(), serial, data, store, shared).await {
+        let problem = match play(adb.clone(), serial, folders, store, shared).await {
             Ok(Over(problem)) => {
                 shared.log(serial, format!("Stopping: {problem}"));
                 shared.change(serial, |entry| entry.bot.problem = Some(problem));
@@ -288,11 +294,11 @@ async fn keep_playing(adb: Adb, serial: &str, data: &Path, store: &Store, shared
 async fn play(
     adb: Adb,
     serial: &str,
-    data: &Path,
+    folders: &Folders,
     store: &Store,
     shared: &Arc<Shared>,
 ) -> Result<Over, Error> {
-    let mut player = Player::open(adb, serial, data, reporter(shared, serial)).await?;
+    let mut player = Player::open(adb, serial, folders, reporter(shared, serial)).await?;
     // Whose turn it is and since when. It isn't known which village is open.
     let mut turn: Option<(String, Instant)> = None;
     let mut opened = Instant::now();

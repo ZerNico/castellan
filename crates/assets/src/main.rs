@@ -4,10 +4,11 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use coc_assets::{Config, Error, Game, Progress, Result, Selection, training};
+use coc_assets::{Config, Error, Game, Progress, Result, Selection, playing, training};
 
 const USAGE: &str = "\
 Usage: coc-assets setup [options]          download and export everything training needs
+       coc-assets play [options]           only what the bot needs to play
        coc-assets export SET... [options]  only these sets or groups of sets
        coc-assets sets [options]           list the sets
        coc-assets clips FILE [CLIP...]     list a .sc file's clips, or what some are made of
@@ -64,7 +65,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args> {
     }
     config.cache = cache.unwrap_or(config.cache);
     match (command.as_str(), sets.is_empty()) {
-        ("setup" | "sets", true) | ("export" | "clips", false) => Ok(Args {
+        ("setup" | "sets" | "play", true) | ("export" | "clips", false) => Ok(Args {
             command,
             sets,
             frames,
@@ -135,6 +136,9 @@ fn show(progress: Progress) {
 fn run() -> Result<()> {
     let args = parse(std::env::args().skip(1))?;
     let start = Instant::now();
+    if args.command == "play" {
+        return playing::prepare(&args.config.out, &show);
+    }
     let game = Game::open(&args.config, &show)?;
     if args.command == "clips" {
         for (name, tree) in game.clips(&args.sets[0])? {

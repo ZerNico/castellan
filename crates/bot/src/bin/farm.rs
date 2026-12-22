@@ -7,7 +7,7 @@
 
 use std::path::PathBuf;
 
-use coc_bot::{config::Config, player::Player, report::Event};
+use coc_bot::{config::Config, known::Folders, player::Player, report::Event};
 use coc_device::Server;
 
 #[tokio::main]
@@ -20,11 +20,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         None => Config::default(),
     };
     let data = PathBuf::from(std::env::var("COC_DATA").unwrap_or("data".into()));
+    let folders = Folders::within(&data);
     let report = Box::new(|event| match event {
         Event::Log(line) => println!("{line}"),
         other => println!("{other:?}"),
     });
-    let mut player = Player::open(Server::new(None), serial, &data, report).await?;
+    let mut player = Player::open(Server::new(None), serial, &folders, report).await?;
     for _ in 0..attacks {
         player.chores(&config).await?;
         player.builder(&config, "").await?;

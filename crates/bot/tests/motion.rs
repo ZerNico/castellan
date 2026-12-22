@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use coc_bot::known::Known;
+use coc_bot::known::{Folders, Known};
 use coc_game::Frame;
 use coc_vision::{base, motion::Before};
 
@@ -27,7 +27,7 @@ fn finds_units_and_what_still_stands() {
     }
     let open = |name: &str| read(&folder.join(format!("{name}.png")));
     let calm: Vec<Frame> = (0..6).map(|i| open(&format!("calm-{i}"))).collect();
-    let mut known = Known::load(&data, 720).unwrap();
+    let mut known = Known::load(&Folders::within(&data), 720).unwrap();
     let found = known.detector.find(&calm[0], 0.5, 0.6).unwrap();
     let base = base::read(&calm[0], &found, &known.kinds).unwrap();
     let before = Before::new(calm, &base.hud).unwrap();

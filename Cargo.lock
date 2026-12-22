@@ -294,6 +294,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "coc-assets",
  "coc-bot",
  "coc-device",
  "coc-game",
@@ -307,6 +308,7 @@ dependencies = [
  "sha2",
  "tokio",
  "tokio-stream",
+ "tower",
  "ureq",
  "utoipa",
  "utoipa-axum",

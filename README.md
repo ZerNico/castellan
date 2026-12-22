@@ -21,6 +21,7 @@ A Clash of Clans bot that plays through the screen: it reads frames, finds build
 ## Commands
 
 - `pnpm dev`: the server and the UI with live reload. `pnpm build` makes one program of both, `target/release/coc-server`, which serves http://127.0.0.1:7450. To use it from a phone, set `COC_BIND=0.0.0.0:7450` and `COC_PASSWORD`. Without a password it only answers this computer.
+- `COC_RECORD=folder`: the server also saves every attack there, see `crates/bot/src/record.rs`.
 - `pnpm check`: everything that must pass before committing.
 - `cargo test --workspace`: all Rust tests.
 - `cargo build --release -p touchd --target aarch64-unknown-linux-musl`: `touchd` for ARM devices (`x86_64-unknown-linux-musl` for Intel ones).

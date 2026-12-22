@@ -12,8 +12,35 @@ use coc_vision::looks::{Look, Looks};
 use coc_vision::obstacles::Ordinary;
 use coc_vision::upgrades::List;
 use coc_vision::{Bubbles, Detector, Image, Kind, Lettering, Picture, Resource, Units, cards};
+use humantouch::Profile;
 
 use crate::order::{Group, Troop};
+
+/// Where files are.
+#[derive(Clone, Debug)]
+pub struct Folders {
+    /// What the asset exporter made of the game's files.
+    pub assets: PathBuf,
+    /// What comes with the bot: the detector and its classes, a touch profile, and
+    /// `touchd` for every kind of processor.
+    pub bundle: PathBuf,
+}
+
+impl Folders {
+    /// Both in one folder.
+    pub fn within(data: &Path) -> Self {
+        Self {
+            assets: data.join("assets"),
+            bundle: data.join("bundle"),
+        }
+    }
+
+    pub fn touch_profile(&self) -> Result<Profile, Error> {
+        let file = self.bundle.join("touch.json");
+        let text = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+        Ok(serde_json::from_slice(&text)?)
+    }
+}
 
 pub struct Known {
     pub lettering: Lettering,
@@ -40,12 +67,12 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 
 impl Known {
     /// Loads everything from the data folder, for screens of one height.
-    pub fn load(data: &Path, height: usize) -> Result<Self, Error> {
-        let assets = data.join("assets");
-        let detector = data.join("models/detector.onnx");
-        let classes = data.join("dataset/attack_coco/classes.json");
+    pub fn load(folders: &Folders, height: usize) -> Result<Self, Error> {
+        let assets = &folders.assets;
+        let detector = folders.bundle.join("detector.onnx");
+        let classes = folders.bundle.join("classes.json");
         let font = std::fs::read(assets.join("font/Supercell-Magic.ttf"))?;
-        let rows = table(&assets, "buildings")?;
+        let rows = table(assets, "buildings")?;
         let mut sizes: HashMap<&str, i32> = HashMap::new();
         let mut reach = HashMap::new();
         for row in &rows {
@@ -70,16 +97,16 @@ impl Known {
         };
         Ok(Self {
             lettering: Lettering::new(font)?,
-            units: units(&assets)?,
-            groups: groups(&assets)?,
-            bubbles: bubbles(&assets, height)?,
-            obstacles: obstacles(&assets)?,
-            buildings: upgrades(&assets, List::Buildings)?,
-            army: upgrades(&assets, List::Army)?,
-            builder_buildings: upgrades(&assets, List::BuilderBuildings)?,
-            builder_army: upgrades(&assets, List::BuilderArmy)?,
-            collectors: collectors(&assets)?,
-            halls: halls(&assets)?,
+            units: units(assets)?,
+            groups: groups(assets)?,
+            bubbles: bubbles(assets, height)?,
+            obstacles: obstacles(assets)?,
+            buildings: upgrades(assets, List::Buildings)?,
+            army: upgrades(assets, List::Army)?,
+            builder_buildings: upgrades(assets, List::BuilderBuildings)?,
+            builder_army: upgrades(assets, List::BuilderArmy)?,
+            collectors: collectors(assets)?,
+            halls: halls(assets)?,
             detector: Detector::open(&detector)?,
             kinds: names.into_iter().map(kind).collect::<Result<_, _>>()?,
             reach,
