@@ -1,14 +1,16 @@
-// Units that are placed before all others.
+// A list of units in an order, like those that are placed before all others.
 
 import type { Unit } from "../generated";
 import { AddName, RemoveButton } from "../ui/controls";
 import { Sortable } from "../ui/sortable";
 
 export function FirstUnits({
+  label: title = "Place first",
   first,
   units,
   onChange,
 }: {
+  label?: string;
   first: string[];
   units: Unit[];
   onChange: (first: string[]) => void;
@@ -17,7 +19,7 @@ export function FirstUnits({
   return (
     <>
       <Sortable
-        label="Place first"
+        label={title}
         value={first}
         name={label}
         onChange={onChange}
@@ -36,13 +38,15 @@ export function FirstUnits({
           </>
         )}
       />
-      <AddName
-        label="Add a unit"
-        options={units
-          .filter(({ name }) => !first.includes(name))
-          .map(({ name, label: text }) => ({ value: name, label: text }))}
-        onAdd={(unit) => onChange([...first, unit])}
-      />
+      {units.length > 0 && (
+        <AddName
+          label="Add a unit"
+          options={units
+            .filter(({ name }) => !first.includes(name))
+            .map(({ name, label: text }) => ({ value: name, label: text }))}
+          onAdd={(unit) => onChange([...first, unit])}
+        />
+      )}
     </>
   );
 }

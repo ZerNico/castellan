@@ -2,14 +2,18 @@
 //! Everything goes through adb.
 
 mod adb;
+mod awake;
 mod device;
 mod dialog;
+mod emulators;
 mod live;
 mod turn;
 
 pub use adb::{Listed, Server, program};
+pub use awake::NoSleep;
 pub use device::{Awake, Device};
 pub use dialog::Dialog;
+pub use emulators::{Emulator, emulators};
 pub use live::{Hand, Move, Unit, Video};
 pub use turn::Turn;
 

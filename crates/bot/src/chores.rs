@@ -12,6 +12,8 @@ use crate::view::View;
 
 /// How many things to tap in one go when looking for obstacles.
 const THINGS: usize = 6;
+/// A bubble floats, so it can be this far from where it was, in screen heights.
+const NEAR: f64 = 0.02;
 /// How long a window may take to open.
 const OPENS: Duration = Duration::from_secs(5);
 /// How many free gifts to take in one go. There's rarely more than one.
@@ -44,26 +46,39 @@ impl Screen {
     }
 
     /// Taps every bubble over a mine, collector or drill that isn't red, and
-    /// empties the loot cart. How many bubbles.
+    /// empties the loot cart. How many it tapped.
     pub async fn collect(&mut self) -> Result<usize, Error> {
         self.doing(Doing::Collecting);
         self.home().await?;
         self.zoom_out().await?;
         let frame = self.device.frame().await?;
-        let mut found = self.known.bubbles.find(&frame);
-        found.retain(|bubble| !bubble.full);
-        for bubble in &found {
+        let mut left = self.known.bubbles.find(&frame);
+        left.retain(|bubble| !bubble.full);
+        let mut count = 0;
+        // One tap can empty several, and what's below the others would be tapped instead.
+        while let Some(bubble) = left.pop() {
             let (x, y) = bubble.at;
             self.tap(x as f64, y as f64, 0.03, 0.03).await?;
-            self.pause(0.2, 0.7).await;
+            count += 1;
+            self.pause(0.3, 0.7).await;
+            if !left.is_empty() {
+                let now = self.known.bubbles.find(&self.device.frame().await?);
+                let near = (NEAR * self.height()) as i64;
+                left.retain(|old| {
+                    now.iter().any(|new| {
+                        let off = |a: usize, b: usize| (a as i64 - b as i64).abs() < near;
+                        !new.full && off(new.at.0, old.at.0) && off(new.at.1, old.at.1)
+                    })
+                });
+            }
         }
-        if !found.is_empty() {
-            self.log(format!("Collected from {}", found.len()));
+        if count > 0 {
+            self.log(format!("Collected with {count} taps"));
         }
         if let Some((x, y)) = cart::cart(&frame, &self.known.signs) {
             self.collect_cart(x, y).await?;
         }
-        Ok(found.len())
+        Ok(count)
     }
 
     /// Collects what the loot cart brought back after someone attacked the village.

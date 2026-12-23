@@ -12,6 +12,7 @@ mod guard;
 pub mod history;
 mod live;
 mod mp4;
+mod revive;
 mod store;
 mod ui;
 
@@ -20,6 +21,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::{Router, middleware};
+use coc_bot::facts::AllFacts;
+use coc_bot::follow::Walk;
 use coc_bot::known::{self, Choices, Folders, Names};
 use coc_device::Server as Adb;
 use coc_script::Village;
@@ -42,6 +45,10 @@ pub struct App {
     pub(crate) names: [Names; 2],
     /// Where the game's tables are.
     pub(crate) tables: PathBuf,
+    /// What scripts get to know about buildings.
+    pub(crate) facts: AllFacts,
+    /// How units get around, and how much they matter.
+    pub(crate) walks: HashMap<String, Walk>,
     /// Units' icons by their names in the game's tables.
     pub(crate) icons: HashMap<String, PathBuf>,
 }
@@ -72,12 +79,15 @@ pub fn router(config: Config) -> Result<Router, Error> {
         ],
         icons: known::icons(&assets)?,
         tables: assets.join("tables/logic"),
+        facts: known::building_facts(&assets)?,
+        walks: known::walks(&assets)?,
         fleet: Arc::new(Fleet::new(
             config.adb,
             config.folders,
             store.clone(),
             history.clone(),
             events,
+            config.own.join("emulators.json"),
         )),
         alerts,
         store,

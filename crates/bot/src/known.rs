@@ -18,8 +18,10 @@ use coc_vision::{
 };
 use humantouch::Profile;
 
+use crate::facts::{self, AllFacts};
 use crate::follow::Walk;
 use crate::order::{Group, Troop};
+use crate::supers::Super;
 
 /// How many processor cores the search for units may use. More hardly make it faster.
 const CORES: usize = 2;
@@ -71,12 +73,15 @@ pub struct Known {
     pub kinds: Vec<Kind>,
     /// Finds units in a battle.
     pub fighters: Fighters,
+    pub supers: Vec<Super>,
     /// How every unit gets around, by its name.
     pub walks: HashMap<String, Walk>,
     /// What troops of the Builder Base do when their card is tapped, by their names.
     pub abilities: HashMap<String, Ability>,
     /// How many tiles each defense shoots.
     pub reach: HashMap<String, f64>,
+    /// What scripts get to know about buildings.
+    pub facts: AllFacts,
     folders: Folders,
     /// The Builder Base's detector and its classes, while it's visited.
     builder: Option<(Detector, Vec<Kind>)>,
@@ -90,18 +95,10 @@ impl Known {
         let assets = &folders.assets;
         let font = std::fs::read(assets.join("font/Supercell-Magic.ttf"))?;
         let rows = table(assets, "buildings")?;
-        let mut reach = HashMap::new();
-        for row in &rows {
-            let Some(name) = row.get("Name") else {
-                continue;
-            };
-            let number = |key| row.get(key).and_then(|v| v.parse::<i32>().ok());
-            if let Some(range) = number("AttackRange") {
-                reach
-                    .entry(name.clone())
-                    .or_insert(f64::from(range) / 100.0);
-            }
-        }
+        let facts = facts::facts(&rows);
+        let shoot = facts.iter().filter(|(_, facts)| facts.range > 0.0);
+        let reach = shoot.map(|(name, facts)| (name.clone(), facts.range));
+        let reach = reach.collect();
         Ok(Self {
             lettering: Lettering::new(font)?,
             signs: Lettering::new(std::fs::read(assets.join("font/CCBackBeat-Light.ttf"))?)?,
@@ -119,8 +116,10 @@ impl Known {
             kinds: kinds(folders, "classes.json")?,
             fighters: Fighters::open(&folders.bundle.join("units.onnx"), CORES)?,
             walks: walks(assets)?,
+            supers: supers(assets)?,
             abilities: abilities(assets)?,
             reach,
+            facts,
             folders: folders.clone(),
             builder: None,
         })
@@ -402,13 +401,20 @@ pub fn upgrades(assets: &Path, list: List) -> Result<Vec<String>, Error> {
     Ok(names)
 }
 
+/// What scripts get to know about buildings.
+pub fn building_facts(assets: &Path) -> Result<AllFacts, Error> {
+    Ok(facts::facts(&table(assets, "buildings")?))
+}
+
 /// How every unit gets around, by its name.
 pub fn walks(assets: &Path) -> Result<HashMap<String, Walk>, Error> {
+    let groups = groups(assets)?;
     let mut walks = HashMap::new();
     for table_name in ["characters", "heroes", "pets"] {
         // The first level's row. The others are as fast.
         for row in table(assets, table_name)? {
-            let speed = row.get("Speed").and_then(|v| v.parse::<f64>().ok());
+            let number = |key| row.get(key).and_then(|v| v.parse::<f64>().ok());
+            let speed = number("Speed");
             let (Some(name), Some(speed)) = (row.get("Name"), speed) else {
                 continue;
             };
@@ -417,6 +423,11 @@ pub fn walks(assets: &Path) -> Result<HashMap<String, Walk>, Error> {
             walks.entry(name.clone()).or_insert(Walk {
                 speed: speed / 100.0,
                 digs,
+                weight: match groups.get(name) {
+                    Some(Group::Healers) => 1.0,
+                    // Heroes need no space, but matter as much as large troops.
+                    _ => number("HousingSpace").unwrap_or(25.0),
+                },
             });
         }
     }
@@ -494,6 +505,8 @@ pub struct Choices {
     /// The same two for the Builder Base.
     pub builder_buildings: Vec<String>,
     pub builder_army: Vec<String>,
+    /// Those that can be activated.
+    pub super_troops: Vec<String>,
 }
 
 pub fn choices(assets: &Path) -> Result<Choices, Error> {
@@ -586,7 +599,22 @@ pub fn choices(assets: &Path) -> Result<Choices, Error> {
         army,
         builder_buildings,
         builder_army,
+        super_troops: supers(assets)?.into_iter().map(|one| one.name).collect(),
     })
+}
+
+/// The super troops that can be activated for dark elixir at any time.
+fn supers(assets: &Path) -> Result<Vec<Super>, Error> {
+    let rows = table(assets, "super_licences")?;
+    let one = |row: &HashMap<String, String>| {
+        let always = row.get("EnabledByCalendar").is_none_or(String::is_empty);
+        let dark = row.get("Resource").is_some_and(|with| with == "DarkElixir");
+        Some(Super {
+            name: row.get("Replacement").filter(|_| always && dark)?.clone(),
+            price: row.get("ResourceCost")?.parse().ok()?,
+        })
+    };
+    Ok(rows.iter().filter_map(one).collect())
 }
 
 fn texts(assets: &Path) -> Result<HashMap<String, String>, Error> {

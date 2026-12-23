@@ -25,8 +25,10 @@ impl Battlefield for Notes {
                 { "name": "Rage", "kind": "spell", "count": 1 },
             ])),
             Request::Buildings => Answer::Is(json!([
-                { "name": "Cannon", "x": 10, "y": 10, "size": 3 },
-                { "name": "Town Hall", "x": 20, "y": 20, "size": 4 },
+                { "name": "Cannon", "x": 10, "y": 10, "size": 3,
+                  "kind": "defense", "range": 12, "air": false, "ground": true },
+                { "name": "Town Hall", "x": 20, "y": 20, "size": 4,
+                  "kind": "hall", "range": 0, "air": false, "ground": false },
             ])),
             Request::Groups => Answer::Is(json!([
                 { "x": 4, "y": 5, "counts": { "Giant": 2.6, "Healer": 1 } },
@@ -45,6 +47,8 @@ impl Battlefield for Notes {
             }
             Request::Time => Answer::Is(json!(self.time)),
             Request::Damage => Answer::Is(json!(self.time * 10.0)),
+            Request::TimeLeft => Answer::Is(json!(180.0 - self.time)),
+            Request::Loot => Answer::Is(json!({ "gold": 5, "elixir": 6, "darkElixir": 0 })),
             Request::Deploy { unit, .. } if unit != "Giant" => {
                 Answer::Wrong(format!("There's no {unit}"))
             }
@@ -113,6 +117,43 @@ fn knows_which_units_are_where() {
     );
     assert_eq!(result, Ok(()));
     assert_eq!(done, ["2 3 0", "2.6 0", "Archer Queen 35 true"]);
+}
+
+#[test]
+fn knows_the_base() {
+    let (result, done) = play(
+        r#"
+        const [best] = battle.sides;
+        log(battle.sides.length, best.danger, battle.sides.at(-1)?.danger);
+        const close = { x: 0, y: 10 };
+        log(battle.defenses.length, battle.danger(close), battle.danger(close, "air"));
+        const { x, y } = battle.ahead({ x: 0, y: 15 }, 5);
+        log(x, y, battle.ahead({ x: 14, y: 15 }, 9));
+        log(battle.stars, battle.timeLeft, battle.loot.elixir);
+        "#,
+    );
+    assert_eq!(result, Ok(()));
+    let expected = ["2 0 1", "1 1 0", r#"5 15 {"x":15,"y":15}"#, "0 180 6"];
+    assert_eq!(done, expected);
+}
+
+#[test]
+fn rules_go_on_after_the_script() {
+    let (result, done) = play(
+        r#"
+        battle.when(() => battle.damage >= 40, () => log("when", battle.damage));
+        battle.every(3, () => log("every", battle.time));
+        battle.wait(2);
+        log("end");
+        "#,
+    );
+    // Until the battle is over, which is after 10 seconds.
+    assert_eq!(result, Ok(()));
+    let expected = ["every 0", "end", "every 3", "when 40", "every 6", "every 9"];
+    assert_eq!(done, expected);
+    // Mistakes in them have a line, too.
+    let problem = play("battle.every(1, () => {\n  battle.cast('Rage', undefined);\n});").0;
+    assert!(problem.unwrap_err().starts_with("Line 2: "));
 }
 
 #[test]

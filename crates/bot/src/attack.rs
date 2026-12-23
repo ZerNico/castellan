@@ -4,7 +4,6 @@ use std::time::Instant;
 
 use coc_device::Error;
 use coc_vision::cards::Kind;
-use coc_vision::motion::Before;
 use coc_vision::{Base, Loot};
 use serde_json::json;
 
@@ -16,8 +15,8 @@ use crate::order;
 use crate::plan;
 use crate::record::Recording;
 use crate::report::{Attack, Doing};
+use crate::sight::Sight;
 use crate::support;
-use crate::track::Track;
 
 /// How many places to try on every side.
 const PROBES: usize = 5;
@@ -89,10 +88,10 @@ impl Farm {
             .map(|slot| (slot.name.as_deref().unwrap_or(""), slot.count.unwrap_or(1)))
             .collect();
         let order = support::order(&named);
-        let mut before = None;
         if settings.spells && !order.is_empty() {
-            let frames = self.frames(5).await?;
-            before = Before::new(frames, &base.hud);
+            let calm = self.frames(5).await?;
+            let known = &self.screen.known;
+            self.sight = Some(Sight::new(known, base, calm, settings.find_units));
         }
         self.probe(base, rule.goal, &mut bar, &units, &mut left, &mut waves)
             .await?;
@@ -117,7 +116,12 @@ impl Farm {
             }
             for part in parts {
                 self.screen.taps(&on_screen(base, part)).await?;
-                self.note("place", slot, part);
+                self.placed(slot, part);
+            }
+            // Those that were placed already walk on. Later it's not clear any more who
+            // is who.
+            if self.sight.as_ref().is_some_and(Sight::finds_units) {
+                self.see(base, &bar).await?;
             }
             // The first heroes already fight while the others are placed.
             if !heroes.is_empty() {
@@ -143,12 +147,11 @@ impl Farm {
             }
             let places: Vec<_> = waves[0].iter().copied().cycle().take(count).collect();
             self.screen.taps(&on_screen(base, &places)).await?;
-            self.note("place", &slot, &places);
+            self.placed(&slot, &places);
         }
         let support = Support {
             since: Instant::now(),
             bar,
-            track: before.map(|before| Track::new(before, waves.iter().flatten().copied())),
             busy: Vec::new(),
             order: order.into(),
             next: FIRST_SPELL,
@@ -161,6 +164,7 @@ impl Farm {
             .see_through(start, &rule.end, offered, base, support)
             .await;
         self.recording = None;
+        self.stop_seeing();
         done.map(Some)
     }
 
@@ -190,7 +194,7 @@ impl Farm {
                     break;
                 };
                 self.screen.taps(&on_screen(base, &[place])).await?;
-                self.note("place", slot, &[place]);
+                self.placed(slot, &[place]);
                 self.screen.pause(0.5, 0.8).await;
                 let now = bar.count(&mut self.screen, slot).await?;
                 // If it can't be read, it's as good as any other.

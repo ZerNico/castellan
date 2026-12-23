@@ -5,6 +5,7 @@ import { useState } from "react";
 import { AddDevice } from "./add";
 import { Alerts } from "./alerts";
 import { Check } from "./check";
+import { Emulators, useEmulators } from "./emulators";
 import { nameOf, useDevice } from "../device";
 import type { Device, Named, Setup } from "../generated";
 import { findAccountsMutation, settingsOptions } from "../generated/@tanstack/react-query.gen";
@@ -35,6 +36,7 @@ export function DevicesPage() {
             onChange={(setup) => saveSetup(device.serial, setup)}
           />
         ))}
+        <Emulators />
         <AddDevice />
         <Alerts />
       </div>
@@ -54,6 +56,7 @@ function DeviceCard({
   onChange: (setup: Setup) => void;
 }) {
   const { accounts, minutes } = setup;
+  const emulator = useEmulators().find((one) => one.device === serial);
   const busy = !ready || bot.state !== "stopped";
   const options = configs.map(({ id, name }) => ({ value: id, label: name }));
   const fallback = options.find(({ value }) => value === setup.config) ?? options[0];
@@ -72,6 +75,14 @@ function DeviceCard({
           onChange={(config) => onChange({ ...setup, config })}
         />
       </Row>
+      {emulator && (
+        <Row label="Start the emulator if it's off">
+          <Switch
+            checked={setup.start_emulator}
+            onChange={(start_emulator) => onChange({ ...setup, start_emulator })}
+          />
+        </Row>
+      )}
       {accounts.filter((account) => account.on).length > 1 && (
         <Row label="Minutes per account">
           <NumberField

@@ -146,6 +146,10 @@ export type Choices = {
      * Buildings, traps and heroes, for builders.
      */
     buildings: Array<string>;
+    /**
+     * Those that can be activated.
+     */
+    super_troops: Array<string>;
     units: Array<Unit>;
 };
 
@@ -170,6 +174,7 @@ export type Config = {
      */
     playing: Array<Hours>;
     recovery: Recovery;
+    super_troops: SuperTroops;
     upgrades: Upgrades;
 };
 
@@ -187,6 +192,24 @@ export type Device = {
 };
 
 export type Doing = 'collecting' | 'upgrading' | 'clearing' | 'searching' | 'attacking' | 'switching' | 'resting';
+
+/**
+ * An emulator on the server's computer.
+ */
+export type EmulatorInfo = {
+    brand: string;
+    can_stop: boolean;
+    /**
+     * The serial of the device it is, if adb knows it or a bot plays it.
+     */
+    device: string | null;
+    id: string;
+    running: boolean;
+    /**
+     * What the user called it.
+     */
+    title: string;
+};
 
 /**
  * When to go home before a battle is over: at the first of these.
@@ -245,6 +268,11 @@ export type Farming = {
      * `None` takes the one that's set.
      */
     army: number | null;
+    /**
+     * Whether a model finds every unit, so spells land where most of the army is. It needs
+     * more of the processor. Otherwise it's only what moves.
+     */
+    find_units: boolean;
     /**
      * Units that are placed before all others, in this order.
      */
@@ -601,6 +629,11 @@ export type Setup = {
      * What the user calls the device. `None` shows its serial.
      */
     name: string | null;
+    /**
+     * Whether the bot starts the device's emulator if it's off or hangs, as far as this
+     * computer can.
+     */
+    start_emulator: boolean;
 };
 
 /**
@@ -639,6 +672,20 @@ export type Squad = {
 export type State = 'stopped' | 'starting' | 'looking' | 'playing' | 'waiting' | 'resting';
 
 export type Step = 'game' | 'screen' | 'touch' | 'village';
+
+/**
+ * Super troops that are kept active, for dark elixir. Each works for three days.
+ */
+export type SuperTroops = {
+    /**
+     * By their names in the game's tables. There can be two at a time.
+     */
+    active: Array<string>;
+    /**
+     * How much dark elixir always stays.
+     */
+    keep: number;
+};
 
 export type Target = {
     kind: 'discord';
@@ -1092,6 +1139,69 @@ export type StopResponses = {
 };
 
 export type StopResponse = StopResponses[keyof StopResponses];
+
+export type ListEmulatorsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/emulators';
+};
+
+export type ListEmulatorsErrors = {
+    502: Problem;
+};
+
+export type ListEmulatorsError = ListEmulatorsErrors[keyof ListEmulatorsErrors];
+
+export type ListEmulatorsResponses = {
+    200: Array<EmulatorInfo>;
+};
+
+export type ListEmulatorsResponse = ListEmulatorsResponses[keyof ListEmulatorsResponses];
+
+export type StartEmulatorData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/emulators/{id}/start';
+};
+
+export type StartEmulatorErrors = {
+    404: Problem;
+    502: Problem;
+};
+
+export type StartEmulatorError = StartEmulatorErrors[keyof StartEmulatorErrors];
+
+export type StartEmulatorResponses = {
+    204: void;
+};
+
+export type StartEmulatorResponse = StartEmulatorResponses[keyof StartEmulatorResponses];
+
+export type StopEmulatorData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/emulators/{id}/stop';
+};
+
+export type StopEmulatorErrors = {
+    404: Problem;
+    502: Problem;
+};
+
+export type StopEmulatorError = StopEmulatorErrors[keyof StopEmulatorErrors];
+
+export type StopEmulatorResponses = {
+    204: void;
+};
+
+export type StopEmulatorResponse = StopEmulatorResponses[keyof StopEmulatorResponses];
 
 export type AddScriptData = {
     body: NewScript;

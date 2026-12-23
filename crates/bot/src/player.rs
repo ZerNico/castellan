@@ -67,6 +67,7 @@ impl Player {
                 rng: Rng::new(seed),
                 army: None,
                 recording: None,
+                sight: None,
                 scripts: HashMap::new(),
             },
         })
@@ -122,6 +123,7 @@ impl Player {
                 screen.upgrade(&config.upgrades, list).await?;
             }
         }
+        screen.activate_supers(&config.super_troops).await?;
         // After upgrades, which need builders more.
         if config.obstacles.on {
             screen.clear_obstacles().await?;

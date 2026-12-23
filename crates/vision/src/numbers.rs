@@ -19,7 +19,7 @@ pub struct Field {
 }
 
 /// The loot a scouted base offers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Loot {
     pub gold: u32,
     pub elixir: u32,

@@ -17,7 +17,6 @@ use crate::farm::Farm;
 use crate::report::{Attack, Village};
 use crate::screen::Look;
 use crate::support;
-use crate::track::Track;
 use crate::view::View;
 
 /// A battle takes three minutes at most, and half a minute to start.
@@ -36,8 +35,6 @@ pub(crate) struct Support {
     /// When the last one was placed.
     pub since: Instant,
     pub bar: Bar,
-    /// Follows the units. `None` if there's nothing to cast.
-    pub track: Option<Track>,
     /// Where spells that help units still work, and until when.
     pub busy: Vec<((f64, f64), Duration)>,
     /// Which spells are still to come.
@@ -58,7 +55,6 @@ impl Support {
         Self {
             since: Instant::now(),
             bar,
-            track: None,
             busy: Vec::new(),
             order: VecDeque::new(),
             next: FIRST_SPELL,
@@ -186,14 +182,17 @@ impl Farm {
         let now = support.since.elapsed();
         self.abilities(&mut support.bar, &mut support.heroes, support.limit, frame)
             .await?;
-        let (Some(track), Some(spell)) = (&mut support.track, support.order.front()) else {
+        let Some(spell) = support.order.front() else {
             return Ok(());
         };
         let spell = &support.spells[*spell];
         let name = spell.name.as_deref().unwrap_or("");
-        let frames = self.frames(3).await?;
         // Also between spells, so units don't get lost.
-        let scene = track.look(&frames, base, support.since.elapsed());
+        let frames = self.see(base, &support.bar).await?;
+        let Some(sight) = &mut self.sight else {
+            return Ok(());
+        };
+        let scene = sight.scene(&frames, base);
         if now < support.next {
             return Ok(());
         }

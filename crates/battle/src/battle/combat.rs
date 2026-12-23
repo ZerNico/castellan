@@ -1,7 +1,7 @@
 //! Shots, damage, healing and dying.
 
 use super::*;
-use crate::stats::{Blast, Prefer};
+use crate::stats::{Blast, Prefer, Wave};
 
 impl Battle<'_> {
     pub(super) fn spawn(&mut self, unit: &Arc<Unit>, team: Team, pos: P) -> usize {
@@ -100,6 +100,7 @@ impl Battle<'_> {
             attack: attack.clone(),
             damage,
             shooter,
+            jumped: false,
         };
         if let Some(replay) = &mut self.replay {
             replay.shot(
@@ -162,6 +163,10 @@ impl Battle<'_> {
                 _ => point,
             };
             self.area(&attack, shot.damage, shot.team, center, shot.target);
+            if let Some(wave) = attack.wave {
+                let boost = shot.damage / attack.damage[0].max(1.0);
+                self.wave(&attack, wave, boost, shot.team, center);
+            }
         } else {
             self.hit(&attack, shot.damage, shot.team, shot.target, shot.from);
         }
@@ -171,31 +176,50 @@ impl Battle<'_> {
         }
     }
 
-    /// Chains and bounces to the nearest others.
+    /// Chains and bounces to the nearest others. They start at the middle of a
+    /// building, not at the edge that was hit.
     fn jump_on(&mut self, shot: &Shot) {
         let attack = &shot.attack;
-        if attack.jumps == 0 {
+        if attack.jumps == 0 || shot.jumped {
             return;
         }
+        let middle = |battle: &Self, target| match target {
+            Target::None => None,
+            Target::Building(i) => Some(battle.sites[i].center),
+            Target::Body(i) => Some(battle.bodies[i].pos),
+        };
         let mut done = vec![shot.target];
-        let Some(mut at) = self.point_of(shot.target, shot.from) else {
+        let Some(mut at) = middle(self, shot.target) else {
             return;
         };
         let mut damage = shot.damage;
-        for _ in 0..attack.jumps {
+        for n in 1..=attack.jumps as i32 {
             damage *= attack.jump_keep;
             let Some(next) = self.nearest_enemy(shot.team, attack, at, attack.jump_range, &done)
             else {
                 break;
             };
             let from = at;
-            at = self.point_of(next, from).unwrap_or(at);
-            if attack.splash > 0.0 {
+            at = middle(self, next).unwrap_or(at);
+            done.push(next);
+            let jump = Shot {
+                due: self.now + n * attack.jump_ms,
+                from,
+                point: at,
+                target: next,
+                team: shot.team,
+                attack: attack.clone(),
+                damage,
+                shooter: shot.shooter,
+                jumped: true,
+            };
+            if attack.jump_ms > 0 {
+                self.shots.push(jump);
+            } else if attack.splash > 0.0 {
                 self.area(attack, damage, shot.team, at, next);
             } else {
                 self.hit(attack, damage, shot.team, next, from);
             }
-            done.push(next);
         }
     }
 
@@ -225,8 +249,15 @@ impl Battle<'_> {
                     && s.stats.class != Class::Wall
                     && !skip.contains(&Target::Building(i))
                 {
-                    let d = s.solid.dist(at);
-                    if d <= best.0 {
+                    let d = s.footprint().dist(at);
+                    // Three choices between equally near ones in a recording
+                    // all went to the highest y.
+                    let wins = match best.1 {
+                        Some(Target::Building(b)) => s.corner[1] > self.sites[b].corner[1],
+                        Some(_) => false,
+                        None => true,
+                    };
+                    if d < best.0 || (d == best.0 && wins) {
                         best = (d, Some(Target::Building(i)));
                     }
                 }
@@ -322,6 +353,28 @@ impl Battle<'_> {
                 if s.alive && !s.hidden && near && !spared {
                     self.hit(attack, damage, team, Target::Building(i), at);
                 }
+            }
+        }
+    }
+
+    /// The second circle, for everything that the first didn't reach.
+    fn wave(&mut self, attack: &Attack, wave: Wave, boost: f32, team: Team, at: P) {
+        let damage = |d: f32| {
+            let t = ((d - wave.start) / (wave.end - wave.start).max(0.01)).clamp(0.0, 1.0);
+            boost * (wave.damage + (wave.least - wave.damage) * t)
+        };
+        let reached = attack.splash..wave.end;
+        for n in 0..self.living.len() {
+            let i = self.living[n];
+            let d = dist(self.bodies[i].pos, at);
+            if reached.contains(&d) && self.layer(attack, i) {
+                self.hit(attack, damage(d), team, Target::Body(i), at);
+            }
+        }
+        for i in 0..self.sites.len() {
+            let d = self.sites[i].footprint().dist(at);
+            if team == Team::Attack && !self.sites[i].hidden && reached.contains(&d) {
+                self.hit(attack, damage(d), team, Target::Building(i), at);
             }
         }
     }
@@ -503,6 +556,7 @@ impl Battle<'_> {
             attack: Arc::new(attack),
             damage: blast.damage,
             shooter: None,
+            jumped: false,
         });
     }
 

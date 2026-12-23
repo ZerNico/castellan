@@ -248,6 +248,8 @@ struct Shot {
     attack: Arc<Attack>,
     damage: f32,
     shooter: Option<usize>,
+    /// Jumped here from another target, so it doesn't start a chain itself.
+    jumped: bool,
 }
 
 struct Cast {

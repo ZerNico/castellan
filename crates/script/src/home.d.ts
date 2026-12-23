@@ -17,6 +17,20 @@ interface Building extends Place {
   name: string;
   /** Tiles along each side. */
   size: number;
+  kind: "defense" | "resource" | "hall" | "army" | "other";
+  /** How many tiles it shoots, 0 if it doesn't. */
+  range: number;
+  /** Whether it can hit units in the air, and on the ground. */
+  air: boolean;
+  ground: boolean;
+}
+
+/** One of eight sides of the base: a place on the edge where units can land. */
+interface Side extends Place {
+  /** How many defenses reach it. */
+  danger: number;
+  /** How many mines, collectors and storages are within 8 tiles. */
+  loot: number;
 }
 
 interface Unit {
@@ -52,9 +66,13 @@ interface Group extends Place {
 interface Battle {
   /** What's left to place, as on the bar. */
   readonly army: Unit[];
-  /** The buildings that still stand. This, `groups`, `heroes`, `fighting` and `damage` are a second old at most. */
+  /** The buildings that still stand. This, `groups`, `heroes`, `loot` and `damage` are a second old at most. */
   readonly buildings: Building[];
-  /** Where your units are, the largest group first. */
+  /** The standing buildings that shoot. */
+  readonly defenses: Building[];
+  /** The sides of the base, the one with the least danger first. */
+  readonly sides: Side[];
+  /** Where your units are, the one with the most housing space first. Healers hardly count. */
   readonly groups: Group[];
   /** The heroes that are fighting. */
   readonly heroes: Hero[];
@@ -62,8 +80,13 @@ interface Battle {
   readonly edge: Place[];
   /** Seconds since the script started. */
   readonly time: number;
+  /** Seconds until the battle ends. */
+  readonly timeLeft: number;
   /** In percent. */
   readonly damage: number;
+  readonly stars: number;
+  /** What's left to take. */
+  readonly loot: { gold: number; elixir: number; darkElixir: number };
 
   /**
    * Places units, one at each place. With one place and a count they all go there. It's an
@@ -79,6 +102,14 @@ interface Battle {
   /** Ends the battle. */
   end(): never;
 
+  /**
+   * Does something once, as soon as something is true. It's looked at while the script
+   * waits, and after its end for as long as someone fights.
+   */
+  when(what: () => boolean, then: () => void): void;
+  /** Does something again and again, with some seconds in between. Otherwise like `when`. */
+  every(seconds: number, then: () => void): void;
+
   /** The standing buildings with one of these names. */
   find(...names: BuildingName[]): Building[];
   /** Your units on the map, or only those with this name. Heroes too, but not Skeletons. */
@@ -87,6 +118,10 @@ interface Battle {
   left(unit: UnitName): number;
   /** The place of the edge that's closest to something. */
   closest(to: Place): Place;
+  /** How many defenses reach a place, all of them or those that hit air or ground. */
+  danger(at: Place, to?: "air" | "ground"): number;
+  /** A place some tiles from another one towards the next buildings, 3 if you don't say. */
+  ahead(from: Place, tiles?: number): Place;
   /** Places along the edge around one of them, `width` tiles from the first to the last. */
   spread(around: Place, width: number, count: number): Place[];
 }

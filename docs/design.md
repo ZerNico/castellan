@@ -49,7 +49,7 @@ The Town Hall's level is read the same way. With a skin the assets don't have it
 
 An army can't belong to a rule, because it's chosen before the search. It belongs to the config instead: one of the armies saved in the game, by its place in the list. Names can be anything, so they aren't read. The bot loads it once, on the screen before the first search.
 
-Once all units are placed, spells follow one by one. The bot follows the units from where they landed: whatever moves now but didn't before the battle, isn't a standing defense, and is close enough to where units were a second ago. Heavy hits shake the camera, so every picture is lined up with a calm one first. Spells that help go to the largest group, a bit ahead towards the nearest buildings that still stand. Those that harm go on the strongest standing defense that can hit a group. Without a good place it waits. Spells that need a plan, like Jump or Clone, are left for attack scripts. Heroes use their abilities below a health the user can set, which the bot reads from the bar on their card.
+Once all units are placed, spells follow one by one. A model finds every unit and the bot follows each one from where it was placed (`sight.rs`, [units.md](units.md)). It looks after every kind that's placed, because later it isn't clear any more who is who. A group counts by housing space, except for Healers, which only follow others. On eight recordings, spells would have had 92% of the army in them that the best place has. With movement alone, which is what's left when the setting is off, it was 53%: whatever moves now but didn't before the battle, isn't a standing defense, and is close enough to where units were a second ago. Heavy hits shake the camera, so every picture is lined up with a calm one first. Spells that help go to the largest group, a bit ahead towards the nearest buildings that still stand. Those that harm go on the strongest standing defense that can hit a group. Without a good place it waits. Spells that need a plan, like Jump or Clone, are left for attack scripts. Heroes use their abilities below a health the user can set, which the bot reads from the bar on their card.
 
 ### Attack scripts
 
@@ -57,6 +57,7 @@ A rule can name a script, and then it plays the attack instead of the bot. It's 
 
 - A script is plain code from top to bottom, without `await`. It runs on a thread of its own and waits there while the bot does what it asked for.
 - The editor runs TypeScript in the browser, so it finds mistakes while writing and suggests what's in the types, with the names from the game's tables. Mistakes while playing go to the log with their line, and the battle goes on.
+- What can be calculated from the few things the bot tells is in `prelude.js`, so it's the same in the game, the simulator and the Builder Base. `when` and `every` are looked at while the script waits, there's only one thread.
 - It can be tried without the game: `trial.rs` plays it in the [battle simulator](battle.md) on one of seven made-up bases. Taps and looks take as long there as they do for the bot, so a script that's too slow shows it. The bases defend themselves with heroes and castle troops, too.
 - Movement doesn't tell which unit it is. A second model finds units in the picture, and the bot follows each one from where it was placed, see [units.md](units.md).
 
@@ -67,6 +68,10 @@ A rule can name a script, and then it plays the attack instead of the bot. It's 
 Builders and the laboratory have a list each on the right of the screen, with the same rows and the same window to confirm. The bot takes what the user put first, then whatever the game lists first, and skips what's never wanted. Before it confirms, the window has to show the same name, price and resource. Gems are never spent.
 
 New buildings are in the same list. The game finds a free place and the bot taps the check. New walls stand anywhere then, so they're only placed if the Town Hall may be upgraded: the game wants all new buildings before that, walls too. What the game refuses isn't tried again for an hour.
+
+### Super troops
+
+The user names up to two that stay active, and how much dark elixir always stays. Their building has a sign while none is active and a timer afterwards, so without a sign the bot taps where the building stands in every village, and goes on only if the list opened. It pays with dark elixir only: name, price and the drop have to fit on the troop's page, and the price again in the window that asks once more. It looks once an hour whether one has run out.
 
 ### Obstacles
 
@@ -90,6 +95,10 @@ One task per device:
 
     whose turn is it -> switch if needed -> chores -> Builder Base -> search and attack -> repeat
 
+- If a device is gone, the bot connects it again. If that doesn't help and it's an emulator on the same computer, it's started, and stopped first if it hangs. It gets longer to start each time that didn't help (`revive.rs`). Phones and devices elsewhere can only be waited for.
+- `crates/device/src/emulators` has a file for each brand: where its program is, how it lists its instances, and the commands to start and stop one. LDPlayer, BlueStacks, MuMu, MEmu and Nox on Windows, BlueStacks Air and MuMuPlayer Pro on Macs. Brands share ports, so what's behind a device is the one that runs.
+- Anything else, like a container on a server, can have commands in `emulators.json` next to the settings. The bot only reads it: whoever can use the web page shouldn't be able to run programs.
+- The computer doesn't go to sleep while a bot plays.
 - An account belongs to one device. They take turns for as long as the user sets.
 - Accounts are recognized by the picture of their card in the game's list. Names can be in any language and aren't in the game's font, so they aren't read. A card has to be alike and clearly more so than any other, otherwise nothing is tapped. Lists longer than the screen aren't scrolled yet.
 - Accounts that were found are switched off at first. If a device has accounts and none is on, the bot refuses to play, instead of playing whichever village is open.

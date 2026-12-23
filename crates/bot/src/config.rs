@@ -11,6 +11,7 @@ pub struct Config {
     pub farming: Farming,
     pub collect: Collect,
     pub upgrades: Upgrades,
+    pub super_troops: SuperTroops,
     pub obstacles: Obstacles,
     pub builder: Builder,
     /// When it plays. Always if there are none.
@@ -32,6 +33,9 @@ pub struct Farming {
     pub first: Vec<String>,
     /// Whether spells that help while farming are cast.
     pub spells: bool,
+    /// Whether a model finds every unit, so spells land where most of the army is. It needs
+    /// more of the processor. Otherwise it's only what moves.
+    pub find_units: bool,
     /// Heroes use their abilities below this health in percent. `None` never
     /// uses them.
     pub ability_health: Option<u32>,
@@ -120,6 +124,17 @@ pub struct Collect {
     pub gifts: bool,
 }
 
+/// Super troops that are kept active, for dark elixir. Each works for three days.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct SuperTroops {
+    /// By their names in the game's tables. There can be two at a time.
+    #[schema(max_items = 2)]
+    pub active: Vec<String>,
+    /// How much dark elixir always stays.
+    pub keep: u32,
+}
+
 /// Trees and stones that grow again. Removing them costs gold or elixir and
 /// can give gems. Those from events are always left.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -195,6 +210,7 @@ impl Default for Farming {
             army: None,
             first: Vec::new(),
             spells: true,
+            find_units: true,
             ability_health: Some(50),
             pause_when_full: true,
             rest: Range { from: 2, to: 8 },

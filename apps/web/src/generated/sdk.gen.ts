@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddConfigData, AddConfigErrors, AddConfigResponses, AddScriptData, AddScriptErrors, AddScriptResponses, AlertsData, AlertsResponses, AttacksData, AttacksResponses, CheckData, CheckErrors, CheckResponses, CheckScriptData, CheckScriptResponses, ChoicesData, ChoicesResponses, ConnectData, ConnectErrors, ConnectResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, FindDevicesData, FindDevicesErrors, FindDevicesResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, RemoveScriptData, RemoveScriptErrors, RemoveScriptResponses, RemoveTargetData, RemoveTargetResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveScriptData, SaveScriptErrors, SaveScriptResponses, SaveSetupData, SaveSetupErrors, SaveSetupResponses, SaveTargetData, SaveTargetErrors, SaveTargetResponses, SaveWhenData, SaveWhenErrors, SaveWhenResponses, ScriptTypesData, ScriptTypesResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, StartData, StartErrors, StartResponses, StopData, StopResponses, TrialsData, TrialsResponses, TryScriptData, TryScriptErrors, TryScriptResponses } from './types.gen';
+import type { AddConfigData, AddConfigErrors, AddConfigResponses, AddScriptData, AddScriptErrors, AddScriptResponses, AlertsData, AlertsResponses, AttacksData, AttacksResponses, CheckData, CheckErrors, CheckResponses, CheckScriptData, CheckScriptResponses, ChoicesData, ChoicesResponses, ConnectData, ConnectErrors, ConnectResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, FindDevicesData, FindDevicesErrors, FindDevicesResponses, ListEmulatorsData, ListEmulatorsErrors, ListEmulatorsResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, RemoveScriptData, RemoveScriptErrors, RemoveScriptResponses, RemoveTargetData, RemoveTargetResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveScriptData, SaveScriptErrors, SaveScriptResponses, SaveSetupData, SaveSetupErrors, SaveSetupResponses, SaveTargetData, SaveTargetErrors, SaveTargetResponses, SaveWhenData, SaveWhenErrors, SaveWhenResponses, ScriptTypesData, ScriptTypesResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, StartData, StartEmulatorData, StartEmulatorErrors, StartEmulatorResponses, StartErrors, StartResponses, StopData, StopEmulatorData, StopEmulatorErrors, StopEmulatorResponses, StopResponses, TrialsData, TrialsResponses, TryScriptData, TryScriptErrors, TryScriptResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -142,6 +142,18 @@ export const start = <ThrowOnError extends boolean = false>(options: Options<Sta
  * Stops the bot. The game stays open as it is.
  */
 export const stop = <ThrowOnError extends boolean = false>(options: Options<StopData, ThrowOnError>): RequestResult<StopResponses, unknown, ThrowOnError> => (options.client ?? client).post<StopResponses, unknown, ThrowOnError>({ url: '/api/devices/{serial}/stop', ...options });
+
+/**
+ * The emulators the server can start.
+ */
+export const listEmulators = <ThrowOnError extends boolean = false>(options?: Options<ListEmulatorsData, ThrowOnError>): RequestResult<ListEmulatorsResponses, ListEmulatorsErrors, ThrowOnError> => (options?.client ?? client).get<ListEmulatorsResponses, ListEmulatorsErrors, ThrowOnError>({ url: '/api/emulators', ...options });
+
+/**
+ * Starts an emulator and connects it, which can take minutes.
+ */
+export const startEmulator = <ThrowOnError extends boolean = false>(options: Options<StartEmulatorData, ThrowOnError>): RequestResult<StartEmulatorResponses, StartEmulatorErrors, ThrowOnError> => (options.client ?? client).post<StartEmulatorResponses, StartEmulatorErrors, ThrowOnError>({ url: '/api/emulators/{id}/start', ...options });
+
+export const stopEmulator = <ThrowOnError extends boolean = false>(options: Options<StopEmulatorData, ThrowOnError>): RequestResult<StopEmulatorResponses, StopEmulatorErrors, ThrowOnError> => (options.client ?? client).post<StopEmulatorResponses, StopEmulatorErrors, ThrowOnError>({ url: '/api/emulators/{id}/stop', ...options });
 
 /**
  * Adds a script, which starts with an example.

@@ -24,6 +24,7 @@ mod plane;
 pub mod recipes;
 pub mod resize;
 pub mod shop;
+pub mod supers;
 pub mod tags;
 pub mod units;
 pub mod upgrades;

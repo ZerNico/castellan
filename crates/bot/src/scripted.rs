@@ -6,27 +6,25 @@ use coc_device::Error;
 use coc_game::{Building, Frame};
 use coc_script::{Answer, Place, Request, Village};
 use coc_vision::cards::Kind;
-use coc_vision::fighters::Finds;
-use coc_vision::motion::Before;
-use coc_vision::{Base, gray};
+use coc_vision::{Base, Loot, gray};
 use serde_json::{Map, Value, json};
 
 use crate::attack::on_screen;
 use crate::bar::{Bar, Slot};
 use crate::battle::BATTLE;
+use crate::facts::{self, AllFacts};
 use crate::farm::Farm;
-use crate::follow::{Field, Follow, Group, Unit};
+use crate::follow::{Group, Unit};
 use crate::playing::Playing;
-use crate::report::{Event, Spot};
-use crate::track::Track;
+use crate::sight::Sight;
 use crate::view::View;
 
 /// How old what a script gets to see may be.
 const FRESH: Duration = Duration::from_secs(1);
 /// A hero whose card shows no health for this long has fallen.
 const GONE: Duration = Duration::from_secs(3);
-/// Taps of one group follow each other after about this long.
-const TAPS: Duration = Duration::from_millis(200);
+/// How long a battle lasts from the first unit on.
+const LENGTH: Duration = Duration::from_secs(180);
 
 /// What the script's battle looks like.
 struct Fight<'a> {
@@ -35,19 +33,17 @@ struct Fight<'a> {
     bar: Bar,
     /// How many of each slot are left.
     left: Vec<u32>,
-    /// Which buildings still stand.
-    track: Option<Track>,
-    /// Where every unit is.
-    follow: Option<Follow>,
     damage: u32,
     standing: Vec<Building>,
-    field: Field,
     heroes: Vec<Hero>,
     over: bool,
     /// When it was last watched.
     looked: Instant,
-    /// Whether the script placed anything.
+    /// Whether the script placed anything, and when it did first.
     placed: bool,
+    first: Option<Instant>,
+    /// What's left to take.
+    loot: Loot,
 }
 
 /// A hero that's fighting, as its card shows it.
@@ -76,25 +72,21 @@ impl Farm {
         bar: Bar,
     ) -> Result<(Bar, bool), Error> {
         let calm = self.frames(5).await?;
-        let known = &self.screen.known;
-        let follow = calm.last().map(|before| {
-            let kinds = known.fighters.kinds();
-            Follow::new(base.grid, before, kinds, known.walks.clone())
-        });
+        let loot = calm.last().and_then(|frame| self.loot(frame));
+        self.sight = Some(Sight::new(&self.screen.known, base, calm, true));
         let mut fight = Fight {
             since: Instant::now(),
             base,
             left: bar.slots.iter().map(|s| s.count.unwrap_or(1)).collect(),
             bar,
-            track: Before::new(calm, &base.hud).map(|before| Track::new(before, [])),
-            follow,
             damage: 0,
             standing: base.buildings.clone(),
-            field: Field::default(),
             heroes: Vec::new(),
             over: false,
             looked: Instant::now(),
             placed: false,
+            first: None,
+            loot: loot.unwrap_or_default(),
         };
         let mut playing = Playing::start(script, Village::Home);
         loop {
@@ -110,7 +102,7 @@ impl Farm {
                 }
             }
         }
-        self.screen.report(Event::Units(Vec::new()));
+        self.stop_seeing();
         Ok((fight.bar, fight.placed || fight.over))
     }
 
@@ -125,6 +117,7 @@ impl Farm {
             | Request::Groups
             | Request::Fighting
             | Request::Heroes
+            | Request::Loot
             | Request::Damage
                 if fight.looked.elapsed() > FRESH =>
             {
@@ -142,10 +135,20 @@ impl Farm {
         }
         Ok(match request {
             Request::Army => Answer::Is(fight.army()),
-            Request::Buildings => Answer::Is(fight.standing.iter().map(building).collect()),
-            Request::Groups => Answer::Is(fight.field.groups.iter().map(group).collect()),
+            Request::Buildings => {
+                let facts = &self.screen.known.facts;
+                let standing = fight.standing.iter();
+                Answer::Is(standing.map(|b| building(b, facts)).collect())
+            }
+            Request::Groups => {
+                let sight = self.sight.iter();
+                let groups = sight.flat_map(|sight| &sight.field.groups);
+                Answer::Is(groups.map(group).collect())
+            }
             Request::Fighting => {
-                let ours = fight.field.units.iter().filter(|unit| unit.ours);
+                let sight = self.sight.iter();
+                let units = sight.flat_map(|sight| &sight.field.units);
+                let ours = units.filter(|unit| unit.ours);
                 Answer::Is(ours.map(fighter).collect())
             }
             Request::Heroes => Answer::Is(fight.heroes.iter().map(Hero::value).collect()),
@@ -155,7 +158,16 @@ impl Farm {
                 Answer::Is(edge.map(middle).collect())
             }
             Request::Time => Answer::Is(json!(fight.since.elapsed().as_secs_f64())),
+            Request::TimeLeft => {
+                let fought = fight.first.map_or(Duration::ZERO, |first| first.elapsed());
+                Answer::Is(json!(LENGTH.saturating_sub(fought).as_secs()))
+            }
             Request::Damage => Answer::Is(json!(fight.damage)),
+            Request::Loot => Answer::Is(json!({
+                "gold": fight.loot.gold,
+                "elixir": fight.loot.elixir,
+                "darkElixir": fight.loot.dark_elixir.unwrap_or(0),
+            })),
             Request::Deploy { unit, at } => {
                 if let Some(why) = fight.out_of_reach(&at) {
                     return Ok(Answer::Wrong(why));
@@ -164,12 +176,15 @@ impl Farm {
                     Ok(slot) => slot,
                     Err(why) => return Ok(Answer::Wrong(why)),
                 };
-                if !self.put(fight, slot, &at, "place").await? {
+                if !self.put(fight, slot, &at).await? {
                     return Ok(Answer::Wrong(format!("{unit} can't land there")));
                 }
-                fight.landed(&unit, &at);
+                let placed = fight.placed_of(&unit);
+                if let Some(sight) = &mut self.sight {
+                    sight.at_most(&unit, placed);
+                }
                 // The others walk on while many are placed.
-                self.see(fight, 2).await?;
+                self.see_all(fight).await?;
                 done
             }
             Request::Cast { spell, at } => {
@@ -178,7 +193,7 @@ impl Farm {
                 }
                 match fight.slot(&spell, 1, |kind| kind == Kind::Spell) {
                     Ok(slot) => {
-                        if !self.put(fight, slot, &[at], "spell").await? {
+                        if !self.put(fight, slot, &[at]).await? {
                             return Ok(Answer::Wrong(format!("{spell} can't be cast there")));
                         }
                     }
@@ -235,13 +250,16 @@ impl Farm {
         fight: &mut Fight<'_>,
         slot: usize,
         at: &[Place],
-        what: &str,
     ) -> Result<bool, Error> {
         let unit = fight.bar.slots[slot].clone();
         if fight.bar.pick(&mut self.screen, &unit).await? {
             let at: Vec<(f64, f64)> = at.iter().map(|at| (at.x, at.y)).collect();
             self.screen.taps(&on_screen(fight.base, &at)).await?;
-            self.note(what, &unit, &at);
+            if unit.kind == Kind::Spell {
+                self.note("spell", &unit, &at);
+            } else {
+                self.placed(&unit, &at);
+            }
             // What didn't land is still there. The number takes a moment to change.
             let before = fight.left[slot];
             fight.left[slot] = before.saturating_sub(at.len() as u32);
@@ -257,10 +275,17 @@ impl Farm {
                     break;
                 }
             }
-            fight.placed |= fight.left[slot] < before;
+            if fight.left[slot] < before {
+                fight.placed = true;
+                fight.first.get_or_insert_with(Instant::now);
+            }
             return Ok(fight.left[slot] < before);
         }
         Ok(false)
+    }
+
+    fn loot(&self, frame: &Frame) -> Option<Loot> {
+        self.screen.known.lettering.loot(&gray(frame))
     }
 
     /// Looks what changed: the damage, where units are, and whether it's over.
@@ -273,40 +298,22 @@ impl Farm {
         }
         let read = self.screen.known.lettering.damage(&gray(&look.frame));
         fight.damage = read.unwrap_or(fight.damage);
-        let (frames, now) = self.see(fight, 3).await?;
-        if let Some(track) = &mut fight.track {
-            let scene = track.look(&frames, fight.base, now);
+        fight.loot = self.loot(&look.frame).unwrap_or(fight.loot);
+        let frames = self.see_all(fight).await?;
+        if let Some(sight) = &mut self.sight {
+            let scene = sight.scene(&frames, fight.base);
             fight.standing = scene.standing.into_iter().cloned().collect();
         }
         Ok(())
     }
 
-    /// Takes some pictures and finds the units in the last one, which was taken at the
-    /// time it returns. The others show what moves.
-    async fn see(
-        &mut self,
-        fight: &mut Fight<'_>,
-        count: usize,
-    ) -> Result<(Vec<Frame>, Duration), Error> {
-        let mut frames = Vec::new();
-        let mut now = Duration::ZERO;
-        for _ in 0..count {
-            if let (Some(follow), Some(frame)) = (&mut fight.follow, frames.last()) {
-                follow.glance(frame, now);
-            }
-            now = fight.since.elapsed();
-            frames.extend(self.frames(1).await?);
-        }
+    /// Finds the units, and reads the heroes' cards.
+    async fn see_all(&mut self, fight: &mut Fight<'_>) -> Result<Vec<Frame>, Error> {
+        let frames = self.see(fight.base, &fight.bar).await?;
         if let Some(frame) = frames.last() {
             fight.see_heroes(frame);
         }
-        if let (Some(follow), Some(frame)) = (&mut fight.follow, frames.last()) {
-            let field = follow.look(&mut self.screen.known.fighters, frame, now);
-            fight.field = field.map_err(|e| Error::Odd(format!("can't find units: {e}")))?;
-            let spots = fight.spots((frame.width, frame.height));
-            self.screen.report(Event::Units(spots));
-        }
-        Ok((frames, now))
+        Ok(frames)
     }
 }
 
@@ -323,9 +330,6 @@ impl Fight<'_> {
             let (Some(name), Some(health)) = (&slot.name, self.bar.health(frame, slot)) else {
                 continue;
             };
-            if let Some(follow) = &mut self.follow {
-                follow.lives(name);
-            }
             self.heroes.retain(|hero| hero.name != *name);
             self.heroes.push(Hero {
                 name: name.clone(),
@@ -337,38 +341,12 @@ impl Fight<'_> {
         self.heroes.retain(|hero| hero.seen.elapsed() < GONE);
     }
 
-    /// Where units are on a screen of this size.
-    fn spots(&self, (width, height): (usize, usize)) -> Vec<Spot> {
-        let units = self.field.units.iter();
-        let spot = |unit: &Unit| {
-            let (x, y) = self.base.grid.screen(unit.place.0, unit.place.1);
-            Spot {
-                name: unit.name.clone(),
-                ours: unit.ours,
-                x: x / width as f64,
-                y: y / height as f64,
-            }
-        };
-        units.map(spot).collect()
-    }
-
-    /// Units were put on places. Some may have missed, which their card tells.
-    fn landed(&mut self, unit: &str, at: &[Place]) {
-        let now = self.since.elapsed();
-        let places = at.iter().map(|at| (at.x, at.y));
-        if let Some(track) = &mut self.track {
-            track.land(places.clone(), now);
-        }
-        let Some(follow) = &mut self.follow else {
-            return;
-        };
-        for (place, later) in places.zip((0..at.len() as u32).rev()) {
-            follow.placed(unit, place, now.saturating_sub(TAPS * later));
-        }
+    /// How many of a unit were placed, as its card tells.
+    fn placed_of(&self, unit: &str) -> usize {
         let cards = self.bar.slots.iter().zip(&self.left);
         let cards = cards.filter(|(slot, _)| slot.name.as_deref() == Some(unit));
         let placed = cards.map(|(slot, left)| slot.count.unwrap_or(1).saturating_sub(*left));
-        follow.at_most(unit, placed.sum::<u32>() as usize);
+        placed.sum::<u32>() as usize
     }
 
     fn army(&self) -> Value {
@@ -427,12 +405,9 @@ pub(crate) fn group(group: &Group) -> Value {
     json!({ "x": x, "y": y, "counts": counts })
 }
 
-fn building(building: &Building) -> Value {
+fn building(building: &Building, facts: &AllFacts) -> Value {
     let half = f64::from(building.size) / 2.0;
-    json!({
-        "name": building.name,
-        "size": building.size,
-        "x": f64::from(building.a) + half,
-        "y": f64::from(building.b) + half,
-    })
+    let middle = (f64::from(building.a) + half, f64::from(building.b) + half);
+    let known = facts.get(&building.name);
+    facts::building(&building.name, middle, f64::from(building.size), known)
 }

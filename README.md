@@ -10,6 +10,12 @@ Needs adb and an Android device or emulator with Clash of Clans in English, at l
 - **Docker:** `COC_PASSWORD=secret docker compose up -d`, then http://localhost:7450. Under Devices, add an emulator on the same computer as `host.docker.internal:5555`, or a phone by its address.
 - **Without either:** `pnpm build`, then `target/release/coc-server`.
 
+Emulators on the same computer are started again if they stop. For others, like Android in a container, put commands into `emulators.json` in the settings folder (`data/app`):
+
+```json
+[{ "address": "192.168.1.5:5555", "start": ["ssh", "root@192.168.1.5", "docker start android"], "stop": ["ssh", "root@192.168.1.5", "docker stop android"] }]
+```
+
 All of them need `data/bundle`, which isn't in git: `detector.onnx` and `builder.onnx` (one for each village) with `classes.json` and `builder.json`, `units.onnx` for units in battles, `touch.json` and `touchd-<processor>` for arm64-v8a, armeabi-v7a, x86 and x86_64.
 
 ## Layout
@@ -54,5 +60,5 @@ From `training/`, with `uv run`:
 - `python real_units.py MODEL.onnx --out ../data/units/data/real RECORDING...`: training pictures from recorded attacks. Needs `onnxruntime`, and `cargo build --release -p coc-bot --example follow` first.
 - `python train_units.py DATA OUT.pth`: train the unit network. `python score_units.py OUT.pth` scores it on hand-labeled real frames, `export_units.py` makes the small ONNX file.
 - `python fit.py ../data/loop/attack-*`: how close drawn units are to the ones in recordings.
-- `python recording.py ../data/loop/battle-*`: read recorded attacks for the battle simulator's `compare`.
+- `python attacks.py ../data/loop/attack-*`: read attacks recorded with `COC_RECORD` for the battle simulator's `compare`, into `data/sim`. `recording.py` does it for the older `battle-*`.
 - `python probes.py ../data/loop/battle-*`: read what single troops did, after `recording.py`, for the simulator's `probes`.
