@@ -9,7 +9,7 @@ const one = (unit: string, places: Place[], pause: number) => {
     if (battle.left(unit) < 1) return;
     try {
       battle.deploy(unit, at, 1);
-    } catch (e) {
+    } catch {
       log("no place", unit, at.x, at.y);
     }
     battle.wait(pause);
