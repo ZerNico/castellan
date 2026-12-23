@@ -43,7 +43,7 @@ class UnitNet(nn.Module):
         self.side = nn.ModuleList(nn.Conv2d(c, width, 1) for _, c in self.LEVELS)
         self.join = nn.ModuleList(nn.Sequential(block(width, width), block(width, width)) for _ in self.LEVELS[:-1])
         self.where = nn.Sequential(block(width, width), nn.Conv2d(width, 4, 1), nn.PixelShuffle(2))
-        self.what = nn.Sequential(block(width, 96), nn.Conv2d(96, classes, 1))
+        self.what = nn.Sequential(block(width, 144), block(144, 144), nn.Conv2d(144, classes, 1))
         # Whose, health, and how many, as the logarithm.
         self.more = nn.Sequential(block(width, width), nn.Conv2d(width, 3, 1))
         nn.init.constant_(self.where[1].bias, -4.6)
@@ -78,9 +78,10 @@ def prepared(image: np.ndarray, tile: float) -> tuple[np.ndarray, float]:
     return x.transpose(2, 0, 1)[None], small
 
 
-def read(where, what, more, threshold: float, allowed: np.ndarray | None = None) -> list[tuple]:
+def read(where, what, more, threshold: float, near: np.ndarray, allowed: np.ndarray | None = None) -> list[tuple]:
     """[(score, x, y, class, class score, mine, health)] in input pixels, from one
-    picture's maps. `allowed` says which classes can be there at all."""
+    picture's maps. `near` is how close two units of a class can be told apart,
+    in input pixels. `allowed` says which classes can be there at all."""
     p = 1 / (1 + np.exp(-where[0]))
     top = cv2.dilate(p, np.ones((3, 3), np.uint8))
     ys, xs = np.nonzero((p == top) & (p > threshold))
@@ -98,7 +99,12 @@ def read(where, what, more, threshold: float, allowed: np.ndarray | None = None)
         sure /= sure.sum()
         c = int(sure.argmax())
         out.append((float(p[y, x]), float(cx * 2 + 1), float(cy * 2 + 1), c, float(sure[c]), float(1 / (1 + np.exp(-more[0, i, j]))), float(1 / (1 + np.exp(-more[1, i, j])))))
-    return sorted(out, reverse=True)
+    kept: list[tuple] = []
+    for f in sorted(out, reverse=True):
+        # A large unit can have several peaks.
+        if all(f[3] != o[3] or np.hypot(f[1] - o[1], f[2] - o[2]) > near[f[3]] for o in kept):
+            kept.append(f)
+    return kept
 
 
 class Battles(torch.utils.data.Dataset):
@@ -107,6 +113,7 @@ class Battles(torch.utils.data.Dataset):
     def __init__(self, folder: str, size: tuple[int, int] = (448, 448), vary: bool = True):
         self.images = sorted((Path(folder) / "images").glob("*.jpg"))
         self.size, self.vary = size, vary
+        self.sizes = [c["size"] for c in json.loads((Path(folder) / "classes.json").read_text())]
 
     def __len__(self):
         return len(self.images)
@@ -134,7 +141,7 @@ class Battles(torch.utils.data.Dataset):
             m = np.array([[-zoom, 0, w - 1 + x0], [0, zoom, -y0]], np.float32)
         x = cv2.warpAffine(im, m, (w, h), flags=cv2.INTER_LINEAR).astype(np.float32) / 255
         if self.vary:
-            x = x * rng.uniform(0.85, 1.12, 3).astype(np.float32) * rng.uniform(0.85, 1.12)
+            x = x * rng.uniform(0.93, 1.07, 3).astype(np.float32) * rng.uniform(0.85, 1.12)
             if rng.random() < 0.3:
                 x = (x - x.mean()) * rng.uniform(0.8, 1.2) + x.mean()
             if rng.random() < 0.3:
@@ -151,13 +158,16 @@ class Battles(torch.utils.data.Dataset):
             if not (0 <= ux < w and 0 <= uy < h):
                 continue
             px, py = int(ux / 2), int(uy / 2)
-            ys, xs = slice(max(0, py - 4), py + 5), slice(max(0, px - 4), px + 5)
+            # The middle of a large unit can't be told as exactly.
+            soft = min(max(1.1, 0.08 * self.sizes[u["class"]] * meta["tile"] * zoom), 3)
+            r = int(4 * soft)
+            ys, xs = slice(max(0, py - r), py + r + 1), slice(max(0, px - r), px + r + 1)
             if u["visible"] < 0.2:
                 # Nobody can tell, so any answer is fine.
                 weight[ys, xs] = 0
                 continue
             gy, gx = np.mgrid[ys.start : min(ys.stop, h // 2), xs.start : min(xs.stop, w // 2)]
-            heat[ys, xs] = np.maximum(heat[ys, xs], np.exp(-((gx - px) ** 2 + (gy - py) ** 2) / (2 * 1.1**2)))
+            heat[ys, xs] = np.maximum(heat[ys, xs], np.exp(-((gx - px) ** 2 + (gy - py) ** 2) / (2 * soft**2)))
             qx, qy = int(ux / 4), int(uy / 4)
             many[qy, qx] += 1
             for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1), (0, 0)):
@@ -179,7 +189,7 @@ def loss(out, batch):
     # Like CenterNet: pixels near a unit count less as mistakes.
     a = -(torch.where(heat == 1, (1 - s) ** 2 * good, (1 - heat) ** 4 * s**2 * bad) * weight).sum() / n
     total = known.sum().clamp(min=1)
-    b = (F.cross_entropy(what, kind.clamp(min=0), reduction="none", label_smoothing=0.05) * known).sum() / total
+    b = (F.cross_entropy(what, kind.clamp(min=0), reduction="none", label_smoothing=0.02) * known).sum() / total
     c = (F.binary_cross_entropy_with_logits(more[:, 0], facts[:, 0], reduction="none") * known).sum() / total
     d = (F.binary_cross_entropy_with_logits(more[:, 1], facts[:, 1], reduction="none") * known).sum() / total
     e = F.poisson_nll_loss(more[:, 2] - 5, many, log_input=True, reduction="sum") / n

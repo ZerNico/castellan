@@ -32,6 +32,10 @@ MOST = 130
 STEP = 4
 # Pictures in a row that show the same scenery.
 CHUNK = 16
+COMMON = ["Barbarian", "Archer", "Giant", "Goblin", "Wall Breaker", "Balloon", "Wizard", "Healer", "Dragon", "PEKKA", "Baby Dragon", "Miner", "Electro Dragon",
+          "Yeti", "Minion", "Hog Rider", "Valkyrie", "Golem", "Witch", "Skeleton", "Lava Hound", "Bowler", "Ice Golem", "Headhunter", *units.HEROES]
+# Units take on a color for a moment when they land.
+LANDING = [((255, 60, 220), 0.55), ((35, 45, 90), 0.65), ((255, 255, 255), 0.4)]
 # Compared to the sprites, real units are a little darker (see fit.py).
 LIGHT = (0.9, 1.02)
 SPELLS = {"rage": (150, 40, 200), "heal": (255, 225, 90), "haste": (255, 90, 170), "poison": (240, 110, 30), "jump": (90, 230, 90),
@@ -95,13 +99,20 @@ class Scene:
         if not solid:
             return
         im, ox, oy = units.picture(sprite, k, clip, mirrored)
-        if tint:
+        landing = rng.random() < 0.05
+        if landing:
+            im = tinted(im, *rng.choice(LANDING))
+        elif tint:
             im = tinted(im, *tint)
+        if name in units.HEROES and not mine and rng.random() < 0.6:
+            # Defending heroes are faint until someone comes near.
+            im = im.copy()
+            im.putalpha(im.getchannel("A").point(lambda v: round(v * 0.5)))
         middle = (-bx if mirrored else bx) * clip.scale, (by - clip.raised) * clip.scale
         top = (highest(sprite, k) - clip.raised) * clip.scale
         health = 1.0 if rng.random() > hurt else rng.uniform(0.02, 0.98)
         self.figures.append(render.Figure("unit", 1, x, y, 0, sprite, "", im, (ox, oy), unit.flying))
-        self.facts.append({"unit": name, "mine": mine, "health": health, "middle": middle, "top": top})
+        self.facts.append({"unit": name, "mine": mine, "health": health, "middle": middle, "top": top, "landing": landing})
 
     def group(self, army: list[tuple[str, int]], mine: bool, place=None) -> None:
         """Units that move together."""
@@ -140,9 +151,9 @@ def tinted(im: Image.Image, color, much: float) -> Image.Image:
 
 
 def armies(rng: random.Random) -> list[tuple[str, int]]:
-    """A few kinds of units, every kind as often as any other. Small ones come
-    in larger numbers."""
-    kinds = rng.sample(units.classes(), rng.choice([1, 2, 3, 3, 4, 5, 6, 8]))
+    """A few kinds of units, half the time any, and otherwise the ones most
+    armies are made of. Small ones come in larger numbers."""
+    kinds = rng.sample(units.classes() if rng.random() < 0.5 else COMMON, rng.choice([1, 2, 3, 3, 4, 5, 6, 8]))
     out = []
     for name in kinds:
         space = units.units()[name].space
@@ -240,7 +251,8 @@ def sample(i: int, seed: int) -> tuple[Image.Image, dict]:
     village, ruins = attack.destroy(whole, rng)
     around = ruins + attack.add_banners(village + ruins, th, rng)
     around += attack.add_obstacles(village + around, rng, rng.randrange(5, 60))
-    if rng.random() < 0.5:
+    # Fields of tombstones look a lot like small troops.
+    for _ in range(rng.choice([0, 1, 1, 2, 3])):
         around += attack.add_tombstones(village + around, rng, rng.randrange(8, 70))
     if rng.random() < 0.6:
         around += attack.add_decorations(village + around, rng, rng.randrange(2, 60))
@@ -257,6 +269,10 @@ def sample(i: int, seed: int) -> tuple[Image.Image, dict]:
         castle = next((p for p in village if p.type == "Clan Castle"), None)
         place = (castle.x + 1.5 + rng.gauss(0, 2), castle.y + 1.5 + rng.gauss(0, 2), rng.uniform(0, 6.28)) if castle and rng.random() < 0.6 else None
         scene.group([(n, min(c, 12)) for n, c in armies(rng)[:4]], False, place)
+    if rng.random() < 0.5:
+        # Defending heroes, each at its own place.
+        for hero in rng.sample(units.HEROES, rng.randint(1, 4)):
+            scene.group([(hero, 1)], False)
 
     w, h = rng.choice([(1280, 720), (1280, 720), (1280, 720), (1600, 720), (1520, 720)])
     # The game starts battles zoomed out as far as it goes, which depends on the screen.
@@ -288,7 +304,9 @@ def sample(i: int, seed: int) -> tuple[Image.Image, dict]:
             spell(world, *near(), rng)
 
     def drawn(p, im, x, y):
-        a = np.asarray(im.getchannel("A"))[-y % STEP :: STEP, -x % STEP :: STEP] > units.SOLID
+        alpha = np.asarray(im.getchannel("A"))
+        # Faint figures count like solid ones, but shadows don't.
+        a = alpha[-y % STEP :: STEP, -x % STEP :: STEP] > units.SOLID / 255 * alpha.max()
         x0, y0 = -(-x // STEP), -(-y // STEP)
         cut = front[max(0, y0) : y0 + a.shape[0], max(0, x0) : x0 + a.shape[1]]
         a = a[max(0, -y0) :, max(0, -x0) :][: cut.shape[0], : cut.shape[1]]
@@ -307,6 +325,10 @@ def sample(i: int, seed: int) -> tuple[Image.Image, dict]:
         (fire if rng.random() < 0.6 else shot)(world, *near(), rng)
     for f, fact in zip(scene.figures, scene.facts):
         x, y = render.to_canvas(f.x, f.y, sc.top)
+        if fact["landing"]:
+            # A ring spreads where a unit landed.
+            r = rng.uniform(0.3, 0.9) * TILE
+            ImageDraw.Draw(world, "RGBA").ellipse((x - r, y - r * 0.75, x + r, y + r * 0.75), outline=(255, 255, 255, rng.randint(60, 220)), width=3)
         bar(world, x, y + fact["top"], fact, rng)
 
     img = render.view(world, (cx, cy), scale, w, h).convert("RGB")
@@ -352,7 +374,7 @@ def main():
     out = Path(a.out).expanduser()
     for d in ("images", "labels"):
         (out / d).mkdir(parents=True, exist_ok=True)
-    (out / "classes.json").write_text(json.dumps([{"name": n, "lift": units.lifts()[n], "flying": u.flying} for n, u in units.units().items()]))
+    (out / "classes.json").write_text(json.dumps([{"name": n, "lift": units.lifts()[n], "size": units.sizes()[n], "flying": u.flying} for n, u in units.units().items()]))
     with Pool(a.jobs) as p:
         n = sum(p.imap_unordered(work, [(i, a.seed, out) for i in range(a.start, a.start + a.n)], chunksize=CHUNK))
     print(f"{a.n} pictures, {n} units, in {out}")

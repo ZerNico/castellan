@@ -2,7 +2,7 @@
 What each class is called, how far above the ground its body is in tiles, and
 whether it flies is inside the file.
 
-    uv run --with onnx --with onnxscript --with onnxruntime python units_export.py CHECKPOINT OUT.onnx
+    uv run --with onnx --with onnxscript --with onnxruntime python export_units.py CHECKPOINT OUT.onnx
 """
 
 import json

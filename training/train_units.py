@@ -1,6 +1,6 @@
 """Trains the unit network on the pictures `gen.battle` makes.
 
-    python units_train.py DATA OUT.pth [--epochs 12] [--init OTHER.pth]
+    python train_units.py DATA OUT.pth [--epochs 12] [--init OTHER.pth]
 """
 
 import argparse
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import torch
 
-from units_net import Battles, UnitNet, load, loss
+from units_net import Battles, UnitNet, loss
 
 
 def main():
@@ -23,14 +23,22 @@ def main():
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--device", default="mps")
     ap.add_argument("--init", help="start from this checkpoint")
+    ap.add_argument("--threads", type=int, help="processor cores to use without a graphics card")
     ap.add_argument("--steps", type=int, help="stop after this many, to try things out")
     a = ap.parse_args()
+    if a.threads:
+        torch.set_num_threads(a.threads)
     classes = json.loads((Path(a.data[0]) / "classes.json").read_text())
+    net = UnitNet(len(classes))
     if a.init:
-        net, known = load(a.init, a.device)
-        assert [c["name"] for c in known] == [c["name"] for c in classes], "other classes"
-    else:
-        net = UnitNet(len(classes)).to(a.device)
+        saved = torch.load(a.init, map_location="cpu", weights_only=True)
+        assert [c["name"] for c in saved["classes"]] == [c["name"] for c in classes], "other classes"
+        # Parts that were built differently start anew.
+        own = net.state_dict()
+        same = {k: v for k, v in saved["model"].items() if k in own and own[k].shape == v.shape}
+        net.load_state_dict(same, strict=False)
+        print(f"{len(same)} of {len(own)} parts from {a.init}")
+    net = net.to(a.device)
     data = torch.utils.data.ConcatDataset([Battles(d) for d in a.data])
     loader = torch.utils.data.DataLoader(data, a.batch, shuffle=True, num_workers=a.workers, drop_last=True, persistent_workers=a.workers > 0)
     body = [p for n, p in net.named_parameters() if n.startswith("body")]

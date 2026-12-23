@@ -231,6 +231,19 @@ def lifts() -> dict[str, float]:
     return out
 
 
+@functools.cache
+def sizes() -> dict[str, float]:
+    """How large a unit's body is in tiles, as the side of a square."""
+    out = {}
+    for unit in units().values():
+        areas = []
+        for look in unit.looks[:: max(1, len(unit.looks) // 4)]:
+            for clip in (look.get("walk") or next(iter(look.values())))[:1]:
+                areas += [body(n, 0)[2] ** 0.5 * clip.scale for n in clip.sprites[:3]]
+        out[unit.name] = round(float(np.median(areas or [20])) / TILE, 3)
+    return out
+
+
 if __name__ == "__main__":
     for u in units().values():
         clips = [c for look in u.looks for v in look.values() for c in v]

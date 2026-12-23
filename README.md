@@ -37,7 +37,7 @@ From `training/`, with `uv run`:
 - `python score.py CHECKPOINT`: score it on the hand-checked real frames. `--only hard --side 0.7` for the Town Hall 12 to 17 bases. Takes `.pth` and `.onnx` files.
 - `uv run --with "rfdetr[onnx]==1.13.2" python export.py CHECKPOINT OUT.onnx`: the small file the Rust detector runs.
 - `python -m gen.battle --n 12000 --out ../data/units/data/train`: battles with every unit labeled, see `docs/units.md`.
-- `python units_train.py DATA OUT.pth`: train the unit network. `python units_score.py OUT.pth` scores it on hand-labeled real frames, `units_export.py` makes the small ONNX file.
+- `python train_units.py DATA OUT.pth`: train the unit network. `python score_units.py OUT.pth` scores it on hand-labeled real frames, `export_units.py` makes the small ONNX file.
 - `python fit.py ../data/loop/attack-*`: how close drawn units are to the ones in recordings.
 - `python recording.py ../data/loop/battle-*`: read recorded attacks for the battle simulator's `compare`.
 - `python probes.py ../data/loop/battle-*`: read what single troops did, after `recording.py`, for the simulator's `probes`.
