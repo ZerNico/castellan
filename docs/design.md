@@ -57,6 +57,7 @@ A rule can name a script, and then it plays the attack instead of the bot. It's 
 
 - A script is plain code from top to bottom, without `await`. It runs on a thread of its own and waits there while the bot does what it asked for.
 - The editor runs TypeScript in the browser, so it finds mistakes while writing and suggests what's in the types, with the names from the game's tables. Mistakes while playing go to the log with their line, and the battle goes on.
+- It can be tried without the game: `trial.rs` plays it in the [battle simulator](battle.md) on one of seven made-up bases. Taps and looks take as long there as they do for the bot, so a script that's too slow shows it. The bases have no defending heroes or castle troops.
 - Movement doesn't tell which unit it is. A second model finds units in the picture, and the bot follows each one from where it was placed, see [units.md](units.md).
 
 ## Chores

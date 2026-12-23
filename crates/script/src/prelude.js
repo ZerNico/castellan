@@ -75,7 +75,7 @@
     ready: (unit) => camps("ready", unit),
     fighting: (unit) => camps("fighting", unit),
   };
-  const asked = ["army", "buildings", "time", "damage", builder ? "village" : "groups"];
+  const asked = ["army", "buildings", "time", "damage", ...(builder ? ["village"] : ["groups", "heroes"])];
   const battle = Object.defineProperties(
     { ...shared, ...(builder ? away : home) },
     Object.fromEntries(asked.map((what) => [what, get(what)])),

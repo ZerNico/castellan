@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { addConfig, addScript, alerts, attacks, check, checkScript, choices, connect, devices, findAccounts, findDevices, log, login, type Options, removeConfig, removeScript, removeTarget, saveConfig, saveScript, saveSetup, saveTarget, saveWhen, scriptTypes, session, settings, start, stop } from '../sdk.gen';
-import type { AddConfigData, AddConfigError, AddConfigResponse, AddScriptData, AddScriptError, AddScriptResponse, AlertsData, AlertsResponse, AttacksData, AttacksResponse, CheckData, CheckError, CheckResponse, CheckScriptData, CheckScriptResponse, ChoicesData, ChoicesResponse, ConnectData, ConnectError, ConnectResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, FindDevicesData, FindDevicesError, FindDevicesResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, RemoveScriptData, RemoveScriptError, RemoveScriptResponse, RemoveTargetData, RemoveTargetResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveScriptData, SaveScriptError, SaveScriptResponse, SaveSetupData, SaveSetupError, SaveSetupResponse, SaveTargetData, SaveTargetError, SaveTargetResponse, SaveWhenData, SaveWhenError, SaveWhenResponse, ScriptTypesData, ScriptTypesResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, StartData, StartError, StartResponse, StopData, StopResponse } from '../types.gen';
+import { addConfig, addScript, alerts, attacks, check, checkScript, choices, connect, devices, findAccounts, findDevices, log, login, type Options, removeConfig, removeScript, removeTarget, saveConfig, saveScript, saveSetup, saveTarget, saveWhen, scriptTypes, session, settings, start, stop, trials, tryScript } from '../sdk.gen';
+import type { AddConfigData, AddConfigError, AddConfigResponse, AddScriptData, AddScriptError, AddScriptResponse, AlertsData, AlertsResponse, AttacksData, AttacksResponse, CheckData, CheckError, CheckResponse, CheckScriptData, CheckScriptResponse, ChoicesData, ChoicesResponse, ConnectData, ConnectError, ConnectResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, FindDevicesData, FindDevicesError, FindDevicesResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, RemoveScriptData, RemoveScriptError, RemoveScriptResponse, RemoveTargetData, RemoveTargetResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveScriptData, SaveScriptError, SaveScriptResponse, SaveSetupData, SaveSetupError, SaveSetupResponse, SaveTargetData, SaveTargetError, SaveTargetResponse, SaveWhenData, SaveWhenError, SaveWhenResponse, ScriptTypesData, ScriptTypesResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, StartData, StartError, StartResponse, StopData, StopResponse, TrialsData, TrialsResponse, TryScriptData, TryScriptError, TryScriptResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -367,6 +367,41 @@ export const checkScriptMutation = (options?: Partial<Options<CheckScriptData>>)
     const mutationOptions: UseMutationOptions<CheckScriptResponse, DefaultError, Options<CheckScriptData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await checkScript({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const trialsQueryKey = (options?: Options<TrialsData>) => createQueryKey('trials', options);
+
+/**
+ * The made-up bases scripts can be tried on.
+ */
+export const trialsOptions = (options?: Options<TrialsData>) => queryOptions<TrialsResponse, DefaultError, TrialsResponse, ReturnType<typeof trialsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await trials({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: trialsQueryKey(options)
+});
+
+/**
+ * Plays a script for the home village in the simulator, which takes a second or so.
+ */
+export const tryScriptMutation = (options?: Partial<Options<TryScriptData>>): UseMutationOptions<TryScriptResponse, TryScriptError, Options<TryScriptData>> => {
+    const mutationOptions: UseMutationOptions<TryScriptResponse, TryScriptError, Options<TryScriptData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await tryScript({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

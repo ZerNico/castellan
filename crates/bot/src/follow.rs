@@ -401,17 +401,17 @@ impl Follow {
     }
 
     fn field(&self, foes: Vec<Unit>) -> Field {
-        let living: Vec<&Track> = self.tracks.iter().filter(|t| !t.dead).collect();
-        let ours = living.iter().map(|t| Unit {
+        let living = self.tracks.iter().filter(|t| !t.dead);
+        let ours = living.map(|t| Unit {
             name: t.name.clone(),
             ours: true,
             place: t.place,
             sure: t.alive,
         });
-        Field {
-            units: ours.chain(foes).collect(),
-            groups: groups(&living),
-        }
+        let mut units: Vec<Unit> = ours.collect();
+        let groups = groups(&units);
+        units.extend(foes);
+        Field { units, groups }
     }
 }
 
@@ -424,9 +424,9 @@ fn given(before: f64, yes: f64, no: f64) -> f64 {
     before * yes / (before * yes + (1.0 - before) * no)
 }
 
-/// Tracks that hang together, each within reach of another.
-fn groups(tracks: &[&Track]) -> Vec<Group> {
-    let mut left: Vec<&Track> = tracks.to_vec();
+/// Units that hang together, each within reach of another.
+pub(crate) fn groups(units: &[Unit]) -> Vec<Group> {
+    let mut left: Vec<&Unit> = units.iter().collect();
     let mut all = Vec::new();
     while let Some(first) = left.pop() {
         let mut group = vec![first];
@@ -437,19 +437,19 @@ fn groups(tracks: &[&Track]) -> Vec<Group> {
                 .into_iter()
                 .partition(|t| apart(t.place, from) < TOGETHER);
             left = far;
-            group.extend::<Vec<&Track>>(near);
+            group.extend::<Vec<&Unit>>(near);
         }
-        let sum: f64 = group.iter().map(|t| t.alive).sum();
-        let middle = |of: fn(&Track) -> f64| {
-            let all = group.iter().map(|t| of(t) * t.alive);
+        let sum: f64 = group.iter().map(|t| t.sure).sum();
+        let middle = |of: fn(&Unit) -> f64| {
+            let all = group.iter().map(|t| of(t) * t.sure);
             all.sum::<f64>() / sum
         };
         let place = (middle(|t| t.place.0), middle(|t| t.place.1));
         let mut counts: Vec<(String, f64)> = Vec::new();
-        for track in &group {
-            match counts.iter_mut().find(|(name, _)| *name == track.name) {
-                Some((_, count)) => *count += track.alive,
-                None => counts.push((track.name.clone(), track.alive)),
+        for unit in &group {
+            match counts.iter_mut().find(|(name, _)| *name == unit.name) {
+                Some((_, count)) => *count += unit.sure,
+                None => counts.push((unit.name.clone(), unit.sure)),
             }
         }
         counts.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));

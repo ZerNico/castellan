@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use serde::Serialize;
+use utoipa::ToSchema;
 
 use crate::battle::Battle;
 use crate::map::P;
@@ -11,9 +12,7 @@ use crate::{Base, Loot, Outcome};
 /// Steps between two frames.
 const EVERY: i32 = 3;
 
-type ShotLine = (i32, i32, f32, f32, f32, f32, u8, u8);
-
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Serialize, ToSchema)]
 pub struct Replay {
     map: f32,
     border: f32,
@@ -22,14 +21,19 @@ pub struct Replay {
     units: Vec<Unit>,
     frames: Vec<Frame>,
     /// From, until, x, y, x, y, by the attacker, heals.
-    shots: Vec<ShotLine>,
+    #[allow(
+        clippy::type_complexity,
+        reason = "the schema can't have a name for it"
+    )]
+    shots: Vec<(i32, i32, f32, f32, f32, f32, u8, u8)>,
     spells: Vec<SpellMark>,
     outcome: Option<Outcome>,
     #[serde(skip)]
     known: HashMap<usize, f32>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[schema(as = ReplayBuilding)]
 struct Building {
     name: String,
     level: u32,
@@ -40,7 +44,8 @@ struct Building {
     range: f32,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[schema(as = ReplayTrap)]
 struct TrapMark {
     name: String,
     x: f32,
@@ -48,7 +53,8 @@ struct TrapMark {
     size: f32,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[schema(as = ReplayUnit)]
 struct Unit {
     name: String,
     level: u32,
@@ -57,7 +63,8 @@ struct Unit {
     housing: f32,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[schema(as = ReplaySpell)]
 struct SpellMark {
     from: i32,
     to: i32,
@@ -68,14 +75,19 @@ struct SpellMark {
     attacker: bool,
 }
 
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Serialize, ToSchema)]
+#[schema(as = ReplayFrame)]
 struct Frame {
     t: i32,
     percent: u32,
     stars: u32,
     loot: Loot,
     /// Unit, x, y, health in percent, the middle of what it's after.
-    units: Vec<(u32, f32, f32, u32, Option<P>)>,
+    #[allow(
+        clippy::type_complexity,
+        reason = "the schema can't have a name for it"
+    )]
+    units: Vec<(u32, f32, f32, u32, Option<(f32, f32)>)>,
     /// Buildings whose health changed: building, percent. -1 means hidden.
     buildings: Vec<(u32, f32)>,
     /// Traps that are used up.
@@ -119,6 +131,10 @@ impl Replay {
             radius,
             attacker,
         });
+    }
+
+    pub fn outcome(&self) -> Option<&Outcome> {
+        self.outcome.as_ref()
     }
 
     pub(crate) fn finish(&mut self, outcome: &Outcome) {
@@ -185,7 +201,7 @@ impl Battle<'_> {
                 round(u.1[0]),
                 round(u.1[1]),
                 (u.2 * 100.0).ceil() as u32,
-                u.3.map(|after| after.map(round)),
+                u.3.map(|[x, y]| (round(x), round(y))),
             ));
         }
         for (id, health) in self.film_health() {

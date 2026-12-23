@@ -34,6 +34,15 @@ interface Fighter extends Place {
   sure: number;
 }
 
+/** A hero that's fighting. */
+interface Hero {
+  name: string;
+  /** In percent. */
+  health: number;
+  /** Whether it still has its ability. It uses it by itself right before it falls. */
+  ready: boolean;
+}
+
 /** Some of your units close together. */
 interface Group extends Place {
   /** About how many of each unit, like `group.counts["Healer"]`. */
@@ -43,10 +52,12 @@ interface Group extends Place {
 interface Battle {
   /** What's left to place, as on the bar. */
   readonly army: Unit[];
-  /** The buildings that still stand. This, `groups`, `fighting` and `damage` are a second old at most. */
+  /** The buildings that still stand. This, `groups`, `heroes`, `fighting` and `damage` are a second old at most. */
   readonly buildings: Building[];
   /** Where your units are, the largest group first. */
   readonly groups: Group[];
+  /** The heroes that are fighting. */
+  readonly heroes: Hero[];
   /** Places right outside of the red line, all around the base. */
   readonly edge: Place[];
   /** Seconds since the script started. */

@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddConfigData, AddConfigErrors, AddConfigResponses, AddScriptData, AddScriptErrors, AddScriptResponses, AlertsData, AlertsResponses, AttacksData, AttacksResponses, CheckData, CheckErrors, CheckResponses, CheckScriptData, CheckScriptResponses, ChoicesData, ChoicesResponses, ConnectData, ConnectErrors, ConnectResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, FindDevicesData, FindDevicesErrors, FindDevicesResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, RemoveScriptData, RemoveScriptErrors, RemoveScriptResponses, RemoveTargetData, RemoveTargetResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveScriptData, SaveScriptErrors, SaveScriptResponses, SaveSetupData, SaveSetupErrors, SaveSetupResponses, SaveTargetData, SaveTargetErrors, SaveTargetResponses, SaveWhenData, SaveWhenErrors, SaveWhenResponses, ScriptTypesData, ScriptTypesResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, StartData, StartErrors, StartResponses, StopData, StopResponses } from './types.gen';
+import type { AddConfigData, AddConfigErrors, AddConfigResponses, AddScriptData, AddScriptErrors, AddScriptResponses, AlertsData, AlertsResponses, AttacksData, AttacksResponses, CheckData, CheckErrors, CheckResponses, CheckScriptData, CheckScriptResponses, ChoicesData, ChoicesResponses, ConnectData, ConnectErrors, ConnectResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, FindDevicesData, FindDevicesErrors, FindDevicesResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, RemoveScriptData, RemoveScriptErrors, RemoveScriptResponses, RemoveTargetData, RemoveTargetResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveScriptData, SaveScriptErrors, SaveScriptResponses, SaveSetupData, SaveSetupErrors, SaveSetupResponses, SaveTargetData, SaveTargetErrors, SaveTargetResponses, SaveWhenData, SaveWhenErrors, SaveWhenResponses, ScriptTypesData, ScriptTypesResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, StartData, StartErrors, StartResponses, StopData, StopResponses, TrialsData, TrialsResponses, TryScriptData, TryScriptErrors, TryScriptResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -160,6 +160,23 @@ export const addScript = <ThrowOnError extends boolean = false>(options: Options
  */
 export const checkScript = <ThrowOnError extends boolean = false>(options: Options<CheckScriptData, ThrowOnError>): RequestResult<CheckScriptResponses, unknown, ThrowOnError> => (options.client ?? client).post<CheckScriptResponses, unknown, ThrowOnError>({
     url: '/api/scripts/check',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * The made-up bases scripts can be tried on.
+ */
+export const trials = <ThrowOnError extends boolean = false>(options?: Options<TrialsData, ThrowOnError>): RequestResult<TrialsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<TrialsResponses, unknown, ThrowOnError>({ url: '/api/scripts/trials', ...options });
+
+/**
+ * Plays a script for the home village in the simulator, which takes a second or so.
+ */
+export const tryScript = <ThrowOnError extends boolean = false>(options: Options<TryScriptData, ThrowOnError>): RequestResult<TryScriptResponses, TryScriptErrors, ThrowOnError> => (options.client ?? client).post<TryScriptResponses, TryScriptErrors, ThrowOnError>({
+    url: '/api/scripts/trials',
     ...options,
     headers: {
         'Content-Type': 'application/json',

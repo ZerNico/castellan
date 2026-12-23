@@ -11,10 +11,12 @@ use axum::extract::{Path, State as Shared, WebSocketUpgrade};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::sse::{Event as Message, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
+use coc_battle::GameData;
 use coc_bot::check::Checked;
 use coc_bot::config::Config;
 use coc_bot::known::Choices;
 use coc_bot::report::{Doing, Spot};
+use coc_bot::trial;
 use serde::{Deserialize, Serialize};
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream, StreamExt};
@@ -55,6 +57,7 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(settings))
         .routes(routes!(add_config))
         .routes(routes!(save_config, remove_config))
+        .routes(routes!(trials, try_script))
         .routes(routes!(choices))
         .routes(routes!(session, login))
         .route("/api/events", axum::routing::get(events))
@@ -562,6 +565,45 @@ async fn script_types(Shared(app): Shared<Arc<App>>, Path(village): Path<Village
         text: village.types().into(),
         names: names.clone(),
     })
+}
+
+/// The made-up bases scripts can be tried on.
+#[utoipa::path(get, path = "/api/scripts/trials", responses((status = 200, body = Vec<trial::TrialBase>)))]
+async fn trials() -> Json<Vec<trial::TrialBase>> {
+    Json(trial::targets())
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, ToSchema)]
+pub struct Attempt {
+    /// In TypeScript.
+    pub text: String,
+    pub town_hall: u32,
+    pub army: Vec<trial::Amount>,
+}
+
+/// Plays a script for the home village in the simulator, which takes a second or so.
+#[utoipa::path(post, path = "/api/scripts/trials", request_body = Attempt, responses(
+    (status = 200, body = trial::Trial), (status = 422, body = Problem)))]
+async fn try_script(
+    Shared(app): Shared<Arc<App>>,
+    Json(attempt): Json<Attempt>,
+) -> Result<Json<trial::Trial>, Failure> {
+    let wrong = |e: String| Failure(StatusCode::UNPROCESSABLE_ENTITY, e);
+    let runtime = tokio::runtime::Handle::current();
+    // On a thread of its own, because it calculates a lot.
+    let play = move || {
+        let data = GameData::load(&app.tables).map_err(|e| e.to_string())?;
+        let Attempt {
+            text,
+            town_hall,
+            army,
+        } = attempt;
+        let trial = runtime.block_on(trial::run(&data, &text, town_hall, &army));
+        trial.map_err(|e| e.to_string())
+    };
+    let trial = tokio::task::spawn_blocking(play).await;
+    let trial = trial.map_err(|e| Failure(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    Ok(Json(trial.map_err(wrong)?))
 }
 
 /// What configs can name.

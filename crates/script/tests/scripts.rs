@@ -31,6 +31,9 @@ impl Battlefield for Notes {
             Request::Groups => Answer::Is(json!([
                 { "x": 4, "y": 5, "counts": { "Giant": 2.6, "Healer": 1 } },
             ])),
+            Request::Heroes => Answer::Is(json!([
+                { "name": "Archer Queen", "health": 35, "ready": true },
+            ])),
             Request::Fighting => Answer::Is(json!([
                 { "name": "Giant", "x": 4, "y": 5, "sure": 0.9 },
                 { "name": "Healer", "x": 3, "y": 5, "sure": 0.5 },
@@ -105,10 +108,11 @@ fn knows_which_units_are_where() {
         log(battle.fighting().length, healer.x, battle.fighting("Archer").length);
         const [group] = battle.groups;
         log(group.counts["Giant"], group.counts["Archer"] ?? 0);
+        for (const { name, health, ready } of battle.heroes) log(name, health, ready);
         "#,
     );
     assert_eq!(result, Ok(()));
-    assert_eq!(done, ["2 3 0", "2.6 0"]);
+    assert_eq!(done, ["2 3 0", "2.6 0", "Archer Queen 35 true"]);
 }
 
 #[test]

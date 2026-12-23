@@ -15,6 +15,7 @@ ab_glyph = "0.2.33"
 coc-game = { path = "crates/game" }
 coc-bot = { path = "crates/bot" }
 coc-assets = { path = "crates/assets" }
+coc-battle = { path = "crates/battle" }
 coc-device = { path = "crates/device" }
 coc-script = { path = "crates/script" }
 coc-server = { path = "crates/server" }

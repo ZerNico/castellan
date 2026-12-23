@@ -511,6 +511,7 @@ dependencies = [
  "coc-assets",
  "serde",
  "serde_json",
+ "utoipa",
 ]
 
 [[package]]
@@ -518,6 +519,7 @@ name = "coc-bot"
 version = "0.1.0"
 dependencies = [
  "coc-assets",
+ "coc-battle",
  "coc-device",
  "coc-game",
  "coc-script",
@@ -575,6 +577,7 @@ dependencies = [
  "axum",
  "chrono",
  "coc-assets",
+ "coc-battle",
  "coc-bot",
  "coc-device",
  "coc-game",

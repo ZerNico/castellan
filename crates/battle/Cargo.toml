@@ -9,3 +9,4 @@ publish.workspace = true
 coc-assets = { path = "../assets" }
 serde.workspace = true
 serde_json.workspace = true
+utoipa.workspace = true

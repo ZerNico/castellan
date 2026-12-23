@@ -16,7 +16,8 @@ import { message, SAVING } from "../settings";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { ConfirmDelete } from "../ui/confirm";
-import { TextField } from "../ui/controls";
+import { Add, Choice, TextField } from "../ui/controls";
+import { Trial } from "./trial";
 
 // Large, and only needed here.
 const Editor = lazy(() => import("./editor").then((module) => ({ default: module.Editor })));
@@ -45,7 +46,29 @@ export function ScriptsPage() {
   };
   return (
     <div className="grid items-start gap-5 md:grid-cols-[13rem_minmax(0,1fr)]">
-      <nav aria-label="Scripts" className="grid gap-5">
+      <div className="flex items-center gap-3 md:hidden">
+        {script && (
+          <Choice
+            label="Script"
+            value={script.id}
+            options={VILLAGES.flatMap(({ village, title }) =>
+              scripts
+                .filter((one) => one.village === village)
+                .map((one) => ({
+                  value: one.id,
+                  label: village === "home" ? one.name : `${one.name}, ${title}`,
+                })),
+            )}
+            onChange={(next) => void navigate({ to: "/scripts/$id", params: { id: next } })}
+          />
+        )}
+        <Add
+          label="New script"
+          options={VILLAGES.map(({ village, title }) => ({ value: village, label: title }))}
+          onAdd={(village) => void create(village === "home" ? "home" : "builder")}
+        />
+      </div>
+      <nav aria-label="Scripts" className="grid gap-5 max-md:hidden">
         {VILLAGES.map(({ village, title }) => (
           <section key={village} className="grid gap-1.5">
             <h2 className="px-2.5 text-muted">{title}</h2>
@@ -169,6 +192,12 @@ function Open({ script }: { script: Script }) {
             onChange={setTyped}
             types={named(types)}
             onProblem={setWrong}
+          />
+        )}
+        {types && script.village === "home" && (
+          <Trial
+            text={text}
+            names={[...(types.names["UnitName"] ?? []), ...(types.names["SpellName"] ?? [])]}
           />
         )}
         {types && (

@@ -40,6 +40,8 @@ pub struct App {
     pub(crate) choices: Choices,
     /// What scripts can name, at home and in the Builder Base.
     pub(crate) names: [Names; 2],
+    /// Where the game's tables are.
+    pub(crate) tables: PathBuf,
     /// Units' icons by their names in the game's tables.
     pub(crate) icons: HashMap<String, PathBuf>,
 }
@@ -69,6 +71,7 @@ pub fn router(config: Config) -> Result<Router, Error> {
             known::names(&config.folders, Village::Builder)?,
         ],
         icons: known::icons(&assets)?,
+        tables: assets.join("tables/logic"),
         fleet: Arc::new(Fleet::new(
             config.adb,
             config.folders,

@@ -23,6 +23,8 @@ use crate::view::View;
 
 /// How old what a script gets to see may be.
 const FRESH: Duration = Duration::from_secs(1);
+/// A hero whose card shows no health for this long has fallen.
+const GONE: Duration = Duration::from_secs(3);
 /// Taps of one group follow each other after about this long.
 const TAPS: Duration = Duration::from_millis(200);
 
@@ -40,11 +42,28 @@ struct Fight<'a> {
     damage: u32,
     standing: Vec<Building>,
     field: Field,
+    heroes: Vec<Hero>,
     over: bool,
     /// When it was last watched.
     looked: Instant,
     /// Whether the script placed anything.
     placed: bool,
+}
+
+/// A hero that's fighting, as its card shows it.
+struct Hero {
+    name: String,
+    /// In percent.
+    health: u32,
+    /// Whether it still has its ability.
+    ready: bool,
+    seen: Instant,
+}
+
+impl Hero {
+    fn value(&self) -> Value {
+        json!({ "name": self.name, "health": self.health, "ready": self.ready })
+    }
 }
 
 impl Farm {
@@ -72,6 +91,7 @@ impl Farm {
             damage: 0,
             standing: base.buildings.clone(),
             field: Field::default(),
+            heroes: Vec::new(),
             over: false,
             looked: Instant::now(),
             placed: false,
@@ -101,7 +121,11 @@ impl Farm {
         let done = Answer::Is(Value::Null);
         match request {
             // Without this a script that only asks would never see anything new.
-            Request::Buildings | Request::Groups | Request::Fighting | Request::Damage
+            Request::Buildings
+            | Request::Groups
+            | Request::Fighting
+            | Request::Heroes
+            | Request::Damage
                 if fight.looked.elapsed() > FRESH =>
             {
                 self.watch(fight).await?;
@@ -124,6 +148,7 @@ impl Farm {
                 let ours = fight.field.units.iter().filter(|unit| unit.ours);
                 Answer::Is(ours.map(fighter).collect())
             }
+            Request::Heroes => Answer::Is(fight.heroes.iter().map(Hero::value).collect()),
             Request::Edge => {
                 let edge = fight.base.edge().into_iter();
                 let middle = |(a, b)| place(f64::from(a) + 0.5, f64::from(b) + 0.5);
@@ -168,6 +193,10 @@ impl Farm {
                 };
                 fight.bar.use_ability(&mut self.screen, &slot).await?;
                 self.note("ability", &slot, &[]);
+                // Its card takes a moment to change.
+                for one in fight.heroes.iter_mut().filter(|one| one.name == hero) {
+                    one.ready = false;
+                }
                 done
             }
             Request::Wait { seconds } => {
@@ -268,6 +297,9 @@ impl Farm {
             now = fight.since.elapsed();
             frames.extend(self.frames(1).await?);
         }
+        if let Some(frame) = frames.last() {
+            fight.see_heroes(frame);
+        }
         if let (Some(follow), Some(frame)) = (&mut fight.follow, frames.last()) {
             let field = follow.look(&mut self.screen.known.fighters, frame, now);
             fight.field = field.map_err(|e| Error::Odd(format!("can't find units: {e}")))?;
@@ -283,6 +315,23 @@ impl Fight<'_> {
     fn out_of_reach(&self, at: &[Place]) -> Option<String> {
         let far = at.iter().find(|at| !self.base.in_reach(at.x, at.y))?;
         Some(format!("{}, {} isn't in reach", far.x, far.y))
+    }
+
+    /// Reads the heroes' cards. One can be out of view for a moment.
+    fn see_heroes(&mut self, frame: &Frame) {
+        for slot in self.bar.slots.iter().filter(|s| s.kind == Kind::Hero) {
+            let (Some(name), Some(health)) = (&slot.name, self.bar.health(frame, slot)) else {
+                continue;
+            };
+            self.heroes.retain(|hero| hero.name != *name);
+            self.heroes.push(Hero {
+                name: name.clone(),
+                health: (health.left * 100.0).round() as u32,
+                ready: health.ready,
+                seen: Instant::now(),
+            });
+        }
+        self.heroes.retain(|hero| hero.seen.elapsed() < GONE);
     }
 
     /// Where units are on a screen of this size.
@@ -360,12 +409,12 @@ pub(crate) fn place(x: f64, y: f64) -> Value {
     json!({ "x": x, "y": y })
 }
 
-fn fighter(unit: &Unit) -> Value {
+pub(crate) fn fighter(unit: &Unit) -> Value {
     let (x, y) = unit.place;
     json!({ "name": unit.name, "x": x, "y": y, "sure": unit.sure })
 }
 
-fn group(group: &Group) -> Value {
+pub(crate) fn group(group: &Group) -> Value {
     let (x, y) = group.place;
     let counts: Map<String, Value> = group
         .counts

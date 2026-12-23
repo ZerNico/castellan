@@ -1,5 +1,6 @@
 // Tanks open on the side of the Town Hall and everyone else follows them. Then spells go
-// where most units meet defenses, and heroes use their abilities close to the Town Hall.
+// where most units meet defenses. Heroes use their abilities close to the Town Hall, or
+// when they're badly hurt.
 const TANKS = ["Golem", "Lava Hound", "Ice Golem", "PEKKA", "Yeti", "Giant"];
 const DEFENSES = ["Inferno Tower", "Scattershot", "Eagle Artillery", "X-Bow", "Wizard Tower"];
 const SIMPLE = ["Archer Tower", "Cannon", "Mortar", "Air Defense", "Hidden Tesla", "Bomb Tower"];
@@ -19,18 +20,14 @@ battle.wait(3);
 for (const { name, kind } of battle.army) if (kind === "troop") place(name, 12);
 for (const { name, kind } of battle.army) if (kind === "siege" || kind === "hero") place(name, 4);
 
-const heroes = new Set(battle.army.filter(({ kind }) => kind === "hero").map(({ name }) => name));
 let next = 0;
 battle.waitUntil(() => battle.fighting().length > 0, 5);
 
 // The bot takes over once this is done or nobody is left.
 while (battle.fighting().length) {
-  for (const { name, x, y } of battle.fighting()) {
-    if (!heroes.has(name)) continue;
-    if (distance({ x, y }, goal) < 7 || battle.time > 60) {
-      heroes.delete(name);
-      battle.ability(name);
-    }
+  for (const { name, health, ready } of battle.heroes) {
+    const [at] = battle.fighting(name);
+    if (ready && (health < 40 || (at && distance(at, goal) < 7))) battle.ability(name);
   }
 
   // The largest group that's close to a defense.

@@ -13,6 +13,7 @@ mod stats;
 pub mod tuning;
 
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
 pub use battle::{Battle, BuildingState, State, UnitState};
 pub use data::GameData;
@@ -78,7 +79,7 @@ pub struct Guard {
     pub y: f32,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct Squad {
     pub name: String,
     pub level: u32,
@@ -90,8 +91,9 @@ fn one() -> u32 {
     1
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(default)]
+#[schema(as = ReplayLoot)]
 pub struct Loot {
     pub gold: f32,
     pub elixir: f32,
@@ -159,7 +161,7 @@ pub struct Timed {
 pub struct Plan(pub Vec<Timed>);
 
 /// How a battle ended.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct Outcome {
     pub percent: u32,
     pub stars: u32,

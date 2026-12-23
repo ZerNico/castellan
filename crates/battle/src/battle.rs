@@ -335,6 +335,10 @@ pub struct BuildingState {
     pub name: String,
     pub level: u32,
     pub health: f32,
+    /// Its middle, and how many tiles it's wide.
+    pub x: f32,
+    pub y: f32,
+    pub size: f32,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -659,13 +663,25 @@ impl<'a> Battle<'a> {
         plan: &Plan,
         seed: u64,
     ) -> Result<(Outcome, Replay), Error> {
+        let mut battle = Battle::filmed(data, base, army, seed)?;
+        battle.play(plan);
+        Ok(battle.finish())
+    }
+
+    /// Like [`Battle::new`], with a recording.
+    pub fn filmed(data: &'a GameData, base: &Base, army: &Army, seed: u64) -> Result<Self, Error> {
         let mut battle = Battle::new(data, base, army, seed)?;
         battle.replay = Some(battle.start_replay(base));
-        battle.play(plan);
-        let outcome = battle.outcome();
-        let mut replay = battle.replay.take().unwrap_or_default();
+        Ok(battle)
+    }
+
+    /// Lets everyone fight on until the end.
+    pub fn finish(mut self) -> (Outcome, Replay) {
+        self.play(&Plan::default());
+        let outcome = self.outcome();
+        let mut replay = self.replay.take().unwrap_or_default();
         replay.finish(&outcome);
-        Ok((outcome, replay))
+        (outcome, replay)
     }
 
     fn play(&mut self, plan: &Plan) {
@@ -961,6 +977,9 @@ impl<'a> Battle<'a> {
             name: s.stats.name.clone(),
             level: s.stats.level,
             health: s.hp.max(0.0) / s.stats.hp,
+            x: s.center[0],
+            y: s.center[1],
+            size: s.stats.size,
         });
         let units = self.living.iter().map(|&id| {
             let b = &self.bodies[id];

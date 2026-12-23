@@ -63,6 +63,8 @@ pub enum Request {
     Groups,
     /// Every unit of ours that's likely alive.
     Fighting,
+    /// The fighting heroes, with their health and whether they have their ability.
+    Heroes,
     Edge,
     Time,
     Damage,

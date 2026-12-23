@@ -20,6 +20,14 @@ export type Address = {
     address: string;
 };
 
+/**
+ * How many of a unit, spell, hero or siege machine.
+ */
+export type Amount = {
+    count: number;
+    name: string;
+};
+
 export type Attack = {
     /**
      * `None` if the device had no accounts.
@@ -38,6 +46,15 @@ export type Attack = {
     seconds: number;
     serial: string;
     village: Village;
+};
+
+export type Attempt = {
+    army: Array<Amount>;
+    /**
+     * In TypeScript.
+     */
+    text: string;
+    town_hall: number;
 };
 
 export type Bot = {
@@ -315,6 +332,28 @@ export type Obstacles = {
     on: boolean;
 };
 
+/**
+ * How a battle ended.
+ */
+export type Outcome = {
+    loot: ReplayLoot;
+    lost: Array<Squad>;
+    percent: number;
+    stars: number;
+    /**
+     * Living and not deployed units at the end.
+     */
+    survivors: Array<Squad>;
+    /**
+     * Milliseconds.
+     */
+    time: number;
+    /**
+     * Everything that was simplified, guessed or skipped.
+     */
+    warnings: Array<string>;
+};
+
 export type Phase = 'down' | 'move' | 'up';
 
 /**
@@ -355,6 +394,102 @@ export type Recovery = {
     restart: number | null;
 };
 
+export type Replay = {
+    border: number;
+    buildings: Array<ReplayBuilding>;
+    frames: Array<ReplayFrame>;
+    map: number;
+    outcome: Outcome | null;
+    /**
+     * From, until, x, y, x, y, by the attacker, heals.
+     */
+    shots: Array<[
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number
+    ]>;
+    spells: Array<ReplaySpell>;
+    traps: Array<ReplayTrap>;
+    units: Array<ReplayUnit>;
+};
+
+export type ReplayBuilding = {
+    class: string;
+    level: number;
+    name: string;
+    range: number;
+    size: number;
+    x: number;
+    y: number;
+};
+
+export type ReplayFrame = {
+    /**
+     * Buildings whose health changed: building, percent. -1 means hidden.
+     */
+    buildings: Array<[
+        number,
+        number
+    ]>;
+    loot: ReplayLoot;
+    percent: number;
+    /**
+     * Traps that are used up.
+     */
+    spent: Array<number>;
+    stars: number;
+    t: number;
+    /**
+     * Unit, x, y, health in percent, the middle of what it's after.
+     */
+    units: Array<[
+        number,
+        number,
+        number,
+        number,
+        [
+            number,
+            number
+        ] | null
+    ]>;
+};
+
+export type ReplayLoot = {
+    dark: number;
+    elixir: number;
+    gold: number;
+};
+
+export type ReplaySpell = {
+    attacker: boolean;
+    from: number;
+    name: string;
+    radius: number;
+    to: number;
+    x: number;
+    y: number;
+};
+
+export type ReplayTrap = {
+    name: string;
+    size: number;
+    x: number;
+    y: number;
+};
+
+export type ReplayUnit = {
+    defends: boolean;
+    flies: boolean;
+    housing: number;
+    level: number;
+    name: string;
+};
+
 /**
  * Which bases to attack, and how. `None` doesn't matter.
  */
@@ -392,6 +527,17 @@ export type Rule = {
      * The highest Town Hall. One that can't be read doesn't fit.
      */
     town_hall: number | null;
+};
+
+/**
+ * A line the script logged.
+ */
+export type Said = {
+    /**
+     * Milliseconds since the start.
+     */
+    at: number;
+    text: string;
 };
 
 export type Script = {
@@ -484,6 +630,12 @@ export type Spot = {
     y: number;
 };
 
+export type Squad = {
+    count: number;
+    level: number;
+    name: string;
+};
+
 export type State = 'stopped' | 'starting' | 'looking' | 'playing' | 'waiting' | 'resting';
 
 export type Step = 'game' | 'screen' | 'touch' | 'village';
@@ -524,6 +676,26 @@ export type Touch = {
     what: Phase;
     x: number;
     y: number;
+};
+
+/**
+ * How a script did.
+ */
+export type Trial = {
+    log: Array<Said>;
+    /**
+     * Why the script stopped, if it's its fault.
+     */
+    problem: string | null;
+    replay: Replay;
+};
+
+/**
+ * A base to try scripts on, with an army that fits.
+ */
+export type TrialBase = {
+    army: Array<Amount>;
+    town_hall: number;
 };
 
 export type Types = {
@@ -952,6 +1124,38 @@ export type CheckScriptResponses = {
 };
 
 export type CheckScriptResponse = CheckScriptResponses[keyof CheckScriptResponses];
+
+export type TrialsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/scripts/trials';
+};
+
+export type TrialsResponses = {
+    200: Array<TrialBase>;
+};
+
+export type TrialsResponse = TrialsResponses[keyof TrialsResponses];
+
+export type TryScriptData = {
+    body: Attempt;
+    path?: never;
+    query?: never;
+    url: '/api/scripts/trials';
+};
+
+export type TryScriptErrors = {
+    422: Problem;
+};
+
+export type TryScriptError = TryScriptErrors[keyof TryScriptErrors];
+
+export type TryScriptResponses = {
+    200: Trial;
+};
+
+export type TryScriptResponse = TryScriptResponses[keyof TryScriptResponses];
 
 export type ScriptTypesData = {
     body?: never;

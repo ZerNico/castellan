@@ -180,6 +180,11 @@ impl GameData {
     }
 
     /// How many levels something has.
+    pub fn is_siege(&self, name: &str) -> bool {
+        let rows = self.tables["characters"].get(name);
+        rows.is_some_and(|rows| rows[0].text("ProductionBuilding").contains("Workshop"))
+    }
+
     pub fn levels(&self, table: &str, name: &str) -> u32 {
         self.tables[table]
             .get(name)
