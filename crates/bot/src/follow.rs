@@ -189,6 +189,14 @@ impl Follow {
         }
     }
 
+    /// Its card says that a hero is alive, however long it wasn't seen.
+    pub fn lives(&mut self, hero: &str) {
+        for track in self.tracks.iter_mut().filter(|t| t.name == hero) {
+            track.alive = SURE;
+            track.dead = false;
+        }
+    }
+
     /// Remembers a frame between two looks, so the next one can tell what moves.
     pub fn glance(&mut self, frame: &Frame, now: Duration) {
         self.recent.push_back((now, Small::new(frame)));
@@ -587,6 +595,24 @@ mod tests {
         assert_eq!(alive(&f), 1);
         watch(&mut f, 5.5, 6.5, &[], (0.0, 0.0));
         assert_eq!(alive(&f), 0);
+    }
+
+    #[test]
+    fn a_hero_lives_as_long_as_its_card_says() {
+        let mut f = follow();
+        f.placed("Giant", (0.0, 0.0), seconds(0.0));
+        let there = [seen(&f, "Giant", (0.0, 0.0))];
+        watch(&mut f, 0.5, 5.0, &there, BUSY);
+        for i in 0..8 {
+            f.lives("Giant");
+            let now = 5.5 + f64::from(i) / 2.0;
+            watch(&mut f, now, now, &[], (0.0, 0.0));
+        }
+        assert_eq!(alive(&f), 1);
+        // It's found again where it can have walked to.
+        let far = [seen(&f, "Giant", (6.0, 0.0))];
+        watch(&mut f, 9.5, 9.5, &far, BUSY);
+        assert!(f.field(Vec::new()).units[0].place.0 > 5.0);
     }
 
     #[test]

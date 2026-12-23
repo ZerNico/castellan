@@ -323,6 +323,9 @@ impl Fight<'_> {
             let (Some(name), Some(health)) = (&slot.name, self.bar.health(frame, slot)) else {
                 continue;
             };
+            if let Some(follow) = &mut self.follow {
+                follow.lives(name);
+            }
             self.heroes.retain(|hero| hero.name != *name);
             self.heroes.push(Hero {
                 name: name.clone(),
