@@ -1,6 +1,25 @@
 # Finding units in a battle
 
-Attack scripts need to know where which units are: "when the Healers are within 5 tiles of the Queen", "Rage where most Balloons are". This is how a frame turns into that. It isn't used by the bot yet.
+Attack scripts need to know where which units are: "when the Healers are within 5 tiles of the Queen", "Rage where most Balloons are". This is how a frame turns into that. The attack scripts don't use it yet.
+
+## In the bot
+
+`Follow` in `crates/bot/src/follow.rs` follows our units through a battle:
+
+    let mut fighters = Fighters::open(model, cores)?;
+    let mut follow = Follow::new(grid, &before, fighters.kinds(), known::walks(assets)?);
+    follow.placed("Archer", tile, now);       // for every tap
+    follow.at_most("Archer", 9);              // optional: what the card says was placed
+    follow.glance(&frame, now);               // optional: a frame about 250 ms before each look
+    let field = follow.look(&mut fighters, &frame, now)?;   // about every 500 ms
+
+- `field.units`: name, side, tile and how sure. The defender's are only what this one look shows, and aren't tested much.
+- `field.groups`: units within 2.5 tiles of each other, with about how many of each. In a clump that's better than counting `units`.
+- Health isn't in it, because it can't be read well enough.
+
+`Finds` in `coc_vision::fighters` is what finds units in a frame, so a better model can take its place. The names and heights of its units are in the model file. The numbers in `follow.rs` were fitted together with the model, so a new one needs new numbers. `placed` and `now` count from the same moment, and `before` is a frame before anything was placed.
+
+`examples/follow.rs` replays a recording. On three attacks it has the same units as `training/track_units.py`, 94 to 98% of them within 0.3 tiles, and the same score on labeled pictures. A look takes 124 ms on one core of an Apple M-series processor and 90 ms on two, almost all of it the model.
 
 ## Approaches
 
@@ -48,7 +67,7 @@ Health is read at the unit's point, but not well enough to use: see Results. Tre
 
 ## Tracking
 
-`track_units.py` starts from what the bot placed: which unit, where and when. A look then only has to say where each one is now. Name and side are known from the start, and the network's doubtful answers can be used, because one counts only where a unit can have got to.
+`track_units.py`, and `follow.rs` in the bot, start from what the bot placed: which unit, where and when. A look then only has to say where each one is now. Name and side are known from the start, and the network's doubtful answers can be used, because one counts only where a unit can have got to.
 
 Each unit has a probability to be alive. How much a look without it says depends on why it isn't seen:
 

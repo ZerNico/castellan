@@ -9,7 +9,8 @@ publish.workspace = true
 ab_glyph.workspace = true
 coc-game.workspace = true
 ort.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 png.workspace = true
-serde_json.workspace = true

@@ -15,7 +15,7 @@ All of them need `data/bundle`, which isn't in git: `detector.onnx` and `builder
 ## Layout
 
 - `crates/game`: what the others share, like frames, the tile grid and buildings.
-- `crates/vision`: from a frame to facts: buildings (`detector`), the tile grid, where troops can't land (`zone`), numbers, buttons (`words`), troop cards and which unit is on them (`units`).
+- `crates/vision`: from a frame to facts: buildings (`detector`), the tile grid, where troops can't land (`zone`), numbers, buttons (`words`), troop cards and which unit is on them (`units`), units in a battle (`fighters`).
 - `crates/device`: screenshots, touches and apps on an Android device, through adb.
 - `crates/bot`: searches (`farm`), plans (`plan`) and places the army (`attack`), follows the battle (`battle`) and comes home. Collects, upgrades, builds and researches in between (`chores`). `config` has what the user can choose, like which units go first (`order`). It also visits the Builder Base (`builder`) and knows what to do when the game is interrupted (`recovery`).
 - `crates/script`: runs attack scripts in TypeScript. `src/battle.d.ts` is what they can use, `crates/bot/src/scripted.rs` what's behind it.

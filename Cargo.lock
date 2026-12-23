@@ -603,6 +603,7 @@ dependencies = [
  "coc-game",
  "ort",
  "png",
+ "serde",
  "serde_json",
 ]
 

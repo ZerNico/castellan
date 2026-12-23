@@ -18,8 +18,8 @@ use crate::resize;
 /// The model's input is this many pixels wide and high.
 const SIZE: usize = 640;
 /// What the model's training subtracted from and divided each color by.
-const MEAN: [f32; 3] = [0.485, 0.456, 0.406];
-const SPREAD: [f32; 3] = [0.229, 0.224, 0.225];
+pub(crate) const MEAN: [f32; 3] = [0.485, 0.456, 0.406];
+pub(crate) const SPREAD: [f32; 3] = [0.229, 0.224, 0.225];
 /// How much neighboring squares share. More than the largest building needs.
 const OVERLAP: f64 = 0.4;
 
@@ -122,7 +122,7 @@ impl Detector {
 }
 
 /// ONNX Runtime's settings. There can only be one of it, for all detectors.
-fn environment() -> ort::Result<Environment> {
+pub(crate) fn environment() -> ort::Result<Environment> {
     static ONLY: Mutex<Option<Environment>> = Mutex::new(None);
     let mut only = ONLY.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(environment) = &*only {
