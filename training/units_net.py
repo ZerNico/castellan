@@ -1,6 +1,7 @@
 """The network that finds units in a battle, and how its answers are read.
 
-It's a small backbone (MobileNetV3, BSD licensed) with maps instead of boxes:
+It sees three pictures: now, about half a second ago, and before the battle.
+What moved or is new stands out, even in a crowd. It's a small backbone (MobileNetV3, BSD licensed) with maps instead of boxes:
 one says where units are, at half the picture's size so clumps come apart.
 Others, at a quarter, say for each place which unit it is, whose, how healthy,
 and how many there are.
@@ -28,6 +29,12 @@ def block(a: int, b: int) -> nn.Sequential:
     return nn.Sequential(nn.Conv2d(a, a, 3, 1, 1, groups=a, bias=False), nn.BatchNorm2d(a), nn.Conv2d(a, b, 1, bias=False), nn.BatchNorm2d(b), nn.Hardswish())
 
 
+def widened(weight: torch.Tensor) -> torch.Tensor:
+    """The first layer of a network for one picture, for three. At first it
+    doesn't care about the two others, so it answers the same."""
+    return torch.cat([weight, torch.zeros_like(weight), torch.zeros_like(weight)], 1) if weight.shape[1] == 3 else weight
+
+
 class UnitNet(nn.Module):
     # Where the backbone's features of each size end, and their channels.
     LEVELS = ((3, 24), (6, 40), (12, 112), (15, 160))
@@ -35,6 +42,9 @@ class UnitNet(nn.Module):
     def __init__(self, classes: int, width: int = 56, pretrained: bool = True):
         super().__init__()
         full = mobilenet_v3_large(weights=MobileNet_V3_Large_Weights.IMAGENET1K_V2 if pretrained else None)
+        see = full.features[0][0]
+        full.features[0][0] = nn.Conv2d(9, see.out_channels, 3, 2, 1, bias=False)
+        full.features[0][0].weight = nn.Parameter(widened(see.weight.detach()))
         self.body = nn.ModuleList()
         start = 0
         for end, _ in self.LEVELS:
@@ -50,6 +60,9 @@ class UnitNet(nn.Module):
         nn.init.constant_(self.more[1].bias, 0)
 
     def forward(self, x):
+        now, earlier, before = x.split(3, 1)
+        # What changed says more than the other pictures themselves.
+        x = torch.cat([now, now - earlier, now - before], 1)
         found = []
         for part in self.body:
             x = part(x)
@@ -60,22 +73,32 @@ class UnitNet(nn.Module):
         return self.where(x), self.what(x), self.more(x)
 
 
-def load(checkpoint: str, device="cpu") -> tuple[UnitNet, list[dict]]:
+def opened(checkpoint: str) -> dict:
+    """What a training saved, also of a network for one picture."""
     saved = torch.load(checkpoint, map_location="cpu", weights_only=True)
+    saved["model"]["body.0.0.0.weight"] = widened(saved["model"]["body.0.0.0.weight"])
+    return saved
+
+
+def load(checkpoint: str, device="cpu") -> tuple[UnitNet, list[dict]]:
+    saved = opened(checkpoint)
     net = UnitNet(len(saved["classes"]), pretrained=False)
     net.load_state_dict(saved["model"])
     return net.to(device).eval(), saved["classes"]
 
 
-def prepared(image: np.ndarray, tile: float) -> tuple[np.ndarray, float]:
-    """An RGB picture as input, and how much it was shrunk."""
+def prepared(image: np.ndarray, tile: float, earlier: np.ndarray | None = None, before: np.ndarray | None = None) -> tuple[np.ndarray, float]:
+    """RGB pictures as input, and how much they were shrunk. Without the others
+    nothing seems to have changed."""
     small = min(1.0, WIDEST / tile)
     h, w = (int(v * small) for v in image.shape[:2])
-    if small < 1:
-        image = cv2.resize(image, (w, h), interpolation=cv2.INTER_AREA)
-    x = (image.astype(np.float32) / 255 - MEAN) / SPREAD
-    x = np.pad(x, ((0, -h % STRIDE), (0, -w % STRIDE), (0, 0)))
-    return x.transpose(2, 0, 1)[None], small
+    out = []
+    for im in (image, image if earlier is None else earlier, image if before is None else before):
+        if small < 1:
+            im = cv2.resize(im, (w, h), interpolation=cv2.INTER_AREA)
+        x = (im.astype(np.float32) / 255 - MEAN) / SPREAD
+        out.append(np.pad(x, ((0, -h % STRIDE), (0, -w % STRIDE), (0, 0))))
+    return np.dstack(out).transpose(2, 0, 1)[None], small
 
 
 def read(where, what, more, threshold: float, near: np.ndarray, allowed: np.ndarray | None = None) -> list[tuple]:
@@ -123,7 +146,10 @@ class Battles(torch.utils.data.Dataset):
         path = self.images[i]
         rng = np.random.default_rng(None if self.vary else i)
         meta = json.loads((path.parents[1] / "labels" / f"{path.stem}.json").read_text())
-        im = cv2.cvtColor(cv2.imread(str(path)), cv2.COLOR_BGR2RGB)
+        im, earlier, before = (cv2.cvtColor(cv2.imread(str(path.parents[1] / d / path.name)), cv2.COLOR_BGR2RGB) for d in ("images", "earlier", "before"))
+        if self.vary and rng.random() < 0.05:
+            # The first look at a battle has none from earlier.
+            earlier = im
         units = meta["units"]
         h, w = self.size
         zoom = float(np.clip(rng.uniform(0.85, 1.2), 20 / meta["tile"], 40 / meta["tile"])) if self.vary else 1.0
@@ -139,14 +165,15 @@ class Battles(torch.utils.data.Dataset):
         m = np.array([[zoom, 0, -x0], [0, zoom, -y0]], np.float32)
         if flip:
             m = np.array([[-zoom, 0, w - 1 + x0], [0, zoom, -y0]], np.float32)
-        x = cv2.warpAffine(im, m, (w, h), flags=cv2.INTER_LINEAR).astype(np.float32) / 255
+        x = np.dstack([cv2.warpAffine(v, m, (w, h), flags=cv2.INTER_LINEAR) for v in (im, earlier, before)]).astype(np.float32) / 255
         if self.vary:
-            x = x * rng.uniform(0.93, 1.07, 3).astype(np.float32) * rng.uniform(0.85, 1.12)
+            # The same on all three, because they come from the same screen.
+            x = x * np.tile(rng.uniform(0.93, 1.07, 3), 3).astype(np.float32) * rng.uniform(0.85, 1.12)
             if rng.random() < 0.3:
                 x = (x - x.mean()) * rng.uniform(0.8, 1.2) + x.mean()
             if rng.random() < 0.3:
                 x = x + rng.normal(0, rng.uniform(0.005, 0.025), x.shape).astype(np.float32)
-        x = (np.clip(x, 0, 1).astype(np.float32) - MEAN) / SPREAD
+        x = (np.clip(x, 0, 1).astype(np.float32) - np.tile(MEAN, 3)) / np.tile(SPREAD, 3)
 
         heat, weight = np.zeros((h // 2, w // 2), np.float32), np.ones((h // 2, w // 2), np.float32)
         many = np.zeros((h // 4, w // 4), np.float32)

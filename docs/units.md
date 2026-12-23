@@ -41,6 +41,8 @@ The middle of the body and not the feet, because that's what can be seen: a Ball
 
 ## Input
 
+The network in training code takes three pictures: now, about half a second earlier, and before the battle. The bot has all three. What moved is a unit, and what was there before isn't. The first layer sees the picture of now and how it differs from the two others, which costs about a tenth more time. A network for one picture can be the start (`--init`): it answers the same as before until it's trained. **The three-picture network isn't trained yet.** The model the bot can use today takes one picture, and `Fighters` in `crates/vision` has to hand over three once there is a new one.
+
 Training takes about 4.4 GB for all processes with the default size and batch. `--memory` is a hard limit for the graphics card.
 
 The game shows battles so far away that a tile is 22 pixels wide on a 1280x720 screen, and an Archer 8 by 16. So the picture isn't shrunk. It's only shrunk if a tile is wider than 36 pixels, and never enlarged. The network takes any size that's a multiple of 32, so the bot can look only at the part where units can be, which costs less.
@@ -54,6 +56,8 @@ Every unit of the home village that isn't from an event: troops, super troops, s
 `gen/battle.py` draws them: villages from the building generator, partly destroyed, with groups of up to 130 units, spells, explosions, crosshairs and health bars. Units are the game's own sprites, already with their shadow and ground point. Heroes and pets are rendered from their 3D models with several steps of each movement. Since every unit is placed by us, its place, side, health and how much of it is hidden are exact. Units of which less than a fifth is visible aren't asked for.
 
 `gen/fight.py` draws battles the simulator plays: common armies on generated villages, with their real ways, targets, health and shots. Units stand up to about 0.3 tiles beside where the simulator has them, because there they share the same spot. The random groups of `gen/battle.py` stay for rare units and odd mixes.
+
+Every scene is drawn three times, for the three pictures the network sees. Between the last two, units walk on or take another step, some land and some fall, buildings collapse, some defenses turn, and the screen shakes a little. The picture from before the battle has the whole base with the red line around it and no units. New things that aren't units appear too: ruins, rubble of walls, tombstones and sprung traps. A scene takes about half a second to draw and 0.9 MB.
 
 Towers have the unit the game's tables put on them, at the height they give in 1/100 tile, checked on 9 real Archer Towers. Defenses and units shoot their own projectiles. In simulated battles units look like their level.
 
@@ -97,6 +101,8 @@ The numbers in `Tuning` depend on how well the network sees. After a new trainin
 
 `score_units.py` on real pictures labeled by hand (`$COC_DATA/units/real`): how many units are found within 0.6 tiles, how many answers are right, how many of the found ones have the right name and side, how far the counts are off, and the health of those with bars. Pictures from the generator aren't used for scoring.
 
+There are two sets. `labels.json` has 254 units in 113 areas and was looked at while tuning. `labels2.json` has 212 in 39 areas, almost all from crowds in recordings that weren't used for anything else. Labels from recordings name the pictures from half a second earlier and before the battle. `labels_three.json` is the part of the first set that has them: 195 units in 84 areas.
+
 `score_units.py --counts` compares with how many units the bot placed in its recordings. In a recording a unit shows up 0.3 to 0.55 s after its tap.
 
 ## Results
@@ -110,6 +116,8 @@ The third network, on 254 units in 113 areas of real pictures. It has only seen 
 | 0.4 | 87% | 88% | 94% | 95% |
 
 Found units are off by 0.09 tiles. Names are for a known army. The one before, without simulated battles, units on towers and looks by level, found 83% at 0.3, 76% of its answers were right, and 85% had the right side.
+
+On the second set, the crowds, it finds 88% at 0.3, 83% of the answers are right, 91% have the right name and 99% the right side. The one before found 77% and named 85% right. What it gets wrong there are mostly things that stand still, like tombstones and broken walls, and two units that overlap. On the part of the first set with three pictures it finds 93%, 83% of the answers are right and 90% have the right name. The three-picture network has to beat these numbers.
 
 - **Good:** Archer, Barbarian (16 of 19), Giant, Balloon, Healer, Stone Slammer, Dragon, Golem, Electro Dragon (26 of 31, the rest overlap).
 - **Bad:** of 16 Wizards 14 are found and 9 named right. Minions, Goblins and Headhunters are misnamed at times.

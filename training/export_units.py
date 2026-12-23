@@ -22,7 +22,7 @@ def main():
     height, width = torch.export.Dim("height", min=4, max=64), torch.export.Dim("width", min=4, max=96)
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "units.onnx"
-        torch.onnx.export(net, (torch.zeros(1, 3, 576, 1280),), str(path), input_names=["image"], output_names=["where", "what", "more"],
+        torch.onnx.export(net, (torch.zeros(1, 9, 576, 1280),), str(path), input_names=["image"], output_names=["where", "what", "more"],
                           dynamic_shapes={"x": {2: 32 * height, 3: 32 * width}}, dynamo=True, external_data=False)
         model = shrink(onnx.load(path))
     onnx.helper.set_model_props(model, {"classes": json.dumps(classes)})

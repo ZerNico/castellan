@@ -10,7 +10,7 @@ from pathlib import Path
 
 import torch
 
-from units_net import Battles, UnitNet, loss
+from units_net import Battles, UnitNet, loss, opened
 
 
 def main():
@@ -36,7 +36,7 @@ def main():
         torch.mps.set_per_process_memory_fraction(a.memory * 1e9 / torch.mps.recommended_max_memory())
     net = UnitNet(len(classes))
     if a.init:
-        saved = torch.load(a.init, map_location="cpu", weights_only=True)
+        saved = opened(a.init)
         assert [c["name"] for c in saved["classes"]] == [c["name"] for c in classes], "other classes"
         # Parts that were built differently start anew.
         own = net.state_dict()

@@ -12,6 +12,7 @@ import os
 import random
 import subprocess
 import tempfile
+from dataclasses import replace
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -19,7 +20,7 @@ from . import battle, layout, render, units
 from .assets import ROOT, building_types
 
 PROGRAM = Path(__file__).resolve().parents[2] / "target/release/coc-battle"
-# Pictures of one battle.
+# Scenes of one battle.
 MOMENTS = 4
 # What armies hold by Town Hall.
 SPACE = (0, 20, 30, 70, 80, 135, 150, 200, 200, 220, 240, 260, 280, 300, 300, 320, 320, 320, 340, 340)
@@ -140,58 +141,69 @@ def _shooter(film: dict, village: list[layout.Placed], alive: list, shot: list) 
 
 
 def moments(film: dict, village: list[layout.Placed], rng: random.Random, n: int) -> list[battle.Moment]:
-    """A few moments with units in them, spread over the battle."""
+    """A few moments with units in them, spread over the battle, each with how
+    it looked about half a second before."""
     frames = film["frames"]
-    good = [i for i, f in enumerate(frames) if i > 2 and len(f["units"]) > 2]
+    good = [i for i, f in enumerate(frames) if i > 4 and len(f["units"]) > 2]
     if not good:
         return []
-    chosen = sorted(good[int((k + rng.random()) / n * len(good))] for k in range(n))
+    chosen = [good[int((k + rng.random()) / n * len(good))] for k in range(n)]
+    # Two or three frames are 0.4 or 0.6 seconds.
+    pairs = [(i, i - rng.choice([2, 3])) for i in sorted(chosen)]
+    wanted = {i for pair in pairs for i in pair}
     born: dict[int, int] = {}
     health: dict[int, float] = {}
     own = [(rng.gauss(0, APART), rng.gauss(0, APART)) for _ in film["units"]]
     looks: dict[tuple[str, int, bool], dict] = {}
     places = {(round(b["x"]), round(b["y"])): i for i, b in enumerate(film["buildings"])}
-    types, out = building_types(), []
+    types, seed, out = building_types(), rng.random(), {}
+
+    def seen(i: int) -> battle.Moment:
+        f = frames[i]
+        standing, ruins, hurt = [], [], {}
+        for p in village:
+            h = health.get(places.get((p.x, p.y), -1), 100)
+            if h > 0:
+                standing.append(p)
+                if h < 100 and not render.is_wall(p.type):
+                    hurt[p.x, p.y] = h / 100
+            elif h == 0 and not render.is_wall(p.type):
+                level = next((v for v in types[p.type].levels if v.level == p.level), types[p.type].levels[0])
+                ruins.append(layout.Placed("ruin", 1, p.x, p.y, p.size, level.ruin, ""))
+        before = {u[0]: u for u in frames[i - 2]["units"]}
+        now = [s for s in film["shots"] if s[0] <= f["t"] <= s[1]]
+        fighters = []
+        shots = [(kind, *s[2:6]) for s in now if (kind := _shooter(film, village, f["units"], s))]
+        for u, x, y, h, after in f["units"]:
+            about = film["units"][u]
+            name = units.class_of(about["name"])
+            if not name or h <= 0:
+                continue
+            was = before.get(u, (u, x, y))
+            dx, dy = x - was[1], y - was[2]
+            moving = math.hypot(dx, dy) > 0.06
+            if moving and name in units.diggers():
+                continue
+            if not moving:
+                # The game turns units to the middle of what they fight.
+                aim = after or min(((p.x + p.size / 2, p.y + p.size / 2) for p in standing), key=lambda t: math.hypot(t[0] - x, t[1] - y), default=(22, 22))
+                dx, dy = aim[0] - x, aim[1] - y
+            who = f"{seed} {u}"
+            # Standing defenders wait for someone.
+            action = "walk" if moving else "idle" if about["defends"] and random.Random(who).random() < 0.5 else "attack"
+            look = looks.setdefault((about["name"], about["level"], about["defends"]), units.look_at(about["name"], about["level"], rng))
+            fighters.append({"who": who, "name": name, "look": look, "x": x + own[u][0], "y": y + own[u][1], "angle": math.atan2((dx + dy) * 0.75, dx - dy), "mine": not about["defends"],
+                             "health": h / 100, "action": action, "landing": not about["defends"] and f["t"] - born[u] < 500})
+        spells = [(s["name"], s["x"], s["y"], s["radius"]) for s in film["spells"] if s["from"] <= f["t"] <= s["to"]]
+        return battle.Moment(standing, ruins, hurt, fighters, spells, shots)
+
     for i, f in enumerate(frames):
         for u in f["units"]:
             born.setdefault(u[0], f["t"])
         health.update({b: h for b, h in f["buildings"]})
-        for _ in range(chosen.count(i)):
-            standing, ruins, hurt = [], [], {}
-            for p in village:
-                h = health.get(places.get((p.x, p.y), -1), 100)
-                if h > 0:
-                    standing.append(p)
-                    if h < 100 and not render.is_wall(p.type):
-                        hurt[p.x, p.y] = h / 100
-                elif h == 0 and not render.is_wall(p.type):
-                    level = next((v for v in types[p.type].levels if v.level == p.level), types[p.type].levels[0])
-                    ruins.append(layout.Placed("ruin", 1, p.x, p.y, p.size, level.ruin, ""))
-            before = {u[0]: u for u in frames[i - 2]["units"]}
-            now = [s for s in film["shots"] if s[0] <= f["t"] <= s[1]]
-            fighters = []
-            shots = [(kind, *s[2:6]) for s in now if (kind := _shooter(film, village, f["units"], s))]
-            for u, x, y, h, after in f["units"]:
-                about = film["units"][u]
-                name = units.class_of(about["name"])
-                if not name or h <= 0:
-                    continue
-                was = before.get(u, (u, x, y))
-                dx, dy = x - was[1], y - was[2]
-                moving = math.hypot(dx, dy) > 0.06
-                if moving and name in units.diggers():
-                    continue
-                if not moving:
-                    # The game turns units to the middle of what they fight.
-                    aim = after or min(((p.x + p.size / 2, p.y + p.size / 2) for p in standing), key=lambda t: math.hypot(t[0] - x, t[1] - y), default=(22, 22))
-                    dx, dy = aim[0] - x, aim[1] - y
-                landing = not about["defends"] and f["t"] - born[u] < 500
-                # Standing defenders wait for someone.
-                action = "walk" if moving else "idle" if about["defends"] and rng.random() < 0.5 else "attack"
-                fighters.append((name, x + own[u][0], y + own[u][1], math.atan2((dx + dy) * 0.75, dx - dy), not about["defends"], action, h / 100, landing, looks.setdefault((about["name"], about["level"], about["defends"]), units.look_at(about["name"], about["level"], rng))))
-            spells = [(s["name"], s["x"], s["y"], s["radius"]) for s in film["spells"] if s["from"] <= f["t"] <= s["to"]]
-            out.append(battle.Moment(standing, ruins, hurt, fighters, spells, shots))
-    return out
+        if i in wanted:
+            out[i] = seen(i)
+    return [replace(out[i], earlier=out[before]) for i, before in pairs]
 
 
 def work(args) -> tuple[int, str]:
@@ -209,16 +221,13 @@ def work(args) -> tuple[int, str]:
     n = 0
     for k, moment in enumerate(moments(film, village, rng, MOMENTS)):
         number = i * MOMENTS + k
-        img, meta = battle.sample(number, seed, th, village, moment)
-        img.save(out / "images" / f"{number:06d}.jpg", quality=88)
-        (out / "labels" / f"{number:06d}.json").write_text(json.dumps(meta))
-        n += len(meta["units"])
+        n += battle.save(out, number, *battle.sample(number, seed, th, village, moment))
     return n, ""
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--n", type=int, default=100, help="pictures")
+    ap.add_argument("--n", type=int, default=100, help="scenes")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--out", default=str(ROOT / "units/train"))
     ap.add_argument("--jobs", type=int, default=2)
@@ -228,7 +237,7 @@ def main():
     with Pool(a.jobs) as p:
         done = list(p.imap_unordered(work, [(i, a.seed, out) for i in range(a.n // MOMENTS)], chunksize=battle.CHUNK // MOMENTS))
     failed = [e for _, e in done if e]
-    print(f"{a.n} pictures, {sum(n for n, _ in done)} units, in {out}. {len(failed)} battles failed: {sorted(set(failed))[:5]}")
+    print(f"{a.n} scenes, {sum(n for n, _ in done)} units, in {out}. {len(failed)} battles failed: {sorted(set(failed))[:5]}")
 
 
 if __name__ == "__main__":

@@ -5,7 +5,8 @@
 A label file is a list of {image, tile, area, army, units}: `area` is the part
 of the picture where every unit is labeled, `army` what the attacker brought,
 and a unit is [name, x, y, mine, health or null] at the middle of its body. The
-name can be "?" if nobody can tell.
+name can be "?" if nobody can tell. `earlier` and `before` are pictures from half
+a second earlier and before the battle, if there are any.
 A unit counts as found if an answer is within 0.6 tiles, whatever it's called.
 
     python score_units.py MODEL --counts RECORDING...
@@ -55,14 +56,15 @@ class Finder:
         self.sizes = np.array([c["size"] for c in self.classes])
         self.took: list[float] = []
 
-    def __call__(self, image: np.ndarray, tile: float, threshold: float, army: list[str] | None = None) -> list[tuple]:
+    def __call__(self, image: np.ndarray, tile: float, threshold: float, army: list[str] | None = None, earlier: np.ndarray | None = None, before: np.ndarray | None = None) -> list[tuple]:
         """[(name, score, x, y, class score, mine, health)] on an RGB picture."""
         from units_net import prepared, read
 
-        x, small = prepared(image, tile)
+        x, small = prepared(image, tile, earlier, before)
         start = time.time()
         if self.session:
-            maps = self.session.run(None, {"image": x})
+            # Older models see only one picture.
+            maps = self.session.run(None, {"image": x[:, : self.session.get_inputs()[0].shape[1]]})
         else:
             import torch
 
@@ -111,18 +113,22 @@ def counts(find: Finder, folders: list[str], thresholds: list[float], groups: in
             want[min(range(len(times)), key=lambda i: abs(times[i] - e["at"] - 650))] = dict(army)
         # The last one before anything was placed.
         calm = max([i for i, t in enumerate(times) if t < happened[0]["at"] - 1200], default=0)
+        half = {max([i for i in range(k) if times[i] < times[k] - 400], default=0): k for k in want}
+        earlier = {}
         video = cv2.VideoCapture(str(folder / "battle.h264"))
         for k in range(max(want, default=-1) + 1):
             if not video.grab():
                 break
             if k == calm:
                 before = cv2.cvtColor(video.retrieve()[1], cv2.COLOR_BGR2RGB)
+            if k in half:
+                earlier[half[k]] = cv2.cvtColor(video.retrieve()[1], cv2.COLOR_BGR2RGB)
             if k not in want:
                 continue
             im = cv2.cvtColor(video.retrieve()[1], cv2.COLOR_BGR2RGB)
             placed.update(want[k])
             for t in thresholds:
-                answers = on_map(find(im, base["grid"][2], t, list(want[k])), im.shape[1], im.shape[0])
+                answers = on_map(find(im, base["grid"][2], t, list(want[k]), earlier.get(k), before), im.shape[1], im.shape[0])
                 now = Counter(f[0] for f in changed(answers, im, before, base["grid"][2]))
                 found[t].update(now)
                 wrong[t] += sum(abs(now[n] - c) for n, c in want[k].items())
@@ -155,14 +161,14 @@ def main():
     if a.counts:
         return counts(find, a.counts, a.thresholds)
     labels = json.loads(Path(a.labels).read_text())
-    images = {x["image"]: cv2.cvtColor(cv2.imread(str(Path(a.labels).parent / x["image"])), cv2.COLOR_BGR2RGB) for x in labels}
+    images = {x[k]: cv2.cvtColor(cv2.imread(str(Path(a.labels).parent / x[k])), cv2.COLOR_BGR2RGB) for x in labels for k in ("image", "earlier", "before") if k in x}
     for threshold in a.thresholds:
         n = Counter()
         by_name: dict[str, Counter] = {}
         off, health, missed, cells = [], [], [], []
         for x in labels:
             im, (x0, y0, x1, y1) = images[x["image"]], x["area"]
-            found = [f for f in find(im, x["tile"], threshold, None if a.any else x["army"]) if x0 <= f[2] <= x1 and y0 <= f[3] <= y1]
+            found = [f for f in find(im, x["tile"], threshold, None if a.any else x["army"], images.get(x.get("earlier")), images.get(x.get("before"))) if x0 <= f[2] <= x1 and y0 <= f[3] <= y1]
             same = pairs(found, x["units"], x["tile"])
             n["found"] += len(same)
             n["answers"] += len(found)
