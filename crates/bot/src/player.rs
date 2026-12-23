@@ -37,6 +37,9 @@ impl Player {
         report: Report,
     ) -> Result<Self, Error> {
         let device = Device::open(server, serial).await?;
+        if !device.wake().await? {
+            return Err("The device is locked with a code".into());
+        }
         prepare_touch(&device, folders).await?;
         let closed = !device.is_running(GAME).await?;
         if closed {
@@ -93,6 +96,7 @@ impl Player {
 
     /// Closes the game, so the village isn't online.
     pub async fn close(&mut self) -> Result<(), Error> {
+        self.farm.screen.awake = None;
         Ok(self.farm.screen.device.stop(GAME).await?)
     }
 

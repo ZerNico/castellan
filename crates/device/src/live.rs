@@ -6,7 +6,7 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-use crate::device::FOLDER;
+use crate::device::DAEMON;
 use crate::{Device, Error, Result, Turn};
 
 /// Android's own recorder stops after three minutes at the latest.
@@ -209,10 +209,8 @@ impl Device {
     /// Someone's hand. Needs the touch daemon.
     pub async fn hand(&self) -> Result<Hand> {
         let turn = self.turn().await?;
-        let root = self.touch_root().await?;
-        let command = format!("exec:{root}sh -c 'cat > {FOLDER}/touch.fifo'");
         Ok(Hand {
-            stream: self.stream(&command).await?,
+            stream: self.stream(DAEMON).await?,
             turn,
             panel: self.panel(),
         })

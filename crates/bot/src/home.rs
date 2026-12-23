@@ -119,6 +119,12 @@ impl Screen {
 
     /// Opens the game if it's closed, and waits until it shows something known.
     pub async fn wake(&mut self) -> Result<(), Error> {
+        if !self.device.wake().await? {
+            return Err(Error::Odd("The device is locked with a code".into()));
+        }
+        if self.awake.is_none() {
+            self.awake = Some(self.device.stay_awake().await?);
+        }
         if self.device.is_running(GAME).await? {
             return Ok(());
         }

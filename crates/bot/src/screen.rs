@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use coc_device::{Device, Error};
+use coc_device::{Awake, Device, Error};
 use coc_game::Frame;
 use coc_vision::lettering::UNITS;
 use coc_vision::{Seen, Word, Words};
@@ -30,6 +30,8 @@ pub struct Screen {
     /// Since when nothing on the screen is known, and when it was last asked
     /// whether there's a message.
     unknown: Option<(Instant, Instant)>,
+    /// While the game is open.
+    pub awake: Option<Awake>,
     /// Upgrades the game refused: name, price and when.
     pub refused: Vec<(String, u32, Instant)>,
 }
@@ -60,6 +62,7 @@ impl Screen {
             report,
             unknown: None,
             refused: Vec::new(),
+            awake: None,
         })
     }
 

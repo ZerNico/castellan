@@ -130,7 +130,7 @@ Nothing from Supercell is in the repo or the app. On the first start the server 
 
 What we make ourselves is the *bundle*: the detectors and their classes, a touch profile, and `touchd` for every kind of processor. The desktop app and the Docker image carry it.
 
-`touchd` runs on the device and plays gestures on its touchscreen. It uses the existing one where it may, and creates one otherwise, which takes root on emulators but not on phones.
+`touchd` runs on the device and plays gestures on its touchscreen. It uses the existing one where it may, and creates one otherwise, which takes root on emulators but not on phones. It listens on an abstract socket, which adb reaches directly, and answers every gesture. A pipe would be simpler, but Android doesn't let a shell create one on phones. While the bot plays, it regularly sends a key that does nothing, so a phone's screen stays on without changing its settings.
 
 ## Testing
 

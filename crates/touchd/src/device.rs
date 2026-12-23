@@ -25,6 +25,8 @@ const TRACKING_ID: u16 = 0x39;
 const PRESSURE: u16 = 0x3a;
 const PROP_DIRECT: u32 = 1;
 /// Android's input reader runs in group `input`.
+/// Android's user for adb.
+const SHELL: u32 = 2000;
 const GROUP_INPUT: u32 = 1004;
 
 const READ: u32 = 2;
@@ -334,6 +336,24 @@ impl Drop for Screen {
             let _ = fs::remove_file(n);
         }
     }
+}
+
+/// Whether someone who connected is root or Android's shell, which adb is.
+pub fn is_trusted(stream: &std::os::unix::net::UnixStream) -> bool {
+    // SAFETY: a plain C struct, all zeroes is valid.
+    let mut peer: libc::ucred = unsafe { zeroed() };
+    let mut size = size_of::<libc::ucred>() as libc::socklen_t;
+    // SAFETY: the kernel writes at most `size` bytes to `peer`.
+    let asked = unsafe {
+        libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERCRED,
+            (&raw mut peer).cast(),
+            &raw mut size,
+        )
+    };
+    asked == 0 && [0, SHELL].contains(&peer.uid)
 }
 
 /// The input devices' nodes there are now.

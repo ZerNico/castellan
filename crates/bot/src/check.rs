@@ -88,6 +88,9 @@ async fn one(
             Err(e) => Err(e.to_string()),
         },
         Step::Screen => {
+            if !device.wake().await.map_err(|e| e.to_string())? {
+                return Err("Locked, turn off the code of its lock screen".into());
+            }
             let frame = device.frame().await.map_err(|e| e.to_string())?;
             let (long, short) = (frame.width.max(frame.height), frame.width.min(frame.height));
             if short < HEIGHT {
@@ -101,7 +104,7 @@ async fn one(
         Step::Touch => {
             let touch = async {
                 prepare_touch(&device, folders).await?;
-                device.try_touch(&nothing()).await?;
+                device.play(&nothing()).await?;
                 Ok::<_, Box<dyn std::error::Error + Send + Sync>>(())
             };
             match touch.await {
