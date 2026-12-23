@@ -22,7 +22,7 @@ pub mod numbers;
 pub mod obstacles;
 mod plane;
 pub mod recipes;
-mod resize;
+pub mod resize;
 pub mod shop;
 pub mod units;
 pub mod upgrades;

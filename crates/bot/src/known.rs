@@ -1,7 +1,7 @@
 //! What the bot has to know before it can play: the game's font, tables and
 //! unit pictures, and the detector with its list of buildings.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -9,6 +9,7 @@ use utoipa::ToSchema;
 
 use coc_assets::tables;
 use coc_game::Frame;
+use coc_script::Village;
 use coc_vision::looks::{Look, Looks};
 use coc_vision::obstacles::Ordinary;
 use coc_vision::upgrades::List;
@@ -429,6 +430,57 @@ pub struct Unit {
     pub name: String,
     /// How the game writes it.
     pub label: String,
+}
+
+/// The names attack scripts get, by their types in `home.d.ts` and `builder.d.ts`.
+pub type Names = BTreeMap<&'static str, Vec<String>>;
+
+/// The names for a village. They're those of the game's tables, not what it shows.
+pub fn names(folders: &Folders, village: Village) -> Result<Names, Error> {
+    let assets = &folders.assets;
+    let own = |name: &String| name.strip_prefix("BB ").map(String::from);
+    let filled = |row: &HashMap<String, String>, key: &str| {
+        row.get(key).is_some_and(|v| !v.is_empty() && v != "0")
+    };
+    let classes = |file: &str| kinds(folders, file).map(|all| all.into_iter().map(|k| k.name));
+    let mut names = Names::new();
+    match village {
+        Village::Home => {
+            let units = choices(assets)?.units.into_iter().map(|unit| unit.name);
+            names.insert("UnitName", units.collect());
+            let spells = table(assets, "spells")?;
+            let brewed = spells.iter().filter(|row| {
+                let off = ["DisableProduction", "EnabledByCalendar"];
+                filled(row, "SpellForgeLevel") && !off.iter().any(|key| filled(row, key))
+            });
+            let brewed = brewed.filter_map(|row| row.get("Name").cloned());
+            names.insert("SpellName", brewed.collect());
+            names.insert("BuildingName", classes("classes.json")?.collect());
+        }
+        Village::Builder => {
+            let mut units = Vec::new();
+            for row in table(assets, "characters")? {
+                if row
+                    .get("ProductionBuilding")
+                    .is_some_and(|from| from == "BB Barracks")
+                {
+                    units.extend(row.get("Name").and_then(own));
+                }
+            }
+            for row in table(assets, "heroes")? {
+                units.extend(row.get("Name").and_then(own));
+            }
+            names.insert("UnitName", units);
+            let buildings = classes("builder.json")?.filter_map(|name| own(&name));
+            names.insert("BuildingName", buildings.collect());
+        }
+    }
+    for all in names.values_mut() {
+        all.retain(|name| !name.is_empty());
+        all.sort();
+        all.dedup();
+    }
+    Ok(names)
 }
 
 /// What a config can name.

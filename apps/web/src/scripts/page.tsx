@@ -3,11 +3,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import type { Choices, Script, Settings, Village } from "../generated";
+import type { Script, Settings, Types, Village } from "../generated";
 import {
   addScriptMutation,
   checkScriptMutation,
-  choicesOptions,
   removeScriptMutation,
   saveScriptMutation,
   scriptTypesOptions,
@@ -91,7 +90,6 @@ function Open({ script }: { script: Script }) {
   const remove = useMutation({ ...removeScriptMutation(), mutationKey: SAVING, onSuccess });
   const check = useMutation(checkScriptMutation());
   const { data: types } = useQuery(scriptTypesOptions({ path: { village: script.village } }));
-  const { data: choices } = useQuery(choicesOptions());
   const [asking, setAsking] = useState(false);
   const [wrong, setWrong] = useState<string | null>(null);
   // Only what was typed here and isn't saved yet. Otherwise it's the server's.
@@ -164,12 +162,12 @@ function Open({ script }: { script: Script }) {
         </p>
       )}
       <Suspense>
-        {types && choices && (
+        {types && (
           <Editor
             label="Script"
             text={text}
             onChange={setTyped}
-            types={named(types.text, script.village, choices)}
+            types={named(types)}
             onProblem={setWrong}
           />
         )}
@@ -186,17 +184,10 @@ function Open({ script }: { script: Script }) {
 }
 
 /** The types with the names from the game, so the editor can suggest them. */
-function named(types: string, village: Village, choices: Choices) {
-  const home = village === "home";
-  const units = choices.units.map((unit) => unit.name);
-  const names = {
-    UnitName: home ? units : choices.builder_army,
-    SpellName: choices.army.filter((name) => !units.includes(name)),
-    BuildingName: home ? choices.buildings : choices.builder_buildings,
-  };
-  return Object.entries(names).reduce((text, [type, all]) => {
+function named({ text, names }: Types) {
+  return Object.entries(names).reduce((types, [type, all]) => {
     // Others are allowed, too: the game gets new ones before the bot knows them.
     const known = all.map((name) => JSON.stringify(name)).join(" | ");
-    return text.replace(`type ${type} = string;`, `type ${type} = ${known} | (string & {});`);
-  }, types);
+    return types.replace(`type ${type} = string;`, `type ${type} = ${known} | (string & {});`);
+  }, text);
 }

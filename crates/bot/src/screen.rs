@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use coc_device::{Awake, Device, Error};
 use coc_game::Frame;
 use coc_vision::lettering::UNITS;
+use coc_vision::resize::preview;
 use coc_vision::{Seen, Word, Words};
 use humantouch::{Human, Point, Profile, Rect};
 
@@ -20,6 +21,10 @@ const LOOK: Duration = Duration::from_millis(150);
 /// How long the screen may be unknown before asking Android what it shows, and
 /// how long until the next time.
 const UNKNOWN: Duration = Duration::from_secs(5);
+/// How often it reports what the screen shows.
+const SHOWS: Duration = Duration::from_secs(4);
+/// How wide that picture is.
+pub const PREVIEW: usize = 640;
 
 pub struct Screen {
     pub device: Device,
@@ -34,6 +39,8 @@ pub struct Screen {
     /// While the game is open.
     pub awake: Option<Awake>,
     pub upgrades: Memory,
+    /// When the last picture was reported.
+    shown: Option<Instant>,
 }
 
 /// One steady look at the screen.
@@ -62,6 +69,7 @@ impl Screen {
             report,
             unknown: None,
             upgrades: Memory::default(),
+            shown: None,
             awake: None,
         })
     }
@@ -98,6 +106,10 @@ impl Screen {
     /// that's the error.
     pub async fn look(&mut self) -> Result<Look, Error> {
         let look = self.steady().await?;
+        if self.shown.is_none_or(|at| at.elapsed() > SHOWS) {
+            self.shown = Some(Instant::now());
+            self.report(Event::Screen(preview(&look.frame, PREVIEW)));
+        }
         if look.view != View::Unknown {
             self.unknown = None;
             return Ok(look);

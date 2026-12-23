@@ -1,5 +1,7 @@
 //! What the other crates share: frames, the tile grid, and later the game's own data.
 
+use std::fmt;
+
 mod base;
 mod grid;
 
@@ -12,6 +14,13 @@ pub struct Frame {
     pub width: usize,
     pub height: usize,
     pub pixels: Vec<u8>,
+}
+
+/// Without its pixels, there are too many.
+impl fmt::Debug for Frame {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Frame({} x {})", self.width, self.height)
+    }
 }
 
 impl Frame {

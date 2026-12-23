@@ -10,8 +10,10 @@ use coc_bot::known::Folders;
 use coc_bot::player::{self, Player, Visits};
 use coc_bot::recovery::{self, Recovery};
 use coc_bot::report::Event as Report;
+use coc_bot::screen::PREVIEW;
 use coc_device::{Device, Server as Adb};
 use coc_game::Frame;
+use coc_vision::resize::preview;
 use tokio::sync::{Notify, broadcast};
 
 use crate::api::{Bot, Event, Line, State};
@@ -22,6 +24,8 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 
 /// How many lines of log are kept for each device.
 const LINES: usize = 300;
+/// How old a picture of the screen may be.
+const FRESH: Duration = Duration::from_secs(10);
 /// How long to wait before playing on after something went wrong.
 const RETRY: Duration = Duration::from_secs(15);
 
@@ -45,6 +49,8 @@ struct Entry {
     log: VecDeque<Line>,
     /// Stops the running bot.
     stop: Option<Arc<Notify>>,
+    /// What the screen showed last.
+    picture: Option<(Instant, Frame)>,
 }
 
 impl Fleet {
@@ -80,6 +86,22 @@ impl Fleet {
             self.note(serial, format!("No touches: {e}"));
         }
         Ok(device)
+    }
+
+    /// What the screen shows, small. The bot looks all the time while it plays, so the
+    /// device is only asked while it rests or without a bot.
+    pub async fn picture(&self, serial: &str) -> Result<Frame, coc_device::Error> {
+        let known = self.shared.lock().get(serial).and_then(|entry| {
+            let (at, frame) = entry.picture.as_ref()?;
+            (at.elapsed() < FRESH).then(|| frame.clone())
+        });
+        if let Some(frame) = known {
+            return Ok(frame);
+        }
+        let device = Device::open(self.adb.clone(), serial).await?;
+        let frame = preview(&device.frame().await?, PREVIEW);
+        self.shared.keep(serial, frame.clone());
+        Ok(frame)
     }
 
     pub fn note(&self, serial: &str, text: String) {
@@ -215,6 +237,10 @@ impl Shared {
         out
     }
 
+    fn keep(&self, serial: &str, picture: Frame) {
+        self.lock().entry(serial.into()).or_default().picture = Some((Instant::now(), picture));
+    }
+
     fn log(&self, serial: &str, text: String) {
         let line = Line { at: now(), text };
         let mut bots = self.lock();
@@ -256,6 +282,11 @@ impl Shared {
                 }
                 let _ = self.events.send(Event::Attack { attack });
             }
+            Report::Units(units) => {
+                let serial = serial.into();
+                let _ = self.events.send(Event::Units { serial, units });
+            }
+            Report::Screen(frame) => self.keep(serial, frame),
             Report::Log(text) => self.log(serial, text),
         }
     }

@@ -168,7 +168,7 @@ export const checkScript = <ThrowOnError extends boolean = false>(options: Optio
 });
 
 /**
- * What scripts can use, as TypeScript.
+ * What scripts can use.
  */
 export const scriptTypes = <ThrowOnError extends boolean = false>(options: Options<ScriptTypesData, ThrowOnError>): RequestResult<ScriptTypesResponses, unknown, ThrowOnError> => (options.client ?? client).get<ScriptTypesResponses, unknown, ThrowOnError>({ url: '/api/scripts/types/{village}', ...options });
 

@@ -328,7 +328,7 @@ pub fn id() -> String {
     id.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-fn png(picture: &Frame) -> io::Result<Vec<u8>> {
+pub fn png(picture: &Frame) -> io::Result<Vec<u8>> {
     let mut out = Vec::new();
     let mut png = png::Encoder::new(&mut out, picture.width as u32, picture.height as u32);
     png.set_color(png::ColorType::Rgb);

@@ -8,6 +8,7 @@ import {
   logOptions,
   settingsOptions,
 } from "./generated/@tanstack/react-query.gen";
+import { unitsKey } from "./live/units";
 import { SAVING } from "./settings";
 
 /** The server keeps this many, too. */
@@ -68,6 +69,9 @@ function apply(queries: QueryClient, event: Event) {
         attacksOptions().queryKey,
         (attacks) => attacks && [event.attack, ...attacks].slice(0, ATTACKS),
       );
+      break;
+    case "units":
+      queries.setQueryData(unitsKey(event.serial), event.units);
       break;
     case "settings":
       // Our own changes come back with their answer, and later ones are already shown.

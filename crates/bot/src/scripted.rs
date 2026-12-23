@@ -17,6 +17,7 @@ use crate::battle::BATTLE;
 use crate::farm::Farm;
 use crate::follow::{Field, Follow, Group, Unit};
 use crate::playing::Playing;
+use crate::report::{Event, Spot};
 use crate::track::Track;
 use crate::view::View;
 
@@ -89,6 +90,7 @@ impl Farm {
                 }
             }
         }
+        self.screen.report(Event::Units(Vec::new()));
         Ok((fight.bar, fight.placed || fight.over))
     }
 
@@ -256,6 +258,8 @@ impl Farm {
         if let (Some(follow), Some(frame)) = (&mut fight.follow, frames.last()) {
             let field = follow.look(&mut self.screen.known.fighters, frame, now);
             fight.field = field.map_err(|e| Error::Odd(format!("can't find units: {e}")))?;
+            let spots = fight.spots((frame.width, frame.height));
+            self.screen.report(Event::Units(spots));
         }
         Ok(())
     }
@@ -266,6 +270,21 @@ impl Fight<'_> {
     fn out_of_reach(&self, at: &[Place]) -> Option<String> {
         let far = at.iter().find(|at| !self.base.in_reach(at.x, at.y))?;
         Some(format!("{}, {} isn't in reach", far.x, far.y))
+    }
+
+    /// Where units are on a screen of this size.
+    fn spots(&self, (width, height): (usize, usize)) -> Vec<Spot> {
+        let units = self.field.units.iter();
+        let spot = |unit: &Unit| {
+            let (x, y) = self.base.grid.screen(unit.place.0, unit.place.1);
+            Spot {
+                name: unit.name.clone(),
+                ours: unit.ours,
+                x: x / width as f64,
+                y: y / height as f64,
+            }
+        };
+        units.map(spot).collect()
     }
 
     /// Units were put on places. Some may have missed, which their card tells.

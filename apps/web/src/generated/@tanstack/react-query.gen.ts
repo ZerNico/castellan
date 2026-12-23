@@ -380,7 +380,7 @@ export const checkScriptMutation = (options?: Partial<Options<CheckScriptData>>)
 export const scriptTypesQueryKey = (options: Options<ScriptTypesData>) => createQueryKey('scriptTypes', options);
 
 /**
- * What scripts can use, as TypeScript.
+ * What scripts can use.
  */
 export const scriptTypesOptions = (options: Options<ScriptTypesData>) => queryOptions<ScriptTypesResponse, DefaultError, ScriptTypesResponse, ReturnType<typeof scriptTypesQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {

@@ -1,6 +1,7 @@
 //! The API. The web UI's client is generated from what's described here.
 
 use coc_script::Village;
+use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -13,7 +14,7 @@ use axum::response::{IntoResponse, Response};
 use coc_bot::check::Checked;
 use coc_bot::config::Config;
 use coc_bot::known::Choices;
-use coc_bot::report::Doing;
+use coc_bot::report::{Doing, Spot};
 use serde::{Deserialize, Serialize};
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream, StreamExt};
@@ -59,6 +60,7 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .route("/api/events", axum::routing::get(events))
         .route("/api/devices/{serial}/live", axum::routing::get(watch))
         .route("/api/accounts/{id}/picture", axum::routing::get(picture))
+        .route("/api/devices/{serial}/picture", axum::routing::get(screen))
         .route("/api/units/{name}/icon", axum::routing::get(icon))
 }
 
@@ -138,6 +140,11 @@ pub enum Event {
     },
     Attack {
         attack: Attack,
+    },
+    /// Where units are while a script plays. None once it's done.
+    Units {
+        serial: String,
+        units: Vec<Spot>,
     },
     /// Someone changed the settings.
     Settings,
@@ -534,12 +541,26 @@ async fn check_script(Json(Text { text }): Json<Text>) -> Json<Mistake> {
     Json(Mistake { mistake })
 }
 
-/// What scripts can use, as TypeScript.
+#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+pub struct Types {
+    /// In TypeScript.
+    pub text: String,
+    /// The names there are, for types that are only `string` in the text.
+    pub names: BTreeMap<&'static str, Vec<String>>,
+}
+
+/// What scripts can use.
 #[utoipa::path(get, path = "/api/scripts/types/{village}", params(("village" = Village, Path)),
-    responses((status = 200, body = Text)))]
-async fn script_types(Path(village): Path<Village>) -> Json<Text> {
-    Json(Text {
+    responses((status = 200, body = Types)))]
+async fn script_types(Shared(app): Shared<Arc<App>>, Path(village): Path<Village>) -> Json<Types> {
+    let [home, builder] = &app.names;
+    let names = match village {
+        Village::Home => home,
+        Village::Builder => builder,
+    };
+    Json(Types {
         text: village.types().into(),
+        names: names.clone(),
     })
 }
 
@@ -589,6 +610,21 @@ async fn picture(Shared(app): Shared<Arc<App>>, Path(id): Path<String>) -> Respo
     let mut accounts = settings.devices.values().flat_map(|setup| &setup.accounts);
     let known = accounts.any(|account| account.id == id);
     png(known.then(|| app.store.picture_file(&id)))
+}
+
+/// What a device's screen shows, small and up to some seconds old.
+async fn screen(
+    Shared(app): Shared<Arc<App>>,
+    Path(serial): Path<String>,
+) -> Result<Response, Failure> {
+    let failed = |e: &dyn std::fmt::Display| Failure(StatusCode::BAD_GATEWAY, e.to_string());
+    let frame = app.fleet.picture(&serial).await.map_err(|e| failed(&e))?;
+    let data = store::png(&frame).map_err(|e| failed(&e))?;
+    let headers = [
+        (header::CONTENT_TYPE, "image/png"),
+        (header::CACHE_CONTROL, "no-store"),
+    ];
+    Ok((headers, data).into_response())
 }
 
 async fn icon(Shared(app): Shared<Arc<App>>, Path(name): Path<String>) -> Response {

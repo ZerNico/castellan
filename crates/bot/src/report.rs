@@ -1,5 +1,6 @@
 //! What the bot tells about itself while it plays.
 
+use coc_game::Frame;
 use coc_vision::{Loot, Stored};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -39,12 +40,28 @@ pub struct Attack {
     pub seconds: u32,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A unit in a battle that a script plays, as far as the bot knows.
+#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+pub struct Spot {
+    /// As in the game's tables.
+    pub name: String,
+    /// Whether it's the attacker's.
+    pub ours: bool,
+    /// The ground it stands on, in parts of the screen's width and height.
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Clone, Debug)]
 pub enum Event {
     Doing(Doing),
     Attacked(Attack),
     /// What the village has now.
     Stored(Stored),
+    /// Where units are while a script plays. Empty once it's done.
+    Units(Vec<Spot>),
+    /// What the screen shows, small. Every few seconds.
+    Screen(Frame),
     Log(String),
 }
 

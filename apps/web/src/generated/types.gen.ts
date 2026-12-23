@@ -208,6 +208,10 @@ export type Event = {
     attack: Attack;
     type: 'attack';
 } | {
+    serial: string;
+    type: 'units';
+    units: Array<Spot>;
+} | {
     type: 'settings';
 } | {
     type: 'reload';
@@ -461,6 +465,25 @@ export type Shown = {
     when: When;
 };
 
+/**
+ * A unit in a battle that a script plays, as far as the bot knows.
+ */
+export type Spot = {
+    /**
+     * As in the game's tables.
+     */
+    name: string;
+    /**
+     * Whether it's the attacker's.
+     */
+    ours: boolean;
+    /**
+     * The ground it stands on, in parts of the screen's width and height.
+     */
+    x: number;
+    y: number;
+};
+
 export type State = 'stopped' | 'starting' | 'looking' | 'playing' | 'waiting' | 'resting';
 
 export type Step = 'game' | 'screen' | 'touch' | 'village';
@@ -501,6 +524,19 @@ export type Touch = {
     what: Phase;
     x: number;
     y: number;
+};
+
+export type Types = {
+    /**
+     * The names there are, for types that are only `string` in the text.
+     */
+    names: {
+        [key: string]: Array<string>;
+    };
+    /**
+     * In TypeScript.
+     */
+    text: string;
 };
 
 /**
@@ -927,7 +963,7 @@ export type ScriptTypesData = {
 };
 
 export type ScriptTypesResponses = {
-    200: Text;
+    200: Types;
 };
 
 export type ScriptTypesResponse = ScriptTypesResponses[keyof ScriptTypesResponses];

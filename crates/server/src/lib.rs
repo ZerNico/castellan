@@ -20,8 +20,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::{Router, middleware};
-use coc_bot::known::{self, Choices, Folders};
+use coc_bot::known::{self, Choices, Folders, Names};
 use coc_device::Server as Adb;
+use coc_script::Village;
 use tokio::sync::broadcast;
 
 use crate::alerts::Alerts;
@@ -37,6 +38,8 @@ pub struct App {
     pub(crate) history: Arc<History>,
     pub(crate) auth: Auth,
     pub(crate) choices: Choices,
+    /// What scripts can name, at home and in the Builder Base.
+    pub(crate) names: [Names; 2],
     /// Units' icons by their names in the game's tables.
     pub(crate) icons: HashMap<String, PathBuf>,
 }
@@ -61,6 +64,10 @@ pub fn router(config: Config) -> Result<Router, Error> {
     let app = Arc::new(App {
         auth: Auth::new(store.key()?, config.password),
         choices: known::choices(&assets)?,
+        names: [
+            known::names(&config.folders, Village::Home)?,
+            known::names(&config.folders, Village::Builder)?,
+        ],
         icons: known::icons(&assets)?,
         fleet: Arc::new(Fleet::new(
             config.adb,

@@ -26,6 +26,14 @@ pub fn square(frame: &Frame, left: usize, top: usize, side: usize, size: usize) 
     resized(frame, (left, top), (side, side), (size, size))
 }
 
+/// A small copy to show, at most this wide.
+pub fn preview(frame: &Frame, width: usize) -> Frame {
+    let width = width.min(frame.width);
+    let height = frame.height * width / frame.width;
+    let whole = (frame.width, frame.height);
+    Frame::new(width, height, shrink(frame, whole, (width, height)))
+}
+
 /// The upper left part of the frame in another size, as RGB.
 pub fn shrink(frame: &Frame, part: (usize, usize), size: (usize, usize)) -> Vec<u8> {
     resized(frame, (0, 0), part, size)
