@@ -135,6 +135,13 @@ impl Ground {
         reachable(self.on_screen(at), self.screen)
     }
 
+    /// The same place, but some tiles further away from the base.
+    pub fn further(&self, (a, b): (f64, f64), tiles: f64) -> (f64, f64) {
+        let (right, down) = (a - self.center.0, b - self.center.1);
+        let far = right.hypot(down).max(0.1);
+        (a + right / far * tiles, b + down / far * tiles)
+    }
+
     /// Where a place is on the screen, in pixels.
     pub fn on_screen(&self, at: (f64, f64)) -> (f64, f64) {
         self.map.screen(at)

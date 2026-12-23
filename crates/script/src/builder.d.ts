@@ -25,6 +25,8 @@ interface Camp {
   readonly state: "ready" | "fighting" | "gone";
   /** In percent, while it's fighting. */
   readonly health: number;
+  /** Whether it has an ability that can be used now. */
+  readonly usable: boolean;
   /** How many times a hero's ability is charged, up to 3. More make it stronger. */
   readonly charges: number;
   /**
@@ -48,9 +50,9 @@ interface Battle {
   /** In percent, for both villages together. */
   readonly damage: number;
 
-  /** Places a camp. It's an error if it can't land there. */
+  /** Places a camp there, or a bit further out. It's an error if it can't land. */
   deploy(camp: Camp, at: Place): void;
-  /** Uses the ability of a troop or hero that's fighting. */
+  /** Uses the ability of a troop or hero. It's an error if it isn't usable. */
   ability(camp: Camp): void;
   wait(seconds: number): void;
   /** Waits until something is true, but not longer than some seconds. Tells whether it is. */

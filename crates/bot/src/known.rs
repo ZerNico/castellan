@@ -3,7 +3,6 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -159,7 +158,7 @@ pub enum Ability {
     /// Something that works once. The game does it when the troop dies, at last.
     Once,
     /// Something that works again after a while.
-    Again(Duration),
+    Again,
     /// Changes how it fights until the next tap.
     Switch,
 }
@@ -178,9 +177,7 @@ pub fn abilities(assets: &Path) -> Result<HashMap<String, Ability>, Error> {
         } else if number("MaxActivations") == Some(1) {
             Ability::Once
         } else {
-            Ability::Again(Duration::from_millis(
-                number("ActivationCooldown").unwrap_or(0),
-            ))
+            Ability::Again
         };
         tapped.entry(name.clone()).or_insert(ability);
     }
@@ -343,16 +340,20 @@ fn looks(assets: &Path, building: &str, folders: &[(&str, u32)]) -> Result<Looks
 /// The units' pictures with their names in the game's tables.
 pub fn units(assets: &Path) -> Result<Units, Error> {
     let folder = assets.join("hud/icons");
-    let mut icons = exports(&folder)?;
+    let icons = exports(&folder)?;
+    let mut taken = HashSet::new();
     let mut pictures = Vec::new();
     for name in ["characters", "spells", "heroes"] {
         for row in table(assets, name)? {
             // Some share a picture, like a Golem and its Golemites. The first
-            // one is what's on a card.
-            let icon = row.get("IconExportName").and_then(|v| icons.remove(v));
+            // one is what's on a card, in each village.
+            let icon = row.get("IconExportName").and_then(|v| icons.get(v));
             let (Some(icon), Some(unit)) = (icon, row.get("Name")) else {
                 continue;
             };
+            if !taken.insert((&icon.name, unit.starts_with("BB "))) {
+                continue;
+            }
             let kind = match name {
                 "spells" => cards::Kind::Spell,
                 "heroes" => cards::Kind::Hero,
@@ -362,7 +363,7 @@ pub fn units(assets: &Path) -> Result<Units, Error> {
             pictures.push(Picture {
                 name: unit.clone(),
                 kind,
-                image: image(&folder, &icon)?,
+                image: image(&folder, icon)?,
             });
         }
     }

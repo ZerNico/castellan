@@ -188,15 +188,15 @@ impl Screen {
             if card.state != State::Fighting || since < WALKS {
                 continue;
             }
-            let now = if card.hero {
-                card.charges == CHARGED || (card.charges > 0 && card.health < DYING)
+            let now = if !card.usable {
+                false
+            } else if card.hero {
+                card.charges == CHARGED || card.health < DYING
             } else {
                 let name = self.known.units.builder_name(frame, card.at.0);
                 match name.and_then(|name| self.known.abilities.get(name)) {
-                    Some(Ability::Once) => {
-                        camp.used.is_none() && (card.health < HURT || since > LATE)
-                    }
-                    Some(Ability::Again(rest)) => camp.used.is_none() || since > *rest,
+                    Some(Ability::Once) => card.health < HURT || since > LATE,
+                    Some(Ability::Again) => true,
                     // What's better depends on the base, so it's up to scripts.
                     Some(Ability::Switch) | None => false,
                 }

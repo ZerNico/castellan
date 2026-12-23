@@ -26,6 +26,10 @@ const OUTLINE: [(f64, f64); 6] = [
     (32.0, 491.6),
     (32.0, 497.8),
 ];
+/// The strip on top of a fighting troop's card: its line, and places on it from the card's
+/// middle, in units. It's pink while the ability can be used, blue if the troop fights the
+/// other way, and dark once it's used up.
+const STRIP: (f64, [f64; 3]) = (511.1, [9.0, 18.0, 31.0]);
 /// From the hero's card to the first troop's, in units.
 const HERO: f64 = 101.3;
 const CHARGES: [(f64, f64); 3] = [(-23.1, 500.4), (-1.8, 496.9), (18.7, 493.3)];
@@ -80,6 +84,8 @@ pub struct Card {
     pub at: (f64, f64),
     /// Of what's fighting, from 0 to 1.
     pub health: f64,
+    /// Whether tapping it uses an ability now.
+    pub usable: bool,
     /// How many times a hero's ability is charged, up to three. More make it stronger.
     pub charges: usize,
 }
@@ -103,11 +109,21 @@ pub fn cards(frame: &Frame) -> Vec<Card> {
             && (x - start) as f64 > RIM_WIDE * unit
         {
             let middle = (start + x) as f64 / 2.0;
+            let strip = STRIP.1.map(|right| {
+                let x = (middle + right * unit) as usize;
+                pixel(frame, x, (STRIP.0 * unit) as usize)
+            });
+            // Without its ability a fighting one has the same rim as one that's gone.
+            let state = match state {
+                State::Gone if strip.iter().all(|color| is_used(*color)) => State::Fighting,
+                state => state,
+            };
             out.push(Card {
                 state,
                 hero,
                 at: (middle, CARD * unit),
                 health: health(frame, middle, TROOP_BAR),
+                usable: state == State::Fighting && strip.iter().all(|color| is_usable(*color)),
                 charges: 0,
             });
         }
@@ -118,16 +134,22 @@ pub fn cards(frame: &Frame) -> Vec<Card> {
     let hero = |card: &Card| card.at.0 - HERO * unit;
     if let Some(i) = out.iter().take(2).position(|c| hero_fights(frame, hero(c))) {
         let middle = hero(&out[i]);
+        let charges = charges(frame, middle);
         let hero = Card {
             state: State::Fighting,
             hero: true,
             at: (middle, CARD * unit),
             health: health(frame, middle, HERO_BAR),
-            charges: charges(frame, middle),
+            usable: charges > 0,
+            charges,
         };
         out.splice(..i, [hero]);
     }
-    let apart = |two: &[Card]| APART.contains(&((two[1].at.0 - two[0].at.0) / unit));
+    // One of them can be missing, if something bright is in front of it.
+    let apart = |two: &[Card]| {
+        let apart = (two[1].at.0 - two[0].at.0) / unit;
+        APART.contains(&apart) || APART.contains(&(apart / 2.0))
+    };
     let row = out.len() > 1 && out.windows(2).all(apart);
     if row { out } else { Vec::new() }
 }
@@ -143,6 +165,9 @@ fn rim(color: [u8; 3]) -> Option<(State, bool)> {
     } else if b > 115 && (r - g).abs() < 30 && b > g + 50 {
         Some((State::Ready, true))
     } else if (100..160).contains(&g) && g > r + 20 && r > b + 25 {
+        Some((State::Fighting, false))
+    } else if (80..130).contains(&r) && g < 35 && (g - b).abs() < 5 {
+        // Its ability rests.
         Some((State::Fighting, false))
     } else if (52..112).contains(&g) && (r - g).abs() < 5 && (g - b).abs() < 5 {
         Some((State::Gone, false))
@@ -160,6 +185,15 @@ fn hero_fights(frame: &Frame, middle: f64) -> bool {
         x > 1.0
             && (x as usize - 1..=x as usize + 1).any(|x| pixel(frame, x, y).iter().all(|v| *v < 25))
     })
+}
+
+fn is_usable([r, g, b]: [u8; 3]) -> bool {
+    b > 200 && b > g.saturating_add(60) && (r > 150 || g > 120)
+}
+
+/// The game's own dark gray, which the ground hardly ever has.
+fn is_used([r, g, b]: [u8; 3]) -> bool {
+    (28..40).contains(&r) && r.abs_diff(g) < 3 && g.abs_diff(b) < 3
 }
 
 /// How much of a health bar is filled. It's green, orange or red.

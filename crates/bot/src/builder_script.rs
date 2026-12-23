@@ -20,8 +20,10 @@ use crate::view::View;
 /// take longer to find.
 const FRESH: Duration = Duration::from_millis(600);
 const RECENT: Duration = Duration::from_secs(4);
-/// How long a hero's card can still show the charges that were used.
-const RESTS: Duration = Duration::from_secs(3);
+/// How many tiles further out a unit is tried. The red line isn't the same everywhere.
+const FURTHER: [f64; 3] = [0.0, 1.5, 3.0];
+/// How long a card can still show an ability that was just used.
+const RESTS: Duration = Duration::from_secs(2);
 /// How many looks in a row without any cards mean that it's over.
 const EMPTY: usize = 8;
 
@@ -33,6 +35,7 @@ struct Slot {
     hero: bool,
     state: State,
     health: f64,
+    usable: bool,
     charges: usize,
     /// Once it's placed.
     camp: Option<Camp>,
@@ -137,12 +140,12 @@ impl Screen {
                 Some(slot) if slot.state != State::Fighting => {
                     Answer::Wrong(format!("{} isn't fighting", slot.name()))
                 }
-                Some(slot) if slot.hero && slot.charges == 0 => {
-                    Answer::Wrong(format!("{} isn't charged", slot.name()))
+                Some(slot) if !slot.usable => {
+                    Answer::Wrong(format!("{} has no ability to use now", slot.name()))
                 }
                 Some(slot) => {
                     self.tap(slot.tap.0, slot.tap.1, 0.06, 0.06).await?;
-                    slot.charges = 0;
+                    (slot.usable, slot.charges) = (false, 0);
                     if let Some(camp) = &mut slot.camp {
                         camp.used = Some(Instant::now());
                     }
@@ -171,29 +174,36 @@ impl Screen {
         })
     }
 
-    /// Places a card. `false` if it's still there after that.
+    /// Places a card, a bit further out if it can't land there. `false` if that doesn't work
+    /// either.
     async fn land(
         &mut self,
         fight: &mut Fight<'_>,
         card: usize,
         at: (f64, f64),
     ) -> Result<bool, Error> {
-        let (x, y) = fight.slots[card].tap;
-        self.tap(x, y, 0.06, 0.06).await?;
-        self.pause(0.15, 0.35).await;
-        let (x, y) = fight.ground.on_screen(at);
-        self.tap(x, y, 0.012, 0.012).await?;
-        let camp = Camp {
-            at: fight.slots[card].at,
-            placed: Instant::now(),
-            used: None,
-        };
-        for _ in 0..4 {
-            self.pause(0.2, 0.35).await;
-            self.watch_cards(fight).await?;
-            if fight.slots[card].state != State::Ready {
-                fight.slots[card].camp = Some(camp);
-                return Ok(true);
+        for tiles in FURTHER {
+            let at = fight.ground.further(at, tiles);
+            if !fight.ground.is_reachable(at) {
+                continue;
+            }
+            let (x, y) = fight.slots[card].tap;
+            self.tap(x, y, 0.06, 0.06).await?;
+            self.pause(0.15, 0.35).await;
+            let (x, y) = fight.ground.on_screen(at);
+            self.tap(x, y, 0.012, 0.012).await?;
+            let camp = Camp {
+                at: fight.slots[card].at,
+                placed: Instant::now(),
+                used: None,
+            };
+            for _ in 0..3 {
+                self.pause(0.2, 0.35).await;
+                self.watch_cards(fight).await?;
+                if fight.slots[card].state != State::Ready {
+                    fight.slots[card].camp = Some(camp);
+                    return Ok(true);
+                }
             }
         }
         Ok(false)
@@ -222,6 +232,7 @@ impl Screen {
                     hero: card.hero,
                     state: card.state,
                     health: card.health,
+                    usable: card.usable,
                     charges: card.charges,
                     camp: None,
                     again: 0,
@@ -241,6 +252,7 @@ impl Screen {
             let used = slot.camp.and_then(|camp| camp.used);
             let resting = used.is_some_and(|used| used.elapsed() < RESTS);
             (slot.state, slot.health) = (card.state, card.health);
+            slot.usable = card.usable && !resting;
             slot.charges = if resting { 0 } else { card.charges };
             if slot.unit.is_none() && !slot.hero {
                 let name = self.known.units.builder_name(&look.frame, slot.at);
@@ -272,10 +284,11 @@ impl Screen {
                     State::Gone => "gone",
                 },
                 "health": (slot.health * 100.0).round(),
+                "usable": slot.usable,
                 "charges": slot.charges,
                 "ability": ability.map(|ability| match ability {
                     Ability::Once => "once",
-                    Ability::Again(_) => "again",
+                    Ability::Again => "again",
                     Ability::Switch => "switch",
                 }),
             })

@@ -13,15 +13,11 @@ const places = battle.spread(start, 6, troops.length);
 troops.forEach((camp, i) => battle.deploy(camp, places[i]));
 
 // Troops use their ability once they're hurt, the hero with all three charges.
-const used = new Set<number>();
 while (battle.fighting().length > 0) {
-  for (const camp of battle.fighting()) {
-    if (camp.hero) {
-      if (camp.charges === 3 || (camp.charges > 0 && camp.health < 30)) battle.ability(camp);
-    } else if (camp.ability === "once" && !used.has(camp.card) && camp.health < 60) {
-      battle.ability(camp);
-      used.add(camp.card);
-    }
+  for (const camp of battle.fighting().filter((one) => one.usable)) {
+    const now = camp.hero ? camp.charges === 3 || camp.health < 30 : camp.health < 60;
+    // Switching to the other way to fight isn't always better.
+    if (now && camp.ability !== "switch") battle.ability(camp);
   }
   battle.wait(0.5);
 }

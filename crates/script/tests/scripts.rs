@@ -175,6 +175,7 @@ fn cant_change_what_the_bot_gets() {
 struct Camps {
     done: Arc<Mutex<Vec<String>>>,
     placed: Vec<usize>,
+    used: Vec<usize>,
     time: f64,
 }
 
@@ -192,6 +193,7 @@ impl Battlefield for Camps {
                         "hero": card == 0,
                         "state": if placed { "fighting" } else { "ready" },
                         "health": 100 - 10 * card,
+                        "usable": placed && !self.used.contains(&card),
                         "charges": if card == 0 { self.time as usize / 5 } else { 0 },
                         "ability": if card == 0 { json!(null) } else { json!("once") },
                     })
@@ -214,6 +216,7 @@ impl Battlefield for Camps {
                 nothing
             }
             Request::Tap { card } => {
+                self.used.push(card);
                 note(format!("tap {card}"));
                 nothing
             }
@@ -245,8 +248,7 @@ fn plays_in_the_builder_base() {
         done[1..6].iter().filter(|d| d.starts_with("place")).count(),
         5
     );
-    assert_eq!(done[6], "tap 5");
-    assert!(done[7..].iter().all(|d| d == "tap 0"), "{done:?}");
+    assert_eq!(done[6..], ["tap 5", "tap 0"]);
 
     let camps = Camps::default();
     let script = "log(battle.village, battle.ready('Night Witch').length, typeof battle.cast)";

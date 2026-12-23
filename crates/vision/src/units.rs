@@ -66,7 +66,9 @@ impl Units {
             (1.0, LINE)
         };
         let x = card.left as f64 + WIDTH / 2.0 * scale * unit;
-        self.closest(frame, (x, line * unit), scale, |kind, _| kind == card.kind)
+        self.closest(frame, (x, line * unit), scale, |kind, name| {
+            kind == card.kind && !name.starts_with(BUILDER)
+        })
     }
 
     /// The name of a troop in the Builder Base, from its card's middle.

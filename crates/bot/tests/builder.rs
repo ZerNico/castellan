@@ -1,7 +1,6 @@
 //! Screens of the Builder Base. Skipped without `data/`.
 
 use std::path::Path;
-use std::time::Duration;
 
 use coc_bot::known::{self, Ability};
 use coc_bot::view::View;
@@ -202,8 +201,7 @@ fn knows_which_abilities_take_a_tap() {
     let of = |name: &str| abilities.get(name).copied();
     assert_eq!(of("BB Night Witch"), Some(Ability::Once));
     assert_eq!(of("BB Power PEKKA"), Some(Ability::Once));
-    let bomber = Ability::Again(Duration::from_secs(22));
-    assert_eq!(of("BB Bomber"), Some(bomber));
+    assert_eq!(of("BB Bomber"), Some(Ability::Again));
     assert_eq!(of("BB Cannon Cart"), Some(Ability::Switch));
     assert_eq!(of("BB Electrofire Wizard"), Some(Ability::Switch));
     // It gets one that does at a higher level.
@@ -225,4 +223,57 @@ fn reads_the_damage_while_fighting() {
         let frame = read(&screens.join(format!("{damage}.png")));
         assert_eq!(builder::damage(&frame, &lettering), Some(damage));
     }
+}
+
+#[test]
+fn names_troops_of_the_builder_base() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let file = data.join("screens/builder/mixed.png");
+    if !file.exists() {
+        return;
+    }
+    let units = known::units(&data.join("assets")).unwrap();
+    let frame = read(&file);
+    let cards = builder::cards(&frame);
+    let names = cards[1..]
+        .iter()
+        .map(|card| units.builder_name(&frame, card.at.0).unwrap_or("?"));
+    let expected = [
+        "BB Power PEKKA",
+        "BB Bomber",
+        "BB Cannon Cart",
+        "BB Drop Ship",
+        "BB Baby Dragon",
+        "BB Boxer Giant",
+    ];
+    assert_eq!(names.collect::<Vec<_>>(), expected);
+}
+
+#[test]
+fn used_abilities_dont_hide_that_troops_fight() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let screens = data.join("screens/builder");
+    if !screens.join("mixed-used.png").exists() {
+        return;
+    }
+    let read = |file: &str| builder::cards(&read(&screens.join(format!("{file}.png"))));
+    let fighting = |cards: &[builder::Card]| -> Vec<bool> {
+        let fights = |card: &builder::Card| card.state == State::Fighting;
+        cards[1..].iter().map(fights).collect()
+    };
+    let usable =
+        |cards: &[builder::Card]| -> Vec<bool> { cards[1..].iter().map(|c| c.usable).collect() };
+    let (yes, no) = (true, false);
+    let all = read("mixed-fighting");
+    assert_eq!(fighting(&all), [yes, no, yes, yes, yes, no]);
+    assert_eq!(usable(&all), [yes, no, yes, yes, yes, no]);
+    // The cannon can switch back.
+    let switched = read("mixed-switched");
+    assert_eq!(usable(&switched), [yes, no, yes, yes, yes, yes]);
+    let recharging = read("mixed-recharging");
+    assert_eq!(fighting(&recharging)[1..], [yes; 5]);
+    assert_eq!(usable(&recharging)[1..], [no, yes, yes, yes, yes]);
+    let used = read("mixed-used");
+    assert_eq!(fighting(&used), [yes, no, no, no, yes, yes]);
+    assert_eq!(usable(&used), [no; 6]);
 }
