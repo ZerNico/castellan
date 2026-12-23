@@ -72,7 +72,7 @@ interface Battle {
   readonly defenses: Building[];
   /** The sides of the base, the one with the least danger first. */
   readonly sides: Side[];
-  /** Where your units are, the largest group first. */
+  /** Where your units are, the one with the most housing space first. Healers hardly count. */
   readonly groups: Group[];
   /** The heroes that are fighting. */
   readonly heroes: Hero[];

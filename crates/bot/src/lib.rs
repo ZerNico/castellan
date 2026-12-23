@@ -28,6 +28,7 @@ pub mod report;
 pub mod rng;
 pub mod screen;
 pub mod scripted;
+pub mod sight;
 pub mod supers;
 pub mod support;
 pub mod switch;

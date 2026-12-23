@@ -11,6 +11,7 @@ use crate::record::Recording;
 use crate::report::{Attack, Doing, Event};
 use crate::rng::Rng;
 use crate::screen::Screen;
+use crate::sight::Sight;
 use crate::view::View;
 
 /// The squares the detector looks at, in screen heights. Whole bases are small
@@ -31,6 +32,8 @@ pub struct Farm {
     pub army: Option<u32>,
     /// Of the attack that runs, for developing.
     pub recording: Option<Recording>,
+    /// Sees the battle, if there's a use for it.
+    pub(crate) sight: Option<Sight>,
 }
 
 impl Farm {

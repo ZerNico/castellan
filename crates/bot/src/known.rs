@@ -408,11 +408,13 @@ pub fn building_facts(assets: &Path) -> Result<AllFacts, Error> {
 
 /// How every unit gets around, by its name.
 pub fn walks(assets: &Path) -> Result<HashMap<String, Walk>, Error> {
+    let groups = groups(assets)?;
     let mut walks = HashMap::new();
     for table_name in ["characters", "heroes", "pets"] {
         // The first level's row. The others are as fast.
         for row in table(assets, table_name)? {
-            let speed = row.get("Speed").and_then(|v| v.parse::<f64>().ok());
+            let number = |key| row.get(key).and_then(|v| v.parse::<f64>().ok());
+            let speed = number("Speed");
             let (Some(name), Some(speed)) = (row.get("Name"), speed) else {
                 continue;
             };
@@ -421,6 +423,11 @@ pub fn walks(assets: &Path) -> Result<HashMap<String, Walk>, Error> {
             walks.entry(name.clone()).or_insert(Walk {
                 speed: speed / 100.0,
                 digs,
+                weight: match groups.get(name) {
+                    Some(Group::Healers) => 1.0,
+                    // Heroes need no space, but matter as much as large troops.
+                    _ => number("HousingSpace").unwrap_or(25.0),
+                },
             });
         }
     }

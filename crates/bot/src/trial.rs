@@ -3,7 +3,7 @@
 //! Everything takes as long as it does for the bot: picking a card, every tap, and
 //! looking what's going on. So a script that's too slow here is too slow in the game.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::time::{Duration, Instant};
 
 use coc_battle::{
@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use utoipa::ToSchema;
 
 use crate::facts::{self, AllFacts};
-use crate::follow::{Unit, groups};
+use crate::follow::{Unit, Walk, groups};
 use crate::playing::Playing;
 use crate::scripted::{fighter, group, place};
 
@@ -106,7 +106,7 @@ pub fn targets() -> Vec<TrialBase> {
 /// question, not with the script.
 pub async fn run(
     data: &GameData,
-    facts: &AllFacts,
+    (facts, walks): (&AllFacts, &HashMap<String, Walk>),
     script: &str,
     town_hall: u32,
     army: &[Amount],
@@ -121,6 +121,7 @@ pub async fn run(
     // The same script and army always play the same battle.
     let battle = Battle::filmed(data, &base, &brought.army, 1)?;
     let mut fight = Fight {
+        walks,
         facts,
         offers: base.loot,
         look: battle.state(),
@@ -283,6 +284,7 @@ fn bring(data: &GameData, town_hall: u32, wanted: &[Amount]) -> Result<Brought, 
 struct Fight<'a> {
     battle: Battle<'a>,
     cards: Vec<Card>,
+    walks: &'a HashMap<String, Walk>,
     facts: &'a AllFacts,
     /// All that can be taken.
     offers: Loot,
@@ -328,7 +330,10 @@ impl Fight<'_> {
         match request {
             Request::Army => Answer::Is(self.army()),
             Request::Buildings => Answer::Is(self.buildings()),
-            Request::Groups => Answer::Is(groups(&self.units()).iter().map(group).collect()),
+            Request::Groups => {
+                let weight = |name: &str| self.walks.get(name).map_or(5.0, |walk| walk.weight);
+                Answer::Is(groups(&self.units(), &weight).iter().map(group).collect())
+            }
             Request::Fighting => Answer::Is(self.units().iter().map(fighter).collect()),
             Request::Heroes => Answer::Is(self.heroes()),
             Request::Damage => Answer::Is(json!(self.look.percent)),
@@ -533,21 +538,24 @@ mod tests {
     use super::*;
 
     /// Needs the game's tables, so it's skipped without `data/`.
-    fn data() -> Option<(GameData, AllFacts)> {
+    fn data() -> Option<(GameData, AllFacts, HashMap<String, Walk>)> {
         let assets = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/assets");
         let assets = std::path::Path::new(assets);
         let data = GameData::load(&assets.join("tables/logic")).ok()?;
-        Some((data, crate::known::building_facts(assets).ok()?))
+        let facts = crate::known::building_facts(assets).ok()?;
+        Some((data, facts, crate::known::walks(assets).ok()?))
     }
 
     #[tokio::test]
     async fn the_example_plays_everywhere() {
-        let Some((data, facts)) = data() else {
+        let Some((data, facts, walks)) = data() else {
             return;
         };
         for TrialBase { town_hall, army } in targets() {
             let script = Village::Home.example();
-            let trial = run(&data, &facts, script, town_hall, &army).await.unwrap();
+            let trial = run(&data, (&facts, &walks), script, town_hall, &army)
+                .await
+                .unwrap();
             assert_eq!(trial.problem, None, "Town Hall {town_hall}");
             let outcome = trial.replay.outcome().unwrap();
             assert!(
@@ -559,7 +567,7 @@ mod tests {
 
     #[tokio::test]
     async fn says_what_a_script_did() {
-        let Some((data, facts)) = data() else {
+        let Some((data, facts, walks)) = data() else {
             return;
         };
         let army = [("Giant", 3), ("Rage", 1)].map(|(name, count)| Amount {
@@ -573,14 +581,20 @@ mod tests {
             battle.cast("Rage", start);
             battle.deploy("Archer", start);
         "#;
-        let trial = run(&data, &facts, script, 4, &army).await.unwrap();
+        let trial = run(&data, (&facts, &walks), script, 4, &army)
+            .await
+            .unwrap();
         assert_eq!(trial.log[0].text, "0 3 true");
         let problem = trial.problem.unwrap();
         assert!(
             problem.contains("There's no Archer, only Giant, Rage"),
             "{problem}"
         );
-        assert!(run(&data, &facts, script, 5, &army).await.is_err());
-        assert!(run(&data, &facts, script, 4, &[]).await.is_err());
+        assert!(
+            run(&data, (&facts, &walks), script, 5, &army)
+                .await
+                .is_err()
+        );
+        assert!(run(&data, (&facts, &walks), script, 4, &[]).await.is_err());
     }
 }

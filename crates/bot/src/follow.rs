@@ -80,6 +80,9 @@ pub struct Walk {
     pub speed: f64,
     /// Whether it walks below the ground, like Miners.
     pub digs: bool,
+    /// How much it counts in a group: its housing space, but little for Healers, which only
+    /// follow others.
+    pub weight: f64,
 }
 
 /// A unit on the map.
@@ -320,6 +323,7 @@ impl Follow {
         let usual = Walk {
             speed: 2.0,
             digs: false,
+            weight: 5.0,
         };
         self.walks.get(name).copied().unwrap_or(usual)
     }
@@ -514,7 +518,7 @@ impl Follow {
             sure: t.alive,
         });
         let mut units: Vec<Unit> = ours.collect();
-        let groups = groups(&units);
+        let groups = groups(&units, &|name| self.walk(name).weight);
         units.extend(foes);
         Field { units, groups }
     }
@@ -530,7 +534,8 @@ fn given(before: f64, yes: f64, no: f64) -> f64 {
 }
 
 /// Units that hang together, each within reach of another.
-pub(crate) fn groups(units: &[Unit]) -> Vec<Group> {
+/// The one that matters most first. `weight` tells how much a unit does.
+pub(crate) fn groups(units: &[Unit], weight: &dyn Fn(&str) -> f64) -> Vec<Group> {
     let mut left: Vec<&Unit> = units.iter().collect();
     let mut all = Vec::new();
     while let Some(first) = left.pop() {
@@ -558,7 +563,8 @@ pub(crate) fn groups(units: &[Unit]) -> Vec<Group> {
             }
         }
         counts.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        all.push((sum, Group { place, counts }));
+        let all_of_it: f64 = counts.iter().map(|(name, n)| n * weight(name)).sum();
+        all.push((all_of_it, Group { place, counts }));
     }
     all.sort_by(|a, b| b.0.total_cmp(&a.0));
     all.into_iter().map(|(_, group)| group).collect()
@@ -648,7 +654,11 @@ mod tests {
             name: name.into(),
             lift: 0.3,
         };
-        let walk = |digs| Walk { speed: 2.0, digs };
+        let walk = |digs| Walk {
+            speed: 2.0,
+            digs,
+            weight: 5.0,
+        };
         let walks = [("Archer", false), ("Giant", false), ("Miner", true)];
         let kinds = walks.map(|(name, _)| kind(name));
         let walks = walks.map(|(name, digs)| (name.to_string(), walk(digs)));

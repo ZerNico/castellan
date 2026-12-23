@@ -67,6 +67,7 @@ impl Player {
                 rng: Rng::new(seed),
                 army: None,
                 recording: None,
+                sight: None,
                 scripts: HashMap::new(),
             },
         })

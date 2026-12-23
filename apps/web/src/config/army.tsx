@@ -63,6 +63,11 @@ export function Army({ config: { farming, super_troops: supers }, choices, save 
         <Row label="Cast spells">
           <Switch checked={farming.spells} onChange={(spells) => set({ spells })} />
         </Row>
+        {farming.spells && (
+          <Row label="Find every unit for them">
+            <Switch checked={farming.find_units} onChange={(find_units) => set({ find_units })} />
+          </Row>
+        )}
         <Row label="Use hero abilities">
           <Switch
             checked={farming.ability_health !== null}

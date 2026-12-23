@@ -269,6 +269,11 @@ export type Farming = {
      */
     army: number | null;
     /**
+     * Whether a model finds every unit, so spells land where most of the army is. It needs
+     * more of the processor. Otherwise it's only what moves.
+     */
+    find_units: boolean;
+    /**
      * Units that are placed before all others, in this order.
      */
     first: Array<string>;

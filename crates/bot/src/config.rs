@@ -33,6 +33,9 @@ pub struct Farming {
     pub first: Vec<String>,
     /// Whether spells that help while farming are cast.
     pub spells: bool,
+    /// Whether a model finds every unit, so spells land where most of the army is. It needs
+    /// more of the processor. Otherwise it's only what moves.
+    pub find_units: bool,
     /// Heroes use their abilities below this health in percent. `None` never
     /// uses them.
     pub ability_health: Option<u32>,
@@ -207,6 +210,7 @@ impl Default for Farming {
             army: None,
             first: Vec::new(),
             spells: true,
+            find_units: true,
             ability_health: Some(50),
             pause_when_full: true,
             rest: Range { from: 2, to: 8 },
