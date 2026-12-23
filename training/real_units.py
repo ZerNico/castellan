@@ -6,8 +6,8 @@
 Real units are labeled by the tracker, which knows what was placed and follows it.
 Only what the network sees too counts. Where it's unclear, any answer is fine for the
 training: units the tracker knows but nobody sees, and finds it can't explain. Only
-finds where it looks like before the battle are mistakes for sure, and stay unlabeled
-so the network unlearns them.
+two kinds are mistakes for sure, and stay unlabeled so the network unlearns them: finds
+where it looks like before the battle, and second ones on a unit that stands alone.
 
 Drawn ones come in groups like in `gen.battle`, with every kind of unit. They stand
 on real ground, among real smoke and rubble.
@@ -36,8 +36,10 @@ MIDDLE = MAP / 2
 # How near, in tiles, a find has to be to a tracked unit to be it.
 SAME = 0.6
 # How sure the network has to be of a unit the tracker knows, and of something else
-# to make it unclear.
-KNOWN, UNCLEAR = 0.25, 0.1
+# to make it unclear. Weaker finds are mostly smoke, light and parts of units.
+KNOWN, UNCLEAR = 0.25, 0.3
+# A unit stands alone if the tracker knows no other one this many tiles around.
+ALONE = 1.3
 
 
 def tracked(model: str, folder: Path) -> list[dict]:
@@ -60,15 +62,24 @@ def real(found: list[tuple], known: list, grid, new: set[int]) -> list[dict]:
     label = lambda name, x, y, mine, visible: {"class": names.index(name), "at": [round(x, 1), round(y, 1)], "mine": mine, "health": None, "visible": visible}
     out, used = [], set()
     pairs = sorted((math.dist(f[2:4], o[1:]) / tile + 0.3 * (f[0] != o[0]), i, j) for i, f in enumerate(found) for j, o in enumerate(ours))
-    taken = set()
+    taken: dict[int, int] = {}
     for far, i, j in pairs:
         if far < SAME + 0.3 and i not in used and j not in taken and found[i][1] > KNOWN:
             used.add(i)
-            taken.add(j)
+            taken[j] = i
             out.append(label(ours[j][0], *found[i][2:4], True, 1.0))
     out += [label(name, x, y, True, 0.0) for j, (name, x, y) in enumerate(ours) if j not in taken]
+
+    def twice(f: tuple) -> bool:
+        """Whether a find is a second one on a unit that was found already."""
+        near = [j for j, o in enumerate(ours) if math.dist(f[2:4], o[1:]) < ALONE * tile]
+        if len(near) != 1 or near[0] not in taken:
+            return False
+        name, body = ours[near[0]][0], found[taken[near[0]]][2:4]
+        return (f[5] > 0.5 or f[0] == name) and math.dist(f[2:4], body) < max(0.5, 0.6 * units.sizes()[name]) * tile
+
     for i, f in enumerate(found):
-        if i not in used and i in new and f[1] > UNCLEAR:
+        if i not in used and i in new and f[1] > UNCLEAR and not twice(f):
             out.append(label(f[0], *f[2:4], f[5] > 0.5, 0.0))
     return out
 
