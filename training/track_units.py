@@ -35,6 +35,10 @@ class Tuning:
     walking: float = 0.5
     crowded: float = 0.8
     covered: float = 0.8
+    # One that digs is gone until the next building, so an empty place says next to
+    # nothing. It comes back for longer, too.
+    digging: float = 0.85
+    dug: float = 12000
     # How likely an answer near a dead unit is wrong, where something moves and where nothing does.
     wrong: float = 0.12
     wrong_still: float = 0.6
@@ -73,11 +77,13 @@ class Track:
 
 class Tracker:
     """`grid` is where the map is on screen (x, y, tile), `speeds` how many tiles
-    a second each kind of unit walks and `lifts` how far its body is above the ground."""
+    a second each kind of unit walks and `lifts` how far its body is above the ground.
+    `diggers` walk below the ground, like Miners."""
 
-    def __init__(self, grid, army: list[str], speeds: dict[str, float], lifts: dict[str, float], tuning: Tuning | None = None):
+    def __init__(self, grid, army: list[str], speeds: dict[str, float], lifts: dict[str, float], tuning: Tuning | None = None, diggers: frozenset[str] = frozenset()):
         self.grid, self.army, self.speeds, self.lifts = grid, army, speeds, lifts
         self.t = tuning or Tuning()
+        self.diggers = diggers
         self.tracks: list[Track] = []
         self.waiting: list[tuple[float, str, tuple[float, float]]] = []
 
@@ -103,8 +109,6 @@ class Tracker:
             self.tracks.append(Track(kind, place, born, born, way=[(born, *place)]))
         self.waiting = [w for w in self.waiting if w[0] > now]
         living = [k for k in self.tracks if k.died is None]
-        if not living:
-            return
 
         def at(picture, x, y):
             return float(picture[min(max(int(y / step), 0), picture.shape[0] - 1), min(max(int(x / step), 0), picture.shape[1] - 1)])
@@ -131,7 +135,7 @@ class Tracker:
             k.alive = min(t.sure, k.alive * hit / (k.alive * hit + (1 - k.alive) * wrong))
             k.way.append((now, *k.place))
         used = set(matched.values())
-        for k in [k for k in self.tracks if k.died is not None and now - k.died < t.back]:
+        for k in [k for k in self.tracks if k.died is not None and now - k.died < (t.dug if k.kind in self.diggers else t.back)]:
             reach = t.slack + self.speeds[k.kind] * t.faster * (now - k.seen) / 1000
             for j, f in enumerate(found):
                 x, y = f[:2]
@@ -151,6 +155,8 @@ class Tracker:
             x, y = self.screen(k.place, k.kind)
             if any(math.dist(p, k.place) < t.crowd for p in near):
                 miss = t.crowded
+            elif k.kind in self.diggers:
+                miss = t.digging
             elif not k.stands:
                 miss = t.walking
             elif at(same, x, y) < t.changed or at(still, x, y) < t.moving:

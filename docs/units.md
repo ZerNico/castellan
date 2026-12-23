@@ -56,6 +56,8 @@ Each unit has a probability to be alive. How much a look without it says depends
 - It was walking: it walked on, so it's looked for in a growing circle.
 - Something moves there, like smoke, or others stand close: it's likely hidden.
 
+- It's one that digs, like a Miner: it's below the ground until the next building, so it's kept for about ten seconds. If it died, that's noticed late.
+
 One taken for dead comes back if something sure and unexplained moves near it. Tombstones aren't used: there's one per tile at most, and none next to buildings. Neither is health, which can't be read well enough. Units that weren't placed, like the defender's and Skeletons, aren't followed yet.
 
 On single Barbarians with a known time of death, 67 to fit the numbers and 35 held back:

@@ -95,6 +95,9 @@ class Scene:
         if len(self.figures) >= MOST or (health is None and not unit.flying and (int(x), int(y)) in self.solid):
             return
         action = action or rng.choices(["walk", "attack", "idle", "any"], [0.45, 0.4, 0.1, 0.05])[0]
+        if name in units.diggers() and action != "idle":
+            # They only come out to fight.
+            action = "attack"
         clip = rng.choice(look.get(action) or rng.choice(list(look.values())))
         sprite, mirrored = side(clip, angle + rng.gauss(0, 0.5), rng)
         k = rng.randrange(frame_count(sprite))

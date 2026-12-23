@@ -46,8 +46,6 @@ CASTLE = ("Archer", "Wizard", "Giant", "Balloon", "Dragon", "Baby Dragon", "Witc
 # The simulator lets units stand on the same spot, but in recordings they're
 # apart. Each gets a place of its own around it, this many tiles away.
 APART = 0.3
-# They dig from building to building and only show where they fight.
-UNDERGROUND = ("Miner", "Super Miner")
 # The simulator doesn't know them.
 UNKNOWN = ("Guardian Building", "Crafting Station")
 
@@ -181,7 +179,7 @@ def moments(film: dict, village: list[layout.Placed], rng: random.Random, n: int
                 was = before.get(u, (u, x, y))
                 dx, dy = x - was[1], y - was[2]
                 moving = math.hypot(dx, dy) > 0.06
-                if moving and name in UNDERGROUND:
+                if moving and name in units.diggers():
                     continue
                 if not moving:
                     # The game turns units to the middle of what they fight.

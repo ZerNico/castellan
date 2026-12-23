@@ -248,6 +248,11 @@ def flying(kind: str, angle: float, rng) -> tuple[Image.Image, float, float, boo
     return im, ox, oy, row.get("IsBallistic") == "TRUE", int(row.get("StartHeight") or 0) / 100
 
 
+def diggers() -> frozenset[str]:
+    """Units that walk below the ground and only come out to fight."""
+    return frozenset(k for k in units() if _levels("characters").get(k, [{}])[0].get("IsUnderground") == "TRUE")
+
+
 def classes() -> list[str]:
     """What a unit can be, in a fixed order."""
     return list(units())
