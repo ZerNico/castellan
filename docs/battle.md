@@ -261,7 +261,7 @@ Read like that, on one picture each, only 4 of 31 farm bases had all walls right
 
 6 Giants, 10 Barbarians, 10 Archers and 15 Goblins on Town Halls 3 and 4. Landings come from the counts on the cards, destructions from the percentage and from how each place looks. `compare` plays each 24 times, with taps shifted by up to a quarter tile and 0.15 s.
 
-Which attacks may be used for tuning was decided before looking at any result: every second open base, and `1797986918`, `1797991858` and `1797992193` of the walled ones. Left out are `1797988344`, `1797988477`, `1797992093` and `1797991729`, whose percentages don't fit the detected buildings (the last one would have been a held-out ring), and `1797987739`, where the bot stopped early.
+Which attacks may be used for tuning was decided before looking at any result: every second open base, and `1797986918`, `1797991858` and `1797992193` of the walled ones. Left out are `1797988344`, `1797988477`, `1797992093` and `1797991729`, whose percentages don't fit the detected buildings (the last one would have been a held-out ring), and `1797987739`, where the bot stopped early. With hidden buildings counted, `1797988477` and `1797991729` can be read after all. They aren't in the table: 5.4 and 3.6 s off per destruction, 1.8 and 6.1 s for the last one.
 
 Four held-out attacks that didn't fit were looked into later, so they count as tuning now: `1797983139`, `1797986129`, `1797992581` and `1798036317`. That leaves the held-out ones easier than before, and only one of them has a closed ring.
 
@@ -331,9 +331,24 @@ All attacks get 100%, real and simulated, so only times say something:
 
 Healers follow Witches and heroes like in the videos. How much they heal can't be seen, because hardly anyone gets hurt here.
 
-`1798044273` is a real base with 78 buildings, 9 Electro Dragons, heroes, Rage and Freeze. The real army destroys 94%. The simulated one was 18 points off with all dragons on one spot, now it's 7. Which building falls when is still 17 s off, because the dragons split up by chance.
+### Large bases
 
-The heroes' equipment isn't on the cards. The Queen is invisible for 7.2 s, so that vial is level 15 to 17, and the Town Hall allows 15. The other three are set to 9 from counting about 15 Archers and 16 to 20 Barbarians, which is a guess that changes how fast heroes are.
+6 attacks on real bases of about Town Hall 12, with 9 Electro Dragons, 2 Balloons, heroes, Stone Slammer, 4 Rage and 3 Freeze. `1798044273` is where the spreading of dragons comes from. The other 5 were recorded after all rules were fixed, and nothing was changed because of them.
+
+The lowest corner of such a base is below the troops' cards, so 9 to 23 buildings are never seen. The percentages say how many: only with the right number all of them fit. Percentages below are of the buildings in sight.
+
+| | percent, real and simulated (range) | time of a destruction | half | last |
+| --- | --- | --- | --- | --- |
+| `1798068247` | 81, 98 (83 to 100) | 8.4 s | +0.2 s | -34.4 s |
+| `1798068414` | 89, 94 (75 to 100) | 9.4 s | +1.0 s | -16.8 s |
+| `1798068543` | 98, 100 (81 to 100) | 8.4 s | -0.8 s | -34.8 s |
+| `1798068712` | 87, 100 (91 to 100) | 7.2 s | -6.6 s | -15.5 s |
+| `1798068820` | 100, 100 | 9.5 s | +1.0 s | -6.5 s |
+| `1798044273` | 93, 97 (67 to 100) | 13.8 s | -1.9 s | -23.1 s |
+
+So the first half of a big attack fits well, and then the simulated army is too strong. The input lacks what nobody sees before an attack: the hidden buildings, traps, castle troops, and also the defending heroes, which can be seen but aren't read yet. That fits a lead that only grows late, but it wasn't tested.
+
+The heroes' equipment isn't on the cards, so it was looked up in the game: Barbarian Puppet 10, Rage Vial 10, Archer Puppet 11, Invisibility Vial 15, and the Royal Champion's two items 1. Before that the vial was measured as 15 from 7.2 s of being invisible, which was right, and the others were guessed as 9. A level 71 King has 8075 health and 434 damage per second in the game, as in the tables.
 
 Seen in videos of the first 19 farm attacks: the Mortar shoots every 5 s, and its shells land 0 to 0.6 s later than simulated, part of which is the smoke that marks them. The clock jumps to 0 when a battle ends.
 
@@ -346,7 +361,8 @@ Open:
 - `1798036317`: its defenses fall in the right order, but the Cannon takes 3 Goblins where it really takes Barbarians too, and the Gold Storage stands much longer. The attack ends about 15 s too early.
 - `1797992581`: ends 46 s too late. It's right for 12 s. Then a real Barbarian finishes a collector 2.5 s earlier and helps with the Army Camp, the simulated one is shot on the way, the camp stands with 39% left and everything after goes another way. So one run of an attack can be far off without a wrong rule.
 - How strong a Rage is for Electro Dragons and Balloons.
-- Where heroes go after their abilities, and the levels of what they bring.
+- Where heroes go after their abilities.
+- How much of the simulated army's lead on large bases comes from defending heroes, castle troops, traps and hidden buildings.
 - What a wall costs. `043919` and `072445` contradict each other by at least 2 tiles, both at level 1 walls.
 - `044737`: the real troops last 11 s longer and destroy two more buildings.
 - `072759`: 3 of 20 troops pick another building first. Held out, so not looked into.

@@ -15,6 +15,9 @@ a unit never landed, and "clock": false that the base covers the clock.
 Several recordings of one base can share it: "base" in `fix.json` names the one
 it's read from, and the pictures are laid over each other.
 
+Large bases reach below the troops' cards. "hidden" in the truth says how many
+buildings nobody sees, and its percentage is of those in sight.
+
 Always look at `sim.png`: one wall too few opens the whole base.
 """
 
@@ -235,11 +238,17 @@ def read(folder: Path) -> str:
     # Only walls need this. Every third look is enough for them.
     changes = {i: changed(looks[::3], at[::3], k) for k, i in enumerate(watched) if i >= count}
     steps = [(zero, 0)] + [p for p in percent if p[1] > 0]
-    fallen = lambda p: next((n for n in range(count + 1) if -(-100 * n // count) == p), round(p * count / 100))
+    # Some buildings can be hidden below the troops' cards. The percentages say how
+    # many there are: only with the right number all of them fit.
+    fits = lambda total: all(any(-(-100 * n // total) == p for n in range(total + 1)) for _, p in steps)
+    total = next((n for n in range(count, count + count // 3 + 1) if fits(n)), count) if len(steps) > 10 else count
+    if total > count:
+        notes.append(f"{total - count} of {total} buildings are hidden")
+    fallen = lambda p: next((n for n in range(total + 1) if -(-100 * n // total) == p), round(p * total / 100))
     marks = [t for (_, p), (t, q) in zip(steps, steps[1:]) for _ in range(fallen(q) - fallen(p))]
-    odd = [p for _, p in steps if -(-100 * fallen(p) // count) != p]
+    odd = [p for _, p in steps if -(-100 * fallen(p) // total) != p]
     if odd:
-        notes.append(f"{odd}% fit no whole building out of {count}")
+        notes.append(f"{odd}% fit no whole building out of {total}")
 
     # Each moment gets the building that looks best as standing until then and as
     # ruins from then on, compared with standing to the end, and what happens
@@ -250,18 +259,19 @@ def read(folder: Path) -> str:
     for k, i in enumerate(watched):
         if i < count:
             sight[i] = stands(looks, times, k)
-    cost = np.zeros((len(marks), count))
+    # A hidden one takes a moment when nothing in sight falls.
+    cost = np.zeros((len(marks), total))
     for n, mark in enumerate(marks):
         after, near = times >= mark - 60, abs(times - mark) < 1500
-        cost[n] = (sight * np.where(after, 2, 0)).mean(1) + (sight * np.where(after, 1, -1) * near).sum(1) / max(1, near.sum())
+        cost[n, :count] = (sight * np.where(after, 2, 0)).mean(1) + (sight * np.where(after, 1, -1) * near).sum(1) / max(1, near.sum())
     rows, columns = linear_sum_assignment(cost)
-    destroyed = [(marks[i], int(j)) for i, j in zip(rows, columns)]
+    destroyed = [(marks[i], int(j)) for i, j in zip(rows, columns) if j < count]
     ids = list(buildings)
+    for i, j in zip(rows, columns):
+        if j < count and cost[i, j] > 0:
+            notes.append(f"unsure: {buildings[ids[j]][0]} {ids[j]} at {since(marks[i]):.1f}")
     if "fell" in fix:
         destroyed = [(t, ids.index(tuple(k))) for t, k in zip(marks, fix["fell"])]
-    for (t, j), row in zip(destroyed, cost):
-        if row[j] > 0:
-            notes.append(f"unsure: {buildings[ids[j]][0]} {ids[j]} at {since(t):.1f}")
     broken = [(changes[i][1], i) for i in range(count, len(places)) if i in changes and changes[i][0] < 0.5]
 
     solid = [(*t, kinds[v[0]].size) for t, v in buildings.items()] + [(*t, 1) for t in walls]
@@ -269,11 +279,16 @@ def read(folder: Path) -> str:
     # The usual place on the map is only good to a tile or two.
     shift = []
     for axis in (0, 1):
-        low, high = (f(t[axis] + OFFSET[axis] + i for t in solid for i in (0, t[2])) for f in (min, max))
+        spans = [(t[axis] + OFFSET[axis], t[axis] + OFFSET[axis] + t[2]) for t in solid]
+        low, high = min(v for v, _ in spans), max(v for _, v in spans)
+        if high - low > MAP:
+            # A wall can be misread outside of the map, buildings can't.
+            low, high = min(v for v, _ in spans[:count]), max(v for _, v in spans[:count])
         shift.append(OFFSET[axis] - min(low, 0) - max(high - MAP, 0))
     to_map = lambda a, b: (round(a + shift[0], 2), round(b + shift[1], 2))
     placed = [{"type": k, "level": max(1, level or 1), **dict(zip("xy", to_map(*t)))} for t, (k, level, _) in buildings.items()]
-    placed += [{"type": "Wall", "level": level, **dict(zip("xy", to_map(*t)))} for t, (level, _) in walls.items()]
+    inside = lambda t: all(0 <= v < MAP for v in to_map(*t))
+    placed += [{"type": "Wall", "level": level, **dict(zip("xy", to_map(*t)))} for t, (level, _) in walls.items() if inside(t)]
     for p in placed:
         p["x"], p["y"] = int(p["x"]), int(p["y"])
     actions = []
@@ -299,7 +314,9 @@ def read(folder: Path) -> str:
             army[{"troop": "troops", "spell": "spells", "siege": "siege"}[kind]].append({"name": name, "level": level, "count": used(name)})
     first = lambda s: s[0][1] if s else 0
     truth = {
-        "percent": percent[-1][1] if percent else 0,
+        # Of the buildings in sight, because the simulator knows no others.
+        "percent": -(-100 * len(destroyed) // count) if total > count else percent[-1][1] if percent else 0,
+        "hidden": total - count,
         "end": end - zero,
         "left": fix.get("left", False),
         "taken": {k: [[t - zero, first(s) - v] for t, v in s] for k, s in zip(seen["rows"], amounts)},
