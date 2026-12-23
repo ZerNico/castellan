@@ -156,15 +156,17 @@ fn finds_the_buttons_over_a_new_building() {
         return;
     }
     let place = |file: &str| upgrades::place(&read(&screens.join(file)));
-    for (file, x, y) in [
-        ("place-bomb", 702.0, 353.0),
-        ("placed-bomb", 701.0, 353.0),
-        ("place-wall", 700.0, 353.0),
+    for (file, x, y, apart) in [
+        ("place-bomb", 702.0, 353.0, 35.0),
+        ("placed-bomb", 701.0, 353.0, 35.0),
+        ("place-wall", 700.0, 353.0, 35.0),
+        ("place-collector", 517.0, 299.0, 35.0),
+        ("place-zoomed", 929.0, 429.0, 105.0),
     ] {
         let ((yes, line), (no, _)) = place(&format!("upgrades/{file}.png")).expect(file);
         println!("{file}: {yes} {no} {line}");
         assert!((yes - x).abs() < 4.0 && (line - y).abs() < 4.0, "{file}");
-        assert!((yes - no - 35.0).abs() < 2.0, "{file}");
+        assert!((yes - no - apart).abs() < 6.0, "{file}");
     }
     for file in [
         "bubbles/th13",

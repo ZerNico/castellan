@@ -8,6 +8,7 @@ use coc_vision::{Resource, Word, cart, gray, obstacles, upgrades};
 use humantouch::Point;
 
 use crate::config::{Choice, Upgrades};
+use crate::record;
 use crate::report::{Doing, Event};
 use crate::screen::Screen;
 use crate::view::View;
@@ -218,6 +219,7 @@ impl Screen {
             }
             last = found;
         }
+        record::keep("unplaced", &self.device.frame().await?);
         Ok(false)
     }
 
