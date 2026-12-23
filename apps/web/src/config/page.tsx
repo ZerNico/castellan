@@ -6,6 +6,7 @@ import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import type { Named } from "../generated";
 import { choicesOptions } from "../generated/@tanstack/react-query.gen";
 import { useSettings } from "../settings";
+import { Waiting } from "../ui/waiting";
 import { Header } from "./header";
 import { SECTIONS } from "./sections";
 import { UsedBy } from "./used-by";
@@ -15,7 +16,7 @@ export function ConfigPage() {
   const { settings, problem, saveConfig, removeConfig } = useSettings();
   const { data: choices } = useQuery(choicesOptions());
   const named = settings?.configs.find((c) => c.id === id) ?? settings?.configs[0];
-  if (!settings || !named || !choices) return null;
+  if (!settings || !named || !choices) return <Waiting />;
 
   const section = SECTIONS.find((s) => s.id === open) ?? SECTIONS[0]!;
   // A phone shows either the menu or a section, a wide screen both.

@@ -10,7 +10,7 @@ Every scene is drawn three times: now, about half a second earlier, and before
 the battle. The bot has those pictures too, and what moved or wasn't there
 before is a unit.
 
-    python -m gen.battle --n 10000 --out $COC_DATA/units/train
+    python -m gen.battle --n 10000 --out $CASTELLAN_DATA/units/train
 """
 
 import argparse

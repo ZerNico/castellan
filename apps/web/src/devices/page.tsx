@@ -14,11 +14,12 @@ import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { Choice, NumberField, RemoveButton, Row, Switch, TextField } from "../ui/controls";
 import { Sortable } from "../ui/sortable";
+import { Waiting } from "../ui/waiting";
 
 export function DevicesPage() {
   const { devices, loading } = useDevice();
   const { settings, problem, setupOf, saveSetup } = useSettings();
-  if (!settings || loading) return null;
+  if (!settings || loading) return <Waiting />;
   return (
     <div className="grid gap-3">
       {problem && (

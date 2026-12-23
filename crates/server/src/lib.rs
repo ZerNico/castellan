@@ -17,7 +17,7 @@ mod store;
 mod ui;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use axum::{Router, middleware};
@@ -63,6 +63,14 @@ pub struct Config {
     pub password: Option<String>,
 }
 
+/// Where everything is. What's downloaded can be shared, the user's own things are apart.
+pub fn folders(data: &Path, own: &Path) -> Folders {
+    Folders {
+        touch: own.join("touch.json"),
+        ..Folders::within(data)
+    }
+}
+
 /// Has to be called inside of the runtime, because alerts follow the bots.
 pub fn router(config: Config) -> Result<Router, Error> {
     let events = broadcast::Sender::new(256);
@@ -74,8 +82,8 @@ pub fn router(config: Config) -> Result<Router, Error> {
         auth: Auth::new(store.key()?, config.password),
         choices: known::choices(&assets)?,
         names: [
-            known::names(&config.folders, Village::Home)?,
-            known::names(&config.folders, Village::Builder)?,
+            known::names(&assets, Village::Home)?,
+            known::names(&assets, Village::Builder)?,
         ],
         icons: known::icons(&assets)?,
         tables: assets.join("tables/logic"),

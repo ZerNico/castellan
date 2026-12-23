@@ -1,6 +1,6 @@
 // The header with the device, what its bot does, and Start or Stop.
 
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   Select,
@@ -11,6 +11,7 @@ import {
 } from "@ui-sdk/react/select";
 import { ChevronDownIcon } from "lucide-react";
 import { botStatus, useDevice, useNames } from "./device";
+import { onlineKey } from "./events";
 import type { Device } from "./generated";
 import { startMutation, stopMutation } from "./generated/@tanstack/react-query.gen";
 import { AccountName } from "./ui/account";
@@ -60,10 +61,26 @@ export function Layout() {
           </Tab>
         </nav>
       </header>
+      <Lost />
       <main className="mx-auto w-full max-w-6xl flex-1 p-4">
         <Outlet />
       </main>
     </div>
+  );
+}
+
+/** Says that what's shown may be old. */
+function Lost() {
+  const { data: online } = useQuery({
+    queryKey: onlineKey,
+    queryFn: () => true,
+    enabled: false,
+  });
+  if (online !== false) return null;
+  return (
+    <p role="status" className="animate-late bg-danger px-4 py-1.5 text-center text-white">
+      Connection lost, trying again
+    </p>
   );
 }
 

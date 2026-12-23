@@ -1,7 +1,7 @@
 """Training pictures from recorded attacks: real battles with drawn units added.
 
     cargo build --release -p coc-bot --example follow
-    python real_units.py MODEL.onnx --out $COC_DATA/units/data/real RECORDING...
+    python real_units.py MODEL.onnx --out $CASTELLAN_DATA/units/data/real RECORDING...
 
 Real units are labeled by the tracker, which knows what was placed and follows it.
 Only what the network sees too counts. Where it's unclear, any answer is fine for the
@@ -26,7 +26,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from gen import attack, battle, layout, render, units
+from gen import battle, layout, render, units
 from gen.assets import MAP, RATIO, ROOT, TILE
 from score_units import Finder, changed, on_map
 

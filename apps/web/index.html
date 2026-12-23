@@ -6,6 +6,17 @@
     <title>Castellan</title>
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <meta name="theme-color" content="#3d2f28" />
+    <!-- The page's color before its styles are there, so nothing flashes. -->
+    <style>
+      html {
+        background: #f1eadd;
+      }
+      @media (prefers-color-scheme: dark) {
+        html {
+          background: #251e1a;
+        }
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>

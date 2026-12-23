@@ -8,6 +8,7 @@ import { AccountName } from "../ui/account";
 import { Amount } from "../ui/amount";
 import { Card } from "../ui/card";
 import { number } from "../ui/format";
+import { Waiting } from "../ui/waiting";
 import { isToday, perHour, sum } from "./today";
 
 /** How many the bars and the list show. */
@@ -23,7 +24,7 @@ export function AttacksPage() {
   const { data: attacks } = useQuery(attacksOptions());
   const { devices } = useDevice();
   const nameOf = useNames();
-  if (!attacks) return null;
+  if (!attacks) return <Waiting />;
   if (!attacks.length) return <p className="py-16 text-center text-muted">No attacks yet</p>;
   // The Builder Base has gold of its own, so it's only counted.
   const home = attacks.filter(({ village }) => village === "home");

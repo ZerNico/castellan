@@ -8,7 +8,7 @@ use coc_assets::{Clips, Config, Game, Manifest, Part, Pose, Rect, Selection, Set
 
 #[test]
 fn exports_ground_patches() {
-    let data = std::env::var_os("COC_DATA").map_or_else(
+    let data = std::env::var_os("CASTELLAN_DATA").map_or_else(
         || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"),
         Into::into,
     );

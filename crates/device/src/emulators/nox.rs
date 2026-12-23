@@ -1,15 +1,17 @@
-//! NoxPlayer. adb is always on.
+//! NoxPlayer. adb is on from the start. No command for its screen size is known.
 
-use super::{Brand, Found, List, words};
+use super::{Brand, Found, List, Stop, words};
 
 pub const BRAND: Brand = Brand {
     name: "Nox",
-    program: "NoxConsole.exe",
+    programs: &["NoxConsole.exe"],
     within: &["", "bin"],
     usual: &["Program Files/Nox", "Program Files (x86)/Nox"],
+    adb: "nox_adb.exe",
     list: List::Asks(&["list"], parse),
     start: |key| words(&format!("launch -index:{key}")),
-    stop: Some(|key| words(&format!("quit -index:{key}"))),
+    stop: Stop::Runs(|key| words(&format!("quit -index:{key}"))),
+    set_up: &[],
 };
 
 /// Name, title, three windows, process. The index is the line.
@@ -30,7 +32,8 @@ fn parse(text: &str) -> Vec<Found> {
             key: index.to_string(),
             title: cells[1].into(),
             ports: vec![port],
-            running: Some(process.is_some_and(|process| process > 0)),
+            running: process.is_some_and(|process| process > 0),
+            machine: Some(format!("BignoxVMS/{0}/{0}.vbox", cells[0])),
         }
     };
     lines.take(100).enumerate().map(line).collect()
@@ -43,14 +46,8 @@ mod tests {
     #[test]
     fn reads_the_list() {
         let all = parse("nox,NoxPlayer,2032678,1704928,3567547,7456\r\nNox_1,Farm,0,0,0,-1\r\n");
-        assert_eq!(
-            (all[0].running, &all[0].ports[..]),
-            (Some(true), &[62001][..])
-        );
-        assert_eq!(
-            (all[1].running, &all[1].ports[..]),
-            (Some(false), &[62025][..])
-        );
+        assert_eq!((all[0].running, &all[0].ports[..]), (true, &[62001][..]));
+        assert_eq!((all[1].running, &all[1].ports[..]), (false, &[62025][..]));
         assert_eq!((&*all[1].key, &*all[1].title), ("1", "Farm"));
     }
 }

@@ -8,6 +8,7 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
+use crate::emulators;
 use crate::{Error, Result};
 
 /// Where adb listens on every computer.
@@ -41,7 +42,8 @@ pub struct Listed {
     pub model: Option<String>,
 }
 
-/// adb's program, if it's in the path or where Android's tools usually are.
+/// adb's program, if it's in the path, where Android's tools usually are, or comes with an
+/// emulator.
 pub fn program() -> Option<PathBuf> {
     let name = format!("adb{}", std::env::consts::EXE_SUFFIX);
     let paths = std::env::var_os("PATH").unwrap_or_default();
@@ -57,7 +59,9 @@ pub fn program() -> Option<PathBuf> {
         .flatten()
         .map(|sdk| sdk.join("platform-tools"));
     let mut folders = std::env::split_paths(&paths).chain(tools);
-    folders.find_map(|folder| Some(folder.join(&name)).filter(|file| file.is_file()))
+    folders
+        .find_map(|folder| Some(folder.join(&name)).filter(|file| file.is_file()))
+        .or_else(emulators::adb)
 }
 
 impl Server {

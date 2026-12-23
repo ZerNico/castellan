@@ -3,6 +3,7 @@ name = "coc-bot"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]
@@ -12,6 +13,7 @@ coc-device.workspace = true
 coc-script.workspace = true
 humantouch.workspace = true
 png.workspace = true
+rust-embed.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync"] }
 coc-game.workspace = true
 coc-vision.workspace = true

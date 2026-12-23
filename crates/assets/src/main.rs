@@ -14,7 +14,7 @@ Usage: coc-assets setup [options]          download and export everything traini
        coc-assets clips FILE [CLIP...]     list a .sc file's clips, or what some are made of
 
 Options:
-  --out DIR      output folder, data/assets by default ($COC_DATA/assets if COC_DATA is set)
+  --out DIR      output folder, data/assets by default ($CASTELLAN_DATA/assets if CASTELLAN_DATA is set)
   --cache DIR    folder for downloads, cache/ in the output folder by default
   --no-keep      delete the downloads once they're exported
   --sha SHA      game version, the folder name on the asset server
@@ -31,7 +31,7 @@ struct Args {
 
 fn parse(mut args: impl Iterator<Item = String>) -> Result<Args> {
     let command = args.next().ok_or(USAGE)?;
-    let data = std::env::var_os("COC_DATA").map_or_else(
+    let data = std::env::var_os("CASTELLAN_DATA").map_or_else(
         || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"),
         PathBuf::from,
     );
@@ -120,6 +120,7 @@ fn show(progress: Progress) {
                 );
             }
         }
+        Progress::Models { .. } => {}
         Progress::Exported { set, manifest } => {
             let cut = manifest.exports.iter().filter(|e| e.clipped).count();
             let notes = [(manifest.missing.len(), "missing"), (cut, "cut off")];

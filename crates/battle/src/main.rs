@@ -18,7 +18,7 @@ coc-battle compare RECORDING... [--runs N] [--brief] real attacks against simula
                                                      after training/recording.py
 coc-battle probes RECORDING... [--runs N] [--brief]  single troops one by one, after training/probes.py
 coc-battle list TABLE                                names and levels in a table, like characters
-The game's tables are in $COC_DATA/assets/tables/logic, `data` is the default.";
+The game's tables are in $CASTELLAN_DATA/assets/tables/logic, `data` is the default.";
 
 type Fail = Box<dyn std::error::Error>;
 
@@ -49,7 +49,7 @@ fn run() -> Result<(), Fail> {
     let army = option("--army").unwrap_or("farm".into());
     let brief = args.iter().position(|a| a == "--brief");
     let brief = brief.map(|at| args.remove(at)).is_some();
-    let dir = PathBuf::from(std::env::var("COC_DATA").unwrap_or("data".into()));
+    let dir = PathBuf::from(std::env::var("CASTELLAN_DATA").unwrap_or("data".into()));
     let data = || GameData::load(&dir.join("assets/tables/logic"));
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     match words[..] {

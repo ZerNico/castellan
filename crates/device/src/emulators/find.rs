@@ -29,26 +29,38 @@ impl Places {
     }
 
     /// Every place a program is at.
-    pub fn programs(&self, usual: &[&str], within: &[&str], file: &str) -> Vec<PathBuf> {
+    pub fn programs(&self, usual: &[&str], within: &[&str], names: &[&str]) -> Vec<PathBuf> {
         let drives = self.drives.iter();
         let usual = drives.flat_map(|drive| usual.iter().map(move |folder| drive.join(folder)));
         let mut all: Vec<PathBuf> = Vec::new();
         for folder in self.listed.iter().cloned().chain(usual) {
             for part in within {
-                let program = folder.join(part).join(file);
-                if program.is_file() && !all.contains(&program) {
-                    all.push(program);
-                }
+                let mut programs = names.iter().map(|name| folder.join(part).join(name));
+                let program = programs.find(|program| program.is_file());
+                all.extend(program.filter(|program| !all.contains(program)));
             }
         }
         all
     }
 
     /// A file below any of the drives.
-    pub fn read(&self, file: &str) -> Option<String> {
+    pub fn file(&self, file: &str) -> Option<PathBuf> {
         let mut files = self.drives.iter().map(|drive| drive.join(file));
-        files.find_map(|file| std::fs::read_to_string(file).ok())
+        files.find(|file| file.is_file())
     }
+}
+
+/// A folder a program keeps in Windows' registry.
+#[cfg(windows)]
+pub fn registered(key: &str, value: &str) -> Option<PathBuf> {
+    use winreg::{RegKey, enums::HKEY_LOCAL_MACHINE};
+    let key = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(key).ok()?;
+    key.get_value::<String, _>(value).ok().map(PathBuf::from)
+}
+
+#[cfg(not(windows))]
+pub fn registered(_: &str, _: &str) -> Option<PathBuf> {
+    None
 }
 
 /// The version at the end of a folder's name, like " 9" of `LDPlayer9`. Empty if there's
@@ -120,7 +132,11 @@ mod tests {
             std::fs::write(folder.join("ldconsole.exe"), "").unwrap();
         }
         let places = Places::at(&root, vec![other.clone(), usual.clone()]);
-        let found = places.programs(&["LDPlayer/LDPlayer9"], &[""], "ldconsole.exe");
+        let found = places.programs(
+            &["LDPlayer/LDPlayer9"],
+            &[""],
+            &["new.exe", "ldconsole.exe"],
+        );
         let found: Vec<_> = found.iter().map(|p| version(p, "LDPlayer")).collect();
         assert_eq!(found, [" 14", " 9"]);
         std::fs::remove_dir_all(root).unwrap();

@@ -2,7 +2,7 @@
 (`crates/battle`): common armies walk, bunch up and get hurt like in real ones.
 
     cargo build --release -p coc-battle
-    python -m gen.fight --n 10000 --out $COC_DATA/units/train
+    python -m gen.fight --n 10000 --out $CASTELLAN_DATA/units/train
 """
 
 import argparse
@@ -125,7 +125,7 @@ def play(story: dict, seed: int) -> dict:
     with tempfile.TemporaryDirectory() as folder:
         file, film = Path(folder) / "in.json", Path(folder) / "out.json"
         file.write_text(json.dumps(story))
-        run = subprocess.run([PROGRAM, "run", file, "--replay", film, "--seed", str(seed)], capture_output=True, text=True, env={**os.environ, "COC_DATA": str(ROOT)})
+        run = subprocess.run([PROGRAM, "run", file, "--replay", film, "--seed", str(seed)], capture_output=True, text=True, env={**os.environ, "CASTELLAN_DATA": str(ROOT)})
         if run.returncode or not film.exists():
             raise RuntimeError(run.stderr.strip()[-300:])
         return json.loads(film.read_text())

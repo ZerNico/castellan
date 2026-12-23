@@ -1,6 +1,6 @@
 # Design
 
-How the bot is built and why. What's in which folder and how to run it is in `README.md`.
+How the bot is built and why. What's in which folder and how to run it is in [development.md](development.md).
 
 It farms Clash of Clans through the screen: it looks at pictures and answers with touches, like a person. It never reads the game's memory or talks to its servers.
 
@@ -138,7 +138,7 @@ In the web app a new setting goes on the page it belongs to. A page has cards, a
 
 Nothing from Supercell is in the repo or the app. On the first start the server downloads the game's files it needs from the game's own servers and draws the pictures (`coc_assets::playing`). That's a download of about 125 MB, of which 50 MB stay. A page shows how far it is.
 
-What we make ourselves is the *bundle*: the detectors and their classes, a touch profile, and `touchd` for every kind of processor. The desktop app and the Docker image carry it.
+The three trained models come from Hugging Face the same way, 64 MB, each checked against the checksum in `crates/assets/src/models.rs`. Everything else is inside the program: the web app, the touch profile and `touchd` for every kind of processor.
 
 `touchd` runs on the device and plays gestures on its touchscreen. It uses the existing one where it may, and creates one otherwise, which takes root on emulators but not on phones. It listens on an abstract socket, which adb reaches directly, and answers every gesture. A pipe would be simpler, but Android doesn't let a shell create one on phones. While the bot plays, it regularly sends a key that does nothing, so a phone's screen stays on without changing its settings.
 

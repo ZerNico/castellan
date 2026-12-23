@@ -25,6 +25,13 @@
   --color-elixir: #a63bbd;
   --color-dark: #4a3f63;
   --color-danger: #b93a26;
+
+  --animate-late: late 0.2s 0.3s backwards;
+  @keyframes late {
+    from {
+      opacity: 0;
+    }
+  }
 }
 
 /* The same at night. */

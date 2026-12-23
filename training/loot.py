@@ -24,7 +24,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-RE = Path(os.environ.get("COC_DATA", Path(__file__).resolve().parents[1] / "data"))
+RE = Path(os.environ.get("CASTELLAN_DATA", Path(__file__).resolve().parents[1] / "data"))
 STORE = RE / "templates/loot.npz"
 PIXEL = RE / "touch/device/20261221-134225"
 REDROID = RE / "screens/redroid/test"

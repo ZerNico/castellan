@@ -17,6 +17,7 @@ import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { ConfirmDelete } from "../ui/confirm";
 import { Add, Choice, TextField } from "../ui/controls";
+import { Waiting } from "../ui/waiting";
 import { Trial } from "./trial";
 
 // Large, and only needed here.
@@ -36,7 +37,7 @@ export function ScriptsPage() {
   const queries = useQueryClient();
   const navigate = useNavigate();
   const add = useMutation(addScriptMutation());
-  if (!settings) return null;
+  if (!settings) return <Waiting />;
   const { scripts } = settings;
   const script = scripts.find((one) => one.id === id) ?? scripts[0];
   const create = async (village: Village) => {
@@ -184,7 +185,7 @@ function Open({ script }: { script: Script }) {
           {message(problem)}
         </p>
       )}
-      <Suspense>
+      <Suspense fallback={<Waiting />}>
         {types && (
           <Editor
             label="Script"

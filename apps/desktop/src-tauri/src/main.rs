@@ -6,9 +6,8 @@
 
 use std::error::Error;
 
-use coc_bot::known::Folders;
 use coc_device::Server as Adb;
-use coc_server::Config;
+use coc_server::{Config, folders};
 use tauri::window::Color;
 use tauri::{App, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 use tokio::net::TcpListener;
@@ -26,13 +25,11 @@ fn main() {
 
 fn open(app: &mut App) -> Result<(), Box<dyn Error>> {
     let data = app.path().app_data_dir()?;
+    let own = data.join("app");
     let config = Config {
         adb: Adb::new(coc_device::program()),
-        own: data.join("app"),
-        folders: Folders {
-            assets: data.join("assets"),
-            bundle: app.path().resource_dir()?.join("bundle"),
-        },
+        folders: folders(&data, &own),
+        own,
         password: None,
     };
     // Bound before the window opens, so it can't show something else.

@@ -198,6 +198,10 @@ export type Doing = 'collecting' | 'upgrading' | 'clearing' | 'searching' | 'att
  */
 export type EmulatorInfo = {
     brand: string;
+    /**
+     * Whether its adb and screen size can be set while it's off.
+     */
+    can_set_up: boolean;
     can_stop: boolean;
     /**
      * The serial of the device it is, if adb knows it or a bot plays it.
@@ -1158,6 +1162,28 @@ export type ListEmulatorsResponses = {
 };
 
 export type ListEmulatorsResponse = ListEmulatorsResponses[keyof ListEmulatorsResponses];
+
+export type SetUpEmulatorData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/emulators/{id}/set-up';
+};
+
+export type SetUpEmulatorErrors = {
+    404: Problem;
+    502: Problem;
+};
+
+export type SetUpEmulatorError = SetUpEmulatorErrors[keyof SetUpEmulatorErrors];
+
+export type SetUpEmulatorResponses = {
+    204: void;
+};
+
+export type SetUpEmulatorResponse = SetUpEmulatorResponses[keyof SetUpEmulatorResponses];
 
 export type StartEmulatorData = {
     body?: never;

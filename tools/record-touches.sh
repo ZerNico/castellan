@@ -4,11 +4,11 @@
 # Survives USB hiccups: waits for the phone and appends to new parts.
 # Stop by killing the process.
 #
-#   tools/record-touches.sh [serial]
+#   tools/record-touches.sh SERIAL
 set -u
-SERIAL=${1:-SERIAL}
-ADB=$HOME/Library/Android/sdk/platform-tools/adb
-OUT=${COC_DATA:-$(cd "$(dirname "$0")/.." && pwd)/data}/touch/device/$(date +%Y%m%d-%H%M%S)
+SERIAL=${1:?which phone? adb devices lists them}
+ADB=${ADB:-adb}
+OUT=${CASTELLAN_DATA:-$(cd "$(dirname "$0")/.." && pwd)/data}/touch/device/$(date +%Y%m%d-%H%M%S)
 mkdir -p "$OUT"
 SCR=
 trap '[ -n "$SCR" ] && kill -INT $SCR 2>/dev/null; wait; echo "saved to $OUT"; exit 0' INT TERM

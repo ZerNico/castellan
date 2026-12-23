@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Castellan</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --page: #f1eadd;
+        --fg: #2d231d;
+        --muted: #74665a;
+        --line: #e2d8c6;
+        --accent: #4b8a1c;
+        --danger: #b93a26;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --page: #251e1a;
+          --fg: #f3ebe1;
+          --muted: #b3a496;
+          --line: #453931;
+          --accent: #4f9120;
+          --danger: #ee7a64;
+        }
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 0.75rem;
+        padding: 1rem;
+        box-sizing: border-box;
+        text-align: center;
+        background: var(--page);
+        color: var(--fg);
+        font: 14px/1.45 ui-sans-serif, system-ui, sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      svg {
+        width: 72px;
+        height: 72px;
+      }
+      h1 {
+        font-size: 18px;
+        margin: 0;
+      }
+      p {
+        margin: 0;
+        max-width: 22rem;
+        color: var(--muted);
+      }
+      progress {
+        appearance: none;
+        width: min(18rem, 80vw);
+        height: 6px;
+        border: 0;
+        border-radius: 3px;
+        overflow: hidden;
+        background: var(--line);
+      }
+      progress::-webkit-progress-bar {
+        background: var(--line);
+      }
+      progress::-webkit-progress-value {
+        background: var(--accent);
+        border-radius: 3px;
+        transition: width 0.3s;
+      }
+      progress::-moz-progress-bar {
+        background: var(--accent);
+        border-radius: 3px;
+      }
+      #problem {
+        color: var(--danger);
+        overflow-wrap: anywhere;
+      }
+    </style>
+  </head>
+  <body>
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <rect width="64" height="64" rx="14" fill="#3d2f28" />
+      <path
+        fill="#f2b632"
+        stroke="#f2b632"
+        stroke-width="2"
+        stroke-linejoin="round"
+        d="M13 14h8v6h7v-6h8v6h7v-6h8v14.500l-5.500 4.500v13l2.500 4H16l2.500-4V33L13 28.500z"
+      />
+      <path
+        fill="#3d2f28"
+        d="M32 28.500a5.700 5.700 0 0 1 2.900 10.600L37 51H27l2.100-11.900A5.700 5.700 0 0 1 32 28.500z"
+      />
+    </svg>
+    <h1>Setting up Castellan</h1>
+    <progress id="bar" max="100" aria-labelledby="text"></progress>
+    <p id="text" role="status">Starting</p>
+    <p id="problem" role="alert"></p>
+    <p>This is only needed once.</p>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const look = async () => {
+        try {
+          const answer = await fetch("/first-start");
+          // It's ready, or another server answers here now.
+          if (answer.status !== 200) return location.reload();
+          const { text, done, problem } = await answer.json();
+          $("text").textContent = text;
+          $("problem").textContent = problem ?? "";
+          if (done === null) $("bar").removeAttribute("value");
+          else $("bar").value = done;
+        } catch {
+          $("text").textContent = "Waiting for Castellan to answer";
+        }
+        setTimeout(look, 700);
+      };
+      look();
+    </script>
+  </body>
+</html>

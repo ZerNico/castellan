@@ -11,8 +11,13 @@ import {
 import { unitsKey } from "./live/units";
 import { SAVING } from "./settings";
 
+/** Whether the server tells what changes. `false` while the connection is lost. */
+export const onlineKey = ["online"];
+
 /** The server keeps this many, too. */
 const LINES = 300;
+/** How long to wait before connecting again, in ms. */
+const AGAIN = 3000;
 const ATTACKS = 1000;
 
 /**
@@ -21,6 +26,7 @@ const ATTACKS = 1000;
  */
 export function listen(queries: QueryClient): () => void {
   let events: EventSource | null = null;
+  let again: ReturnType<typeof setTimeout> | undefined;
   const close = () => {
     events?.close();
     events = null;
@@ -30,7 +36,18 @@ export function listen(queries: QueryClient): () => void {
     if (events) return;
     events = new EventSource("/api/events");
     // Also after it was away or lost, because something may have been missed.
-    events.addEventListener("open", () => void queries.invalidateQueries());
+    events.addEventListener("open", () => {
+      queries.setQueryData(onlineKey, true);
+      void queries.invalidateQueries({ predicate: ({ queryKey }) => queryKey !== onlineKey });
+    });
+    // The browser connects again by itself, but gives up on some answers.
+    events.addEventListener("error", () => {
+      queries.setQueryData(onlineKey, false);
+      if (events?.readyState !== EventSource.CLOSED) return;
+      close();
+      clearTimeout(again);
+      again = setTimeout(connect, AGAIN);
+    });
     events.addEventListener("message", (message: MessageEvent<string>) => {
       apply(queries, JSON.parse(message.data) as Event);
     });
@@ -43,6 +60,7 @@ export function listen(queries: QueryClient): () => void {
     document.removeEventListener("visibilitychange", connect);
     window.removeEventListener("pagehide", close);
     window.removeEventListener("pageshow", connect);
+    clearTimeout(again);
     close();
   };
 }

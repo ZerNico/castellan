@@ -123,7 +123,7 @@ Heroes get much faster in Rage, and the King jumps over walls, so a tag is looke
 
 ## Scoring
 
-`score_units.py` on real pictures labeled by hand (`$COC_DATA/units/real`): how many units are found within 0.6 tiles, how many answers are right, how many of the found ones have the right name and side, how far the counts are off, and the health of those with bars. Pictures from the generator aren't used for scoring.
+`score_units.py` on real pictures labeled by hand (`$CASTELLAN_DATA/units/real`): how many units are found within 0.6 tiles, how many answers are right, how many of the found ones have the right name and side, how far the counts are off, and the health of those with bars. Pictures from the generator aren't used for scoring.
 
 There are three sets. `labels.json` has 254 units in 113 areas and was looked at while tuning. `labels2.json` has 212 in 39 areas, almost all from crowds in recordings that weren't used for anything else. `labels3.json` has 146 in 62 areas from five attacks on one goblin base: heroes, Witches with Skeletons, Bowlers, Hog Riders, Valkyries, Miners, flyers and golems. It was labeled without seeing the network's answers, and clumps nobody can count by eye are left out. Labels from recordings name the pictures from half a second earlier and before the battle. `labels_three.json` is the part of the first set that has them: 195 units in 84 areas.
 

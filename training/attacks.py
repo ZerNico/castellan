@@ -1,4 +1,4 @@
-"""Turns attacks the bot recorded with COC_RECORD into input for the battle
+"""Turns attacks the bot recorded with CASTELLAN_RECORD into input for the battle
 simulator, together with what really happened, for `coc-battle compare`.
 
     python training/attacks.py ../data/loop/attack-*     # writes data/sim/attack-*/sim.json and sim.png

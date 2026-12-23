@@ -294,7 +294,7 @@ mod tests {
     use super::*;
 
     fn human() -> Human {
-        let p: Profile = serde_json::from_str(include_str!("../tests/profile.json")).unwrap();
+        let p: Profile = Profile::default();
         Human::new(p, 720.0, 1)
     }
 

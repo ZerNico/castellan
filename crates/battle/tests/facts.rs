@@ -7,7 +7,7 @@ use coc_battle::{Action, Army, Base, Battle, GameData, Placed, Squad};
 
 fn folder() -> PathBuf {
     let default = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-    std::env::var("COC_DATA").map_or(default, PathBuf::from)
+    std::env::var("CASTELLAN_DATA").map_or(default, PathBuf::from)
 }
 
 static DATA: LazyLock<Option<GameData>> = LazyLock::new(|| {

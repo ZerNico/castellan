@@ -5,7 +5,7 @@
 //! With `here` for ATTACKS it attacks the base that's in view, like one of the goblins'.
 //!
 //! Does the chores before every attack and after the last one. Needs everything
-//! under `data/` (or `$COC_DATA`). Scripts are named by their files in the config.
+//! under `data/` (or `$CASTELLAN_DATA`). Scripts are named by their files in the config.
 
 use std::path::PathBuf;
 
@@ -30,7 +30,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         Some(file) => serde_json::from_slice(&std::fs::read(file)?)?,
         None => Config::default(),
     };
-    let data = PathBuf::from(std::env::var("COC_DATA").unwrap_or("data".into()));
+    let data = PathBuf::from(std::env::var("CASTELLAN_DATA").unwrap_or("data".into()));
     let folders = Folders::within(&data);
     let report = Box::new(|event| match event {
         Event::Log(line) => println!("{line}"),

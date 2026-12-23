@@ -45,7 +45,7 @@ pub async fn check(
 ) -> Vec<Checked> {
     let mut out = Vec::new();
     for step in [Step::Game, Step::Screen, Step::Touch] {
-        let found = one(&server, serial, folders, step).await;
+        let found = one(&server, serial, step).await;
         out.push(checked(step, found));
         if out.last().is_some_and(|last| !last.fine) {
             return out;
@@ -73,12 +73,7 @@ fn checked(step: Step, found: Result<String, String>) -> Checked {
     }
 }
 
-async fn one(
-    server: &Server,
-    serial: &str,
-    folders: &Folders,
-    step: Step,
-) -> Result<String, String> {
+async fn one(server: &Server, serial: &str, step: Step) -> Result<String, String> {
     let device = Device::open(server.clone(), serial).await;
     let device = device.map_err(|e| e.to_string())?;
     match step {
@@ -103,7 +98,7 @@ async fn one(
         }
         Step::Touch => {
             let touch = async {
-                prepare_touch(&device, folders).await?;
+                prepare_touch(&device).await?;
                 device.play(&nothing()).await?;
                 Ok::<_, Box<dyn std::error::Error + Send + Sync>>(())
             };

@@ -1,6 +1,8 @@
 {
   "name": "castellan",
+  "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n server,web -c blue,magenta \"cargo run --release -p coc-server\" \"pnpm -C apps/web dev\"",

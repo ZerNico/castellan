@@ -7,12 +7,15 @@ import { client } from "./generated/client.gen";
 import { loginMutation, sessionOptions } from "./generated/@tanstack/react-query.gen";
 import { message } from "./settings";
 import { buttonClass } from "./ui/button";
+import { Waiting } from "./ui/waiting";
 
 const { queryKey } = sessionOptions();
+/** How long to wait before asking again, in ms. */
+const AGAIN = 2000;
 
 export function Login({ children }: { children: ReactNode }) {
   const queries = useQueryClient();
-  const { data } = useQuery({ ...sessionOptions(), retry: true });
+  const { data, failureCount } = useQuery({ ...sessionOptions(), retry: true, retryDelay: AGAIN });
 
   useEffect(() => {
     // The session can end while the page is open.
@@ -25,7 +28,11 @@ export function Login({ children }: { children: ReactNode }) {
   }, [queries]);
   useEffect(() => (data === "in" ? listen(queries) : undefined), [data, queries]);
 
-  if (!data) return null;
+  if (!data) {
+    return (
+      <Waiting problem={failureCount ? "Castellan doesn't answer, trying again" : undefined} />
+    );
+  }
   return data === "in" ? children : <Form onLogin={() => queries.setQueryData(queryKey, "in")} />;
 }
 

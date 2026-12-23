@@ -1,5 +1,5 @@
 //! Records attacks for developing: the video, and what was placed where and when.
-//! Only if `COC_RECORD` names a folder. Every attack gets a folder of its own:
+//! Only if `CASTELLAN_RECORD` names a folder. Every attack gets a folder of its own:
 //!
 //! - `battle.h264`: Android's video, without times.
 //! - `pictures.txt`: when each of its pictures began to arrive, in ms like everything.
@@ -31,7 +31,7 @@ impl Recording {
     /// `None` if nobody wants one, or if it can't be made: an attack doesn't
     /// depend on it.
     pub async fn start(device: &Device, base: &Base) -> Option<Self> {
-        let folder = PathBuf::from(std::env::var_os("COC_RECORD")?);
+        let folder = PathBuf::from(std::env::var_os("CASTELLAN_RECORD")?);
         let since = Instant::now();
         let time = SystemTime::UNIX_EPOCH.elapsed().ok()?.as_secs();
         let folder = folder.join(format!("attack-{time}"));
@@ -79,7 +79,7 @@ impl Drop for Recording {
 
 /// Keeps a picture the bot can't make sense of, named by the time.
 pub fn keep(what: &str, frame: &Frame) {
-    let Some(folder) = std::env::var_os("COC_RECORD") else {
+    let Some(folder) = std::env::var_os("CASTELLAN_RECORD") else {
         return;
     };
     let write = || -> Result<(), Box<dyn std::error::Error>> {

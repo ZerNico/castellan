@@ -16,7 +16,7 @@ use coc_device::{Device, Server};
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let serial = args.first().ok_or("bar SERIAL [UNIT NUMBERS]")?;
-    let data = PathBuf::from(std::env::var("COC_DATA").unwrap_or("data".into()));
+    let data = PathBuf::from(std::env::var("CASTELLAN_DATA").unwrap_or("data".into()));
     let folders = Folders::within(&data);
     let profile = folders.touch_profile()?;
     let device = Device::open(Server::new(None), serial).await?;

@@ -66,6 +66,7 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(list_emulators))
         .routes(routes!(start_emulator))
         .routes(routes!(stop_emulator))
+        .routes(routes!(set_up_emulator))
         .routes(routes!(trials, try_script))
         .routes(routes!(choices))
         .routes(routes!(session, login))
@@ -328,6 +329,8 @@ pub struct EmulatorInfo {
     pub title: String,
     pub running: bool,
     pub can_stop: bool,
+    /// Whether its adb and screen size can be set while it's off.
+    pub can_set_up: bool,
     /// The serial of the device it is, if adb knows it or a bot plays it.
     #[schema(required)]
     pub device: Option<String>,
@@ -353,6 +356,7 @@ async fn list_emulators(Shared(app): Shared<Arc<App>>) -> Result<Json<Vec<Emulat
         title: emulator.title.clone(),
         running: emulator.running,
         can_stop: emulator.can_stop,
+        can_set_up: emulator.can_set_up(),
         device: device(emulator),
     };
     Ok(Json(all.iter().map(info).collect()))
@@ -376,17 +380,14 @@ async fn start_emulator(
     Path(id): Path<String>,
 ) -> Result<StatusCode, Failure> {
     let emulator = emulator(&app, &id).await?;
-    emulator.start().await.map_err(failed)?;
-    let Some(address) = emulator.address() else {
-        return Ok(StatusCode::NO_CONTENT);
-    };
+    let address = emulator.start().await.map_err(failed)?;
     let start = Instant::now();
     loop {
-        match app.fleet.adb().reconnect(address).await {
+        match app.fleet.adb().reconnect(&address).await {
             Ok(()) => return Ok(StatusCode::NO_CONTENT),
             Err(_) if start.elapsed() < BOOTS => tokio::time::sleep(ASKS).await,
             Err(_) => {
-                let why = "It started, but adb can't reach it. Is adb switched on in its settings?";
+                let why = "It started, but doesn't answer";
                 return Err(Failure(StatusCode::BAD_GATEWAY, why.into()));
             }
         }
@@ -401,6 +402,18 @@ async fn stop_emulator(
 ) -> Result<StatusCode, Failure> {
     let emulator = emulator(&app, &id).await?;
     emulator.stop().await.map_err(failed)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Switches adb on and sets the screen size of an emulator that's off.
+#[utoipa::path(post, path = "/api/emulators/{id}/set-up", params(("id" = String, Path)),
+    responses((status = 204), (status = 404, body = Problem), (status = 502, body = Problem)))]
+async fn set_up_emulator(
+    Shared(app): Shared<Arc<App>>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, Failure> {
+    let emulator = emulator(&app, &id).await?;
+    emulator.set_up().await.map_err(failed)?;
     Ok(StatusCode::NO_CONTENT)
 }
 

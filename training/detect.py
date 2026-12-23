@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-DATA = Path(os.environ.get("COC_DATA", Path(__file__).resolve().parents[1] / "data"))
+DATA = Path(os.environ.get("CASTELLAN_DATA", Path(__file__).resolve().parents[1] / "data"))
 CLASSES = DATA / "dataset/attack_coco/classes.json"
 
 

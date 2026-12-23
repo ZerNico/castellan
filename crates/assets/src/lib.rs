@@ -8,6 +8,7 @@
 mod export;
 mod flat;
 mod index;
+pub mod models;
 pub mod playing;
 mod render;
 mod sc;
@@ -136,6 +137,8 @@ pub struct Manifest {
 }
 
 pub enum Progress<'a> {
+    /// The trained models, in bytes.
+    Models { bytes: u64, of: u64 },
     /// `bytes` counts everything downloaded since the game was opened.
     Downloaded { files: usize, of: usize, bytes: u64 },
     Exported {

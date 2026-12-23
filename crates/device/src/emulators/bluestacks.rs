@@ -1,29 +1,81 @@
-//! BlueStacks 5. adb has to be switched on in its settings. It has no command to stop an
-//! instance, and ending its process could damage it.
+//! BlueStacks 5. adb is off until it's switched on, for all instances at once. There's no
+//! command to stop one, so its window is closed.
 
-use super::{Brand, Found, List};
+use std::path::{Path, PathBuf};
+
+use super::find::{Places, registered};
+use super::{Brand, DPI, Found, HEIGHT, List, Step, Stop, WIDTH};
 
 pub const BRAND: Brand = Brand {
     name: "BlueStacks",
-    program: "HD-Player.exe",
+    programs: &["HD-Player.exe"],
     within: &[""],
-    usual: &["Program Files/BlueStacks_nxt"],
-    list: List::Reads("ProgramData/BlueStacks_nxt/bluestacks.conf", parse),
+    usual: &[
+        "Program Files/BlueStacks_nxt",
+        "Program Files/BlueStacks_msi5",
+    ],
+    adb: "HD-Adb.exe",
+    list: List::Reads(settings, parse),
     start: |key| vec!["--instance".into(), key.into()],
-    stop: None,
+    stop: Stop::Ends,
+    set_up: &[Step::Edits(
+        |places, program, _| settings(places, program),
+        with_adb_and_size,
+    )],
 };
 
 /// BlueStacks Air has one instance and keeps the same kind of file.
 pub const MAC: Brand = Brand {
-    program: "BlueStacks",
+    programs: &["BlueStacks"],
     usual: &["Applications/BlueStacks.app/Contents/MacOS"],
-    list: List::Reads(
-        "Users/Shared/Library/Application Support/BlueStacks/bluestacks.conf",
-        parse,
-    ),
+    adb: "hd-adb",
+    list: List::Reads(settings_on_mac, parse),
     start: |_| Vec::new(),
+    set_up: &[Step::Edits(
+        |places, program, _| settings_on_mac(places, program),
+        with_adb_and_size,
+    )],
     ..BRAND
 };
+
+/// MSI has an edition of its own.
+fn settings(places: &Places, program: &Path) -> Option<PathBuf> {
+    let is_msi = program.to_string_lossy().contains("BlueStacks_msi5");
+    let edition = if is_msi {
+        "BlueStacks_msi5"
+    } else {
+        "BlueStacks_nxt"
+    };
+    let folder = registered(&format!("SOFTWARE\\{edition}"), "UserDefinedDir");
+    let file = folder.map(|folder| folder.join("bluestacks.conf"));
+    file.filter(|file| file.is_file())
+        .or_else(|| places.file(&format!("ProgramData/{edition}/bluestacks.conf")))
+}
+
+fn settings_on_mac(places: &Places, _: &Path) -> Option<PathBuf> {
+    places.file("Users/Shared/Library/Application Support/BlueStacks/bluestacks.conf")
+}
+
+/// Changes or adds lines, and leaves everything else as it is.
+fn with_adb_and_size(text: &str, key: &str) -> Option<String> {
+    let end = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut lines: Vec<String> = text.lines().map(String::from).collect();
+    let own = |name: &str| format!("bst.instance.{key}.{name}");
+    for (name, value) in [
+        ("bst.enable_adb_access".into(), 1),
+        (own("fb_width"), WIDTH),
+        (own("fb_height"), HEIGHT),
+        (own("dpi"), DPI),
+    ] {
+        let new = format!("{name}=\"{value}\"");
+        let is = |line: &&mut String| line.split('=').next().map(str::trim) == Some(&name);
+        match lines.iter_mut().find(is) {
+            Some(line) => *line = new,
+            None => lines.push(new),
+        }
+    }
+    (!text.is_empty()).then(|| lines.join(end) + end)
+}
 
 /// Lines like `bst.instance.Pie64.display_name="Farm"`.
 fn parse(text: &str) -> Vec<Found> {
@@ -42,7 +94,8 @@ fn parse(text: &str) -> Vec<Found> {
                 key: instance.into(),
                 title: instance.into(),
                 ports: Vec::new(),
-                running: None,
+                running: false,
+                machine: None,
             });
             out.len() - 1
         });
@@ -83,5 +136,21 @@ mod tests {
             (&*all[1].title, &all[1].ports[..]),
             ("Pie64_1", &[5575, 5565][..])
         );
+    }
+
+    #[test]
+    fn changes_only_its_lines() {
+        let old = "bst.a=\"x=y\"\r\nbst.instance.Pie64.dpi=\"160\"\r\n\
+                   bst.instance.Pie64_1.dpi=\"160\"\r\nbst.enable_adb_access=\"0\"\r\n";
+        let new = with_adb_and_size(old, "Pie64_1").unwrap();
+        let start = "bst.a=\"x=y\"\r\nbst.instance.Pie64.dpi=\"160\"\r\n\
+                     bst.instance.Pie64_1.dpi=\"240\"\r\nbst.enable_adb_access=\"1\"\r\n";
+        assert!(new.starts_with(start), "{new}");
+        assert!(
+            new.ends_with(
+                "Pie64_1.fb_width=\"1280\"\r\nbst.instance.Pie64_1.fb_height=\"720\"\r\n"
+            )
+        );
+        assert_eq!(with_adb_and_size(&new, "Pie64_1").unwrap(), new);
     }
 }

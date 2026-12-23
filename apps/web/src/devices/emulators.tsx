@@ -5,6 +5,7 @@ import type { EmulatorInfo } from "../generated";
 import {
   devicesOptions,
   listEmulatorsOptions,
+  setUpEmulatorMutation,
   startEmulatorMutation,
   stopEmulatorMutation,
 } from "../generated/@tanstack/react-query.gen";
@@ -33,7 +34,7 @@ export function Emulators() {
 }
 
 function Emulator({
-  emulator: { id, brand, title, running, can_stop },
+  emulator: { id, brand, title, running, can_stop, can_set_up },
 }: {
   emulator: EmulatorInfo;
 }) {
@@ -45,7 +46,8 @@ function Emulator({
     ]);
   const start = useMutation({ ...startEmulatorMutation(), onSettled });
   const stop = useMutation({ ...stopEmulatorMutation(), onSettled });
-  const error = start.error ?? stop.error;
+  const setUp = useMutation({ ...setUpEmulatorMutation(), onSettled });
+  const error = start.error ?? stop.error ?? setUp.error;
   const path = { id };
   return (
     <li className="border-t border-line py-2 first:border-0">
@@ -58,6 +60,14 @@ function Emulator({
         </div>
         {running && can_stop && !start.isPending && (
           <Button onClick={() => stop.mutateAsync({ path }).catch(() => {})}>Stop</Button>
+        )}
+        {!running && can_set_up && !start.isPending && (
+          <Button
+            title="adb on, 1280 × 720"
+            onClick={() => setUp.mutateAsync({ path }).catch(() => {})}
+          >
+            Set up
+          </Button>
         )}
         {(!running || start.isPending) && (
           <Button onClick={() => start.mutateAsync({ path }).catch(() => {})}>Start</Button>

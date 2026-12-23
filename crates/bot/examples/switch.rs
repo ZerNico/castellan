@@ -13,7 +13,7 @@ use coc_device::Server;
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let serial = args.first().ok_or("switch SERIAL PLACE_IN_THE_LIST...")?;
-    let data = PathBuf::from(std::env::var("COC_DATA").unwrap_or("data".into()));
+    let data = PathBuf::from(std::env::var("CASTELLAN_DATA").unwrap_or("data".into()));
     let folders = Folders::within(&data);
     let report = Box::new(|event| println!("{event:?}"));
     let mut player = Player::open(Server::new(None), serial, &folders, report).await?;

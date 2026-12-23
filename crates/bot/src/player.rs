@@ -41,7 +41,7 @@ impl Player {
         if !device.wake().await? {
             return Err("The device is locked with a code".into());
         }
-        prepare_touch(&device, folders).await?;
+        prepare_touch(&device).await?;
         let closed = !device.is_running(GAME).await?;
         if closed {
             device.start(GAME).await?;
@@ -190,13 +190,19 @@ impl Player {
     }
 }
 
+/// `touchd` for every kind of processor, made by `tools/touchd.sh`.
+#[derive(rust_embed::RustEmbed)]
+#[folder = "../touchd/dist"]
+#[allow_missing = true]
+struct Touchd;
+
 /// Makes sure the touch daemon runs on a device. If that creates a touchscreen, an
 /// open game is closed, because it wouldn't notice.
-pub async fn prepare_touch(device: &Device, folders: &Folders) -> Result<(), Error> {
-    let touchd = format!("touchd-{}", device.processor().await?);
-    let touchd = folders.bundle.join(touchd);
-    let touchd = std::fs::read(&touchd).map_err(|e| format!("{}: {e}", touchd.display()))?;
-    if device.prepare_touch(&touchd).await? {
+pub async fn prepare_touch(device: &Device) -> Result<(), Error> {
+    let processor = device.processor().await?;
+    let touchd = Touchd::get(&format!("touchd-{processor}"));
+    let touchd = touchd.ok_or_else(|| format!("This build can't touch {processor} devices"))?;
+    if device.prepare_touch(&touchd.data).await? {
         device.stop(GAME).await?;
     }
     Ok(())

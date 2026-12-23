@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-ROOT = Path(os.environ.get("COC_DATA", Path(__file__).resolve().parents[2] / "data"))
+ROOT = Path(os.environ.get("CASTELLAN_DATA", Path(__file__).resolve().parents[2] / "data"))
 ASSETS = ROOT / "assets"
 CSV = ASSETS / "tables/logic"
 

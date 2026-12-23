@@ -21,7 +21,7 @@ fn read(path: &Path) -> Frame {
 fn lands_next_to_real_bases() {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let bases = data.join("screens/builder/bases");
-    if !bases.exists() || !data.join("bundle/builder.onnx").exists() {
+    if !bases.exists() || !coc_assets::models::are_ready(&data.join("models")) {
         eprintln!("skipped: no {}", bases.display());
         return;
     }

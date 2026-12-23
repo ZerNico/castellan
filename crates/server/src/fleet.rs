@@ -88,7 +88,7 @@ impl Fleet {
     pub async fn device(&self, serial: &str) -> Result<Device, coc_device::Error> {
         let device = Device::open(self.adb.clone(), serial).await?;
         // Without it there's still a picture.
-        if let Err(e) = player::prepare_touch(&device, &self.folders).await {
+        if let Err(e) = player::prepare_touch(&device).await {
             self.note(serial, format!("No touches: {e}"));
         }
         Ok(device)

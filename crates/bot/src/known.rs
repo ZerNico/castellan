@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use coc_assets::tables;
+use coc_assets::{models, tables};
 use coc_game::Frame;
 use coc_script::Village;
 use coc_vision::looks::{Look, Looks};
@@ -26,29 +26,39 @@ use crate::supers::Super;
 /// How many processor cores the search for units may use. More hardly make it faster.
 const CORES: usize = 2;
 
+/// The classes of the two models that find buildings, in the order they were trained with.
+const HOME: &str = include_str!("classes/home.json");
+const BUILDER: &str = include_str!("classes/builder.json");
+
 /// Where files are.
 #[derive(Clone, Debug)]
 pub struct Folders {
     /// What the asset exporter made of the game's files.
     pub assets: PathBuf,
-    /// What comes with the bot: the detector and its classes, a touch profile, and
-    /// `touchd` for every kind of processor.
-    pub bundle: PathBuf,
+    /// The trained models.
+    pub models: PathBuf,
+    /// A touch profile of the user's own, if there's one, see `humantouch`.
+    pub touch: PathBuf,
 }
 
 impl Folders {
-    /// Both in one folder.
+    /// Everything in one folder.
     pub fn within(data: &Path) -> Self {
         Self {
             assets: data.join("assets"),
-            bundle: data.join("bundle"),
+            models: data.join("models"),
+            touch: data.join("touch.json"),
         }
     }
 
     pub fn touch_profile(&self) -> Result<Profile, Error> {
-        let file = self.bundle.join("touch.json");
-        let text = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-        Ok(serde_json::from_slice(&text)?)
+        match std::fs::read(&self.touch) {
+            Ok(text) => {
+                let wrong = |e| format!("{}: {e}", self.touch.display());
+                Ok(serde_json::from_slice(&text).map_err(wrong)?)
+            }
+            Err(_) => Ok(Profile::default()),
+        }
     }
 }
 
@@ -112,9 +122,9 @@ impl Known {
             builder_army: upgrades(assets, List::BuilderArmy)?,
             collectors: collectors(assets)?,
             halls: halls(assets)?,
-            detector: Detector::open(&folders.bundle.join("detector.onnx"))?,
-            kinds: kinds(folders, "classes.json")?,
-            fighters: Fighters::open(&folders.bundle.join("units.onnx"), CORES)?,
+            detector: Detector::open(&models::HOME.file(&folders.models))?,
+            kinds: kinds(assets, HOME)?,
+            fighters: Fighters::open(&models::UNITS.file(&folders.models), CORES)?,
             walks: walks(assets)?,
             supers: supers(assets)?,
             abilities: abilities(assets)?,
@@ -134,8 +144,8 @@ impl Known {
         side: f64,
     ) -> Result<(Vec<Found>, &[Kind]), Error> {
         if self.builder.is_none() {
-            let detector = Detector::open(&self.folders.bundle.join("builder.onnx"))?;
-            self.builder = Some((detector, kinds(&self.folders, "builder.json")?));
+            let detector = Detector::open(&models::BUILDER.file(&self.folders.models))?;
+            self.builder = Some((detector, kinds(&self.folders.assets, BUILDER)?));
         }
         let (detector, kinds) = self.builder.as_mut().ok_or("no model")?;
         Ok((detector.find(frame, least, side)?, kinds))
@@ -148,9 +158,9 @@ impl Known {
 }
 
 /// A detector's classes with their sizes.
-fn kinds(folders: &Folders, file: &str) -> Result<Vec<Kind>, Error> {
-    let names: Vec<String> = serde_json::from_slice(&std::fs::read(folders.bundle.join(file))?)?;
-    let rows = table(&folders.assets, "buildings")?;
+fn kinds(assets: &Path, classes: &str) -> Result<Vec<Kind>, Error> {
+    let names: Vec<String> = serde_json::from_str(classes)?;
+    let rows = table(assets, "buildings")?;
     let size = |name: &String| {
         let row = rows.iter().find(|row| row.get("Name") == Some(name))?;
         row.get("Width")?.parse().ok()
@@ -447,13 +457,12 @@ pub struct Unit {
 pub type Names = BTreeMap<&'static str, Vec<String>>;
 
 /// The names for a village. They're those of the game's tables, not what it shows.
-pub fn names(folders: &Folders, village: Village) -> Result<Names, Error> {
-    let assets = &folders.assets;
+pub fn names(assets: &Path, village: Village) -> Result<Names, Error> {
     let own = |name: &String| name.strip_prefix("BB ").map(String::from);
     let filled = |row: &HashMap<String, String>, key: &str| {
         row.get(key).is_some_and(|v| !v.is_empty() && v != "0")
     };
-    let classes = |file: &str| kinds(folders, file).map(|all| all.into_iter().map(|k| k.name));
+    let classes = |all: &str| kinds(assets, all).map(|all| all.into_iter().map(|k| k.name));
     let mut names = Names::new();
     match village {
         Village::Home => {
@@ -466,7 +475,7 @@ pub fn names(folders: &Folders, village: Village) -> Result<Names, Error> {
             });
             let brewed = brewed.filter_map(|row| row.get("Name").cloned());
             names.insert("SpellName", brewed.collect());
-            names.insert("BuildingName", classes("classes.json")?.collect());
+            names.insert("BuildingName", classes(HOME)?.collect());
         }
         Village::Builder => {
             let mut units = Vec::new();
@@ -482,7 +491,7 @@ pub fn names(folders: &Folders, village: Village) -> Result<Names, Error> {
                 units.extend(row.get("Name").and_then(own));
             }
             names.insert("UnitName", units);
-            let buildings = classes("builder.json")?.filter_map(|name| own(&name));
+            let buildings = classes(BUILDER)?.filter_map(|name| own(&name));
             names.insert("BuildingName", buildings.collect());
         }
     }

@@ -3,6 +3,7 @@ name = "coc-desktop"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 # The app's name, so the window and the task manager say it, too.
@@ -14,7 +15,6 @@ path = "src/main.rs"
 tauri-build.workspace = true
 
 [dependencies]
-coc-bot.workspace = true
 coc-device.workspace = true
 coc-server.workspace = true
 tauri.workspace = true

@@ -3,6 +3,7 @@ name = "humantouch"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 description = "Human-like touchscreen gestures drawn from a profile fitted to real touches"
 

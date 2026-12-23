@@ -37,7 +37,7 @@ FULL = (1000, 2000, 3000, 5000, 10000, 20000)
 SIDES = ((0, 1), (1, 0), (0, -1), (-1, 0))
 PERCENT = (1150, 515, 1250, 565)
 COUNT = (150, 584, 206, 622)
-OUT = Path(os.environ.get("COC_SIM", ROOT / "sim"))
+OUT = Path(os.environ.get("CASTELLAN_SIM", ROOT / "sim"))
 
 
 def result(folder: Path, name: str) -> Path:

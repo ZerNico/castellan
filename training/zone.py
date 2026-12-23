@@ -257,7 +257,7 @@ def zone_map(frame: np.ndarray, grid: Grid, footprints=()):
     def link(p, q, c):
         rows.extend([p, q]); cols.extend([q, p]); caps.extend([c, c])
 
-    def same(e, i, j, i2, j2):
+    def same(e):
         if np.isnan(e):
             return 25
         return int(4 + SMOOTH * max(0.0, 0.55 - e))
@@ -265,9 +265,9 @@ def zone_map(frame: np.ndarray, grid: Grid, footprints=()):
     for i in range(na):
         for j in range(nb):
             if i:
-                link(idx[i, j], idx[i - 1, j], same(ea[i, j], i, j, i - 1, j))
+                link(idx[i, j], idx[i - 1, j], same(ea[i, j]))
             if j:
-                link(idx[i, j], idx[i, j - 1], same(eb[i, j], i, j, i, j - 1))
+                link(idx[i, j], idx[i, j - 1], same(eb[i, j]))
     src, dst = n, n + 1
     want = np.zeros((na, nb))  # above 0 pulls to blocked
     # Every building blocks its tiles and one around them.

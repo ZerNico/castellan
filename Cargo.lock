@@ -501,6 +501,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha1 0.11.0",
+ "sha2",
  "ureq",
 ]
 
@@ -527,6 +528,7 @@ dependencies = [
  "humantouch",
  "ort",
  "png",
+ "rust-embed",
  "serde",
  "serde_json",
  "tokio",
@@ -537,7 +539,6 @@ dependencies = [
 name = "coc-desktop"
 version = "0.1.0"
 dependencies = [
- "coc-bot",
  "coc-device",
  "coc-server",
  "tauri",

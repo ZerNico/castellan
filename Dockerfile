@@ -1,4 +1,4 @@
-# The bot without a window. `docker compose build` passes data/bundle as `bundle`.
+# The bot without a window.
 FROM node:24-slim AS web
 WORKDIR /src
 RUN corepack enable
@@ -12,19 +12,20 @@ RUN pnpm -C apps/web build
 FROM rust:1.95-slim-trixie AS server
 WORKDIR /src
 RUN apt-get update && apt-get install -y --no-install-recommends g++ pkg-config libssl-dev ca-certificates
+COPY .cargo .cargo
 COPY rust-toolchain.toml Cargo.toml Cargo.lock ./
+COPY tools/touchd.sh tools/
 COPY crates crates
 COPY apps/desktop/src-tauri apps/desktop/src-tauri
 COPY --from=web /src/apps/web/dist apps/web/dist
-RUN cargo build --release -p coc-server
+RUN tools/touchd.sh && cargo build --release -p coc-server
 
 FROM debian:trixie-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends adb ca-certificates tzdata \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=server /src/target/release/coc-server /usr/local/bin/
-COPY --from=bundle . /bundle
-ENV COC_BIND=0.0.0.0:7450 COC_DATA=/data COC_BUNDLE=/bundle
+COPY --from=server /src/target/release/castellan-server /usr/local/bin/
+ENV CASTELLAN_BIND=0.0.0.0:7450 CASTELLAN_DATA=/data
 VOLUME /data
 EXPOSE 7450
-CMD ["coc-server"]
+CMD ["castellan-server"]

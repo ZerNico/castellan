@@ -202,6 +202,14 @@ pub fn split_pinches(touches: &[Touch]) -> (Vec<(&Touch, &Touch)>, Vec<&Touch>) 
     (pairs, rest)
 }
 
+/// Made up, but close to real ones.
+impl Default for Profile {
+    fn default() -> Self {
+        let known = serde_json::from_str(include_str!("profile.json"));
+        known.expect("a test reads it, too")
+    }
+}
+
 impl Profile {
     /// Fits a profile to touches in screen heights (see [`crate::getevent`]),
     /// sorted by start time.

@@ -1,6 +1,6 @@
 """Scores a unit network on real battle pictures, labeled by hand.
 
-    python score_units.py MODEL [--labels $COC_DATA/units/real/labels.json] [--sheet OUT.png]
+    python score_units.py MODEL [--labels $CASTELLAN_DATA/units/real/labels.json] [--sheet OUT.png]
 
 A label file is a list of {image, tile, area, army, units}: `area` is the part
 of the picture where every unit is labeled, `army` what the attacker brought,

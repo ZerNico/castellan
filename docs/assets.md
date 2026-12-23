@@ -17,13 +17,13 @@ This makes everything training needs. Run it again any time: it only redoes what
 
 ## Library
 
-The command is a thin layer over a library. A `Selection` is plain data that lists tables, files to copy and sets of clips. Each set has its own frame limit (1 makes stills), pinned or hidden parts, scale and canvas limit. `training::selection` builds the one for `setup`. `examples/town_halls.rs` is a small one: a still per Town Hall level and the logic tables, downloads deleted afterwards.
+The command is a thin layer over a library. A `Selection` is plain data that lists tables, files to copy and sets of clips. Each set has its own frame limit (1 makes stills), pinned or hidden parts, scale and canvas limit. `training::selection` builds the one for `setup`. `playing` makes a small one for the bot itself.
 
 `Game::export` downloads only what the selection needs. It reads a `.sc` file, finds which texture sheets the chosen clips draw from, and skips the others. Progress comes through a callback, errors as return values.
 
 ## Output
 
-Everything is in `data/assets` (`$COC_DATA/assets`):
+Everything is in `data/assets` (`$CASTELLAN_DATA/assets`):
 
 | Folder | Content |
 | --- | --- |

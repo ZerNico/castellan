@@ -7,16 +7,27 @@ import type { Device } from "../generated";
 import { attacksOptions, logOptions } from "../generated/@tanstack/react-query.gen";
 import { isToday, perHour, sum } from "../attacks/today";
 import { Amount } from "../ui/amount";
+import { buttonClass } from "../ui/button";
 import { Card } from "../ui/card";
 import { number } from "../ui/format";
+import { Waiting } from "../ui/waiting";
+import { message } from "../settings";
 import { Video } from "./video";
 
 export function LivePage() {
   const { device, devices, error, loading } = useDevice();
   if (!device && devices.length) return <Choice devices={devices} />;
   if (!device) {
-    const text = error ? "The bot's server or adb doesn't answer" : "No device connected";
-    return loading ? null : <p className="py-16 text-center text-muted">{text}</p>;
+    if (loading) return <Waiting />;
+    if (error) return <p className="py-16 text-center text-muted">{message(error)}</p>;
+    return (
+      <div className="grid justify-items-center gap-3 py-16 text-center">
+        <p className="text-muted">No device connected</p>
+        <Link to="/devices" className={buttonClass("primary")}>
+          Add a device
+        </Link>
+      </div>
+    );
   }
   return (
     <div className="grid items-start gap-3 lg:grid-cols-[1fr_18rem]">

@@ -68,7 +68,7 @@ impl Reviver {
             Step::Wait => return,
             Step::Start => {
                 log(format!("Starting {} ({})", emulator.title, emulator.brand));
-                emulator.start().await
+                emulator.start().await.map(drop)
             }
             Step::Restart => {
                 log(format!(
@@ -76,7 +76,7 @@ impl Reviver {
                     emulator.title
                 ));
                 match emulator.stop().await {
-                    Ok(()) => emulator.start().await,
+                    Ok(()) => emulator.start().await.map(drop),
                     failed => failed,
                 }
             }

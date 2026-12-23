@@ -3,6 +3,7 @@ name = "touchd"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 description = "Plays multitouch gestures on an Android device's touchscreen"
 

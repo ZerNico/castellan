@@ -1,18 +1,19 @@
 //! MuMuPlayer Pro for Macs. Its program needs the app to be open, which `open` does. What
 //! it prints isn't documented, so anything with an index counts as an instance.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use super::{Brand, Found, List, words};
+use super::{Brand, DPI, Found, HEIGHT, List, Step, Stop, WIDTH, words};
 
 pub const BRAND: Brand = Brand {
     name: "MuMuPlayer",
-    program: "mumutool",
+    programs: &["mumutool"],
     within: &[""],
     usual: &[
         "Applications/MuMuPlayer.app/Contents/MacOS",
         "Applications/MuMuPlayer Pro.app/Contents/MacOS",
     ],
+    adb: "MuMuEmulator.app/Contents/MacOS/tools/adb",
     list: List::Asks(&["info", "all"], |text| {
         let mut out = Vec::new();
         if let Ok(all) = serde_json::from_str(text) {
@@ -21,7 +22,14 @@ pub const BRAND: Brand = Brand {
         out
     }),
     start: |key| words(&format!("open {key}")),
-    stop: Some(|key| words(&format!("close {key}"))),
+    stop: Stop::Runs(|key| words(&format!("close {key}"))),
+    set_up: &[Step::Runs(|key| {
+        let size = format!("{WIDTH}x{HEIGHT}");
+        let settings = json!({ "resolutionWidthHeight": size, "resolutionDPI": DPI });
+        let mut line = words(&format!("config {key} --setting"));
+        line.push(settings.to_string());
+        line
+    })],
 };
 
 fn collect(value: &Value, out: &mut Vec<Found>) {
@@ -41,7 +49,8 @@ fn collect(value: &Value, out: &mut Vec<Found>) {
                 key: index.to_string(),
                 title: text("name").unwrap_or("MuMu").into(),
                 ports: vec![port.unwrap_or(16384u16.saturating_add(32 * index))],
-                running: Some(text("state") == Some("running") || port.is_some()),
+                running: text("state") == Some("running") || port.is_some(),
+                machine: None,
             });
         }
         _ => {}
@@ -61,8 +70,8 @@ mod tests {
             { "index": 0, "name": "Farm", "state": "running", "adb_port": 16400 },
             { "index": "1", "name": "Other", "state": "stopped" } ] } }"#;
         let all = parse(text);
-        assert_eq!((all[0].running, all[0].ports[0]), (Some(true), 16400));
-        assert_eq!((all[1].running, all[1].ports[0]), (Some(false), 16416));
+        assert_eq!((all[0].running, all[0].ports[0]), (true, 16400));
+        assert_eq!((all[1].running, all[1].ports[0]), (false, 16416));
         assert!(parse("invalidPort").is_empty());
     }
 }
