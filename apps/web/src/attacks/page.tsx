@@ -8,7 +8,7 @@ import { AccountName } from "../ui/account";
 import { Amount } from "../ui/amount";
 import { Card } from "../ui/card";
 import { number } from "../ui/format";
-import { isToday, sum } from "./today";
+import { isToday, perHour, sum } from "./today";
 
 /** How many the bars and the list show. */
 const BARS = 24;
@@ -30,6 +30,7 @@ export function AttacksPage() {
   const today = home.filter(({ at }) => isToday(at));
   const builder = attacks.filter(({ at, village }) => village === "builder" && isToday(at));
   const { gold, elixir, dark_elixir } = sum(today);
+  const hourly = perHour(today);
   const damage = today.reduce((all, attack) => all + attack.damage, 0) / today.length;
   return (
     <div className="grid gap-3">
@@ -43,6 +44,8 @@ export function AttacksPage() {
           <dl className="mt-3 grid grid-cols-[1fr_auto] gap-y-1.5 *:even:text-right *:even:font-semibold">
             <dt className="text-muted">Attacks</dt>
             <dd>{today.length}</dd>
+            <dt className="text-muted">Gold and elixir per hour</dt>
+            <dd>{hourly === null ? "–" : number(hourly)}</dd>
             <dt className="text-muted">Damage on average</dt>
             <dd>{today.length ? `${Math.round(damage)}%` : "–"}</dd>
             {builder.length > 0 && (

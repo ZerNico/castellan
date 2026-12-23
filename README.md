@@ -2,14 +2,26 @@
 
 A Clash of Clans bot that plays through the screen: it reads frames, finds buildings, and answers with human-like touches.
 
+## Run it
+
+Needs adb and an Android device or emulator with Clash of Clans in English, at least 1280 × 720. The first start downloads what it needs of the game's files, about 125 MB.
+
+- **Desktop app:** `pnpm -C apps/desktop build`, then open what's in `target/release/bundle`.
+- **Docker:** `COC_PASSWORD=secret docker compose up -d`, then http://localhost:7450. Under Devices, add an emulator on the same computer as `host.docker.internal:5555`, or a phone by its address.
+- **Without either:** `pnpm build`, then `target/release/coc-server`.
+
+All of them need `data/bundle`, which isn't in git: `detector.onnx` and `builder.onnx` (one for each village) with `classes.json` and `builder.json`, `touch.json` and `touchd-<processor>` for arm64-v8a, armeabi-v7a, x86 and x86_64.
+
 ## Layout
 
 - `crates/game`: what the others share, like frames, the tile grid and buildings.
 - `crates/vision`: from a frame to facts: buildings (`detector`), the tile grid, where troops can't land (`zone`), numbers, buttons (`words`), troop cards and which unit is on them (`units`).
 - `crates/device`: screenshots, touches and apps on an Android device, through adb.
-- `crates/bot`: farms (`farm`): searches, plans the attack (`plan`), plays it and comes home. Collects, upgrades, builds and researches in between (`chores`). `config` has what the user can choose, like which units go first (`order`). It also visits the Builder Base (`builder`) and knows what to do when the game is interrupted (`recovery`).
+- `crates/bot`: searches (`farm`), plans (`plan`) and places the army (`attack`), follows the battle (`battle`) and comes home. Collects, upgrades, builds and researches in between (`chores`). `config` has what the user can choose, like which units go first (`order`). It also visits the Builder Base (`builder`) and knows what to do when the game is interrupted (`recovery`).
+- `crates/script`: runs attack scripts in TypeScript. `src/battle.d.ts` is what they can use, `crates/bot/src/scripted.rs` what's behind it.
 - `crates/server`: runs a bot per device, with an HTTP API, events and live video. Keeps the configs and which accounts take turns.
 - `apps/web`: the UI. Its client in `src/generated` is made from the server's own description by `pnpm api`.
+- `apps/desktop`: the server and a window that shows it, with Tauri.
 - `crates/humantouch`: human-like taps, drags and pinches from a fitted profile.
 - `crates/touchd`: runs on the Android device and plays gestures on its touchscreen. It uses the existing one where it may, and creates one otherwise.
 - `crates/assets`: downloads the game's files and exports the sprites training needs.
@@ -21,11 +33,12 @@ A Clash of Clans bot that plays through the screen: it reads frames, finds build
 ## Commands
 
 - `pnpm dev`: the server and the UI with live reload. `pnpm build` makes one program of both, `target/release/coc-server`, which serves http://127.0.0.1:7450. To use it from a phone, set `COC_BIND=0.0.0.0:7450` and `COC_PASSWORD`. Without a password it only answers this computer.
+- `COC_RECORD=folder`: the server also saves every attack there, see `crates/bot/src/record.rs`.
 - `pnpm check`: everything that must pass before committing.
 - `cargo test --workspace`: all Rust tests.
-- `cargo build --release -p touchd --target aarch64-unknown-linux-musl`: `touchd` for ARM devices (`x86_64-unknown-linux-musl` for Intel ones).
+- `cargo build --release -p touchd --target aarch64-unknown-linux-musl`: `touchd` for ARM devices. The others are `armv7-unknown-linux-musleabihf`, `i686-unknown-linux-musl` and `x86_64-unknown-linux-musl`.
 - `cargo run --release -p coc-device --example device -- list`: devices adb knows. With a serial it also takes screenshots and taps.
-- `cargo run --release -p coc-bot --bin farm -- SERIAL 3 config.json`: three attacks on a device, with chores in between. The config is optional, `{"upgrades": {"buildings": {"on": true}, "research": {"on": true}}}` turns on upgrades. Needs `touchd` running on the device.
+- `cargo run --release -p coc-bot --bin farm -- SERIAL 3 config.json`: three attacks on a device, with chores in between. The config is optional, `{"upgrades": {"buildings": {"on": true}, "research": {"on": true}}}` turns on upgrades.
 - `cargo run --release -p coc-bot --example bar -- SERIAL 0 12`: during an attack, reads the army and selects units 0 and 12 without placing any.
 
 From `training/`, with `uv run`:

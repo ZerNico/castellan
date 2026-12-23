@@ -1,0 +1,332 @@
+//! A script that plays a village of a Builder Base battle.
+
+use std::time::{Duration, Instant};
+
+use coc_device::Error;
+use coc_script::{Answer, Request, Village};
+use coc_vision::builder::{self, State};
+use serde_json::{Value, json};
+
+use crate::builder_battle::{BATTLE, Camp, LASTS};
+use crate::farm::{LEAST, SIDE};
+use crate::known::Ability;
+use crate::landing::{Ground, Standing};
+use crate::playing::Playing;
+use crate::screen::Screen;
+use crate::scripted::place;
+use crate::view::View;
+
+/// How old what a script gets to see may be: cards and numbers, and the buildings, which
+/// take longer to find.
+const FRESH: Duration = Duration::from_millis(600);
+const RECENT: Duration = Duration::from_secs(4);
+/// How many tiles further out a unit is tried. The red line isn't the same everywhere.
+const FURTHER: [f64; 3] = [0.0, 1.5, 3.0];
+/// How long a card can still show an ability that was just used.
+const RESTS: Duration = Duration::from_secs(2);
+/// How many looks in a row without any cards mean that it's over.
+const EMPTY: usize = 8;
+
+/// A card and what's known about it.
+struct Slot {
+    at: f64,
+    tap: (f64, f64),
+    unit: Option<String>,
+    hero: bool,
+    state: State,
+    health: f64,
+    usable: bool,
+    charges: usize,
+    /// Once it's placed.
+    camp: Option<Camp>,
+    /// How many looks in a row it could be placed although it is.
+    again: usize,
+}
+
+struct Fight<'a> {
+    since: Instant,
+    ground: &'a Ground,
+    village: u32,
+    slots: Vec<Slot>,
+    standing: Vec<Standing>,
+    damage: u32,
+    /// When cards and buildings were last looked at.
+    looked: Instant,
+    counted: Instant,
+    empty: usize,
+    over: bool,
+}
+
+impl Screen {
+    /// Lets a script play one village. What it placed, which is nothing if it didn't work.
+    pub(crate) async fn play_builder(
+        &mut self,
+        script: &str,
+        ground: &Ground,
+        village: u32,
+    ) -> Result<Vec<Camp>, Error> {
+        let now = Instant::now();
+        let mut fight = Fight {
+            since: now,
+            ground,
+            village,
+            slots: Vec::new(),
+            standing: ground.buildings(),
+            damage: 0,
+            looked: now,
+            counted: now,
+            empty: 0,
+            over: false,
+        };
+        self.watch_cards(&mut fight).await?;
+        let mut playing = Playing::start(script, Village::Builder);
+        loop {
+            match playing.next().await {
+                Ok(Some(request)) => {
+                    fight.over |= fight.since.elapsed() > BATTLE;
+                    playing.answer(self.answer(&mut fight, request).await?);
+                }
+                Ok(None) => break,
+                Err(problem) => {
+                    self.log(problem);
+                    break;
+                }
+            }
+        }
+        Ok(fight.slots.into_iter().filter_map(|s| s.camp).collect())
+    }
+
+    async fn answer(&mut self, fight: &mut Fight<'_>, request: Request) -> Result<Answer, Error> {
+        if !fight.over && fight.looked.elapsed() > FRESH {
+            self.watch_cards(fight).await?;
+        }
+        if fight.over {
+            return Ok(Answer::Over);
+        }
+        let done = Answer::Is(Value::Null);
+        Ok(match request {
+            Request::Army => Answer::Is(self.army(fight)),
+            Request::Buildings => {
+                let started = fight.slots.iter().any(|slot| slot.camp.is_some());
+                if started && fight.counted.elapsed() > RECENT {
+                    let frame = self.device.frame().await?;
+                    let found = self.known.find_in_builder_base(&frame, LEAST, SIDE);
+                    let found = found.map_err(|e| Error::Odd(format!("no detector: {e}")))?;
+                    fight.standing = fight.ground.still(&found.0, found.1);
+                    fight.counted = Instant::now();
+                }
+                Answer::Is(fight.standing.iter().map(building).collect())
+            }
+            Request::Edge => {
+                let edge = fight.ground.edge().into_iter();
+                Answer::Is(edge.map(|(x, y)| place(x, y)).collect())
+            }
+            Request::Village => Answer::Is(json!(fight.village.clamp(1, 2))),
+            Request::Time => Answer::Is(json!(fight.since.elapsed().as_secs_f64())),
+            Request::Damage => Answer::Is(json!(fight.damage)),
+            Request::Place { card, at } => {
+                let at = (at.x, at.y);
+                if let Some(why) = fight.refuses(card, at) {
+                    Answer::Wrong(why)
+                } else if self.land(fight, card, at).await? {
+                    done
+                } else {
+                    let name = fight.slots[card].name();
+                    Answer::Wrong(format!("{name} can't land there"))
+                }
+            }
+            Request::Tap { card } => match fight.slots.get_mut(card) {
+                None => Answer::Wrong(format!("There's no card {card}")),
+                Some(slot) if slot.state != State::Fighting => {
+                    Answer::Wrong(format!("{} isn't fighting", slot.name()))
+                }
+                Some(slot) if !slot.usable => {
+                    Answer::Wrong(format!("{} has no ability to use now", slot.name()))
+                }
+                Some(slot) => {
+                    self.tap(slot.tap.0, slot.tap.1, 0.06, 0.06).await?;
+                    (slot.usable, slot.charges) = (false, 0);
+                    if let Some(camp) = &mut slot.camp {
+                        camp.used = Some(Instant::now());
+                    }
+                    done
+                }
+            },
+            Request::Wait { seconds } => {
+                let end = Instant::now() + Duration::from_secs_f64(seconds.clamp(0.0, 200.0));
+                loop {
+                    let rest = end.saturating_duration_since(Instant::now());
+                    if rest.is_zero() {
+                        break done;
+                    }
+                    tokio::time::sleep(rest.min(Duration::from_millis(300))).await;
+                    self.watch_cards(fight).await?;
+                    if fight.over {
+                        return Ok(Answer::Over);
+                    }
+                }
+            }
+            Request::Log { text } => {
+                self.log(format!("Script: {text}"));
+                done
+            }
+            _ => Answer::Wrong("Only in the home village".into()),
+        })
+    }
+
+    /// Places a card, a bit further out if it can't land there. `false` if that doesn't work
+    /// either.
+    async fn land(
+        &mut self,
+        fight: &mut Fight<'_>,
+        card: usize,
+        at: (f64, f64),
+    ) -> Result<bool, Error> {
+        for tiles in FURTHER {
+            let at = fight.ground.further(at, tiles);
+            if !fight.ground.is_reachable(at) {
+                continue;
+            }
+            let (x, y) = fight.slots[card].tap;
+            self.tap(x, y, 0.06, 0.06).await?;
+            self.pause(0.15, 0.35).await;
+            let (x, y) = fight.ground.on_screen(at);
+            self.tap(x, y, 0.012, 0.012).await?;
+            let camp = Camp {
+                at: fight.slots[card].at,
+                placed: Instant::now(),
+                used: None,
+            };
+            for _ in 0..3 {
+                self.pause(0.2, 0.35).await;
+                self.watch_cards(fight).await?;
+                if fight.slots[card].state != State::Ready {
+                    fight.slots[card].camp = Some(camp);
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    /// Looks what the cards and the damage say, and whether it's over.
+    async fn watch_cards(&mut self, fight: &mut Fight<'_>) -> Result<(), Error> {
+        let look = self.look().await?;
+        fight.looked = Instant::now();
+        if !matches!(look.view, View::Battle | View::Scout | View::Unknown) {
+            fight.over = true;
+            return Ok(());
+        }
+        let near = 0.03 * self.height();
+        let cards = builder::cards(&look.frame);
+        fight.empty = if cards.is_empty() { fight.empty + 1 } else { 0 };
+        fight.over |= fight.empty > EMPTY;
+        // All of them are there from the start.
+        let start = fight.slots.is_empty();
+        for card in cards {
+            if start {
+                fight.slots.push(Slot {
+                    at: card.at.0,
+                    tap: card.at,
+                    unit: None,
+                    hero: card.hero,
+                    state: card.state,
+                    health: card.health,
+                    usable: card.usable,
+                    charges: card.charges,
+                    camp: None,
+                    again: 0,
+                });
+            }
+            let same = |slot: &&mut Slot| (slot.at - card.at.0).abs() < near;
+            let Some(slot) = fight.slots.iter_mut().find(same) else {
+                continue;
+            };
+            if slot.camp.is_some() && card.state == State::Ready {
+                // The next village, or only a moment.
+                slot.again += 1;
+                fight.over |= slot.again >= LASTS;
+                continue;
+            }
+            slot.again = 0;
+            let used = slot.camp.and_then(|camp| camp.used);
+            let resting = used.is_some_and(|used| used.elapsed() < RESTS);
+            (slot.state, slot.health) = (card.state, card.health);
+            slot.usable = card.usable && !resting;
+            slot.charges = if resting { 0 } else { card.charges };
+            if slot.unit.is_none() && !slot.hero {
+                let name = self.known.units.builder_name(&look.frame, slot.at);
+                slot.unit = name.map(String::from);
+            }
+        }
+        // The first card is the hero's, but can't be told any more once it's gone.
+        if let Some(first) = fight.slots.first_mut().filter(|_| start) {
+            first.hero |= first.state == State::Gone && first.unit.is_none();
+        }
+        let damage = builder::damage(&look.frame, &self.known.lettering);
+        fight.damage = damage.unwrap_or(0).max(fight.damage);
+        let left = fight.slots.iter().any(|slot| slot.state != State::Gone);
+        fight.over |= !left;
+        Ok(())
+    }
+
+    fn army(&self, fight: &Fight<'_>) -> Value {
+        let camps = fight.slots.iter().enumerate().map(|(card, slot)| {
+            let ability = slot.unit.as_ref();
+            let ability = ability.and_then(|unit| self.known.abilities.get(unit));
+            json!({
+                "card": card,
+                "unit": slot.name(),
+                "hero": slot.hero,
+                "state": match slot.state {
+                    State::Ready => "ready",
+                    State::Fighting => "fighting",
+                    State::Gone => "gone",
+                },
+                "health": (slot.health * 100.0).round(),
+                "usable": slot.usable,
+                "charges": slot.charges,
+                "ability": ability.map(|ability| match ability {
+                    Ability::Once => "once",
+                    Ability::Again => "again",
+                    Ability::Switch => "switch",
+                }),
+            })
+        });
+        camps.collect()
+    }
+}
+
+impl Fight<'_> {
+    /// Why a card can't be placed somewhere, if so.
+    fn refuses(&self, card: usize, at: (f64, f64)) -> Option<String> {
+        let Some(slot) = self.slots.get(card) else {
+            return Some(format!("There's no card {card}"));
+        };
+        if slot.state != State::Ready {
+            return Some(format!("{} is already placed", slot.name()));
+        }
+        let far = !self.ground.is_reachable(at);
+        far.then(|| format!("{:.1}, {:.1} isn't in reach", at.0, at.1))
+    }
+}
+
+impl Slot {
+    /// What scripts call it.
+    fn name(&self) -> &str {
+        match &self.unit {
+            Some(unit) => unit.trim_start_matches("BB "),
+            None if self.hero => "Hero",
+            None => "Unknown",
+        }
+    }
+}
+
+fn building(building: &Standing) -> Value {
+    json!({
+        "name": building.name,
+        "x": building.at.0,
+        "y": building.at.1,
+        "size": building.size,
+    })
+}

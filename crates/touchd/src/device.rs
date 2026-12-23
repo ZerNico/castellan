@@ -25,6 +25,8 @@ const TRACKING_ID: u16 = 0x39;
 const PRESSURE: u16 = 0x3a;
 const PROP_DIRECT: u32 = 1;
 /// Android's input reader runs in group `input`.
+/// Android's user for adb.
+const SHELL: u32 = 2000;
 const GROUP_INPUT: u32 = 1004;
 
 const READ: u32 = 2;
@@ -204,6 +206,7 @@ impl Screen {
                 )?;
             }
         }
+        let before = nodes();
         // SAFETY: as above.
         unsafe {
             let mut s: libc::uinput_setup = zeroed();
@@ -221,7 +224,7 @@ impl Screen {
             )?;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
-        let (path, node) = device_node(&file)?;
+        let (path, node) = device_node(&file, &before)?;
         // Let Android's input reader open it before the first touch.
         std::thread::sleep(std::time::Duration::from_millis(300));
         Ok(Screen {
@@ -335,9 +338,34 @@ impl Drop for Screen {
     }
 }
 
+/// Whether someone who connected is root or Android's shell, which adb is.
+pub fn is_trusted(stream: &std::os::unix::net::UnixStream) -> bool {
+    // SAFETY: a plain C struct, all zeroes is valid.
+    let mut peer: libc::ucred = unsafe { zeroed() };
+    let mut size = size_of::<libc::ucred>() as libc::socklen_t;
+    // SAFETY: the kernel writes at most `size` bytes to `peer`.
+    let asked = unsafe {
+        libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERCRED,
+            (&raw mut peer).cast(),
+            &raw mut size,
+        )
+    };
+    asked == 0 && [0, SHELL].contains(&peer.uid)
+}
+
+/// The input devices' nodes there are now.
+fn nodes() -> Vec<PathBuf> {
+    let nodes = fs::read_dir("/dev/input").into_iter().flatten().flatten();
+    nodes.map(|e| e.path()).collect()
+}
+
 /// The created device's node, and whether we had to make it: in a container
-/// with its own /dev (Redroid) the kernel's node never shows up.
-fn device_node(file: &File) -> io::Result<(PathBuf, Option<PathBuf>)> {
+/// with its own /dev (Redroid) the kernel's node never shows up. `before` are the
+/// nodes from before it was created.
+fn device_node(file: &File, before: &[PathBuf]) -> io::Result<(PathBuf, Option<PathBuf>)> {
     let mut sys = [0u8; 64];
     let req = ioc(READ, b'U', 44, sys.len());
     // SAFETY: the kernel writes at most the 64 bytes encoded in the request.
@@ -361,7 +389,10 @@ fn device_node(file: &File) -> io::Result<(PathBuf, Option<PathBuf>)> {
         return Err(io::Error::other("the new touchscreen has no event device"));
     };
     let path = Path::new("/dev/input").join(&event);
-    if path.exists() {
+    if before.contains(&path) {
+        // Left behind by a touchd that was killed. Android only notices new ones.
+        fs::remove_file(&path)?;
+    } else if path.exists() {
         return Ok((path, None));
     }
     let dev = fs::read_to_string(dir.join(&event).join("dev"))?;

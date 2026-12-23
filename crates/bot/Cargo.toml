@@ -8,9 +8,10 @@ publish.workspace = true
 [dependencies]
 coc-assets.workspace = true
 coc-device.workspace = true
+coc-script.workspace = true
 humantouch.workspace = true
 png.workspace = true
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync"] }
 coc-game.workspace = true
 coc-vision.workspace = true
 serde.workspace = true

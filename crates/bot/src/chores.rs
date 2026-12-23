@@ -4,16 +4,24 @@ use std::time::{Duration, Instant};
 
 use coc_device::Error;
 use coc_vision::upgrades::{List, Offer};
-use coc_vision::{Resource, Word, gray, obstacles, upgrades};
+use coc_vision::{Resource, Word, battle, cart, gray, obstacles, shop, upgrades};
 use humantouch::Point;
 
 use crate::config::{Choice, Upgrades};
+use crate::record;
 use crate::report::{Doing, Event};
 use crate::screen::Screen;
 use crate::view::View;
 
 /// How many things to tap in one go when looking for obstacles.
 const THINGS: usize = 6;
+/// How many upgrades to start in one go. More than there are builders, because new
+/// walls come one by one and need none for long.
+const STARTS: usize = 12;
+/// How many free gifts to take in one go. There's rarely more than one.
+const GIFTS: usize = 4;
+/// How long something the game refused isn't tried again.
+const REFUSED: Duration = Duration::from_secs(60 * 60);
 /// How long a window may take to open.
 const OPENS: Duration = Duration::from_secs(5);
 /// Where to drag the list, in units from the right and from the top.
@@ -41,8 +49,14 @@ impl Screen {
         Ok(())
     }
 
-    /// Taps every bubble over a mine, collector or drill that isn't red. How
-    /// many.
+    /// Whether nothing more fits into the storages.
+    pub async fn is_full(&mut self) -> Result<bool, Error> {
+        self.home().await?;
+        Ok(battle::full(&self.device.frame().await?))
+    }
+
+    /// Taps every bubble over a mine, collector or drill that isn't red, and
+    /// empties the loot cart. How many bubbles.
     pub async fn collect(&mut self) -> Result<usize, Error> {
         self.doing(Doing::Collecting);
         self.home().await?;
@@ -58,7 +72,58 @@ impl Screen {
         if !found.is_empty() {
             self.log(format!("Collected from {}", found.len()));
         }
+        if let Some((x, y)) = cart::cart(&frame, &self.known.signs) {
+            self.collect_cart(x, y).await?;
+        }
         Ok(found.len())
+    }
+
+    /// Collects what the loot cart brought back after someone attacked the village.
+    async fn collect_cart(&mut self, x: f64, y: f64) -> Result<(), Error> {
+        self.tap(x, y, 0.02, 0.02).await?;
+        self.pause(0.6, 1.0).await;
+        let found = cart::collect(&self.device.frame().await?, &self.known.lettering);
+        if let Some((x, y)) = found {
+            self.tap(x, y, 0.06, 0.06).await?;
+            self.log("Collected from the loot cart");
+            self.pause(0.8, 1.5).await;
+        }
+        Ok(())
+    }
+
+    /// Takes what's free in the shop, while its button says that something is. How
+    /// many.
+    pub async fn take_gifts(&mut self) -> Result<usize, Error> {
+        let mut taken = 0;
+        while taken < GIFTS {
+            self.home().await?;
+            let frame = self.device.frame().await?;
+            let Some((x, y)) = shop::gift(&frame, &self.known.lettering) else {
+                break;
+            };
+            self.doing(Doing::Collecting);
+            self.tap(x, y, 0.05, 0.05).await?;
+            let start = Instant::now();
+            let found = loop {
+                self.pause(0.5, 0.9).await;
+                let frame = self.device.frame().await?;
+                let found = shop::free(&frame, &self.known.lettering);
+                if found.is_some() || start.elapsed() > OPENS {
+                    break found;
+                }
+            };
+            let Some((x, y)) = found else {
+                self.log("Can't find the free gift in the shop");
+                break;
+            };
+            self.tap(x, y, 0.08, 0.08).await?;
+            self.log("Took a free gift");
+            taken += 1;
+            // The shop closes by itself then.
+            self.pause(3.0, 4.0).await;
+        }
+        self.home().await?;
+        Ok(taken)
     }
 
     /// Removes a few ordinary obstacles, while a builder is free. How many.
@@ -105,8 +170,7 @@ impl Screen {
         self.doing(Doing::Upgrading);
         let mut started = Vec::new();
         self.village(list).await?;
-        // More than there are builders, in case something doesn't start.
-        for _ in 0..8 {
+        for _ in 0..STARTS {
             let look = self.look().await?;
             if ![View::Home, View::BuilderHome].contains(&look.view) {
                 break;
@@ -128,10 +192,15 @@ impl Screen {
             };
             self.village(list).await?;
             if !done {
-                self.log("That didn't work, trying again later");
-                break;
+                self.log("That didn't work, trying again in an hour");
+                self.refused.push((offer.name, offer.price, Instant::now()));
+                continue;
             }
             started.push(offer);
+        }
+        // The Town Hall may only have been waiting for them.
+        if started.iter().any(|offer| offer.new) {
+            self.refused.clear();
         }
         self.village(list).await?;
         Ok(started)
@@ -197,6 +266,7 @@ impl Screen {
             }
             last = found;
         }
+        record::keep("unplaced", &self.device.frame().await?);
         Ok(false)
     }
 
@@ -225,6 +295,7 @@ impl Screen {
         } else {
             &settings.buildings
         };
+        self.refused.retain(|(_, _, when)| when.elapsed() < REFUSED);
         // What's wanted first can be further down, so all pages are read.
         let mut best: Option<(usize, usize, Offer)> = None;
         let mut last = Vec::new();
@@ -235,6 +306,12 @@ impl Screen {
                 break;
             }
             for offer in &offers {
+                let refused = |(name, price, _): &(String, u32, Instant)| {
+                    (name, price) == (&offer.name, &offer.price)
+                };
+                if self.refused.iter().any(refused) {
+                    continue;
+                }
                 if let Some(rank) = rank(settings, choice, offer)
                     && best.as_ref().is_none_or(|(least, _, _)| rank < *least)
                 {
@@ -306,8 +383,8 @@ impl Screen {
 fn rank(settings: &Upgrades, choice: &Choice, offer: &Offer) -> Option<usize> {
     let name = offer.name.as_str();
     let allowed = match (name, offer.new) {
-        // They'd be put wherever there's room.
-        ("Wall", true) => false,
+        // They're put wherever there's room, so only if the Town Hall needs them.
+        ("Wall", true) => settings.town_hall && settings.new_buildings,
         ("Wall", false) => settings.walls,
         ("Town Hall" | "Builder Hall", _) => settings.town_hall,
         (_, true) => settings.new_buildings,
@@ -316,8 +393,13 @@ fn rank(settings: &Upgrades, choice: &Choice, offer: &Offer) -> Option<usize> {
     let wanted = allowed && !choice.never.contains(&offer.name);
     let possible = offer.affordable && offer.resource != Resource::Gems;
     let first = choice.first.iter().position(|first| first == name);
-    // Walls take what's left.
-    let rest = choice.first.len() + usize::from(name == "Wall");
+    // New ones are worth most, and the Town Hall needs them all. Walls take what's
+    // left.
+    let rest = match (name, offer.new) {
+        (_, true) => 0,
+        ("Wall", false) => 2,
+        (_, false) => 1,
+    } + choice.first.len();
     (wanted && possible).then(|| first.unwrap_or(rest))
 }
 
@@ -353,7 +435,7 @@ mod tests {
     fn some_go_first_and_some_never() {
         assert_eq!(rank_of(&offer("Laboratory")), Some(0));
         assert_eq!(rank_of(&offer("Cannon")), Some(1));
-        assert_eq!(rank_of(&offer("Archer Tower")), Some(2));
+        assert_eq!(rank_of(&offer("Archer Tower")), Some(3));
         assert_eq!(rank_of(&offer("Mortar")), None);
         assert_eq!(rank_of(&offer("Town Hall")), None);
     }
@@ -366,7 +448,15 @@ mod tests {
         };
         assert_eq!(rank_of(&new("Cannon")), Some(1));
         assert_eq!(rank_of(&new("Wall")), None);
-        assert_eq!(rank_of(&offer("Wall")), Some(3));
+        // The Town Hall can't be upgraded without all of them.
+        let settings = Upgrades {
+            town_hall: true,
+            ..Upgrades::default()
+        };
+        let choice = Choice::default();
+        assert_eq!(rank(&settings, &choice, &new("Wall")), Some(0));
+        assert_eq!(rank_of(&new("Mortar 2")), Some(2));
+        assert_eq!(rank_of(&offer("Wall")), Some(4));
     }
 
     #[test]

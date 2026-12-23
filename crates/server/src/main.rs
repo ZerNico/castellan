@@ -3,15 +3,15 @@
 //! - `COC_BIND`: address to listen on, `127.0.0.1:7450` by default. With
 //!   `0.0.0.0:7450` other devices can use it.
 //! - `COC_PASSWORD`: to log in with. Has to be there if others can reach it.
-//! - `COC_DATA`: assets, models and the like, `data` by default.
+//! - `COC_DATA`: the game's files, downloaded on the first start, `data` by default.
+//! - `COC_BUNDLE`: what comes with the bot, `bundle` in `COC_DATA` by default.
 //! - `COC_SETTINGS`: where settings are saved, `app` in `COC_DATA` by default.
 //!
 //! `coc-server openapi` prints the API's description instead.
 
 use std::path::PathBuf;
 
-use std::future::IntoFuture;
-
+use coc_bot::known::Folders;
 use coc_device::Server as Adb;
 use coc_server::Config;
 use tokio::net::TcpListener;
@@ -30,17 +30,38 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if !address.ip().is_loopback() && password.is_none() {
         return Err(format!("set COC_PASSWORD, others can reach {address}").into());
     }
-    let router = coc_server::router(Config {
+    let folder = |name, or: PathBuf| std::env::var_os(name).map_or(or, PathBuf::from);
+    let config = Config {
         adb: Adb::new(coc_device::program()),
-        own: std::env::var_os("COC_SETTINGS").map_or_else(|| data.join("app"), PathBuf::from),
-        data,
+        own: folder("COC_SETTINGS", data.join("app")),
+        folders: Folders {
+            assets: data.join("assets"),
+            bundle: folder("COC_BUNDLE", data.join("bundle")),
+        },
         password,
-    })?;
+    };
     println!("http://{address}");
     // Streams stay open for as long as someone looks, so it doesn't wait for them.
     tokio::select! {
-        done = axum::serve(listener, router).into_future() => done?,
-        _ = tokio::signal::ctrl_c() => {}
+        done = coc_server::first::serve(listener, config) => done?,
+        () = stopped() => {}
     }
-    Ok(())
+    // A download may still run, and would be waited for.
+    std::process::exit(0)
+}
+
+/// Ctrl-C, or how Docker and the system end a program.
+async fn stopped() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        if let Ok(mut end) = signal(SignalKind::terminate()) {
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = end.recv() => {}
+            }
+            return;
+        }
+    }
+    let _ = tokio::signal::ctrl_c().await;
 }

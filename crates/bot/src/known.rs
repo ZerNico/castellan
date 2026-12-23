@@ -8,15 +8,47 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use coc_assets::tables;
+use coc_game::Frame;
 use coc_vision::looks::{Look, Looks};
 use coc_vision::obstacles::Ordinary;
 use coc_vision::upgrades::List;
-use coc_vision::{Bubbles, Detector, Image, Kind, Lettering, Picture, Resource, Units, cards};
+use coc_vision::{
+    Bubbles, Detector, Found, Image, Kind, Lettering, Picture, Resource, Units, cards,
+};
+use humantouch::Profile;
 
 use crate::order::{Group, Troop};
 
+/// Where files are.
+#[derive(Clone, Debug)]
+pub struct Folders {
+    /// What the asset exporter made of the game's files.
+    pub assets: PathBuf,
+    /// What comes with the bot: the detector and its classes, a touch profile, and
+    /// `touchd` for every kind of processor.
+    pub bundle: PathBuf,
+}
+
+impl Folders {
+    /// Both in one folder.
+    pub fn within(data: &Path) -> Self {
+        Self {
+            assets: data.join("assets"),
+            bundle: data.join("bundle"),
+        }
+    }
+
+    pub fn touch_profile(&self) -> Result<Profile, Error> {
+        let file = self.bundle.join("touch.json");
+        let text = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+        Ok(serde_json::from_slice(&text)?)
+    }
+}
+
 pub struct Known {
     pub lettering: Lettering,
+    /// The font of signs over buildings.
+    pub signs: Lettering,
     pub units: Units,
     /// What every unit is for, by its name.
     pub groups: HashMap<String, Group>,
@@ -32,59 +64,136 @@ pub struct Known {
     pub detector: Detector,
     /// The detector's classes.
     pub kinds: Vec<Kind>,
+    /// What troops of the Builder Base do when their card is tapped, by their names.
+    pub abilities: HashMap<String, Ability>,
     /// How many tiles each defense shoots.
     pub reach: HashMap<String, f64>,
+    folders: Folders,
+    /// The Builder Base's detector and its classes, while it's visited.
+    builder: Option<(Detector, Vec<Kind>)>,
 }
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
 impl Known {
     /// Loads everything from the data folder, for screens of one height.
-    pub fn load(data: &Path, height: usize) -> Result<Self, Error> {
-        let assets = data.join("assets");
-        let detector = data.join("models/detector.onnx");
-        let classes = data.join("dataset/attack_coco/classes.json");
+    pub fn load(folders: &Folders, height: usize) -> Result<Self, Error> {
+        let assets = &folders.assets;
         let font = std::fs::read(assets.join("font/Supercell-Magic.ttf"))?;
-        let rows = table(&assets, "buildings")?;
-        let mut sizes: HashMap<&str, i32> = HashMap::new();
+        let rows = table(assets, "buildings")?;
         let mut reach = HashMap::new();
         for row in &rows {
             let Some(name) = row.get("Name") else {
                 continue;
             };
             let number = |key| row.get(key).and_then(|v| v.parse::<i32>().ok());
-            if let Some(size) = number("Width") {
-                sizes.entry(name).or_insert(size);
-            }
             if let Some(range) = number("AttackRange") {
                 reach
                     .entry(name.clone())
                     .or_insert(f64::from(range) / 100.0);
             }
         }
-        let names: Vec<String> = serde_json::from_slice(&std::fs::read(classes)?)?;
-        let kind = |name: String| {
-            let size = sizes.get(name.as_str()).copied();
-            let size = size.ok_or_else(|| format!("no size for {name}"))?;
-            Ok::<_, Error>(Kind { name, size })
-        };
         Ok(Self {
             lettering: Lettering::new(font)?,
-            units: units(&assets)?,
-            groups: groups(&assets)?,
-            bubbles: bubbles(&assets, height)?,
-            obstacles: obstacles(&assets)?,
-            buildings: upgrades(&assets, List::Buildings)?,
-            army: upgrades(&assets, List::Army)?,
-            builder_buildings: upgrades(&assets, List::BuilderBuildings)?,
-            builder_army: upgrades(&assets, List::BuilderArmy)?,
-            collectors: collectors(&assets)?,
-            halls: halls(&assets)?,
-            detector: Detector::open(&detector)?,
-            kinds: names.into_iter().map(kind).collect::<Result<_, _>>()?,
+            signs: Lettering::new(std::fs::read(assets.join("font/CCBackBeat-Light.ttf"))?)?,
+            units: units(assets)?,
+            groups: groups(assets)?,
+            bubbles: bubbles(assets, height)?,
+            obstacles: obstacles(assets)?,
+            buildings: upgrades(assets, List::Buildings)?,
+            army: upgrades(assets, List::Army)?,
+            builder_buildings: upgrades(assets, List::BuilderBuildings)?,
+            builder_army: upgrades(assets, List::BuilderArmy)?,
+            collectors: collectors(assets)?,
+            halls: halls(assets)?,
+            detector: Detector::open(&folders.bundle.join("detector.onnx"))?,
+            kinds: kinds(folders, "classes.json")?,
+            abilities: abilities(assets)?,
             reach,
+            folders: folders.clone(),
+            builder: None,
         })
     }
+
+    /// Finds buildings in the Builder Base. It's a model of its own, which is only
+    /// loaded when it's needed.
+    pub fn find_in_builder_base(
+        &mut self,
+        frame: &Frame,
+        least: f32,
+        side: f64,
+    ) -> Result<(Vec<Found>, &[Kind]), Error> {
+        if self.builder.is_none() {
+            let detector = Detector::open(&self.folders.bundle.join("builder.onnx"))?;
+            self.builder = Some((detector, kinds(&self.folders, "builder.json")?));
+        }
+        let (detector, kinds) = self.builder.as_mut().ok_or("no model")?;
+        Ok((detector.find(frame, least, side)?, kinds))
+    }
+
+    /// Frees the memory for that again.
+    pub fn leave_builder_base(&mut self) {
+        self.builder = None;
+    }
+}
+
+/// A detector's classes with their sizes.
+fn kinds(folders: &Folders, file: &str) -> Result<Vec<Kind>, Error> {
+    let names: Vec<String> = serde_json::from_slice(&std::fs::read(folders.bundle.join(file))?)?;
+    let rows = table(&folders.assets, "buildings")?;
+    let size = |name: &String| {
+        let row = rows.iter().find(|row| row.get("Name") == Some(name))?;
+        row.get("Width")?.parse().ok()
+    };
+    let kind = |name: String| {
+        let size = size(&name).ok_or_else(|| format!("no size for {name}"))?;
+        Ok(Kind { name, size })
+    };
+    names.into_iter().map(kind).collect()
+}
+
+/// What tapping a fighting troop's card does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ability {
+    /// Something that works once. The game does it when the troop dies, at last.
+    Once,
+    /// Something that works again after a while.
+    Again,
+    /// Changes how it fights until the next tap.
+    Switch,
+}
+
+/// From the game's tables. Troops whose ability works by itself aren't in it.
+pub fn abilities(assets: &Path) -> Result<HashMap<String, Ability>, Error> {
+    let mut tapped = HashMap::new();
+    for row in table(assets, "special_abilities")? {
+        let is = |key| row.get(key).is_some_and(|v| v == "TRUE");
+        let number = |key| row.get(key).and_then(|v| v.parse::<u64>().ok());
+        let Some(name) = row.get("Name").filter(|_| is("ActiveAfterPlayerInput")) else {
+            continue;
+        };
+        let ability = if is("DeactivateAfterPlayerInput") {
+            Ability::Switch
+        } else if number("MaxActivations") == Some(1) {
+            Ability::Once
+        } else {
+            Ability::Again
+        };
+        tapped.entry(name.clone()).or_insert(ability);
+    }
+    let mut out = HashMap::new();
+    for row in table(assets, "characters")? {
+        let builder = row.get("VillageType").is_some_and(|v| v == "1");
+        let (Some(name), Some(all)) = (row.get("Name"), row.get("SpecialAbilities")) else {
+            continue;
+        };
+        if let Some(ability) = all.split(';').find_map(|one| tapped.get(one))
+            && builder
+        {
+            out.entry(name.clone()).or_insert(*ability);
+        }
+    }
+    Ok(out)
 }
 
 fn table(assets: &Path, name: &str) -> Result<Vec<HashMap<String, String>>, Error> {
@@ -231,16 +340,20 @@ fn looks(assets: &Path, building: &str, folders: &[(&str, u32)]) -> Result<Looks
 /// The units' pictures with their names in the game's tables.
 pub fn units(assets: &Path) -> Result<Units, Error> {
     let folder = assets.join("hud/icons");
-    let mut icons = exports(&folder)?;
+    let icons = exports(&folder)?;
+    let mut taken = HashSet::new();
     let mut pictures = Vec::new();
     for name in ["characters", "spells", "heroes"] {
         for row in table(assets, name)? {
             // Some share a picture, like a Golem and its Golemites. The first
-            // one is what's on a card.
-            let icon = row.get("IconExportName").and_then(|v| icons.remove(v));
+            // one is what's on a card, in each village.
+            let icon = row.get("IconExportName").and_then(|v| icons.get(v));
             let (Some(icon), Some(unit)) = (icon, row.get("Name")) else {
                 continue;
             };
+            if !taken.insert((&icon.name, unit.starts_with("BB "))) {
+                continue;
+            }
             let kind = match name {
                 "spells" => cards::Kind::Spell,
                 "heroes" => cards::Kind::Hero,
@@ -250,7 +363,7 @@ pub fn units(assets: &Path) -> Result<Units, Error> {
             pictures.push(Picture {
                 name: unit.clone(),
                 kind,
-                image: image(&folder, &icon)?,
+                image: image(&folder, icon)?,
             });
         }
     }

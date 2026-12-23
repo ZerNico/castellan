@@ -35,3 +35,16 @@ fn reads_loot_like_the_prototype() {
     );
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+#[test]
+fn reads_dark_elixir_a_little_lower() {
+    let file = common::root().join("data/screens/play/scout-dark.png");
+    if !file.exists() {
+        return;
+    }
+    let font = std::fs::read(common::root().join("data/assets/font/Supercell-Magic.ttf"));
+    let numbers = Lettering::new(font.unwrap()).unwrap();
+    let loot = numbers.loot(&gray(&common::read(&file))).unwrap();
+    assert_eq!((loot.gold, loot.elixir), (187_152, 265_238));
+    assert_eq!(loot.dark_elixir, Some(8557));
+}

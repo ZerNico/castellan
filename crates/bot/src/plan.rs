@@ -50,6 +50,8 @@ const DANGER: [(&str, f64); 11] = [
 const REACH: f64 = 9.0;
 /// Waves start at least this many tiles apart, so one splash can't hit both.
 const APART: f64 = 7.0;
+/// Tiles around a place where units couldn't land that aren't tried again.
+const AVOID: f64 = 5.0;
 /// Tiles a wave spreads to each side.
 const SPREAD: f64 = 4.5;
 
@@ -89,16 +91,21 @@ pub fn value(base: &Base, tile: (i32, i32), goal: Goal, reach: &HashMap<String, 
 }
 
 /// Places on the map for `troops`, one after the other, in `waves` on the best
-/// edges. Empty if there's nowhere to land.
+/// edges, but not close to those to `avoid`. Empty if there's nowhere to land.
 pub fn plan(
     base: &Base,
     goal: Goal,
     troops: usize,
     waves: usize,
+    avoid: &[(f64, f64)],
     reach: &HashMap<String, f64>,
     rng: &mut Rng,
 ) -> Vec<Vec<(f64, f64)>> {
-    let edge = base.edge();
+    let mut edge = base.edge();
+    edge.retain(|(a, b)| {
+        let apart = |(x, y): &(f64, f64)| (f64::from(*a) - x).hypot(f64::from(*b) - y);
+        avoid.iter().all(|place| apart(place) > AVOID)
+    });
     if edge.is_empty() {
         return Vec::new();
     }

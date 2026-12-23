@@ -7,6 +7,7 @@ import { Button } from "../ui/button";
 import { SwitchCard } from "../ui/card";
 import { Add, NumberField, RemoveButton, Row, Segments, Switch, TextField } from "../ui/controls";
 import { number } from "../ui/format";
+import { PlayedBy } from "./played-by";
 import type { SectionProps } from "./sections";
 
 /** A number that only counts if it's there. */
@@ -68,6 +69,7 @@ const GOALS: { value: Goal; label: string; end: End }[] = [
 ];
 
 const NEW: Rule = {
+  script: null,
   name: "New rule",
   on: false,
   gold: null,
@@ -114,6 +116,12 @@ export function Attacks({ config: { farming }, save }: SectionProps) {
               onChange={(to) => set({ rest: { from: Math.min(rest.from, to), to } })}
             />
           </span>
+        </Row>
+        <Row label="Pause while all storages are full">
+          <Switch
+            checked={farming.pause_when_full}
+            onChange={(pause_when_full) => set({ pause_when_full })}
+          />
         </Row>
       </SwitchCard>
       <h2 className="mt-2 font-semibold">Which bases, the first rule that fits counts</h2>
@@ -210,27 +218,32 @@ function RuleCard({
             </span>
           </Row>
           <Conditions title="The base has all of this" all={LOOT} values={rule} onChange={set} />
-          <div className="flex min-h-12 items-center justify-between gap-3">
-            Go for
-            <Segments
-              label="Go for"
-              value={rule.goal}
-              options={GOALS}
-              onChange={(goal) => {
-                const { end } = GOALS.find(({ value }) => value === goal) ?? {};
-                if (end) set({ goal: goal as Goal, end });
-              }}
-            />
-          </div>
-          <div className="flex min-h-12 items-center justify-between gap-3">
-            Sides to attack from
-            <Segments
-              label="Sides to attack from"
-              value={String(rule.sides)}
-              options={["1", "2", "3", "4"].map((n) => ({ value: n, label: n }))}
-              onChange={(sides) => set({ sides: Number(sides) })}
-            />
-          </div>
+          <PlayedBy village="home" script={rule.script} onChange={(script) => set({ script })} />
+          {rule.script === null && (
+            <>
+              <div className="flex min-h-12 items-center justify-between gap-3">
+                Go for
+                <Segments
+                  label="Go for"
+                  value={rule.goal}
+                  options={GOALS}
+                  onChange={(goal) => {
+                    const { end } = GOALS.find(({ value }) => value === goal) ?? {};
+                    if (end) set({ goal: goal as Goal, end });
+                  }}
+                />
+              </div>
+              <div className="flex min-h-12 items-center justify-between gap-3">
+                Sides to attack from
+                <Segments
+                  label="Sides to attack from"
+                  value={String(rule.sides)}
+                  options={["1", "2", "3", "4"].map((n) => ({ value: n, label: n }))}
+                  onChange={(sides) => set({ sides: Number(sides) })}
+                />
+              </div>
+            </>
+          )}
           <Conditions
             title="End the battle at the first of these"
             all={ENDS}

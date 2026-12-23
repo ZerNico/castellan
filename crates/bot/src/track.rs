@@ -42,6 +42,12 @@ impl Track {
         }
     }
 
+    /// More units landed.
+    pub fn land(&mut self, places: impl IntoIterator<Item = (f64, f64)>, now: Duration) {
+        self.known
+            .extend(places.into_iter().map(|place| (place, now)));
+    }
+
     /// Looks at three frames a short time apart. Has to be called every second
     /// or so, otherwise units can be anywhere.
     pub fn look<'a>(&mut self, frames: &[Frame], base: &'a Base, now: Duration) -> Scene<'a> {

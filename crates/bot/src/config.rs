@@ -35,6 +35,8 @@ pub struct Farming {
     /// Heroes use their abilities below this health in percent. `None` never
     /// uses them.
     pub ability_health: Option<u32>,
+    /// Whether to stop attacking while all storages are full.
+    pub pause_when_full: bool,
     /// Seconds to rest at home after an attack, at least and at most.
     pub rest: Range,
 }
@@ -56,6 +58,9 @@ pub struct Rule {
     pub half_full_collectors: Option<u32>,
     /// The highest Town Hall. One that can't be read doesn't fit.
     pub town_hall: Option<u32>,
+    /// The id of the script that plays the attack. `None` is the bot itself, with
+    /// what follows.
+    pub script: Option<String>,
     /// What the attack goes for.
     pub goal: Goal,
     /// From how many sides troops come.
@@ -109,7 +114,10 @@ pub struct Hours {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Collect {
+    /// From mines, collectors, drills and the loot cart.
     pub on: bool,
+    /// What the shop gives away for free.
+    pub gifts: bool,
 }
 
 /// Trees and stones that grow again. Removing them costs gold or elixir and
@@ -146,6 +154,8 @@ pub struct Builder {
     /// How many battles in each visit. The star bonus takes two or three.
     #[schema(maximum = 20)]
     pub battles: u32,
+    /// The id of the script that plays them. `None` is the bot itself.
+    pub script: Option<String>,
     /// Its own upgrades. The Town Hall is the Builder Hall there.
     pub upgrades: Upgrades,
 }
@@ -158,7 +168,7 @@ pub struct Upgrades {
     /// Whether walls are upgraded, once nothing else can be.
     pub walls: bool,
     /// Whether buildings that aren't there yet are placed, too. The game picks
-    /// the place. New walls are left to the player.
+    /// the place. New walls only if the Town Hall may be upgraded, which needs them.
     pub new_buildings: bool,
     /// Whether the Town Hall may be upgraded, which makes stronger bases come up.
     pub town_hall: bool,
@@ -170,8 +180,8 @@ pub struct Upgrades {
 #[serde(default, deny_unknown_fields)]
 pub struct Choice {
     pub on: bool,
-    /// Go first, in this order. The rest follows as the game lists it, which
-    /// starts with what it suggests.
+    /// Go first, in this order. Then come new buildings, and the rest as the game
+    /// lists it, which starts with what it suggests.
     pub first: Vec<String>,
     /// Are never upgraded.
     pub never: Vec<String>,
@@ -186,6 +196,7 @@ impl Default for Farming {
             first: Vec::new(),
             spells: true,
             ability_health: Some(50),
+            pause_when_full: true,
             rest: Range { from: 2, to: 8 },
         }
     }
@@ -203,6 +214,7 @@ impl Default for Rule {
             full_collectors: None,
             half_full_collectors: None,
             town_hall: None,
+            script: None,
             goal: Goal::Loot,
             sides: 2,
             end: End::default(),
@@ -270,7 +282,10 @@ impl Config {
 
 impl Default for Collect {
     fn default() -> Self {
-        Self { on: true }
+        Self {
+            on: true,
+            gifts: true,
+        }
     }
 }
 
@@ -291,6 +306,7 @@ impl Default for Builder {
             collect: true,
             boost: true,
             battles: 3,
+            script: None,
             upgrades: Upgrades::default(),
         }
     }

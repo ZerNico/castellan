@@ -8,8 +8,14 @@ export function Village({ config: { collect, obstacles }, save }: SectionProps) 
   return (
     <>
       <Card title="Collect">
-        <Row label="Mines, collectors and drills">
+        <Row label="Mines, collectors, drills and the loot cart">
           <Switch checked={collect.on} onChange={(on) => save({ collect: { ...collect, on } })} />
+        </Row>
+        <Row label="Free gifts in the shop">
+          <Switch
+            checked={collect.gifts}
+            onChange={(gifts) => save({ collect: { ...collect, gifts } })}
+          />
         </Row>
       </Card>
       <Card title="Clean up">

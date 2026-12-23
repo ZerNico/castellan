@@ -19,6 +19,15 @@ const GAINED: (f64, f64, f64, f64) = (21.8, 323.1, 47.1, 19.0);
 const STORED: (f64, [f64; 3], f64) = (57.4, [40.0, 83.6, 127.1], 14.1);
 /// Where the third one's picture is, from the right and from the top.
 const THIRD: (f64, f64) = (31.0, 121.0);
+/// The left end of each storage's bar, from the right and from the top, and its color
+/// there once it's full.
+const BARS: [((f64, f64), [u8; 3]); 3] = [
+    ((238.0, 24.0), [242, 217, 101]),
+    ((238.0, 71.1), [217, 118, 217]),
+    ((185.0, 113.8), [118, 101, 126]),
+];
+/// How much a color can be off.
+const SHADE: u8 = 14;
 
 /// How a battle ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,17 +101,35 @@ impl Lettering {
             };
             self.number(gray, field)
         };
-        // Without dark elixir there are gems.
-        let unit = frame.height as f64 / UNITS;
-        let x = frame.width as f64 - THIRD.0 * unit;
-        let at = ((THIRD.1 * unit) as usize * frame.width + x as usize) * 3;
-        let dark = frame.pixels[at..at + 3].iter().all(|v| *v < 130);
+        let dark = has_dark_elixir(frame);
         Some(Stored {
             gold: row(lines[0])?,
             elixir: row(lines[1])?,
             dark_elixir: if dark { row(lines[2]) } else { None },
         })
     }
+}
+
+/// Whether all storages are full, at home.
+pub fn full(frame: &Frame) -> bool {
+    let count = if has_dark_elixir(frame) { 3 } else { 2 };
+    BARS[..count].iter().all(|((right, top), full)| {
+        let color = pixel(frame, *right, *top);
+        color.iter().zip(full).all(|(a, b)| a.abs_diff(*b) < SHADE)
+    })
+}
+
+/// Without dark elixir there are gems.
+fn has_dark_elixir(frame: &Frame) -> bool {
+    pixel(frame, THIRD.0, THIRD.1).iter().all(|v| *v < 130)
+}
+
+/// A pixel from the right and from the top, in units.
+fn pixel(frame: &Frame, right: f64, top: f64) -> [u8; 3] {
+    let unit = frame.height as f64 / UNITS;
+    let x = frame.width as f64 - right * unit;
+    let at = ((top * unit) as usize * frame.width + x as usize) * 3;
+    [0, 1, 2].map(|i| frame.pixels[at + i])
 }
 
 /// The screen's width in units.

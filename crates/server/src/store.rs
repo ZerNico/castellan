@@ -8,14 +8,21 @@ use std::sync::{Mutex, MutexGuard};
 
 use coc_bot::config::Config;
 use coc_game::Frame;
+use coc_script::Village;
 use serde::{Deserialize, Serialize};
+use tokio::sync::broadcast;
 use utoipa::ToSchema;
+
+use crate::api::Event;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
     /// There's always one at least.
     pub configs: Vec<Named>,
+    /// Attack scripts, for all configs.
+    #[serde(default)]
+    pub scripts: Vec<Script>,
     /// By serial. Those without an entry are as `Setup::default` says.
     pub devices: BTreeMap<String, Setup>,
 }
@@ -28,6 +35,17 @@ pub struct Named {
     pub config: Config,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Script {
+    pub id: String,
+    pub name: String,
+    /// Where it plays.
+    pub village: Village,
+    /// In TypeScript.
+    pub text: String,
+}
+
 /// How a device is played.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -38,8 +56,8 @@ pub struct Setup {
     /// The config of accounts that don't have their own. `None` is the first.
     #[schema(required)]
     pub config: Option<String>,
-    /// Those signed in on the device. If none is on, the bot plays the village
-    /// that's open.
+    /// Those signed in on the device. Without any the bot plays the village that's
+    /// open. If there are some and none is on, it refuses to play.
     pub accounts: Vec<Account>,
     /// How long each account plays before it's the next one's turn.
     #[schema(minimum = 5, maximum = 1440)]
@@ -100,6 +118,30 @@ impl Settings {
                 && rules.iter().all(|rule| (1..=4).contains(&rule.sides))
                 && config.playing.iter().all(|h| h.from < 1440 && h.to < 1440)
         };
+        let script_known = |id: &Option<String>, village: Village| {
+            let mut scripts = self.scripts.iter();
+            id.as_ref()
+                .is_none_or(|id| scripts.any(|s| s.id == *id && s.village == village))
+        };
+        let scripts_known = |config: &Config| {
+            let mut rules = config.farming.rules.iter();
+            rules.all(|rule| script_known(&rule.script, Village::Home))
+                && script_known(&config.builder.script, Village::Builder)
+        };
+        if !self
+            .configs
+            .iter()
+            .all(|named| scripts_known(&named.config))
+        {
+            return Some("This script is still used, or it isn't there");
+        }
+        if self
+            .scripts
+            .iter()
+            .any(|script| script.name.trim().is_empty())
+        {
+            return Some("A script needs a name");
+        }
         if !self.configs.iter().all(|named| config_ok(&named.config)) {
             Some(
                 "The Builder Base is visited every 1 to 48 hours for 20 battles at most, armies count from 1, troops come from 1 to 4 sides, and a day has 24 hours",
@@ -128,6 +170,7 @@ impl Settings {
 
 pub struct Store {
     folder: PathBuf,
+    events: broadcast::Sender<Event>,
     settings: Mutex<Settings>,
 }
 
@@ -146,7 +189,7 @@ impl From<io::Error> for Refused {
 
 impl Store {
     /// Settings that can't be read are an error, so they aren't overwritten.
-    pub fn open(folder: PathBuf) -> io::Result<Self> {
+    pub fn open(folder: PathBuf, events: broadcast::Sender<Event>) -> io::Result<Self> {
         std::fs::create_dir_all(folder.join("accounts"))?;
         let settings = match std::fs::read(folder.join("settings.json")) {
             Ok(text) => serde_json::from_slice(&text)?,
@@ -156,6 +199,7 @@ impl Store {
                     name: "Default".into(),
                     config: Config::default(),
                 }],
+                scripts: Vec::new(),
                 devices: BTreeMap::new(),
             },
             Err(e) => return Err(e),
@@ -165,6 +209,7 @@ impl Store {
         }
         let store = Self {
             folder,
+            events,
             settings: Mutex::new(settings),
         };
         // The first config keeps its id from the start.
@@ -194,6 +239,8 @@ impl Store {
         }
         self.save(&settings)?;
         *current = settings;
+        // Nobody may listen.
+        let _ = self.events.send(Event::Settings);
         Ok(out)
     }
 
@@ -324,7 +371,7 @@ mod tests {
     #[test]
     fn settings_survive_a_restart() {
         let folder = folder("restart");
-        let store = Store::open(folder.clone()).unwrap();
+        let store = Store::open(folder.clone(), broadcast::Sender::new(8)).unwrap();
         let first = store.settings().configs[0].id.clone();
         store
             .change(|settings| {
@@ -335,7 +382,7 @@ mod tests {
             })
             .unwrap();
         let key = store.key().unwrap();
-        let again = Store::open(folder.clone()).unwrap();
+        let again = Store::open(folder.clone(), broadcast::Sender::new(8)).unwrap();
         assert_eq!(again.settings(), store.settings());
         assert_eq!(again.key().unwrap(), key);
         std::fs::remove_dir_all(folder).unwrap();
@@ -344,7 +391,7 @@ mod tests {
     #[test]
     fn a_used_config_cant_go() {
         let folder = folder("used");
-        let store = Store::open(folder.clone()).unwrap();
+        let store = Store::open(folder.clone(), broadcast::Sender::new(8)).unwrap();
         let mut second = store.settings().configs[0].clone();
         second.id = "second".into();
         store
@@ -368,7 +415,7 @@ mod tests {
     #[test]
     fn accounts_are_added_once_and_off() {
         let folder = folder("accounts");
-        let store = Store::open(folder.clone()).unwrap();
+        let store = Store::open(folder.clone(), broadcast::Sender::new(8)).unwrap();
         // Two cards with a different dark part.
         let card = |from: usize| {
             let pixel = |i: usize| {

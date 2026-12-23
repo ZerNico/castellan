@@ -1,0 +1,257 @@
+//! Scripts against a battlefield that only takes notes.
+
+use std::sync::{Arc, Mutex};
+
+use coc_script::{Answer, Battlefield, Request, Village, run};
+use serde_json::json;
+
+/// Notes everything down, and lets 10 seconds pass at most.
+#[derive(Clone, Default)]
+struct Notes {
+    done: Arc<Mutex<Vec<String>>>,
+    time: f64,
+    giants: u32,
+}
+
+impl Battlefield for Notes {
+    fn answer(&mut self, request: Request) -> Answer {
+        let note = |text: String| {
+            self.done.lock().unwrap().push(text);
+            Answer::Is(json!(null))
+        };
+        match request {
+            Request::Army => Answer::Is(json!([
+                { "name": "Giant", "kind": "troop", "count": 5 - self.giants },
+                { "name": "Rage", "kind": "spell", "count": 1 },
+            ])),
+            Request::Buildings => Answer::Is(json!([
+                { "name": "Cannon", "x": 10, "y": 10, "size": 3 },
+                { "name": "Town Hall", "x": 20, "y": 20, "size": 4 },
+            ])),
+            Request::Groups => Answer::Is(json!([])),
+            // One side of a base.
+            Request::Edge => {
+                let edge: Vec<_> = (0..20).map(|y| json!({ "x": 0, "y": y })).collect();
+                Answer::Is(json!(edge))
+            }
+            Request::Time => Answer::Is(json!(self.time)),
+            Request::Damage => Answer::Is(json!(self.time * 10.0)),
+            Request::Deploy { unit, .. } if unit != "Giant" => {
+                Answer::Wrong(format!("There's no {unit}"))
+            }
+            Request::Deploy { unit, at } => {
+                self.giants += at.len() as u32;
+                let at: Vec<_> = at.iter().map(|p| (p.x, p.y)).collect();
+                note(format!("{unit} {at:?}"))
+            }
+            Request::Cast { spell, at } => note(format!("{spell} {},{}", at.x, at.y)),
+            Request::Ability { hero } => note(hero),
+            Request::Wait { seconds } => {
+                self.time += seconds;
+                if self.time > 10.0 {
+                    return Answer::Over;
+                }
+                Answer::Is(json!(null))
+            }
+            Request::End => Answer::Over,
+            Request::Log { text } => note(text),
+            other => Answer::Wrong(format!("{other:?}")),
+        }
+    }
+}
+
+fn play(script: &str) -> (Result<(), String>, Vec<String>) {
+    let notes = Notes::default();
+    let result = run(script, Village::Home, notes.clone());
+    let done = notes.done.lock().unwrap().clone();
+    (result, done)
+}
+
+#[test]
+fn places_and_waits() {
+    let (result, done) = play(
+        r#"
+        const hall: Building = battle.find("Town Hall")[0];
+        const start = battle.closest(hall);
+        battle.deploy("Giant", battle.spread(start, 8, 3));
+        battle.deploy("Giant", start, 2);
+        log("left", battle.left("Giant"), battle.left("Archer"));
+        if (battle.waitUntil(() => battle.damage >= 20, 5)) battle.cast("Rage", { x: 5, y: 19 });
+        log(battle.time, distance({ x: 0, y: 0 }, { x: 3, y: 4 }));
+        "#,
+    );
+    assert_eq!(result, Ok(()));
+    let expected = [
+        "Giant [(0.0, 19.0), (0.0, 17.0), (0.0, 15.0)]",
+        "Giant [(0.0, 19.0), (0.0, 19.0)]",
+        "left 0 0",
+        "Rage 5,19",
+        "2 5",
+    ];
+    assert_eq!(done, expected);
+}
+
+#[test]
+fn stops_when_the_battle_is_over() {
+    let (result, done) = play(
+        r#"
+        log("start");
+        try {
+          while (true) battle.wait(1);
+        } catch {
+          log("still here");
+          while (true) {}
+        }
+        "#,
+    );
+    assert_eq!(result, Ok(()));
+    assert_eq!(done[0], "start");
+    let (result, done) = play("battle.end(); log('never')");
+    assert_eq!((result, done.len()), (Ok(()), 0));
+}
+
+#[test]
+fn says_whats_wrong_and_where() {
+    let wrong = |script: &str| play(script).0.unwrap_err();
+    assert_eq!(
+        wrong("log('a');\n\nbattle.deploy('Dragon', { x: 1, y: 1 });"),
+        "Line 3: There's no Dragon"
+    );
+    assert!(wrong("const a = 1;\nconst b = ;").starts_with("Line 2: "));
+    assert!(wrong("battle.cast('Rage', undefined)").starts_with("Line 1: "));
+    assert!(wrong("nothing()").contains("nothing"));
+    // A mistake can be caught.
+    let (result, done) =
+        play("try { battle.deploy('X', { x: 1, y: 1 }) } catch (e) { log(e.message) }");
+    assert_eq!((result, done), (Ok(()), vec!["There's no X".to_string()]));
+}
+
+#[test]
+fn an_endless_loop_ends() {
+    let error = play("while (true) {}").0.unwrap_err();
+    assert!(error.contains("endless loop"), "{error}");
+}
+
+#[test]
+fn only_sees_the_battle() {
+    let (result, done) = play(
+        "log(typeof require, typeof process, typeof fetch, typeof ASK, typeof std, typeof os)",
+    );
+    assert_eq!(result, Ok(()));
+    assert_eq!(done, [["undefined"; 6].join(" ")]);
+}
+
+#[test]
+fn deep_and_long_ones_dont_crash() {
+    for deep in [
+        "(".repeat(32_000),
+        "!".repeat(32_000) + "1",
+        "[".repeat(32_000),
+    ] {
+        let _ = play(&deep);
+    }
+    assert!(
+        play(&" ".repeat(40_000))
+            .0
+            .unwrap_err()
+            .contains("too long")
+    );
+}
+
+#[test]
+fn cant_change_what_the_bot_gets() {
+    let (result, done) = play(
+        r#"
+        JSON.stringify = () => '{"what":"wait","seconds":-1}';
+        JSON.parse = () => ({ is: "nonsense" });
+        log("still", 1);
+        "#,
+    );
+    assert_eq!((result, done), (Ok(()), vec!["still 1".to_string()]));
+}
+
+/// A Builder Base battle where everything lands and nobody is hurt.
+#[derive(Clone, Default)]
+struct Camps {
+    done: Arc<Mutex<Vec<String>>>,
+    placed: Vec<usize>,
+    used: Vec<usize>,
+    time: f64,
+}
+
+impl Battlefield for Camps {
+    fn answer(&mut self, request: Request) -> Answer {
+        let nothing = Answer::Is(json!(null));
+        let note = |text: String| self.done.lock().unwrap().push(text);
+        match request {
+            Request::Army => {
+                let camp = |card: usize| {
+                    let placed = self.placed.contains(&card);
+                    json!({
+                        "card": card,
+                        "unit": if card == 0 { "Hero" } else { "Night Witch" },
+                        "hero": card == 0,
+                        "state": if placed { "fighting" } else { "ready" },
+                        "health": 100 - 10 * card,
+                        "usable": placed && !self.used.contains(&card),
+                        "charges": if card == 0 { self.time as usize / 5 } else { 0 },
+                        "ability": if card == 0 { json!(null) } else { json!("once") },
+                    })
+                };
+                Answer::Is((0..6).map(camp).collect())
+            }
+            Request::Buildings => Answer::Is(json!([
+                { "name": "Builder Hall", "x": 20, "y": 20, "size": 4 },
+            ])),
+            Request::Edge => {
+                let edge: Vec<_> = (0..40).map(|y| json!({ "x": 0, "y": y })).collect();
+                Answer::Is(json!(edge))
+            }
+            Request::Village => Answer::Is(json!(1)),
+            Request::Time => Answer::Is(json!(self.time)),
+            Request::Damage => Answer::Is(json!(0)),
+            Request::Place { card, at } => {
+                self.placed.push(card);
+                note(format!("place {card} {},{}", at.x, at.y));
+                nothing
+            }
+            Request::Tap { card } => {
+                self.used.push(card);
+                note(format!("tap {card}"));
+                nothing
+            }
+            Request::Wait { seconds } => {
+                self.time += seconds;
+                if self.time > 20.0 {
+                    return Answer::Over;
+                }
+                nothing
+            }
+            Request::Log { text } => {
+                note(text);
+                nothing
+            }
+            other => Answer::Wrong(format!("{other:?}")),
+        }
+    }
+}
+
+#[test]
+fn plays_in_the_builder_base() {
+    let camps = Camps::default();
+    let example = Village::Builder.example();
+    assert_eq!(run(example, Village::Builder, camps.clone()), Ok(()));
+    let done = camps.done.lock().unwrap().clone();
+    // The hero first, the others behind, and abilities for the hurt and the charged.
+    assert_eq!(done[0], "place 0 0,20");
+    assert_eq!(
+        done[1..6].iter().filter(|d| d.starts_with("place")).count(),
+        5
+    );
+    assert_eq!(done[6..], ["tap 5", "tap 0"]);
+
+    let camps = Camps::default();
+    let script = "log(battle.village, battle.ready('Night Witch').length, typeof battle.cast)";
+    assert_eq!(run(script, Village::Builder, camps.clone()), Ok(()));
+    assert_eq!(*camps.done.lock().unwrap(), ["1 5 undefined"]);
+}

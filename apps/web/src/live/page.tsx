@@ -5,9 +5,10 @@ import { Link } from "@tanstack/react-router";
 import { botStatus, useDevice, useNames } from "../device";
 import type { Device } from "../generated";
 import { attacksOptions, logOptions } from "../generated/@tanstack/react-query.gen";
-import { isToday, sum } from "../attacks/today";
+import { isToday, perHour, sum } from "../attacks/today";
 import { Amount } from "../ui/amount";
 import { Card } from "../ui/card";
+import { number } from "../ui/format";
 import { Video } from "./video";
 
 export function LivePage() {
@@ -26,9 +27,14 @@ export function LivePage() {
           </p>
         )}
         <Video key={device.serial} serial={device.serial} disabled={!device.ready} />
+        <div className="lg:hidden">
+          <Today serial={device.serial} />
+        </div>
         <Log serial={device.serial} />
       </div>
-      <Today serial={device.serial} />
+      <div className="max-lg:hidden">
+        <Today serial={device.serial} />
+      </div>
     </div>
   );
 }
@@ -63,6 +69,7 @@ function Today({ serial }: { serial: string }) {
     ) ?? [];
   const { gold, elixir, dark_elixir } = sum(attacks);
   const last = attacks[0];
+  const hourly = perHour(attacks);
   return (
     <Card title="Today">
       <div className="grid gap-1 text-lg font-semibold">
@@ -73,6 +80,8 @@ function Today({ serial }: { serial: string }) {
       <dl className="mt-3 grid grid-cols-[1fr_auto] gap-y-1.5 *:even:text-right *:even:font-semibold">
         <dt className="text-muted">Attacks</dt>
         <dd>{attacks.length}</dd>
+        <dt className="text-muted">Gold and elixir per hour</dt>
+        <dd>{hourly === null ? "–" : number(hourly)}</dd>
         <dt className="text-muted">Last damage</dt>
         <dd>{last ? `${last.damage}%` : "–"}</dd>
       </dl>

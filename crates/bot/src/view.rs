@@ -24,12 +24,16 @@ pub enum View {
     /// A battle's result, with Return Home.
     Result,
     StarBonus,
+    /// The daily rewards, which only close once today's is claimed.
+    DailyReward,
     /// A chest that wants to be tapped open.
     Chest,
     /// What came out of a chest, with Continue.
     Reward,
     /// Asks whether to skip a chest's opening. It still gives what's in it.
     SkipChest,
+    /// Asks whether to quit the game.
+    Quit,
     /// Something with an X over the village.
     Popup,
     Unknown,
@@ -60,6 +64,8 @@ impl View {
         // The most telling words first: some screens show others' words, too.
         let telling = [
             (Word::Yes, Self::SkipChest),
+            (Word::ConfirmExit, Self::Quit),
+            (Word::DailyReward, Self::DailyReward),
             (Word::Claim, Self::StarBonus),
             (Word::Continue, Self::Reward),
             (Word::Tap, Self::Chest),

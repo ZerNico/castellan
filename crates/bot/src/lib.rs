@@ -1,9 +1,13 @@
-//! Plays the game: features decide (`farm`, `chores`, `builder`), `Screen` sees and
+//! Plays the game: features decide (`farm`, `attack`, `chores`, `builder`), `Screen` sees and
 //! taps, `Player` puts them together for one device.
 
 pub mod army;
+pub mod attack;
 pub mod bar;
+pub mod battle;
 pub mod builder;
+mod builder_battle;
+mod builder_script;
 pub mod check;
 pub mod chores;
 pub mod config;
@@ -15,10 +19,13 @@ pub mod landing;
 pub mod order;
 pub mod plan;
 pub mod player;
+mod playing;
+pub mod record;
 pub mod recovery;
 pub mod report;
 pub mod rng;
 pub mod screen;
+pub mod scripted;
 pub mod support;
 pub mod switch;
 pub mod track;

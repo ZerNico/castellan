@@ -1,6 +1,5 @@
 //! Looks whether a device can be played, step by step, and tells what's missing.
 
-use std::path::Path;
 use std::time::Duration;
 
 use coc_device::{Device, Server};
@@ -9,6 +8,7 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::home::GAME;
+use crate::known::Folders;
 use crate::player::{Player, prepare_touch};
 use crate::report::Report;
 
@@ -37,17 +37,22 @@ pub struct Checked {
 }
 
 /// All steps up to the first one that isn't fine. Opens the game.
-pub async fn check(server: Server, serial: &str, data: &Path, report: Report) -> Vec<Checked> {
+pub async fn check(
+    server: Server,
+    serial: &str,
+    folders: &Folders,
+    report: Report,
+) -> Vec<Checked> {
     let mut out = Vec::new();
     for step in [Step::Game, Step::Screen, Step::Touch] {
-        let found = one(&server, serial, data, step).await;
+        let found = one(&server, serial, folders, step).await;
         out.push(checked(step, found));
         if out.last().is_some_and(|last| !last.fine) {
             return out;
         }
     }
     let village = async {
-        let mut player = Player::open(server, serial, data, report).await?;
+        let mut player = Player::open(server, serial, folders, report).await?;
         player.come_home().await
     };
     let limit = Duration::from_secs(150);
@@ -68,7 +73,12 @@ fn checked(step: Step, found: Result<String, String>) -> Checked {
     }
 }
 
-async fn one(server: &Server, serial: &str, data: &Path, step: Step) -> Result<String, String> {
+async fn one(
+    server: &Server,
+    serial: &str,
+    folders: &Folders,
+    step: Step,
+) -> Result<String, String> {
     let device = Device::open(server.clone(), serial).await;
     let device = device.map_err(|e| e.to_string())?;
     match step {
@@ -78,6 +88,9 @@ async fn one(server: &Server, serial: &str, data: &Path, step: Step) -> Result<S
             Err(e) => Err(e.to_string()),
         },
         Step::Screen => {
+            if !device.wake().await.map_err(|e| e.to_string())? {
+                return Err("Locked, turn off the code of its lock screen".into());
+            }
             let frame = device.frame().await.map_err(|e| e.to_string())?;
             let (long, short) = (frame.width.max(frame.height), frame.width.min(frame.height));
             if short < HEIGHT {
@@ -90,7 +103,7 @@ async fn one(server: &Server, serial: &str, data: &Path, step: Step) -> Result<S
         }
         Step::Touch => {
             let touch = async {
-                prepare_touch(&device, data).await?;
+                prepare_touch(&device, folders).await?;
                 device.play(&nothing()).await?;
                 Ok::<_, Box<dyn std::error::Error + Send + Sync>>(())
             };

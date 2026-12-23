@@ -16,12 +16,33 @@ const RIM: f64 = 629.9;
 const RIM_WIDE: f64 = 48.0;
 /// Where to tap a card, in units.
 const CARD: f64 = 570.0;
-/// The bar over a fighting hero's card, in units.
-const HERO_BAR: f64 = 512.0;
+/// Over a fighting hero's card are three charges for the ability. Places on their
+/// outline and inside of each, from the card's middle and from the top, in units.
+const OUTLINE: [(f64, f64); 6] = [
+    (-13.3, 494.2),
+    (-13.3, 499.6),
+    (5.3, 490.7),
+    (5.3, 497.8),
+    (32.0, 491.6),
+    (32.0, 497.8),
+];
+/// The strip on top of a fighting troop's card: its line, and places on it from the card's
+/// middle, in units. It's pink while the ability can be used, blue if the troop fights the
+/// other way, and dark once it's used up.
+const STRIP: (f64, [f64; 3]) = (511.1, [9.0, 18.0, 31.0]);
+/// From the hero's card to the first troop's, in units.
+const HERO: f64 = 101.3;
+const CHARGES: [(f64, f64); 3] = [(-23.1, 500.4), (-1.8, 496.9), (18.7, 493.3)];
+/// The health bars of heroes and of others: their line, and how far they reach to both
+/// sides of the card's middle, in units.
+const HERO_BAR: (f64, f64, f64) = (511.1, -30.0, 30.0);
+const TROOP_BAR: (f64, f64, f64) = (540.4, -36.0, 37.0);
 /// The damage and the gold in the result: their middle, from the screen's, their
 /// lines and sizes.
 const TOTAL: (f64, f64, f64) = (0.0, 297.8, 36.8);
 const GOLD: (f64, f64, f64) = (148.2, 403.3, 14.7);
+/// The damage while fighting: where it ends, from the right, its line and size.
+const DAMAGE: (f64, f64, f64) = (22.6, 489.8, 20.3);
 /// The window that asks whether to start it: its title and its button. Middles
 /// from the screen's, lines and sizes.
 const ASKS: (f64, f64, f64) = (-6.2, 165.3, 22.2);
@@ -30,8 +51,6 @@ const BOOST: (f64, f64, f64) = (2.7, 441.2, 25.5);
 const FREE: (f64, f64) = (526.0, 14.1);
 /// How well a text has to fit, from -1 to 1.
 const FIT: f32 = 0.75;
-/// Texts that fit this much worse than the best one can still be the right one.
-const CLOSE: f32 = 0.06;
 /// The boat's bubble: its size in units and how well it has to fit.
 const BOAT: (f64, f64) = (29.6, 32.0);
 const BOAT_FIT: f32 = 0.72;
@@ -63,6 +82,12 @@ pub struct Card {
     pub hero: bool,
     /// Where to tap it, in pixels.
     pub at: (f64, f64),
+    /// Of what's fighting, from 0 to 1.
+    pub health: f64,
+    /// Whether tapping it uses an ability now.
+    pub usable: bool,
+    /// How many times a hero's ability is charged, up to three. More make it stronger.
+    pub charges: usize,
 }
 
 /// From one card to the next, in units, at least and at most.
@@ -84,17 +109,47 @@ pub fn cards(frame: &Frame) -> Vec<Card> {
             && (x - start) as f64 > RIM_WIDE * unit
         {
             let middle = (start + x) as f64 / 2.0;
-            // A hero's rim stays the same, but there's a bar when fighting.
-            let fighting = hero && state == State::Ready && has_bar(frame, start, x);
+            let strip = STRIP.1.map(|right| {
+                let x = (middle + right * unit) as usize;
+                pixel(frame, x, (STRIP.0 * unit) as usize)
+            });
+            // Without its ability a fighting one has the same rim as one that's gone.
+            let state = match state {
+                State::Gone if strip.iter().all(|color| is_used(*color)) => State::Fighting,
+                state => state,
+            };
             out.push(Card {
-                state: if fighting { State::Fighting } else { state },
+                state,
                 hero,
                 at: (middle, CARD * unit),
+                health: health(frame, middle, TROOP_BAR),
+                usable: state == State::Fighting && strip.iter().all(|color| is_usable(*color)),
+                charges: 0,
             });
         }
         (start, last) = (x, now);
     }
-    let apart = |two: &[Card]| APART.contains(&((two[1].at.0 - two[0].at.0) / unit));
+    // A veil moves over a fighting hero's card while the ability rests, so its rim
+    // doesn't tell. It's left of the first troop.
+    let hero = |card: &Card| card.at.0 - HERO * unit;
+    if let Some(i) = out.iter().take(2).position(|c| hero_fights(frame, hero(c))) {
+        let middle = hero(&out[i]);
+        let charges = charges(frame, middle);
+        let hero = Card {
+            state: State::Fighting,
+            hero: true,
+            at: (middle, CARD * unit),
+            health: health(frame, middle, HERO_BAR),
+            usable: charges > 0,
+            charges,
+        };
+        out.splice(..i, [hero]);
+    }
+    // One of them can be missing, if something bright is in front of it.
+    let apart = |two: &[Card]| {
+        let apart = (two[1].at.0 - two[0].at.0) / unit;
+        APART.contains(&apart) || APART.contains(&(apart / 2.0))
+    };
     let row = out.len() > 1 && out.windows(2).all(apart);
     if row { out } else { Vec::new() }
 }
@@ -111,6 +166,9 @@ fn rim(color: [u8; 3]) -> Option<(State, bool)> {
         Some((State::Ready, true))
     } else if (100..160).contains(&g) && g > r + 20 && r > b + 25 {
         Some((State::Fighting, false))
+    } else if (80..130).contains(&r) && g < 35 && (g - b).abs() < 5 {
+        // Its ability rests.
+        Some((State::Fighting, false))
     } else if (52..112).contains(&g) && (r - g).abs() < 5 && (g - b).abs() < 5 {
         Some((State::Gone, false))
     } else {
@@ -118,15 +176,46 @@ fn rim(color: [u8; 3]) -> Option<(State, bool)> {
     }
 }
 
-fn has_bar(frame: &Frame, left: usize, right: usize) -> bool {
+/// Whether there's the outline of the charges over a card.
+fn hero_fights(frame: &Frame, middle: f64) -> bool {
     let unit = frame.height as f64 / UNITS;
-    let y = (HERO_BAR * unit) as usize;
+    OUTLINE.iter().all(|(x, y)| {
+        let (x, y) = (middle + x * unit, (y * unit) as usize);
+        // It's thin, and the middle can be off by a pixel.
+        x > 1.0
+            && (x as usize - 1..=x as usize + 1).any(|x| pixel(frame, x, y).iter().all(|v| *v < 25))
+    })
+}
+
+fn is_usable([r, g, b]: [u8; 3]) -> bool {
+    b > 200 && b > g.saturating_add(60) && (r > 150 || g > 120)
+}
+
+/// The game's own dark gray, which the ground hardly ever has.
+fn is_used([r, g, b]: [u8; 3]) -> bool {
+    (28..40).contains(&r) && r.abs_diff(g) < 3 && g.abs_diff(b) < 3
+}
+
+/// How much of a health bar is filled. It's green, orange or red.
+fn health(frame: &Frame, middle: f64, (line, left, right): (f64, f64, f64)) -> f64 {
+    let unit = frame.height as f64 / UNITS;
+    let at = |v: f64| (middle + v * unit) as usize;
     let filled = |x: &usize| {
-        let [r, g, b] = pixel(frame, *x, y);
-        b < 60 && r.max(g) > 140
+        let [r, g, b] = pixel(frame, *x, (line * unit) as usize);
+        r.max(g) > b.saturating_add(60)
     };
-    // Even a nearly empty one has some pixels.
-    (left..left + (right - left) / 3).filter(filled).count() as f64 > 2.0 * unit
+    let (left, right) = (at(left), at(right));
+    (left..right).take_while(filled).count() as f64 / (right - left) as f64
+}
+
+/// Those that are full are pink, the one that's charging is blue.
+fn charges(frame: &Frame, middle: f64) -> usize {
+    let unit = frame.height as f64 / UNITS;
+    let full = |(x, y): &&(f64, f64)| {
+        let [r, _, b] = pixel(frame, (middle + x * unit) as usize, (y * unit) as usize);
+        r > 120 && b > 150
+    };
+    CHARGES.iter().take_while(full).count()
 }
 
 /// How a battle ended.
@@ -135,6 +224,30 @@ pub struct Outcome {
     /// Up to 200, for both villages.
     pub damage: u32,
     pub gold: u32,
+}
+
+/// How much of both villages is destroyed, in percent, while fighting.
+pub fn damage(frame: &Frame, lettering: &Lettering) -> Option<u32> {
+    let unit = frame.height as f64 / UNITS;
+    let (right, line, size) = DAMAGE;
+    let gray = gray(frame);
+    let fits = (0..=200).map(|damage| {
+        let text = format!("{damage}%");
+        let left = right + width(lettering, &text) * size;
+        let x = frame.width as f64 - left * unit;
+        let shape = lettering.draw(&text, x, line * unit, size * unit, unit);
+        (shape.best(&gray, (-2, -2), (2, 2)).0, damage)
+    });
+    let mut fits: Vec<_> = fits.filter(|(fit, _)| *fit > FIT).collect();
+    // 7% fits just as well into 97%, so of those that are about as good, longer ones go
+    // first.
+    let top = fits.iter().map(|(fit, _)| *fit).reduce(f32::max)?;
+    fits.retain(|(fit, _)| *fit > top - 0.05);
+    let digits = |damage: u32| damage.to_string().len();
+    let longest = fits.iter().map(|(_, damage)| digits(*damage)).max()?;
+    let best = fits.iter().filter(|(_, damage)| digits(*damage) == longest);
+    best.max_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, damage)| *damage)
 }
 
 /// The numbers of a result, once they stopped counting up.
@@ -149,8 +262,8 @@ pub fn outcome(frame: &Frame, lettering: &Lettering) -> Option<Outcome> {
     })
 }
 
-/// Which of some texts is written around a place. Of those that fit about
-/// equally well the longest is right: a single 0 also fits in the middle of 76000.
+/// Which of some texts is written around a place. A single 0 also fits in the middle
+/// of 76000, so it only counts if nothing else does.
 fn centered(
     gray: &Plane,
     lettering: &Lettering,
@@ -162,15 +275,15 @@ fn centered(
     let fits = texts.map(|(value, text)| {
         let x = middle - width(lettering, &text) * size * unit / 2.0;
         let shape = lettering.draw(&text, x, line * unit, size * unit, unit);
-        (text.len(), shape.best(gray, (-2, -2), (2, 2)).0, value)
+        (shape.best(gray, (-2, -2), (2, 2)).0, value)
     });
-    let fits: Vec<_> = fits.collect();
-    let best = fits.iter().map(|(_, fit, _)| *fit).fold(FIT, f32::max);
-    let close = fits
-        .iter()
-        .filter(|(_, fit, _)| *fit > best - CLOSE && *fit > FIT);
-    let best = close.max_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
-    best.map(|(_, _, value)| *value)
+    let fits: Vec<_> = fits.filter(|(fit, _)| *fit > FIT).collect();
+    let best = |zero: bool| {
+        let same = fits.iter().filter(|(_, value)| (*value == 0) == zero);
+        same.max_by(|a, b| a.0.total_cmp(&b.0))
+    };
+    let (_, value) = best(false).or(best(true))?;
+    Some(*value)
 }
 
 /// Where to tap for the free boost of the selected clock tower. Next to it is a

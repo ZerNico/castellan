@@ -3,33 +3,24 @@
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
-use coc_vision::builder::{self, Card, Outcome, State};
+use coc_vision::Resource;
+use coc_vision::builder;
 use coc_vision::upgrades::List;
-use coc_vision::{Loot, Resource, Word};
 use humantouch::Point;
 
 use crate::config::Builder;
-use crate::farm::{LEAST, SIDE};
-use crate::landing;
-use crate::report::{Attack, Doing, Event, Village};
+use crate::report::Doing;
 use crate::screen::Screen;
 use crate::view::View;
 
-/// Both villages of a battle take six minutes at most, with the time to look
-/// at them.
-const BATTLE: Duration = Duration::from_secs(8 * 60);
-/// Time between two uses of the hero's ability. The game wants 14 s.
-const ABILITY: Duration = Duration::from_secs(15);
-/// Places to put units if the base can't be read, from the screen's middle in
-/// parts of its height. They have to be outside of the red line, but still on
-/// the map.
-const PLACES: [f64; 5] = [0.56, 0.48, 0.64, 0.72, 0.4];
-/// How far down that is.
-const DOWN: f64 = 0.52;
-
 impl Screen {
-    /// One visit, from home to home. Does nothing if there's no boat.
-    pub async fn visit_builder_base(&mut self, settings: &Builder) -> Result<(), Error> {
+    /// One visit, from home to home. Does nothing if there's no boat. `script` plays the
+    /// battles instead of the bot.
+    pub async fn visit_builder_base(
+        &mut self,
+        settings: &Builder,
+        script: Option<&str>,
+    ) -> Result<(), Error> {
         self.home().await?;
         if !self.sail(false).await? {
             self.log("There's no boat to the Builder Base");
@@ -42,7 +33,7 @@ impl Screen {
             self.boost().await?;
         }
         for _ in 0..settings.battles {
-            self.builder_battle().await?;
+            self.builder_battle(script).await?;
         }
         // Last, with what the battles brought.
         for (list, on) in [
@@ -53,6 +44,7 @@ impl Screen {
                 self.upgrade(&settings.upgrades, list).await?;
             }
         }
+        self.known.leave_builder_base();
         self.home().await
     }
 
@@ -200,7 +192,7 @@ impl Screen {
     }
 
     /// Drags the map, in parts of the screen's height.
-    async fn drag_map(&mut self, (right, down): (f64, f64)) -> Result<(), Error> {
+    pub(crate) async fn drag_map(&mut self, (right, down): (f64, f64)) -> Result<(), Error> {
         let (x, y) = (self.width() / 2.0, 0.47 * self.height());
         let (dx, dy) = (right * self.height() / 2.0, down * self.height() / 2.0);
         self.pull(Point::new(x - dx, y - dy), Point::new(x + dx, y + dy))
@@ -248,126 +240,4 @@ impl Screen {
         }
         Ok(found.len())
     }
-
-    /// Plays one battle, both villages of it.
-    async fn builder_battle(&mut self) -> Result<(), Error> {
-        self.doing(Doing::Attacking);
-        let start = Instant::now();
-        let mut fought = false;
-        // Where to land in this village, the best place last.
-        let mut spots: Vec<(f64, f64)> = Vec::new();
-        let mut ability = Instant::now();
-        while start.elapsed() < BATTLE {
-            let look = self.look().await?;
-            match look.view {
-                View::BuilderHome if fought => return Ok(()),
-                View::BuilderHome => self.go(&look, Word::Battle).await?,
-                View::BuilderMenu => {
-                    self.go(&look, Word::FindNow).await?;
-                    fought = true;
-                }
-                View::Result => {
-                    // The numbers count up.
-                    self.pause(2.5, 4.0).await;
-                    let frame = self.device.frame().await?;
-                    let seconds = start.elapsed().as_secs() as u32;
-                    match builder::outcome(&frame, &self.known.lettering) {
-                        Some(Outcome { damage, gold }) => {
-                            self.log(format!("Got {gold} gold, {damage}% in {seconds} s"));
-                            self.report(Event::Attacked(Attack {
-                                village: Village::Builder,
-                                offered: None,
-                                gained: Loot {
-                                    gold,
-                                    elixir: 0,
-                                    dark_elixir: None,
-                                },
-                                damage,
-                                seconds,
-                            }));
-                        }
-                        None => self.log("Can't read the result"),
-                    }
-                    self.go(&look, Word::Return).await?;
-                }
-                View::Battle | View::Unknown => {
-                    let cards = builder::cards(&look.frame);
-                    if cards.is_empty() {
-                        // Loading.
-                        tokio::time::sleep(Duration::from_millis(400)).await;
-                        continue;
-                    }
-                    let ready = count(&cards, State::Ready);
-                    if ready == 0 {
-                        // The second village is another base.
-                        spots.clear();
-                        let hero = cards.iter().find(|c| c.hero && c.state == State::Fighting);
-                        if let Some(hero) = hero.filter(|_| ability.elapsed() > ABILITY) {
-                            self.tap(hero.at.0, hero.at.1, 0.06, 0.06).await?;
-                            ability = Instant::now();
-                        }
-                        tokio::time::sleep(Duration::from_millis(600)).await;
-                        continue;
-                    }
-                    if spots.is_empty() {
-                        spots = self.landing().await?;
-                    }
-                    if let Some(spot) = spots.last().copied()
-                        && !self.place_camps(&cards, spot).await?
-                    {
-                        spots.pop();
-                    }
-                    ability = Instant::now();
-                }
-                _ => self.clear(&look).await?,
-            }
-        }
-        Err(Error::Odd("a Builder Base battle that doesn't end".into()))
-    }
-
-    /// Where to put the units on the base in view, the best place last.
-    async fn landing(&mut self) -> Result<Vec<(f64, f64)>, Error> {
-        // It fades in.
-        self.pause(1.2, 2.0).await;
-        let frame = self.device.frame().await?;
-        let found = self.known.detector.find(&frame, LEAST, SIDE);
-        let found = found.map_err(|e| Error::Odd(format!("no detector: {e}")))?;
-        let (w, h) = (self.width(), self.height());
-        let mut spots = landing::spots(&found, &self.known.kinds, (w, h));
-        if spots.is_empty() {
-            self.log("Can't read this base");
-            let side = if self.random(2) == 0 { -1.0 } else { 1.0 };
-            let at = |side: f64| PLACES.map(|far| (w / 2.0 + side * far * h, DOWN * h));
-            spots = [at(side), at(-side)].concat();
-        }
-        spots.reverse();
-        Ok(spots)
-    }
-
-    /// Places all that's ready around a spot. `false` if the first one can't be
-    /// placed there.
-    async fn place_camps(&mut self, cards: &[Card], (x, y): (f64, f64)) -> Result<bool, Error> {
-        let ready: Vec<Card> = cards
-            .iter()
-            .filter(|c| c.state == State::Ready)
-            .copied()
-            .collect();
-        for (i, card) in ready.iter().enumerate() {
-            self.tap(card.at.0, card.at.1, 0.06, 0.06).await?;
-            self.pause(0.15, 0.4).await;
-            self.tap(x, y, 0.04, 0.04).await?;
-            self.pause(0.2, 0.5).await;
-            if i == 0 {
-                let now = builder::cards(&self.device.frame().await?);
-                if count(&now, State::Ready) >= ready.len() {
-                    return Ok(false);
-                }
-            }
-        }
-        Ok(true)
-    }
-}
-
-fn count(cards: &[Card], state: State) -> usize {
-    cards.iter().filter(|card| card.state == state).count()
 }

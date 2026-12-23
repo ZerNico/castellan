@@ -9,7 +9,12 @@
 use std::path::Path;
 use std::time::Duration;
 
-use coc_bot::{config::Goal, known::Known, support, track::Track};
+use coc_bot::{
+    config::Goal,
+    known::{Folders, Known},
+    support,
+    track::Track,
+};
 use coc_game::Frame;
 use coc_vision::{base, motion::Before};
 
@@ -32,7 +37,7 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let (calm, start): (usize, usize) = (args[1].parse()?, args[2].parse()?);
     let open = |i: usize| read(&Path::new(&args[0]).join(format!("{i:04}.png")));
     let frames: Vec<Frame> = (1..=calm).filter_map(open).collect();
-    let mut known = Known::load(Path::new("data"), 720)?;
+    let mut known = Known::load(&Folders::within(Path::new("data")), 720)?;
     let found = known.detector.find(&frames[0], 0.5, 0.6)?;
     let base = base::read(&frames[0], &found, &known.kinds).ok_or("no base")?;
     let landed = args[3..].iter().filter_map(|place| {

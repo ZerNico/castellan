@@ -6,20 +6,23 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-use crate::device::FOLDER;
+use crate::device::DAEMON;
 use crate::{Device, Error, Result, Turn};
 
 /// Android's own recorder stops after three minutes at the latest.
 const SECONDS: u32 = 180;
 const BITS: u32 = 4_000_000;
 /// A picture has no mark at its end. If nothing follows for this long, that
-/// was it.
-const REST: Duration = Duration::from_millis(12);
+/// was it. A busy device sends large ones with gaps, and one that's cut in the
+/// middle spoils all pictures until the next key.
+const REST: Duration = Duration::from_millis(35);
 
 /// H.264 from Android's own recorder.
 pub struct Video {
     stream: TcpStream,
     splitter: Splitter,
+    /// Waits for the next picture to be sure that one is whole.
+    whole: bool,
 }
 
 /// One picture, or the settings for those that follow.
@@ -46,7 +49,7 @@ impl Video {
                 return Ok(Some(unit));
             }
             let read = self.stream.read(&mut buffer);
-            let read = if self.splitter.is_empty() {
+            let read = if self.whole || self.splitter.is_empty() {
                 read.await
             } else {
                 match tokio::time::timeout(REST, read).await {
@@ -182,24 +185,32 @@ fn line(finger: u8, what: Move, at: (f64, f64), turn: Turn, panel: (f64, f64)) -
 }
 
 impl Device {
-    /// Starts recording. It stops when this is dropped.
+    /// Starts recording for someone who watches. It stops when this is dropped.
     pub async fn video(&self) -> Result<Video> {
+        self.record(false).await
+    }
+
+    /// The same to keep it: every picture is whole, but arrives with the next one.
+    pub async fn recording(&self) -> Result<Video> {
+        self.record(true).await
+    }
+
+    async fn record(&self, whole: bool) -> Result<Video> {
         let command = format!(
             "exec:screenrecord --output-format=h264 --bit-rate {BITS} --time-limit {SECONDS} -"
         );
         Ok(Video {
             stream: self.stream(&command).await?,
             splitter: Splitter::default(),
+            whole,
         })
     }
 
     /// Someone's hand. Needs the touch daemon.
     pub async fn hand(&self) -> Result<Hand> {
         let turn = self.turn().await?;
-        let root = self.touch_root().await?;
-        let command = format!("exec:{root}sh -c 'cat > {FOLDER}/touch.fifo'");
         Ok(Hand {
-            stream: self.stream(&command).await?,
+            stream: self.stream(DAEMON).await?,
             turn,
             panel: self.panel(),
         })

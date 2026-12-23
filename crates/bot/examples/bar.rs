@@ -5,7 +5,11 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use coc_bot::{bar::Bar, known::Known, screen::Screen};
+use coc_bot::{
+    bar::Bar,
+    known::{Folders, Known},
+    screen::Screen,
+};
 use coc_device::{Device, Server};
 
 #[tokio::main]
@@ -13,12 +17,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let serial = args.first().ok_or("bar SERIAL [UNIT NUMBERS]")?;
     let data = PathBuf::from(std::env::var("COC_DATA").unwrap_or("data".into()));
-    let profile = serde_json::from_slice(&std::fs::read(data.join("touch/profile.json"))?)?;
+    let folders = Folders::within(&data);
+    let profile = folders.touch_profile()?;
     let device = Device::open(Server::new(None), serial).await?;
     let height = device.frame().await?.height;
     let mut screen = Screen::new(
         device,
-        Known::load(&data, height)?,
+        Known::load(&folders, height)?,
         profile,
         1,
         Box::new(|_| {}),

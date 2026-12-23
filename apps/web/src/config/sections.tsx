@@ -52,7 +52,8 @@ export const SECTIONS: Section[] = [
     name: "Village",
     Icon: VillageIcon,
     Page: Village,
-    state: ({ collect, obstacles }) => list(collect.on && "Collect", obstacles.on && "Obstacles"),
+    state: ({ collect, obstacles }) =>
+      list(collect.on && "Collect", collect.gifts && "Gifts", obstacles.on && "Obstacles"),
   },
   {
     id: "upgrades",

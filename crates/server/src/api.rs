@@ -1,5 +1,6 @@
 //! The API. The web UI's client is generated from what's described here.
 
+use coc_script::Village;
 use std::convert::Infallible;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -22,7 +23,7 @@ use utoipa_axum::routes;
 
 use crate::alerts::{self, Shown, Target, When};
 use crate::history::{Attack, Loot};
-use crate::store::{self, Named, Refused, Settings, Setup};
+use crate::store::{self, Named, Refused, Script, Settings, Setup};
 use crate::{App, live};
 
 #[derive(OpenApi)]
@@ -42,6 +43,10 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(alerts, save_when))
         .routes(routes!(save_target, remove_target))
         .routes(routes!(find_accounts))
+        .routes(routes!(add_script))
+        .routes(routes!(save_script, remove_script))
+        .routes(routes!(check_script))
+        .routes(routes!(script_types))
         .routes(routes!(find_devices))
         .routes(routes!(connect))
         .routes(routes!(check))
@@ -134,6 +139,8 @@ pub enum Event {
     Attack {
         attack: Attack,
     },
+    /// Someone changed the settings.
+    Settings,
     /// Some were missed, so everything has to be loaded again.
     Reload,
 }
@@ -434,6 +441,106 @@ async fn remove_config(
         Ok(())
     })?;
     Ok(Json(app.store.settings()))
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, ToSchema)]
+pub struct NewScript {
+    pub name: String,
+    pub village: Village,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, ToSchema)]
+pub struct ScriptText {
+    pub name: String,
+    /// In TypeScript.
+    pub text: String,
+}
+
+/// Adds a script, which starts with an example.
+#[utoipa::path(post, path = "/api/scripts", request_body = NewScript, responses(
+    (status = 200, body = Script), (status = 422, body = Problem)))]
+async fn add_script(
+    Shared(app): Shared<Arc<App>>,
+    Json(NewScript { name, village }): Json<NewScript>,
+) -> Result<Json<Script>, Failure> {
+    let script = app.store.change(|settings| {
+        let script = Script {
+            id: store::id(),
+            name,
+            village,
+            text: village.example().into(),
+        };
+        settings.scripts.push(script.clone());
+        Ok(script)
+    })?;
+    Ok(Json(script))
+}
+
+/// Replaces a script, also if there are mistakes in it.
+#[utoipa::path(put, path = "/api/scripts/{id}", params(("id" = String, Path)),
+    request_body = ScriptText, responses((status = 200, body = Settings),
+    (status = 404, body = Problem), (status = 422, body = Problem)))]
+async fn save_script(
+    Shared(app): Shared<Arc<App>>,
+    Path(id): Path<String>,
+    Json(ScriptText { name, text }): Json<ScriptText>,
+) -> Result<Json<Settings>, Failure> {
+    let found = app.store.change(|settings| {
+        let script = settings.scripts.iter_mut().find(|script| script.id == id);
+        let found = script.is_some();
+        if let Some(script) = script {
+            script.name = name;
+            script.text = text;
+        }
+        Ok(found)
+    })?;
+    if !found {
+        return Err(Failure(StatusCode::NOT_FOUND, "No such script".into()));
+    }
+    Ok(Json(app.store.settings()))
+}
+
+/// Removes a script that no config uses.
+#[utoipa::path(delete, path = "/api/scripts/{id}", params(("id" = String, Path)), responses(
+    (status = 200, body = Settings), (status = 422, body = Problem)))]
+async fn remove_script(
+    Shared(app): Shared<Arc<App>>,
+    Path(id): Path<String>,
+) -> Result<Json<Settings>, Failure> {
+    app.store.change(|settings| {
+        settings.scripts.retain(|script| script.id != id);
+        Ok(())
+    })?;
+    Ok(Json(app.store.settings()))
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Text {
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+pub struct Mistake {
+    /// `None` if the script can be read.
+    #[schema(required)]
+    pub mistake: Option<String>,
+}
+
+/// Looks for mistakes in how a script is written.
+#[utoipa::path(post, path = "/api/scripts/check", request_body = Text,
+    responses((status = 200, body = Mistake)))]
+async fn check_script(Json(Text { text }): Json<Text>) -> Json<Mistake> {
+    let mistake = coc_script::to_javascript(&text).err();
+    Json(Mistake { mistake })
+}
+
+/// What scripts can use, as TypeScript.
+#[utoipa::path(get, path = "/api/scripts/types/{village}", params(("village" = Village, Path)),
+    responses((status = 200, body = Text)))]
+async fn script_types(Path(village): Path<Village>) -> Json<Text> {
+    Json(Text {
+        text: village.types().into(),
+    })
 }
 
 /// What configs can name.

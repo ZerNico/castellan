@@ -1,7 +1,6 @@
 //! Plays one device: opens it, and then collects, upgrades and attacks in turn.
 
 use std::collections::HashMap;
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 use coc_device::{Device, Server};
@@ -11,7 +10,7 @@ use coc_vision::upgrades::List;
 use crate::config::Config;
 use crate::farm::Farm;
 use crate::home::GAME;
-use crate::known::Known;
+use crate::known::{Folders, Known};
 use crate::report::{Doing, Report};
 use crate::rng::Rng;
 use crate::screen::Screen;
@@ -25,21 +24,23 @@ const IDLE: Duration = Duration::from_secs(5 * 60);
 
 pub struct Player {
     farm: Farm,
-    /// When which village was in the Builder Base last.
-    visited: HashMap<String, Instant>,
 }
 
+/// When each village was in the Builder Base last.
+pub type Visits = HashMap<String, Instant>;
+
 impl Player {
-    /// Everything it needs is under `data`: what the asset extractor made, the
-    /// detector, a touch profile, and `touchd` by processor.
     pub async fn open(
         server: Server,
         serial: &str,
-        data: &Path,
+        folders: &Folders,
         report: Report,
     ) -> Result<Self, Error> {
         let device = Device::open(server, serial).await?;
-        prepare_touch(&device, data).await?;
+        if !device.wake().await? {
+            return Err("The device is locked with a code".into());
+        }
+        prepare_touch(&device, folders).await?;
         let closed = !device.is_running(GAME).await?;
         if closed {
             device.start(GAME).await?;
@@ -52,8 +53,8 @@ impl Player {
             }
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
-        let known = Known::load(data, device.frame().await?.height)?;
-        let profile = serde_json::from_slice(&std::fs::read(data.join("touch/profile.json"))?)?;
+        let known = Known::load(folders, device.frame().await?.height)?;
+        let profile = folders.touch_profile()?;
         let seed = std::time::UNIX_EPOCH.elapsed()?.as_nanos() as u64;
         let mut screen = Screen::new(device, known, profile, seed, report).await?;
         if closed {
@@ -64,9 +65,15 @@ impl Player {
                 screen,
                 rng: Rng::new(seed),
                 army: None,
+                recording: None,
+                scripts: HashMap::new(),
             },
-            visited: HashMap::new(),
         })
+    }
+
+    /// Attack scripts by their ids, for rules that name one.
+    pub fn set_scripts(&mut self, scripts: HashMap<String, String>) {
+        self.farm.scripts = scripts;
     }
 
     /// See `Screen::accounts` and `Screen::switch_to`.
@@ -89,6 +96,7 @@ impl Player {
 
     /// Closes the game, so the village isn't online.
     pub async fn close(&mut self) -> Result<(), Error> {
+        self.farm.screen.awake = None;
         Ok(self.farm.screen.device.stop(GAME).await?)
     }
 
@@ -100,6 +108,9 @@ impl Player {
         screen.stored().await?;
         if config.collect.on {
             screen.collect().await?;
+        }
+        if config.collect.gifts {
+            screen.take_gifts().await?;
         }
         for (list, on) in [
             (List::Buildings, config.upgrades.buildings.on),
@@ -117,16 +128,28 @@ impl Player {
     }
 
     /// Visits the Builder Base if it's time. `village` tells accounts apart.
-    pub async fn builder(&mut self, config: &Config, village: &str) -> Result<(), Error> {
+    pub async fn builder(
+        &mut self,
+        config: &Config,
+        village: &str,
+        visits: &mut Visits,
+    ) -> Result<(), Error> {
         let settings = &config.builder;
         let every = Duration::from_secs(u64::from(settings.every) * 60 * 60);
-        let last = self.visited.get(village);
+        let last = visits.get(village);
         if !settings.on || last.is_some_and(|last| last.elapsed() < every) {
             return Ok(());
         }
         // Also if something goes wrong, so it doesn't start over right away.
-        self.visited.insert(village.into(), Instant::now());
-        Ok(self.farm.screen.visit_builder_base(settings).await?)
+        visits.insert(village.into(), Instant::now());
+        let script = settings.script.as_ref();
+        let script = script.and_then(|id| self.farm.scripts.get(id));
+        let script = script.map(String::as_str);
+        Ok(self
+            .farm
+            .screen
+            .visit_builder_base(settings, script)
+            .await?)
     }
 
     /// One search and its attack, and a rest. Without farming it's a longer
@@ -134,6 +157,12 @@ impl Player {
     pub async fn attack(&mut self, config: &Config) -> Result<(), Error> {
         let farming = &config.farming;
         if !farming.on {
+            self.farm.screen.doing(Doing::Resting);
+            tokio::time::sleep(IDLE).await;
+            return Ok(());
+        }
+        if farming.pause_when_full && self.farm.screen.is_full().await? {
+            self.farm.screen.log("All storages are full");
             self.farm.screen.doing(Doing::Resting);
             tokio::time::sleep(IDLE).await;
             return Ok(());
@@ -148,10 +177,14 @@ impl Player {
     }
 }
 
-/// Makes sure the touch daemon runs on a device.
-pub async fn prepare_touch(device: &Device, data: &Path) -> Result<(), Error> {
-    let touchd = data.join("touchd").join(device.processor().await?);
+/// Makes sure the touch daemon runs on a device. If that creates a touchscreen, an
+/// open game is closed, because it wouldn't notice.
+pub async fn prepare_touch(device: &Device, folders: &Folders) -> Result<(), Error> {
+    let touchd = format!("touchd-{}", device.processor().await?);
+    let touchd = folders.bundle.join(touchd);
     let touchd = std::fs::read(&touchd).map_err(|e| format!("{}: {e}", touchd.display()))?;
-    device.prepare_touch(&touchd).await?;
+    if device.prepare_touch(&touchd).await? {
+        device.stop(GAME).await?;
+    }
     Ok(())
 }

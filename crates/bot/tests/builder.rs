@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use coc_bot::known;
+use coc_bot::known::{self, Ability};
 use coc_bot::view::View;
 use coc_game::Frame;
 use coc_vision::builder::{self, Outcome, State};
@@ -94,6 +94,7 @@ fn reads_the_builder_base() {
         ("result", 200, 186_000),
         ("result-54", 54, 76_000),
         ("result-97", 97, 76_000),
+        ("result-50", 50, 30_000),
         ("result-182", 182, 148_000),
         ("result-83", 83, 30_000),
     ] {
@@ -145,4 +146,134 @@ fn reads_the_builder_base() {
     // The cart has one, too.
     assert_eq!(count("builder/boat"), [(0, 1), (2, 0), (1, 0)]);
     assert_eq!(count("builder/second-village"), [(0, 2), (2, 0), (0, 0)]);
+}
+
+#[test]
+fn reads_what_fighting_cards_say() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let screens = data.join("screens/builder");
+    if !screens.exists() {
+        return;
+    }
+    let units = known::units(&data.join("assets")).unwrap();
+    // The hero's charges and health, and the troops' health.
+    for (file, charges, health, troops) in [
+        ("one-down", 1, 1.0, vec![]),
+        (
+            "first-fighting",
+            0,
+            0.51,
+            vec![0.84, 0.62, 0.94, 1.0, 1.0, 1.0],
+        ),
+        ("fighting", 2, 0.42, vec![0.84, 0.76, 1.0, 1.0, 1.0, 1.0]),
+        ("hero-dying", 2, 0.0, vec![0.6, 0.6, 0.2, 0.45, 1.0]),
+        ("hero-used", 0, 0.2, vec![]),
+        ("hero-machine", 0, 0.7, vec![]),
+    ] {
+        let frame = read(&screens.join(format!("{file}.png")));
+        let cards = builder::cards(&frame);
+        let hero = &cards[0];
+        println!(
+            "{file}: {} {:.2} {:.2?}",
+            hero.charges,
+            hero.health,
+            cards[1..].iter().map(|c| c.health).collect::<Vec<_>>()
+        );
+        assert!(hero.hero && hero.state == State::Fighting, "{file}");
+        assert_eq!(hero.charges, charges, "{file}");
+        assert!((hero.health - health).abs() < 0.08, "{file}");
+        let fighting = cards[1..].iter().filter(|c| c.state == State::Fighting);
+        for (card, health) in fighting.zip(troops) {
+            assert!((card.health - health).abs() < 0.12, "{file} {health}");
+            let name = units.builder_name(&frame, card.at.0);
+            assert_eq!(name, Some("BB Night Witch"), "{file}");
+        }
+    }
+}
+
+#[test]
+fn knows_which_abilities_take_a_tap() {
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/assets");
+    if !assets.exists() {
+        return;
+    }
+    let abilities = known::abilities(&assets).unwrap();
+    let of = |name: &str| abilities.get(name).copied();
+    assert_eq!(of("BB Night Witch"), Some(Ability::Once));
+    assert_eq!(of("BB Power PEKKA"), Some(Ability::Once));
+    assert_eq!(of("BB Bomber"), Some(Ability::Again));
+    assert_eq!(of("BB Cannon Cart"), Some(Ability::Switch));
+    assert_eq!(of("BB Electrofire Wizard"), Some(Ability::Switch));
+    // It gets one that does at a higher level.
+    assert_eq!(of("BB Boxer Giant"), Some(Ability::Once));
+    // It works by itself.
+    assert_eq!(of("BB Beta Minion"), None);
+}
+
+#[test]
+fn reads_the_damage_while_fighting() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let screens = data.join("screens/builder/damage");
+    if !screens.exists() {
+        return;
+    }
+    let font = std::fs::read(data.join("assets/font/Supercell-Magic.ttf")).unwrap();
+    let lettering = Lettering::new(font).unwrap();
+    for damage in [8, 22, 25, 47, 54, 65, 97, 100] {
+        let frame = read(&screens.join(format!("{damage}.png")));
+        assert_eq!(builder::damage(&frame, &lettering), Some(damage));
+    }
+}
+
+#[test]
+fn names_troops_of_the_builder_base() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let file = data.join("screens/builder/mixed.png");
+    if !file.exists() {
+        return;
+    }
+    let units = known::units(&data.join("assets")).unwrap();
+    let frame = read(&file);
+    let cards = builder::cards(&frame);
+    let names = cards[1..]
+        .iter()
+        .map(|card| units.builder_name(&frame, card.at.0).unwrap_or("?"));
+    let expected = [
+        "BB Power PEKKA",
+        "BB Bomber",
+        "BB Cannon Cart",
+        "BB Drop Ship",
+        "BB Baby Dragon",
+        "BB Boxer Giant",
+    ];
+    assert_eq!(names.collect::<Vec<_>>(), expected);
+}
+
+#[test]
+fn used_abilities_dont_hide_that_troops_fight() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let screens = data.join("screens/builder");
+    if !screens.join("mixed-used.png").exists() {
+        return;
+    }
+    let read = |file: &str| builder::cards(&read(&screens.join(format!("{file}.png"))));
+    let fighting = |cards: &[builder::Card]| -> Vec<bool> {
+        let fights = |card: &builder::Card| card.state == State::Fighting;
+        cards[1..].iter().map(fights).collect()
+    };
+    let usable =
+        |cards: &[builder::Card]| -> Vec<bool> { cards[1..].iter().map(|c| c.usable).collect() };
+    let (yes, no) = (true, false);
+    let all = read("mixed-fighting");
+    assert_eq!(fighting(&all), [yes, no, yes, yes, yes, no]);
+    assert_eq!(usable(&all), [yes, no, yes, yes, yes, no]);
+    // The cannon can switch back.
+    let switched = read("mixed-switched");
+    assert_eq!(usable(&switched), [yes, no, yes, yes, yes, yes]);
+    let recharging = read("mixed-recharging");
+    assert_eq!(fighting(&recharging)[1..], [yes; 5]);
+    assert_eq!(usable(&recharging)[1..], [no, yes, yes, yes, yes]);
+    let used = read("mixed-used");
+    assert_eq!(fighting(&used), [yes, no, no, no, yes, yes]);
+    assert_eq!(usable(&used), [no; 6]);
 }

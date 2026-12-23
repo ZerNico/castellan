@@ -3,6 +3,7 @@
 import type { Builder as Settings } from "../generated";
 import { SwitchCard } from "../ui/card";
 import { NumberField, Row, Switch } from "../ui/controls";
+import { PlayedBy } from "./played-by";
 import type { SectionProps } from "./sections";
 import { Builders, Laboratory } from "./upgrades";
 
@@ -27,6 +28,11 @@ export function Builder({ config: { builder }, choices, save }: SectionProps) {
             onChange={(battles) => set({ battles })}
           />
         </Row>
+        <PlayedBy
+          village="builder"
+          script={builder.script}
+          onChange={(script) => set({ script })}
+        />
         <Row label="Collect, also from the elixir cart">
           <Switch checked={builder.collect} onChange={(collect) => set({ collect })} />
         </Row>

@@ -1,24 +1,16 @@
 //! Farms: finds a base with enough loot, attacks it and comes home.
 
-use std::collections::VecDeque;
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
-use coc_game::Frame;
-use coc_vision::cards::Kind;
-use coc_vision::motion::Before;
-use coc_vision::{Base, Loot, Outcome, Word, base, gray};
+use coc_vision::{Base, Loot, Word, base, gray};
 
-use crate::bar::{Bar, Slot};
-use crate::config::{End, Farming, Goal, Rule, Scouted};
-use crate::end::Watch;
-use crate::order;
-use crate::plan;
-use crate::report::{Attack, Doing, Event, Village};
+use crate::config::{Farming, Rule, Scouted};
+use crate::record::Recording;
+use crate::report::{Attack, Doing, Event};
 use crate::rng::Rng;
-use crate::screen::{Look, Screen};
-use crate::support;
-use crate::track::Track;
+use crate::screen::Screen;
 use crate::view::View;
 
 /// The squares the detector looks at, in screen heights. Whole bases are small
@@ -26,47 +18,19 @@ use crate::view::View;
 pub const SIDE: f64 = 0.6;
 /// How sure the detector has to be to count at all.
 pub const LEAST: f32 = 0.5;
-/// A battle takes three minutes at most, and half a minute to start.
-const BATTLE: Duration = Duration::from_secs(215);
 
 /// How long the loot may stay unreadable.
 const PATIENCE: Duration = Duration::from_secs(6);
 
-/// When the first spell is cast after the last unit was placed, and the time
-/// between two.
-const FIRST_SPELL: Duration = Duration::from_secs(4);
-const EACH_SPELL: Duration = Duration::from_secs(5);
-/// How long a spell that helps units works. Most do it a bit longer.
-const HELPS: Duration = Duration::from_secs(12);
-/// Time between two pictures to see what moves.
-const APART: Duration = Duration::from_millis(250);
-
-/// What's still to do after all troops are placed.
-struct Support {
-    /// When the last one was placed.
-    since: Instant,
-    bar: Bar,
-    /// Follows the units. `None` if there's nothing to cast.
-    track: Option<Track>,
-    /// Where spells that help units still work, and until when.
-    busy: Vec<((f64, f64), Duration)>,
-    /// Which spells are still to come.
-    order: VecDeque<usize>,
-    /// When to look for a place for the next one.
-    next: Duration,
-    spells: Vec<Slot>,
-    /// Those that didn't use their ability yet, and below which health in percent
-    /// they should.
-    heroes: Vec<Slot>,
-    limit: Option<u32>,
-    goal: Goal,
-}
-
 pub struct Farm {
     pub screen: Screen,
+    /// Attack scripts by their ids.
+    pub scripts: HashMap<String, String>,
     pub rng: Rng,
     /// The saved army that was loaded last, counted from 1.
     pub army: Option<u32>,
+    /// Of the attack that runs, for developing.
+    pub recording: Option<Recording>,
 }
 
 impl Farm {
@@ -183,343 +147,5 @@ impl Farm {
         self.screen
             .log(format!("Town Hall {hall}, collectors {fills}"));
         Ok(Some((base, scouted)))
-    }
-
-    /// Plans and plays an attack on the base in view, until its result shows.
-    /// `None` if there's no way to attack it.
-    async fn attack(
-        &mut self,
-        settings: &Farming,
-        rule: &Rule,
-        offered: Loot,
-        base: &Base,
-    ) -> Result<Option<Attack>, Error> {
-        self.screen.doing(Doing::Attacking);
-        let start = Instant::now();
-        let mut bar = Bar::read(&mut self.screen).await?;
-        let (spells, units): (Vec<Slot>, Vec<Slot>) = bar
-            .slots
-            .iter()
-            .cloned()
-            .partition(|slot| slot.kind == Kind::Spell);
-        let mut units = units;
-        let groups = &self.screen.known.groups;
-        order::sort(&mut units, &settings.first, groups, |slot| {
-            slot.name.as_deref()
-        });
-        let count = |slot: &Slot| slot.count.unwrap_or(1) as usize;
-        let mut left: Vec<usize> = units.iter().map(count).collect();
-        let troops = left.iter().sum();
-        let known = &self.screen.known;
-        let waves = plan::plan(
-            base,
-            rule.goal,
-            troops,
-            rule.sides as usize,
-            &known.reach,
-            &mut self.rng,
-        );
-        self.screen.log(format!(
-            "Attacking {} buildings with {troops} units",
-            base.buildings.len()
-        ));
-        if troops == 0 || waves.is_empty() {
-            return Ok(None);
-        }
-        let named: Vec<(&str, u32)> = spells
-            .iter()
-            .map(|slot| (slot.name.as_deref().unwrap_or(""), slot.count.unwrap_or(1)))
-            .collect();
-        let order = support::order(&named);
-        let mut before = None;
-        if settings.spells && !order.is_empty() {
-            let frames = self.frames(5).await?;
-            before = Before::new(frames, &base.hud);
-        }
-        let limit = settings.ability_health;
-        let mut heroes: Vec<Slot> = units
-            .iter()
-            .filter(|slot| slot.kind == Kind::Hero)
-            .cloned()
-            .collect();
-        for (i, wave) in waves.iter().enumerate() {
-            let shares = share(&mut left, wave.len(), waves[i..].iter().map(Vec::len).sum());
-            let mut rest = &wave[..];
-            for (slot, count) in units.iter().zip(shares) {
-                let (part, after) = rest.split_at(count);
-                rest = after;
-                if !part.is_empty() && bar.pick(&mut self.screen, slot).await? {
-                    self.screen.taps(&on_screen(base, part)).await?;
-                }
-                // The first heroes already fight while the others are placed.
-                let frame = self.screen.device.frame().await?;
-                self.abilities(&mut bar, &mut heroes, limit, &frame).await?;
-            }
-            self.screen.pause(0.6, 1.8).await;
-        }
-        // Some may not have landed. They get another try at the first places.
-        // Not heroes, a tap on one that's fighting uses its ability.
-        bar.again(&mut self.screen).await?;
-        for slot in bar.slots.clone() {
-            if slot.kind != Kind::Troop {
-                continue;
-            }
-            let count = slot.count.unwrap_or(5) as usize;
-            self.screen.log(format!("Placing {count} that are left"));
-            if !bar.pick(&mut self.screen, &slot).await? {
-                continue;
-            }
-            let places: Vec<_> = waves[0].iter().copied().cycle().take(count).collect();
-            self.screen.taps(&on_screen(base, &places)).await?;
-        }
-        let support = Support {
-            since: Instant::now(),
-            bar,
-            track: before.map(|before| Track::new(before, waves.iter().flatten().copied())),
-            busy: Vec::new(),
-            order: order.into(),
-            next: FIRST_SPELL,
-            spells,
-            heroes,
-            limit,
-            goal: rule.goal,
-        };
-        self.see_through(start, &rule.end, offered, base, support)
-            .await
-            .map(Some)
-    }
-
-    /// Follows the battle and ends it if the rule says so, until the result.
-    async fn see_through(
-        &mut self,
-        start: Instant,
-        end: &End,
-        offered: Loot,
-        base: &Base,
-        mut support: Support,
-    ) -> Result<Attack, Error> {
-        let (mut watch, mut left, mut damage) = (Watch::default(), offered, 0);
-        // When it was last told to end.
-        let mut ended: Option<Instant> = None;
-        while start.elapsed() < BATTLE {
-            let look = self.screen.look().await?;
-            let gray = gray(&look.frame);
-            let lettering = &self.screen.known.lettering;
-            match look.view {
-                View::Result | View::Home => {
-                    let seconds = start.elapsed().as_secs() as u32;
-                    // If the result can't be read, it's what was seen last.
-                    let taken = |before: u32, after: u32| before.saturating_sub(after);
-                    let mut outcome = Outcome {
-                        damage,
-                        loot: Loot {
-                            gold: taken(offered.gold, left.gold),
-                            elixir: taken(offered.elixir, left.elixir),
-                            dark_elixir: offered
-                                .dark_elixir
-                                .map(|dark| taken(dark, left.dark_elixir.unwrap_or(0))),
-                        },
-                    };
-                    if look.view == View::Result {
-                        let seen = outcome.loot;
-                        outcome = self.outcome().await?.unwrap_or(outcome);
-                        // A digit that can't be read makes it too small.
-                        let loot = &mut outcome.loot;
-                        loot.gold = loot.gold.max(seen.gold);
-                        loot.elixir = loot.elixir.max(seen.elixir);
-                        loot.dark_elixir = loot.dark_elixir.max(seen.dark_elixir);
-                    }
-                    let Outcome { damage, loot } = outcome;
-                    self.screen.log(format!(
-                        "Got {} gold and {} elixir, {damage}% in {seconds} s",
-                        loot.gold, loot.elixir
-                    ));
-                    self.screen.pause(0.5, 2.0).await;
-                    return Ok(Attack {
-                        village: Village::Home,
-                        offered: Some(offered),
-                        gained: loot,
-                        damage,
-                        seconds,
-                    });
-                }
-                View::Battle => {
-                    let (now, done) = (lettering.loot(&gray), lettering.damage(&gray));
-                    left = now.unwrap_or(left);
-                    damage = done.unwrap_or(damage);
-                    if ended.is_none() {
-                        self.help(&mut support, base, &look.frame).await?;
-                    }
-                    let why = watch.over(end, start.elapsed(), now, done);
-                    let waited = ended.is_none_or(|at| at.elapsed() > Duration::from_secs(8));
-                    if let Some(why) = why.filter(|_| waited) {
-                        self.screen.log(format!("Ending the battle, {why}"));
-                        self.end(&look).await?;
-                        ended = Some(Instant::now());
-                    }
-                }
-                _ => {}
-            }
-            tokio::time::sleep(Duration::from_millis(500)).await;
-        }
-        Err(Error::Odd("a battle that doesn't end".into()))
-    }
-
-    /// Lets heroes use their ability whose health is below `limit` in percent.
-    /// Forgets those that used it.
-    async fn abilities(
-        &mut self,
-        bar: &mut Bar,
-        heroes: &mut Vec<Slot>,
-        limit: Option<u32>,
-        frame: &Frame,
-    ) -> Result<(), Error> {
-        let Some(limit) = limit else { return Ok(()) };
-        heroes.retain(|hero| bar.health(frame, hero).is_none_or(|health| health.ready));
-        for hero in heroes.iter() {
-            let Some(health) = bar.health(frame, hero) else {
-                continue;
-            };
-            let left = (health.left * 100.0).round() as u32;
-            if left < limit {
-                let name = hero.name.as_deref().unwrap_or("A hero");
-                self.screen
-                    .log(format!("{name} uses the ability at {left}% health"));
-                bar.use_ability(&mut self.screen, hero).await?;
-            }
-        }
-        Ok(())
-    }
-
-    /// Casts the next spell or uses the abilities, if it's time.
-    async fn help(
-        &mut self,
-        support: &mut Support,
-        base: &Base,
-        frame: &Frame,
-    ) -> Result<(), Error> {
-        let now = support.since.elapsed();
-        self.abilities(&mut support.bar, &mut support.heroes, support.limit, frame)
-            .await?;
-        let (Some(track), Some(spell)) = (&mut support.track, support.order.front()) else {
-            return Ok(());
-        };
-        let spell = &support.spells[*spell];
-        let name = spell.name.as_deref().unwrap_or("");
-        let frames = self.frames(3).await?;
-        // Also between spells, so units don't get lost.
-        let scene = track.look(&frames, base, support.since.elapsed());
-        if now < support.next {
-            return Ok(());
-        }
-        support.busy.retain(|(_, until)| now < *until);
-        let busy: Vec<(f64, f64)> = support.busy.iter().map(|(place, _)| *place).collect();
-        let place = support::place(name, support.goal, &scene.groups, &scene.standing, &busy);
-        let Some(place) = place else {
-            // Another one may have a good place now.
-            support.order.rotate_left(1);
-            return Ok(());
-        };
-        self.screen.log(format!("Casting {name}"));
-        if support.bar.pick(&mut self.screen, spell).await? {
-            self.screen.taps(&on_screen(base, &[place])).await?;
-        }
-        if support::helps(name) {
-            support.busy.push((place, now + HELPS));
-        }
-        support.order.pop_front();
-        support.next = now + EACH_SPELL;
-        Ok(())
-    }
-
-    /// Some pictures, far enough apart to see what moves.
-    async fn frames(&mut self, count: usize) -> Result<Vec<Frame>, Error> {
-        let mut out = Vec::new();
-        while out.len() < count {
-            let start = Instant::now();
-            out.push(self.screen.device.frame().await?);
-            tokio::time::sleep(APART.saturating_sub(start.elapsed())).await;
-        }
-        Ok(out)
-    }
-
-    /// The result, once its numbers stopped counting up.
-    async fn outcome(&mut self) -> Result<Option<Outcome>, Error> {
-        let (start, mut last) = (Instant::now(), None);
-        while start.elapsed() < Duration::from_secs(8) {
-            let frame = self.screen.device.frame().await?;
-            let now = self.screen.known.lettering.outcome(&gray(&frame));
-            if now.is_some() && now == last {
-                return Ok(now);
-            }
-            last = now;
-            tokio::time::sleep(Duration::from_millis(500)).await;
-        }
-        Ok(None)
-    }
-
-    /// Leaves a running battle, which the game wants to have confirmed.
-    async fn end(&mut self, look: &Look) -> Result<(), Error> {
-        if !self.screen.press(look, Word::EndBattle).await? {
-            self.screen.press(look, Word::Surrender).await?;
-        }
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(4) {
-            self.screen.pause(0.4, 0.8).await;
-            let look = self.screen.look().await?;
-            if look.view == View::Result || self.screen.press(&look, Word::Okay).await? {
-                break;
-            }
-        }
-        Ok(())
-    }
-}
-
-fn on_screen(base: &Base, places: &[(f64, f64)]) -> Vec<(f64, f64)> {
-    places
-        .iter()
-        .map(|(a, b)| base.grid.screen(*a, *b))
-        .collect()
-}
-
-/// How many of each troop go with a wave of `now` places when `all` are still
-/// to come. Takes them from `left`.
-fn share(left: &mut [usize], now: usize, all: usize) -> Vec<usize> {
-    let mut rest = now;
-    let last = left.len() - 1;
-    let mut out = Vec::new();
-    for (i, have) in left.iter_mut().enumerate() {
-        let part = (*have * now + all / 2) / all.max(1);
-        let count = if i == last { rest } else { part }.min(*have).min(rest);
-        *have -= count;
-        rest -= count;
-        out.push(count);
-    }
-    // Rounding can leave a few places. Whoever is left takes them.
-    for (have, count) in left.iter_mut().zip(&mut out) {
-        let more = rest.min(*have);
-        *have -= more;
-        *count += more;
-        rest -= more;
-    }
-    out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn waves_share_all_troops() {
-        for first in 0..=41 {
-            let mut left = vec![10, 6, 10, 15];
-            let one = share(&mut left, first, 41);
-            let two = share(&mut left, 41 - first, 41 - first);
-            assert_eq!(one.iter().sum::<usize>(), first);
-            assert_eq!(two.iter().sum::<usize>(), 41 - first);
-            assert_eq!(left, [0; 4]);
-        }
-        // Halves are about even.
-        assert_eq!(share(&mut [10, 6, 10, 15], 20, 41), [5, 3, 5, 7]);
     }
 }

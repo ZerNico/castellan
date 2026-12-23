@@ -31,7 +31,7 @@ export function Builders({ upgrades, names, save, hall }: Props & { hall: string
       on={buildings.on}
       onChange={(on) => set({ buildings: { ...buildings, on } })}
     >
-      <Row label="Place new buildings, not walls">
+      <Row label="Place new buildings">
         <Switch
           checked={upgrades.new_buildings}
           onChange={(new_buildings) => set({ new_buildings })}
@@ -40,7 +40,7 @@ export function Builders({ upgrades, names, save, hall }: Props & { hall: string
       <Row label="Walls, when nothing else is left">
         <Switch checked={upgrades.walls} onChange={(walls) => set({ walls })} />
       </Row>
-      <Row label={hall}>
+      <Row label={`${hall}, with all the walls it needs`}>
         <Switch checked={upgrades.town_hall} onChange={(town_hall) => set({ town_hall })} />
       </Row>
       <Names choice={buildings} names={names} onChange={(next) => set({ buildings: next })} />

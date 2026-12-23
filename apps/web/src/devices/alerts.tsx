@@ -12,7 +12,7 @@ import {
 import { message } from "../settings";
 import { Button, buttonClass } from "../ui/button";
 import { Card } from "../ui/card";
-import { Choice, Row, Switch, TimeField } from "../ui/controls";
+import { Choice, Row, Switch, TimeField, field } from "../ui/controls";
 
 const KINDS: Record<Kind, { name: string; fields: { key: string; label: string }[] }> = {
   discord: { name: "Discord", fields: [{ key: "webhook", label: "Webhook URL" }] },
@@ -102,7 +102,7 @@ function TargetForm({ onSaved }: { onSaved: (shown: Shown) => void }) {
           autoComplete="off"
           spellCheck={false}
           required
-          className="h-9 rounded-lg border border-line bg-white px-2.5 text-base sm:text-sm"
+          className={field}
         />
       ))}
       <button

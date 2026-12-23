@@ -157,6 +157,21 @@ impl Bar {
         Ok(false)
     }
 
+    /// How many of a unit are left now. `None` if its card isn't whole in view.
+    pub async fn count(&mut self, screen: &mut Screen, slot: &Slot) -> Result<Option<u32>, Error> {
+        self.follow(screen).await?;
+        let left = slot.left - self.pushed;
+        let card = (cards::WIDTH * screen.unit()) as i32;
+        if left < 0 || left + card > self.frame.width as i32 {
+            return Ok(None);
+        }
+        let near = (0.3 * cards::PITCH * screen.unit()) as i32;
+        let cards = cards::read(&self.frame, &screen.known.lettering);
+        let own = cards.iter().find(|c| (c.left as i32 - left).abs() < near);
+        // Cards that are used up are grey, and not among them.
+        Ok(own.map_or(Some(0), |card| card.count))
+    }
+
     /// Looks how far the bar moved since the last frame, in pixels.
     async fn follow(&mut self, screen: &mut Screen) -> Result<i32, Error> {
         let frame = screen.device.frame().await?;
@@ -186,8 +201,10 @@ impl Bar {
         screen.pull(from, to).await?;
         // The touch arrives a little later, and the bar can roll on, or spring
         // back from its end. Every frame is compared with the one before.
-        let (start, mut all) = (Instant::now(), 0);
-        while start.elapsed() < Duration::from_secs(5) {
+        // A busy computer only gets a few pictures a second.
+        let (start, mut all, mut looks) = (Instant::now(), 0, 0);
+        while start.elapsed() < Duration::from_secs(5) || looks < 15 {
+            looks += 1;
             let frame = screen.device.frame().await?;
             let pushed = cards::pushed(&self.frame, &frame);
             self.frame = frame;

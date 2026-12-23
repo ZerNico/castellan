@@ -41,6 +41,10 @@ const FREE: f64 = 618.0;
 /// color can be seen on all sides, and from the other one's.
 const SIDE: f64 = 7.1;
 const APART: f64 = 31.6;
+/// How much larger they get from one zoom to the next one that's tried, and how
+/// many are, up to about four times.
+const ZOOM: f64 = 1.06;
+const ZOOMS: i32 = 24;
 /// The confirmation's title: its line and size, and the price's middle, line
 /// and size. The window is in the screen's middle, distances are from there.
 const TITLE: (f64, f64) = (52.9, 21.2);
@@ -150,11 +154,23 @@ pub fn read(frame: &Frame, lettering: &Lettering, names: &[String]) -> Vec<Offer
             size: TEXT,
             from_right: true,
         };
-        let Some(price) = lettering.number(&gray, field) else {
-            continue;
-        };
+        // Walls that come with a Town Hall cost nothing, and have no picture there.
+        let end = w - PRICE * unit;
+        let word = lettering.draw(
+            "FREE",
+            end - width(lettering, "FREE") * TEXT * unit,
+            line,
+            TEXT * unit,
+            unit,
+        );
+        let free = word.best(&gray, (-3, -2), (3, 2)).0 > FIT;
         let middle = (line - 0.36 * TEXT * unit) as usize;
-        let Some(resource) = resource(pixel(frame, (w - RESOURCE * unit) as usize, middle)) else {
+        let paid = resource(pixel(frame, (w - RESOURCE * unit) as usize, middle));
+        let (price, resource) = if free {
+            (0, Resource::Gold)
+        } else if let (Some(price), Some(resource)) = (lettering.number(&gray, field), paid) {
+            (price, resource)
+        } else {
             continue;
         };
         // The digits are white or red.
@@ -170,7 +186,7 @@ pub fn read(frame: &Frame, lettering: &Lettering, names: &[String]) -> Vec<Offer
             price,
             resource,
             new,
-            affordable: white as f64 > 10.0 * unit * unit,
+            affordable: free || white as f64 > 10.0 * unit * unit,
             at: (w - MIDDLE * unit, top + ROW / 2.0 * unit),
         });
     }
@@ -300,8 +316,20 @@ pub fn button(frame: &Frame, lettering: &Lettering, offer: &Offer) -> Option<(f6
 /// Where to tap to place a new building, or to give up on it. The game looks
 /// for a free place itself. `None` if there's no new building, or no place.
 pub fn place(frame: &Frame) -> Option<((f64, f64), (f64, f64))> {
-    let unit = frame.height as f64 / UNITS;
-    let (side, apart) = ((SIDE * unit) as usize, (APART * unit) as usize);
+    // The buttons grow with the zoom.
+    let zooms = (0..ZOOMS).map(|i| ZOOM.powi(i));
+    let found = zooms.filter_map(|zoom| place_at(frame, zoom));
+    let (_, place) = found.max_by(|a, b| a.0.total_cmp(&b.0))?;
+    Some(place)
+}
+
+type Buttons = ((f64, f64), (f64, f64));
+
+/// The same for one zoom, and how much of the buttons fits.
+fn place_at(frame: &Frame, zoom: f64) -> Option<(f64, Buttons)> {
+    let scale = frame.height as f64 / UNITS * zoom;
+    let (side, apart) = (SIDE * scale, APART * scale);
+    let (side, apart) = (side.round() as usize, apart.round() as usize);
     let around = |x: usize, y: usize, is: fn([i32; 3]) -> bool| {
         let near = side * 3 / 4;
         [y - near, y, y + near]
@@ -324,7 +352,8 @@ pub fn place(frame: &Frame) -> Option<((f64, f64), (f64, f64))> {
     // A few places around the middle all match.
     let n = found.len() as f64;
     let (x, y) = found.iter().fold((0.0, 0.0), |a, b| (a.0 + b.0, a.1 + b.1));
-    (n > 0.0).then(|| ((x / n + apart as f64, y / n), (x / n, y / n)))
+    let place = ((x / n + apart as f64, y / n), (x / n, y / n));
+    (n > 0.0).then_some((n / (scale * scale), place))
 }
 
 /// The game's way to write numbers.

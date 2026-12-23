@@ -3,14 +3,24 @@ use std::time::Duration;
 
 use coc_game::Frame;
 use humantouch::Gesture;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 use crate::{Dialog, Error, Result, Server, Turn};
 
 pub(crate) const FOLDER: &str = "/data/local/tmp";
+/// Where the touch daemon listens.
+pub(crate) const DAEMON: &str = "localabstract:touchd";
+/// How long it may take to answer after a gesture.
+const ANSWERS: Duration = Duration::from_secs(5);
 /// Android's number for the Back key.
 const BACK: u32 = 4;
+const WAKE_UP: u32 = 224;
+/// A key that does nothing. It still counts as someone using the device, which waking up
+/// doesn't.
+const NOTHING: u32 = 0;
+/// The longest time between two of those.
+const AWAKE: Duration = Duration::from_secs(60);
 
 /// One Android device or emulator.
 #[derive(Clone, Debug)]
@@ -56,6 +66,47 @@ impl Device {
     pub async fn back(&self) -> Result<()> {
         self.run(&format!("input keyevent {BACK}")).await?;
         Ok(())
+    }
+
+    /// Turns the screen on if it's off, and past a lock screen without a code. `false`
+    /// if it's still locked: only the user can enter a code.
+    pub async fn wake(&self) -> Result<bool> {
+        if !self.is_locked().await? {
+            return Ok(true);
+        }
+        self.run(&format!("input keyevent {WAKE_UP}; wm dismiss-keyguard"))
+            .await?;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        Ok(!self.is_locked().await?)
+    }
+
+    /// Keeps the screen on until this is dropped. The user's settings stay as they are.
+    pub async fn stay_awake(&self) -> Result<Awake> {
+        let timeout = self
+            .text("settings get system screen_off_timeout")
+            .await?
+            .parse();
+        let timeout = Duration::from_millis(timeout.unwrap_or(30_000));
+        let every = (timeout / 3).clamp(Duration::from_secs(4), AWAKE);
+        let device = self.clone();
+        Ok(Awake(tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(every).await;
+                // Losing the device shows elsewhere.
+                let _ = device.run(&format!("input keyevent {NOTHING}")).await;
+            }
+        })))
+    }
+
+    /// Whether the screen is off or locked.
+    async fn is_locked(&self) -> Result<bool> {
+        let says = "dumpsys power | grep -c mWakefulness=Awake; \
+                    dumpsys window | grep -cE '(mDreamingLockscreen|isKeyguardShowing)=true'";
+        let said = self.text(says).await?;
+        let mut counts = said.split_whitespace();
+        let mut some = || counts.next().is_some_and(|count| count != "0");
+        let (awake, locked) = (some(), some());
+        Ok(!awake || locked)
     }
 
     /// Whether an app is running.
@@ -127,43 +178,37 @@ impl Device {
             .ok_or_else(|| Error::Odd("no orientation".into()))
     }
 
-    /// Makes sure the touch daemon runs, and says whether it had to be started.
-    /// Then the open app may have to start again to notice the touchscreen.
+    /// Makes sure the touch daemon runs, and says whether it created a touchscreen.
+    /// Then the open app has to start again to notice it.
     pub async fn prepare_touch(&self, daemon: &[u8]) -> Result<bool> {
-        if !self.text("pidof touchd").await?.is_empty() {
+        if self.stream(DAEMON).await.is_ok() {
             return Ok(false);
         }
-        self.server
-            .push(&self.serial, daemon, &format!("{FOLDER}/touchd"))
-            .await?;
         // The shell may create touchscreens on phones. Elsewhere it takes root.
         let may = self.text("test -w /dev/uinput && echo yes").await? == "yes";
         let root = if may { "" } else { "su 0 " };
+        // One of another version doesn't answer, and can't be replaced while it runs.
+        self.run(&format!("{root}pkill touchd")).await?;
+        self.server
+            .push(&self.serial, daemon, &format!("{FOLDER}/touchd"))
+            .await?;
         let (w, h) = self.panel;
+        // Android ends what a command started together with it, so it gets a session
+        // of its own, and a moment to do so.
         self.run(&format!(
-            "{root}sh -c 'nohup {FOLDER}/touchd {w} {h} --fifo {FOLDER}/touch.fifo \
-             > {FOLDER}/touchd.log 2>&1 &'"
+            "{root}sh -c 'setsid nohup {FOLDER}/touchd {w} {h} --listen touchd \
+             < /dev/null > {FOLDER}/touchd.log 2>&1 & sleep 0.5'"
         ))
         .await?;
-        for _ in 0..20 {
-            tokio::time::sleep(Duration::from_millis(200)).await;
-            let said = self.text(&format!("{root}cat {FOLDER}/touchd.log")).await?;
-            if said.contains("touchd ready") {
-                return Ok(true);
-            } else if !said.is_empty() {
-                return Err(Error::Odd(said));
+        for _ in 0..50 {
+            if self.stream(DAEMON).await.is_ok() {
+                let said = self.text(&format!("{root}cat {FOLDER}/touchd.log")).await?;
+                return Ok(said.contains("created"));
             }
+            tokio::time::sleep(Duration::from_millis(200)).await;
         }
-        Err(Error::Odd(
-            "nothing, so the touch daemon didn't start".into(),
-        ))
-    }
-
-    /// What a command needs in front to reach the touch daemon.
-    pub(crate) async fn touch_root(&self) -> Result<&'static str> {
-        let owner = format!("stat -c %U {FOLDER}/touch.fifo");
-        let root = self.text(&owner).await? == "root";
-        Ok(if root { "su 0 " } else { "" })
+        let said = self.text(&format!("{root}cat {FOLDER}/touchd.log")).await?;
+        Err(Error::Odd(format!("no touch daemon: {said}")))
     }
 
     pub(crate) async fn stream(&self, service: &str) -> Result<TcpStream> {
@@ -177,18 +222,25 @@ impl Device {
     /// Plays a gesture and waits until it's over. After an error nobody knows
     /// how much of it arrived, so look at the screen before the next one.
     pub async fn play(&self, gesture: &Gesture) -> Result<()> {
-        let turn = self.turn().await?;
-        let lines = lines(gesture, turn, self.panel);
-        let root = self.touch_root().await?;
-        // `head` ends the command, because an adb stream can't be half closed.
-        let command = format!(
-            "exec:{root}sh -c 'head -c {} > {FOLDER}/touch.fifo'",
-            lines.len()
-        );
-        let mut stream = self.stream(&command).await?;
+        let lines = lines(gesture, self.turn().await?, self.panel);
+        let mut stream = self.stream(DAEMON).await?;
         stream.write_all(lines.as_bytes()).await?;
-        tokio::time::sleep(Duration::from_secs_f64(gesture.duration())).await;
-        Ok(())
+        let mut said = [0; 2];
+        let limit = Duration::from_secs_f64(gesture.duration()) + ANSWERS;
+        match tokio::time::timeout(limit, stream.read_exact(&mut said)).await {
+            Ok(Ok(_)) if said == *b"ok" => Ok(()),
+            Ok(Err(e)) => Err(e.into()),
+            _ => Err(Error::Odd("the touch daemon doesn't answer".into())),
+        }
+    }
+}
+
+/// See `Device::stay_awake`.
+pub struct Awake(tokio::task::JoinHandle<()>);
+
+impl Drop for Awake {
+    fn drop(&mut self) {
+        self.0.abort();
     }
 }
 

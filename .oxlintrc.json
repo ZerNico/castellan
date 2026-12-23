@@ -19,5 +19,5 @@
     "typescript/switch-exhaustiveness-check": "error",
     "typescript/consistent-return": "off"
   },
-  "ignorePatterns": ["apps/web/src/generated/**"]
+  "ignorePatterns": ["apps/web/src/generated/**", "crates/**"]
 }

@@ -73,6 +73,10 @@ export type Builder = {
     every: number;
     on: boolean;
     /**
+     * The id of the script that plays them. `None` is the bot itself.
+     */
+    script: string | null;
+    /**
      * Its own upgrades. The Town Hall is the Builder Hall there.
      */
     upgrades: Upgrades;
@@ -97,8 +101,8 @@ export type Checked = {
 
 export type Choice = {
     /**
-     * Go first, in this order. The rest follows as the game lists it, which
-     * starts with what it suggests.
+     * Go first, in this order. Then come new buildings, and the rest as the game
+     * lists it, which starts with what it suggests.
      */
     first: Array<string>;
     /**
@@ -129,6 +133,13 @@ export type Choices = {
 };
 
 export type Collect = {
+    /**
+     * What the shop gives away for free.
+     */
+    gifts: boolean;
+    /**
+     * From mines, collectors, drills and the loot cart.
+     */
     on: boolean;
 };
 
@@ -197,6 +208,8 @@ export type Event = {
     attack: Attack;
     type: 'attack';
 } | {
+    type: 'settings';
+} | {
     type: 'reload';
 };
 
@@ -216,6 +229,10 @@ export type Farming = {
      */
     first: Array<string>;
     on: boolean;
+    /**
+     * Whether to stop attacking while all storages are full.
+     */
+    pause_when_full: boolean;
     /**
      * Seconds to rest at home after an attack, at least and at most.
      */
@@ -263,6 +280,13 @@ export type Loot = {
     gold: number;
 };
 
+export type Mistake = {
+    /**
+     * `None` if the script can be read.
+     */
+    mistake: string | null;
+};
+
 export type Named = {
     config: Config;
     id: string;
@@ -272,6 +296,11 @@ export type Named = {
 export type NewConfig = {
     config: Config | null;
     name: string;
+};
+
+export type NewScript = {
+    name: string;
+    village: Village;
 };
 
 /**
@@ -347,6 +376,11 @@ export type Rule = {
     name: string;
     on: boolean;
     /**
+     * The id of the script that plays the attack. `None` is the bot itself, with
+     * what follows.
+     */
+    script: string | null;
+    /**
      * From how many sides troops come.
      */
     sides: number;
@@ -354,6 +388,27 @@ export type Rule = {
      * The highest Town Hall. One that can't be read doesn't fit.
      */
     town_hall: number | null;
+};
+
+export type Script = {
+    id: string;
+    name: string;
+    /**
+     * In TypeScript.
+     */
+    text: string;
+    /**
+     * Where it plays.
+     */
+    village: Village;
+};
+
+export type ScriptText = {
+    name: string;
+    /**
+     * In TypeScript.
+     */
+    text: string;
 };
 
 export type Session = 'out' | 'in';
@@ -369,6 +424,10 @@ export type Settings = {
     devices: {
         [key: string]: Setup;
     };
+    /**
+     * Attack scripts, for all configs.
+     */
+    scripts: Array<Script>;
 };
 
 /**
@@ -376,8 +435,8 @@ export type Settings = {
  */
 export type Setup = {
     /**
-     * Those signed in on the device. If none is on, the bot plays the village
-     * that's open.
+     * Those signed in on the device. Without any the bot plays the village that's
+     * open. If there are some and none is on, it refuses to play.
      */
     accounts: Array<Account>;
     /**
@@ -427,6 +486,10 @@ export type Target = {
     url: string;
 };
 
+export type Text = {
+    text: string;
+};
+
 /**
  * A finger on the picture. Places are parts of its width and height.
  */
@@ -461,7 +524,7 @@ export type Upgrades = {
     buildings: Choice;
     /**
      * Whether buildings that aren't there yet are placed, too. The game picks
-     * the place. New walls are left to the player.
+     * the place. New walls only if the Town Hall may be upgraded, which needs them.
      */
     new_buildings: boolean;
     /**
@@ -479,7 +542,7 @@ export type Upgrades = {
 };
 
 /**
- * A player's two villages.
+ * Where a script fights. They're too different for the same script.
  */
 export type Village = 'home' | 'builder';
 
@@ -821,6 +884,96 @@ export type StopResponses = {
 };
 
 export type StopResponse = StopResponses[keyof StopResponses];
+
+export type AddScriptData = {
+    body: NewScript;
+    path?: never;
+    query?: never;
+    url: '/api/scripts';
+};
+
+export type AddScriptErrors = {
+    422: Problem;
+};
+
+export type AddScriptError = AddScriptErrors[keyof AddScriptErrors];
+
+export type AddScriptResponses = {
+    200: Script;
+};
+
+export type AddScriptResponse = AddScriptResponses[keyof AddScriptResponses];
+
+export type CheckScriptData = {
+    body: Text;
+    path?: never;
+    query?: never;
+    url: '/api/scripts/check';
+};
+
+export type CheckScriptResponses = {
+    200: Mistake;
+};
+
+export type CheckScriptResponse = CheckScriptResponses[keyof CheckScriptResponses];
+
+export type ScriptTypesData = {
+    body?: never;
+    path: {
+        village: Village;
+    };
+    query?: never;
+    url: '/api/scripts/types/{village}';
+};
+
+export type ScriptTypesResponses = {
+    200: Text;
+};
+
+export type ScriptTypesResponse = ScriptTypesResponses[keyof ScriptTypesResponses];
+
+export type RemoveScriptData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/scripts/{id}';
+};
+
+export type RemoveScriptErrors = {
+    422: Problem;
+};
+
+export type RemoveScriptError = RemoveScriptErrors[keyof RemoveScriptErrors];
+
+export type RemoveScriptResponses = {
+    200: Settings;
+};
+
+export type RemoveScriptResponse = RemoveScriptResponses[keyof RemoveScriptResponses];
+
+export type SaveScriptData = {
+    body: ScriptText;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/scripts/{id}';
+};
+
+export type SaveScriptErrors = {
+    404: Problem;
+    422: Problem;
+};
+
+export type SaveScriptError = SaveScriptErrors[keyof SaveScriptErrors];
+
+export type SaveScriptResponses = {
+    200: Settings;
+};
+
+export type SaveScriptResponse = SaveScriptResponses[keyof SaveScriptResponses];
 
 export type SessionData = {
     body?: never;

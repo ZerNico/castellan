@@ -8,6 +8,7 @@
 mod export;
 mod flat;
 mod index;
+pub mod playing;
 mod render;
 mod sc;
 mod store;

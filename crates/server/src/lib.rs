@@ -6,6 +6,7 @@
 pub mod alerts;
 pub mod api;
 mod auth;
+pub mod first;
 mod fleet;
 mod guard;
 pub mod history;
@@ -19,8 +20,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::{Router, middleware};
-use coc_bot::known::{self, Choices};
+use coc_bot::known::{self, Choices, Folders};
 use coc_device::Server as Adb;
+use tokio::sync::broadcast;
 
 use crate::alerts::Alerts;
 use crate::auth::Auth;
@@ -39,12 +41,11 @@ pub struct App {
     pub(crate) icons: HashMap<String, PathBuf>,
 }
 
-type Error = Box<dyn std::error::Error + Send + Sync>;
+pub type Error = Box<dyn std::error::Error + Send + Sync>;
 
 pub struct Config {
     pub adb: Adb,
-    /// What the bot needs to know.
-    pub data: PathBuf,
+    pub folders: Folders,
     /// Where the server saves.
     pub own: PathBuf,
     pub password: Option<String>,
@@ -52,19 +53,21 @@ pub struct Config {
 
 /// Has to be called inside of the runtime, because alerts follow the bots.
 pub fn router(config: Config) -> Result<Router, Error> {
-    let store = Arc::new(Store::open(config.own.clone())?);
+    let events = broadcast::Sender::new(256);
+    let store = Arc::new(Store::open(config.own.clone(), events.clone())?);
     let history = Arc::new(History::open(&config.own.join("attacks.jsonl"))?);
     let alerts = Arc::new(Alerts::open(config.own.join("alerts.json"))?);
-    let assets = config.data.join("assets");
+    let assets = config.folders.assets.clone();
     let app = Arc::new(App {
         auth: Auth::new(store.key()?, config.password),
         choices: known::choices(&assets)?,
         icons: known::icons(&assets)?,
         fleet: Arc::new(Fleet::new(
             config.adb,
-            config.data,
+            config.folders,
             store.clone(),
             history.clone(),
+            events,
         )),
         alerts,
         store,

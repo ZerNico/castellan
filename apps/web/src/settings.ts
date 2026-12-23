@@ -12,7 +12,9 @@ import {
 
 const { queryKey } = settingsOptions();
 const scope = { id: "settings" };
-const mutationKey = ["settings"];
+/** All changes to the settings have this key. */
+export const SAVING = ["settings"];
+const mutationKey = SAVING;
 
 /** What a device without an entry is like. */
 const NEW_SETUP: Setup = { name: null, config: null, accounts: [], minutes: 60 };

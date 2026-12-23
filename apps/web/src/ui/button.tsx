@@ -4,11 +4,11 @@ import { Button as Base } from "@ui-sdk/react/button";
 import type { ComponentProps } from "react";
 
 const variants = {
-  primary: "bg-accent text-white hover:bg-accent-deep",
+  primary: "bg-accent text-white hover:bg-accent/85",
   /** On the header. */
-  stop: "bg-card text-danger hover:bg-white",
+  stop: "bg-card text-danger hover:bg-field",
   plain: "border border-line bg-card hover:bg-page",
-  danger: "bg-danger text-white hover:bg-danger/85",
+  danger: "bg-danger text-field hover:bg-danger/85",
 };
 
 /** For parts that are buttons themselves. */
