@@ -34,7 +34,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let folders = Folders::within(&data);
     let report = Box::new(|event| match event {
         Event::Log(line) => println!("{line}"),
-        Event::Screen(_) => {}
+        Event::Screen(_) | Event::Units(_) => {}
         other => println!("{other:?}"),
     });
     let mut player = Player::open(Server::new(None), serial, &folders, report).await?;
