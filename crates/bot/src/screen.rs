@@ -91,7 +91,8 @@ impl Screen {
 
     /// Looks until two pictures in a row show the same view, because screens
     /// fade in and out. After a while the last one has to do. If the game shows
-    /// a message instead, like after losing its connection, that's the error.
+    /// a message instead, like after losing its connection, or isn't there any more,
+    /// that's the error.
     pub async fn look(&mut self) -> Result<Look, Error> {
         let look = self.steady().await?;
         if look.view != View::Unknown {
@@ -102,9 +103,16 @@ impl Screen {
         let (since, asked) = self.unknown.unwrap_or((now, now));
         let ask = since.elapsed() > UNKNOWN && (asked == since || asked.elapsed() > UNKNOWN);
         self.unknown = Some((since, if ask { now } else { asked }));
-        if ask && let Some(dialog) = self.device.dialog(GAME).await? {
-            self.unknown = None;
-            return Err(Error::Told(dialog));
+        if ask {
+            // Android ends it when memory runs out, like after hours of playing.
+            if !self.device.is_running(GAME).await? {
+                self.unknown = None;
+                return Err(Error::Odd("The game closed by itself".into()));
+            }
+            if let Some(dialog) = self.device.dialog(GAME).await? {
+                self.unknown = None;
+                return Err(Error::Told(dialog));
+            }
         }
         Ok(look)
     }

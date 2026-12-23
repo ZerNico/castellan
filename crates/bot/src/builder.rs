@@ -20,6 +20,8 @@ use crate::view::View;
 const BATTLE: Duration = Duration::from_secs(8 * 60);
 /// Time between two uses of the hero's ability. It charges for 14 s once it's over.
 const ABILITY: Duration = Duration::from_secs(19);
+/// How often to look at a base that can't be read yet.
+const FADES: usize = 5;
 /// Places to put units if the base can't be read, from the screen's middle in
 /// parts of its height. They have to be outside of the red line, but still on
 /// the map.
@@ -331,13 +333,19 @@ impl Screen {
 
     /// Where to put the units on the base in view, the best place last.
     async fn landing(&mut self) -> Result<Vec<Landing>, Error> {
-        // It fades in.
-        self.pause(1.2, 2.0).await;
-        let frame = self.device.frame().await?;
         let size = (self.width(), self.height());
-        let found = self.known.find_in_builder_base(&frame, LEAST, SIDE);
-        let (found, kinds) = found.map_err(|e| Error::Odd(format!("no detector: {e}")))?;
-        let mut spots = landing::spots(&found, kinds, size);
+        let mut spots = Vec::new();
+        // It fades in.
+        for _ in 0..FADES {
+            self.pause(0.8, 1.4).await;
+            let frame = self.device.frame().await?;
+            let found = self.known.find_in_builder_base(&frame, LEAST, SIDE);
+            let (found, kinds) = found.map_err(|e| Error::Odd(format!("no detector: {e}")))?;
+            spots = landing::spots(&found, kinds, size);
+            if !spots.is_empty() {
+                break;
+            }
+        }
         let (w, h) = (self.width(), self.height());
         if spots.is_empty() {
             self.log("Can't read this base");
