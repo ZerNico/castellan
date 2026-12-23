@@ -18,6 +18,10 @@ const AWAY: [f64; 3] = [2.5, 4.0, 5.5];
 const FAN: f64 = 0.3;
 /// How many directions are worth a try.
 const TRIES: usize = 4;
+/// Between the names and the cards, in parts of the screen's height.
+const FREE: (f64, f64) = (0.1, 0.76);
+/// How far the buttons that boost the army reach from the left, in the same.
+const POTIONS: f64 = 0.87;
 /// Defenses this many tiles away don't matter.
 const RANGE: f64 = 10.0;
 
@@ -36,12 +40,7 @@ pub type Landing = Vec<(f64, f64)>;
 
 /// Where to land, the best place first. Empty if there's no base to see.
 pub fn spots(found: &[Found], kinds: &[Kind], screen: (f64, f64)) -> Vec<Landing> {
-    let seen: Vec<(&Kind, [f64; 4])> = found
-        .iter()
-        .filter(|f| f.score > SURE)
-        .filter_map(|f| Some((kinds.get(f.class)?, f.area.map(f64::from))))
-        .filter(|(kind, _)| kind.name.starts_with("BB "))
-        .collect();
+    let seen = seen(found, kinds);
     if seen.len() < FEWEST {
         return Vec::new();
     }
@@ -95,6 +94,33 @@ pub fn spots(found: &[Found], kinds: &[Kind], screen: (f64, f64)) -> Vec<Landing
         .collect()
 }
 
+fn seen<'a>(found: &[Found], kinds: &'a [Kind]) -> Vec<(&'a Kind, [f64; 4])> {
+    found
+        .iter()
+        .filter(|f| f.score > SURE)
+        .filter_map(|f| Some((kinds.get(f.class)?, f.area.map(f64::from))))
+        .filter(|(kind, _)| kind.name.starts_with("BB "))
+        .collect()
+}
+
+/// How far a base is from the middle of the part of the screen that's free, to the right
+/// and down, in parts of its height. `None` if there's no base to see.
+pub fn off(found: &[Found], kinds: &[Kind], (w, h): (f64, f64)) -> Option<(f64, f64)> {
+    let seen = seen(found, kinds);
+    if seen.len() < FEWEST {
+        return None;
+    }
+    let edge = |i: usize, far: fn(f64, f64) -> f64| {
+        seen.iter()
+            .map(|(_, area)| area[i])
+            .reduce(far)
+            .unwrap_or(0.0)
+    };
+    let x = f64::midpoint(edge(0, f64::min), edge(2, f64::max));
+    let y = f64::midpoint(edge(1, f64::min), edge(3, f64::max));
+    Some(((x - w / 2.0) / h, y / h - f64::midpoint(FREE.0, FREE.1)))
+}
+
 /// The first place in a direction that's `away` from every building further in.
 fn outside(places: &[Place], from: (f64, f64), way: (f64, f64), away: f64) -> (f64, f64) {
     let at = |far: f64| (from.0 + way.0 * far, from.1 + way.1 * far);
@@ -125,12 +151,13 @@ fn danger(name: &str) -> f64 {
     }
 }
 
-/// Whether a tap lands on the map: not on the cards, the names or the button
-/// and the damage above the cards.
+/// Whether a tap lands on the map: not on the cards, the names or the buttons and
+/// the damage above the cards. Two of those use up potions.
 fn reachable((x, y): (f64, f64), (w, h): (f64, f64)) -> bool {
     let side = x.min(w - x);
-    let low = if side < 0.3 * h { 0.6 } else { 0.76 };
-    let high = if side < 0.4 * h { 0.14 } else { 0.1 };
+    let buttons = side < 0.3 * h || x < POTIONS * h;
+    let low = if buttons { 0.62 } else { FREE.1 };
+    let high = if side < 0.4 * h { 0.14 } else { FREE.0 };
     side > 0.04 * h && y > high * h && y < low * h
 }
 

@@ -75,7 +75,9 @@ They look different in every season, so the bot doesn't look for trees and stone
 
 ## Builder Base
 
-The boat's bubble is found by its colors, and dragging the map leads from one of its two villages into the other. A battle has one opponent and no loot to choose by. Every card is a whole camp, placed with one tap, and its rim tells whether it's ready, fighting or gone. So the bot places units at the map's side, and if the card stays blue it tries another place. The hero's ability charges again, so it's used every few seconds.
+The boat's bubble is found by its colors, and dragging the map leads from one of its two villages into the other. A battle has one opponent and no loot to choose by. Every card is a whole camp, placed with one tap, and its rim tells whether it's ready, fighting or gone. The bot zooms out, moves the base to the middle so every side can be used, and lands where the fewest defenses reach, with the hero in front. If a card stays blue it tries another place.
+
+A tap on a fighting card uses the ability. The game's tables say what each one does: some work once, some again after a while, and some change how the troop fights, which is left to scripts. The bot uses those that work once when the troop is hurt or after a while, because survivors would waste them. A hero's ability gets stronger with up to three charges, which are on its card, so it waits for all three unless the hero is about to die.
 
 The units all start in one spot. The detector finds the opponent's buildings, and `landing.rs` looks around the base for the place with the fewest defenses in range and a short way to the hall. If that's too close, it tries further out. A base it can't read is attacked from fixed places.
 

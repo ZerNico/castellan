@@ -3,6 +3,7 @@
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
+use coc_game::Frame;
 use coc_vision::builder::{self, Card, Outcome, State};
 use coc_vision::upgrades::List;
 use coc_vision::{Loot, Resource, Word};
@@ -10,6 +11,7 @@ use humantouch::Point;
 
 use crate::config::Builder;
 use crate::farm::{LEAST, SIDE};
+use crate::known::Ability;
 use crate::landing::{self, Landing};
 use crate::record;
 use crate::report::{Attack, Doing, Event, Village};
@@ -19,8 +21,22 @@ use crate::view::View;
 /// Both villages of a battle take six minutes at most, with the time to look
 /// at them.
 const BATTLE: Duration = Duration::from_secs(8 * 60);
-/// Time between two uses of the hero's ability. It charges for 14 s once it's over.
-const ABILITY: Duration = Duration::from_secs(19);
+/// How many charges make a hero's ability strongest, and below which health it's used
+/// with less.
+const CHARGED: usize = 3;
+const DYING: f64 = 0.3;
+/// An ability that works once is used below this health, or after this long.
+const HURT: f64 = 0.5;
+const LATE: Duration = Duration::from_secs(15);
+/// How long an opponent may take to be found.
+const LOADS: Duration = Duration::from_secs(25);
+/// How many looks in a row have to show new units before looking for a place for them.
+const LASTS: usize = 4;
+/// How long troops walk before they fight, and between two taps on the same card.
+const WALKS: Duration = Duration::from_secs(4);
+/// A base this far from the middle of the free part of the screen is moved there, in
+/// parts of its height.
+const OFF: f64 = 0.04;
 /// How often to look at a base that can't be read yet.
 const FADES: usize = 5;
 /// Places to put units if the base can't be read, from the screen's middle in
@@ -29,6 +45,15 @@ const FADES: usize = 5;
 const PLACES: [f64; 5] = [0.56, 0.48, 0.64, 0.72, 0.4];
 /// How far down that is.
 const DOWN: f64 = 0.52;
+
+/// What's on a card since it was placed.
+#[derive(Clone, Copy)]
+struct Camp {
+    /// Its card's middle. Cards can't always be counted, the hero's flashes at times.
+    at: f64,
+    placed: Instant,
+    used: Option<Instant>,
+}
 
 impl Screen {
     /// One visit, from home to home. Does nothing if there's no boat.
@@ -260,9 +285,14 @@ impl Screen {
         let (mut fought, mut told) = (false, false);
         // Where to land in this village, the best place last.
         let mut spots: Vec<Landing> = Vec::new();
-        let mut ability = Instant::now();
+        let mut camps: Vec<Camp> = Vec::new();
+        let mut lasts = 0;
+        let mut known = Instant::now();
         while start.elapsed() < BATTLE {
             let look = self.look().await?;
+            if look.view != View::Unknown || !builder::cards(&look.frame).is_empty() {
+                known = Instant::now();
+            }
             match look.view {
                 View::BuilderHome if fought => return Ok(()),
                 View::BuilderHome => self.go(&look, Word::Battle).await?,
@@ -300,7 +330,11 @@ impl Screen {
                 View::Battle | View::Unknown => {
                     let cards = builder::cards(&look.frame);
                     if cards.is_empty() {
-                        // Loading.
+                        // Loading, but not forever.
+                        if known.elapsed() > LOADS {
+                            self.clear(&look).await?;
+                            known = Instant::now();
+                        }
                         tokio::time::sleep(Duration::from_millis(400)).await;
                         continue;
                     }
@@ -308,41 +342,100 @@ impl Screen {
                     if ready == 0 {
                         // The second village is another base.
                         spots.clear();
-                        let hero = cards.iter().find(|c| c.hero && c.state == State::Fighting);
-                        if let Some(hero) = hero.filter(|_| ability.elapsed() > ABILITY) {
-                            self.tap(hero.at.0, hero.at.1, 0.06, 0.06).await?;
-                            ability = Instant::now();
-                        }
-                        tokio::time::sleep(Duration::from_millis(600)).await;
+                        lasts = 0;
+                        self.use_abilities(&look.frame, &cards, &mut camps).await?;
+                        tokio::time::sleep(Duration::from_millis(300)).await;
                         continue;
                     }
                     if spots.is_empty() {
+                        lasts += 1;
+                        if lasts < LASTS && !camps.is_empty() {
+                            tokio::time::sleep(Duration::from_millis(300)).await;
+                            continue;
+                        }
                         spots = self.landing().await?;
                     }
-                    if let Some(spot) = spots.last().cloned()
-                        && !self.place_camps(&cards, &spot).await?
-                    {
-                        spots.pop();
+                    if let Some(spot) = spots.last().cloned() {
+                        if self.place_camps(&cards, &spot).await? {
+                            let camp = |card: &Card| Camp {
+                                at: card.at.0,
+                                placed: Instant::now(),
+                                used: None,
+                            };
+                            camps = cards.iter().map(camp).collect();
+                        } else {
+                            spots.pop();
+                        }
                     }
-                    ability = Instant::now();
                 }
+                // It looks like that while it fades in.
+                View::Home => tokio::time::sleep(Duration::from_millis(400)).await,
                 _ => self.clear(&look).await?,
             }
         }
         Err(Error::Odd("a Builder Base battle that doesn't end".into()))
     }
 
-    /// Where to put the units on the base in view, the best place last.
+    /// Taps the cards whose ability helps now.
+    async fn use_abilities(
+        &mut self,
+        frame: &Frame,
+        cards: &[Card],
+        camps: &mut [Camp],
+    ) -> Result<(), Error> {
+        for card in cards {
+            let same = |camp: &&mut Camp| (camp.at - card.at.0).abs() < 0.03 * frame.height as f64;
+            let Some(camp) = camps.iter_mut().find(same) else {
+                continue;
+            };
+            let since = camp.used.unwrap_or(camp.placed).elapsed();
+            if card.state != State::Fighting || since < WALKS {
+                continue;
+            }
+            let now = if card.hero {
+                card.charges == CHARGED || (card.charges > 0 && card.health < DYING)
+            } else {
+                let name = self.known.units.builder_name(frame, card.at.0);
+                match name.and_then(|name| self.known.abilities.get(name)) {
+                    Some(Ability::Once) => {
+                        camp.used.is_none() && (card.health < HURT || since > LATE)
+                    }
+                    Some(Ability::Again(rest)) => camp.used.is_none() || since > *rest,
+                    // What's better depends on the base, so it's up to scripts.
+                    Some(Ability::Switch) | None => false,
+                }
+            };
+            if now {
+                self.tap(card.at.0, card.at.1, 0.06, 0.06).await?;
+                self.pause(0.1, 0.3).await;
+                camp.used = Some(Instant::now());
+            }
+        }
+        Ok(())
+    }
+
+    /// Where to put the units on the base in view, the best place last. Moves it to the
+    /// middle first, so all of its sides can be used.
     async fn landing(&mut self) -> Result<Vec<Landing>, Error> {
         let size = (self.width(), self.height());
         let mut spots = Vec::new();
+        self.zoom_out().await?;
+        let mut moved = false;
         // It fades in.
         for look in 1..=FADES {
             self.pause(0.8, 1.4).await;
             let frame = self.device.frame().await?;
             let found = self.known.find_in_builder_base(&frame, LEAST, SIDE);
             let (found, kinds) = found.map_err(|e| Error::Odd(format!("no detector: {e}")))?;
+            let off = landing::off(&found, kinds, size);
             spots = landing::spots(&found, kinds, size);
+            if let Some((right, down)) = off.filter(|_| !moved) {
+                moved = true;
+                if right.hypot(down) > OFF {
+                    self.drag_map((-2.0 * right, -2.0 * down)).await?;
+                    continue;
+                }
+            }
             if !spots.is_empty() {
                 break;
             }

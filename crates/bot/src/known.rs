@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -64,6 +65,8 @@ pub struct Known {
     pub detector: Detector,
     /// The detector's classes.
     pub kinds: Vec<Kind>,
+    /// What troops of the Builder Base do when their card is tapped, by their names.
+    pub abilities: HashMap<String, Ability>,
     /// How many tiles each defense shoots.
     pub reach: HashMap<String, f64>,
     folders: Folders,
@@ -106,6 +109,7 @@ impl Known {
             halls: halls(assets)?,
             detector: Detector::open(&folders.bundle.join("detector.onnx"))?,
             kinds: kinds(folders, "classes.json")?,
+            abilities: abilities(assets)?,
             reach,
             folders: folders.clone(),
             builder: None,
@@ -147,6 +151,52 @@ fn kinds(folders: &Folders, file: &str) -> Result<Vec<Kind>, Error> {
         Ok(Kind { name, size })
     };
     names.into_iter().map(kind).collect()
+}
+
+/// What tapping a fighting troop's card does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ability {
+    /// Something that works once. The game does it when the troop dies, at last.
+    Once,
+    /// Something that works again after a while.
+    Again(Duration),
+    /// Changes how it fights until the next tap.
+    Switch,
+}
+
+/// From the game's tables. Troops whose ability works by itself aren't in it.
+pub fn abilities(assets: &Path) -> Result<HashMap<String, Ability>, Error> {
+    let mut tapped = HashMap::new();
+    for row in table(assets, "special_abilities")? {
+        let is = |key| row.get(key).is_some_and(|v| v == "TRUE");
+        let number = |key| row.get(key).and_then(|v| v.parse::<u64>().ok());
+        let Some(name) = row.get("Name").filter(|_| is("ActiveAfterPlayerInput")) else {
+            continue;
+        };
+        let ability = if is("DeactivateAfterPlayerInput") {
+            Ability::Switch
+        } else if number("MaxActivations") == Some(1) {
+            Ability::Once
+        } else {
+            Ability::Again(Duration::from_millis(
+                number("ActivationCooldown").unwrap_or(0),
+            ))
+        };
+        tapped.entry(name.clone()).or_insert(ability);
+    }
+    let mut out = HashMap::new();
+    for row in table(assets, "characters")? {
+        let builder = row.get("VillageType").is_some_and(|v| v == "1");
+        let (Some(name), Some(all)) = (row.get("Name"), row.get("SpecialAbilities")) else {
+            continue;
+        };
+        if let Some(ability) = all.split(';').find_map(|one| tapped.get(one))
+            && builder
+        {
+            out.entry(name.clone()).or_insert(*ability);
+        }
+    }
+    Ok(out)
 }
 
 fn table(assets: &Path, name: &str) -> Result<Vec<HashMap<String, String>>, Error> {

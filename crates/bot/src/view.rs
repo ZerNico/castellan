@@ -32,6 +32,8 @@ pub enum View {
     Reward,
     /// Asks whether to skip a chest's opening. It still gives what's in it.
     SkipChest,
+    /// Asks whether to quit the game.
+    Quit,
     /// Something with an X over the village.
     Popup,
     Unknown,
@@ -62,6 +64,7 @@ impl View {
         // The most telling words first: some screens show others' words, too.
         let telling = [
             (Word::Yes, Self::SkipChest),
+            (Word::ConfirmExit, Self::Quit),
             (Word::DailyReward, Self::DailyReward),
             (Word::Claim, Self::StarBonus),
             (Word::Continue, Self::Reward),

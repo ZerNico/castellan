@@ -16,8 +16,23 @@ const RIM: f64 = 629.9;
 const RIM_WIDE: f64 = 48.0;
 /// Where to tap a card, in units.
 const CARD: f64 = 570.0;
-/// The bar over a fighting hero's card, in units.
-const HERO_BAR: f64 = 512.0;
+/// Over a fighting hero's card are three charges for the ability. Places on their
+/// outline and inside of each, from the card's middle and from the top, in units.
+const OUTLINE: [(f64, f64); 6] = [
+    (-13.3, 494.2),
+    (-13.3, 499.6),
+    (5.3, 490.7),
+    (5.3, 497.8),
+    (32.0, 491.6),
+    (32.0, 497.8),
+];
+/// From the hero's card to the first troop's, in units.
+const HERO: f64 = 101.3;
+const CHARGES: [(f64, f64); 3] = [(-23.1, 500.4), (-1.8, 496.9), (18.7, 493.3)];
+/// The health bars of heroes and of others: their line, and how far they reach to both
+/// sides of the card's middle, in units.
+const HERO_BAR: (f64, f64, f64) = (511.1, -30.0, 30.0);
+const TROOP_BAR: (f64, f64, f64) = (540.4, -36.0, 37.0);
 /// The damage and the gold in the result: their middle, from the screen's, their
 /// lines and sizes.
 const TOTAL: (f64, f64, f64) = (0.0, 297.8, 36.8);
@@ -61,6 +76,10 @@ pub struct Card {
     pub hero: bool,
     /// Where to tap it, in pixels.
     pub at: (f64, f64),
+    /// Of what's fighting, from 0 to 1.
+    pub health: f64,
+    /// How many times a hero's ability is charged, up to three. More make it stronger.
+    pub charges: usize,
 }
 
 /// From one card to the next, in units, at least and at most.
@@ -82,15 +101,29 @@ pub fn cards(frame: &Frame) -> Vec<Card> {
             && (x - start) as f64 > RIM_WIDE * unit
         {
             let middle = (start + x) as f64 / 2.0;
-            // A hero's rim stays the same, but there's a bar when fighting.
-            let fighting = hero && state == State::Ready && has_bar(frame, start, x);
             out.push(Card {
-                state: if fighting { State::Fighting } else { state },
+                state,
                 hero,
                 at: (middle, CARD * unit),
+                health: health(frame, middle, TROOP_BAR),
+                charges: 0,
             });
         }
         (start, last) = (x, now);
+    }
+    // A veil moves over a fighting hero's card while the ability rests, so its rim
+    // doesn't tell. It's left of the first troop.
+    let hero = |card: &Card| card.at.0 - HERO * unit;
+    if let Some(i) = out.iter().take(2).position(|c| hero_fights(frame, hero(c))) {
+        let middle = hero(&out[i]);
+        let hero = Card {
+            state: State::Fighting,
+            hero: true,
+            at: (middle, CARD * unit),
+            health: health(frame, middle, HERO_BAR),
+            charges: charges(frame, middle),
+        };
+        out.splice(..i, [hero]);
     }
     let apart = |two: &[Card]| APART.contains(&((two[1].at.0 - two[0].at.0) / unit));
     let row = out.len() > 1 && out.windows(2).all(apart);
@@ -116,15 +149,37 @@ fn rim(color: [u8; 3]) -> Option<(State, bool)> {
     }
 }
 
-fn has_bar(frame: &Frame, left: usize, right: usize) -> bool {
+/// Whether there's the outline of the charges over a card.
+fn hero_fights(frame: &Frame, middle: f64) -> bool {
     let unit = frame.height as f64 / UNITS;
-    let y = (HERO_BAR * unit) as usize;
+    OUTLINE.iter().all(|(x, y)| {
+        let (x, y) = (middle + x * unit, (y * unit) as usize);
+        // It's thin, and the middle can be off by a pixel.
+        x > 1.0
+            && (x as usize - 1..=x as usize + 1).any(|x| pixel(frame, x, y).iter().all(|v| *v < 25))
+    })
+}
+
+/// How much of a health bar is filled. It's green, orange or red.
+fn health(frame: &Frame, middle: f64, (line, left, right): (f64, f64, f64)) -> f64 {
+    let unit = frame.height as f64 / UNITS;
+    let at = |v: f64| (middle + v * unit) as usize;
     let filled = |x: &usize| {
-        let [r, g, b] = pixel(frame, *x, y);
-        b < 60 && r.max(g) > 140
+        let [r, g, b] = pixel(frame, *x, (line * unit) as usize);
+        r.max(g) > b.saturating_add(60)
     };
-    // Even a nearly empty one has some pixels.
-    (left..left + (right - left) / 3).filter(filled).count() as f64 > 2.0 * unit
+    let (left, right) = (at(left), at(right));
+    (left..right).take_while(filled).count() as f64 / (right - left) as f64
+}
+
+/// Those that are full are pink, the one that's charging is blue.
+fn charges(frame: &Frame, middle: f64) -> usize {
+    let unit = frame.height as f64 / UNITS;
+    let full = |(x, y): &&(f64, f64)| {
+        let [r, _, b] = pixel(frame, (middle + x * unit) as usize, (y * unit) as usize);
+        r > 120 && b > 150
+    };
+    CHARGES.iter().take_while(full).count()
 }
 
 /// How a battle ended.

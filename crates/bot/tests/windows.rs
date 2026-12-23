@@ -1,4 +1,4 @@
-//! The daily reward on a real screen. Skipped without `data/`.
+//! Windows that come by themselves, on real screens. Skipped without `data/`.
 
 use std::path::Path;
 
@@ -17,7 +17,7 @@ fn read(path: &Path) -> Frame {
 }
 
 #[test]
-fn the_daily_reward_is_claimed() {
+fn knows_windows_that_come_by_themselves() {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let screens = data.join("screens");
     if !screens.exists() {
@@ -32,6 +32,8 @@ fn the_daily_reward_is_claimed() {
         (x - 656.0).abs() < 5.0 && (y - 301.0).abs() < 5.0,
         "{x} {y}"
     );
+    let quit = read(&screens.join("home/confirm-exit.png"));
+    assert_eq!(View::seen(&quit, &words.find(&quit)), View::Quit);
     let home = read(&screens.join("home/loot-cart.png"));
     assert_eq!(View::seen(&home, &words.find(&home)), View::Home);
     assert_eq!(daily::claim(&home), None);

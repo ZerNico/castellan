@@ -28,6 +28,12 @@ const RAISED: f64 = 1.9;
 const LARGER: f64 = 1.09;
 /// Units per pixel of a picture, for all but the few larger ones.
 const SCALE: f64 = 0.2275;
+/// The same in the Builder Base: the line, and how large the pictures are there compared
+/// to those at home.
+const BUILDER_LINE: f64 = 578.4;
+const BUILDER_SCALE: f64 = 0.977;
+/// How those units' names start.
+const BUILDER: &str = "BB ";
 /// The part of a card without its count: from its middle, in units.
 const AREA: (std::ops::Range<i32>, std::ops::Range<i32>) = (-32..33, -20..36);
 /// More than this isn't the unit, but one without a picture.
@@ -60,7 +66,27 @@ impl Units {
             (1.0, LINE)
         };
         let x = card.left as f64 + WIDTH / 2.0 * scale * unit;
-        let y = line * unit;
+        self.closest(frame, (x, line * unit), scale, |kind, _| kind == card.kind)
+    }
+
+    /// The name of a troop in the Builder Base, from its card's middle.
+    pub fn builder_name(&self, frame: &Frame, middle: f64) -> Option<&str> {
+        let unit = frame.height as f64 / UNITS;
+        let at = (middle, BUILDER_LINE * unit);
+        let troop = |kind, name: &str| kind == Kind::Troop && name.starts_with(BUILDER);
+        self.closest(frame, at, BUILDER_SCALE, troop)
+            .map(|(name, _)| name)
+    }
+
+    /// The most similar picture around a place, of those that can be there.
+    fn closest(
+        &self,
+        frame: &Frame,
+        (x, y): (f64, f64),
+        scale: f64,
+        can_be: impl Fn(Kind, &str) -> bool,
+    ) -> Option<(&str, f32)> {
+        let unit = frame.height as f64 / UNITS;
         let differ = |samples: &[Sample], dx: f64, dy: f64| {
             let sum: f32 = samples
                 .iter()
@@ -84,7 +110,7 @@ impl Units {
         let shifts = [-2.0, -1.0, 0.0, 1.0, 2.0];
         self.units
             .iter()
-            .filter(|(_, kind, samples)| *kind == card.kind && !samples.is_empty())
+            .filter(|(name, kind, samples)| can_be(*kind, name) && !samples.is_empty())
             .map(|(name, _, samples)| {
                 let all = shifts.iter().flat_map(|dx| shifts.map(|dy| (*dx, dy)));
                 let least = all.map(|(dx, dy)| differ(samples, dx, dy));

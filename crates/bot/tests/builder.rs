@@ -1,8 +1,9 @@
 //! Screens of the Builder Base. Skipped without `data/`.
 
 use std::path::Path;
+use std::time::Duration;
 
-use coc_bot::known;
+use coc_bot::known::{self, Ability};
 use coc_bot::view::View;
 use coc_game::Frame;
 use coc_vision::builder::{self, Outcome, State};
@@ -146,4 +147,67 @@ fn reads_the_builder_base() {
     // The cart has one, too.
     assert_eq!(count("builder/boat"), [(0, 1), (2, 0), (1, 0)]);
     assert_eq!(count("builder/second-village"), [(0, 2), (2, 0), (0, 0)]);
+}
+
+#[test]
+fn reads_what_fighting_cards_say() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let screens = data.join("screens/builder");
+    if !screens.exists() {
+        return;
+    }
+    let units = known::units(&data.join("assets")).unwrap();
+    // The hero's charges and health, and the troops' health.
+    for (file, charges, health, troops) in [
+        ("one-down", 1, 1.0, vec![]),
+        (
+            "first-fighting",
+            0,
+            0.51,
+            vec![0.84, 0.62, 0.94, 1.0, 1.0, 1.0],
+        ),
+        ("fighting", 2, 0.42, vec![0.84, 0.76, 1.0, 1.0, 1.0, 1.0]),
+        ("hero-dying", 2, 0.0, vec![0.6, 0.6, 0.2, 0.45, 1.0]),
+        ("hero-used", 0, 0.2, vec![]),
+        ("hero-machine", 0, 0.7, vec![]),
+    ] {
+        let frame = read(&screens.join(format!("{file}.png")));
+        let cards = builder::cards(&frame);
+        let hero = &cards[0];
+        println!(
+            "{file}: {} {:.2} {:.2?}",
+            hero.charges,
+            hero.health,
+            cards[1..].iter().map(|c| c.health).collect::<Vec<_>>()
+        );
+        assert!(hero.hero && hero.state == State::Fighting, "{file}");
+        assert_eq!(hero.charges, charges, "{file}");
+        assert!((hero.health - health).abs() < 0.08, "{file}");
+        let fighting = cards[1..].iter().filter(|c| c.state == State::Fighting);
+        for (card, health) in fighting.zip(troops) {
+            assert!((card.health - health).abs() < 0.12, "{file} {health}");
+            let name = units.builder_name(&frame, card.at.0);
+            assert_eq!(name, Some("BB Night Witch"), "{file}");
+        }
+    }
+}
+
+#[test]
+fn knows_which_abilities_take_a_tap() {
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/assets");
+    if !assets.exists() {
+        return;
+    }
+    let abilities = known::abilities(&assets).unwrap();
+    let of = |name: &str| abilities.get(name).copied();
+    assert_eq!(of("BB Night Witch"), Some(Ability::Once));
+    assert_eq!(of("BB Power PEKKA"), Some(Ability::Once));
+    let bomber = Ability::Again(Duration::from_secs(22));
+    assert_eq!(of("BB Bomber"), Some(bomber));
+    assert_eq!(of("BB Cannon Cart"), Some(Ability::Switch));
+    assert_eq!(of("BB Electrofire Wizard"), Some(Ability::Switch));
+    // It gets one that does at a higher level.
+    assert_eq!(of("BB Boxer Giant"), Some(Ability::Once));
+    // It works by itself.
+    assert_eq!(of("BB Beta Minion"), None);
 }
