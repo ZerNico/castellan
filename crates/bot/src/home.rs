@@ -23,7 +23,10 @@ impl Screen {
 
     /// Gets rid of whatever is over the village.
     pub async fn clear(&mut self, look: &Look) -> Result<(), Error> {
-        self.log(format!("Closing {:?}", look.view));
+        // These two come all the time.
+        if !matches!(look.view, View::Popup | View::Result) {
+            self.log(format!("Closing {:?}", look.view));
+        }
         match look.view {
             View::Result => self.go(look, Word::Return).await,
             View::StarBonus => self.go(look, Word::Claim).await,
