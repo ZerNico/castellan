@@ -1,7 +1,8 @@
 //! Finds units in a battle with a trained model, see `docs/units.md`.
 //!
 //! The model says for every place in the picture whether the middle of a unit's
-//! body is there, which kind it is and whose.
+//! body is there, which kind it is and whose. It compares the frame with two older
+//! ones, because what moved or is new is a unit.
 
 use std::path::Path;
 
@@ -44,11 +45,21 @@ pub struct Fighter {
     pub ours: f32,
 }
 
+/// The frames of a battle the model compares. All have the same size.
+#[derive(Clone, Copy)]
+pub struct Shown<'a> {
+    pub now: &'a Frame,
+    /// About half a second ago. At the start it can be the same as now.
+    pub earlier: &'a Frame,
+    /// The base before anything was placed.
+    pub before: &'a Frame,
+}
+
 /// What finds units in a frame. Better models can take its place.
 pub trait Finds {
     fn kinds(&self) -> &[Kind];
-    /// Everything it's at least `least` sure of. `tile` is a tile's width in pixels.
-    fn find(&mut self, frame: &Frame, tile: f64, least: f32) -> ort::Result<Vec<Fighter>>;
+    /// Every unit of now it's at least `least` sure of. `tile` is a tile's width in pixels.
+    fn find(&mut self, shown: Shown<'_>, tile: f64, least: f32) -> ort::Result<Vec<Fighter>>;
 }
 
 pub struct Fighters {
@@ -75,24 +86,28 @@ impl Finds for Fighters {
         &self.kinds
     }
 
-    fn find(&mut self, frame: &Frame, tile: f64, least: f32) -> ort::Result<Vec<Fighter>> {
+    fn find(&mut self, shown: Shown<'_>, tile: f64, least: f32) -> ort::Result<Vec<Fighter>> {
+        let frame = shown.now;
         let high = (frame.height as f64 * CARDS) as usize;
         let small = (WIDEST / tile).min(1.0);
         let size = |v: usize| (v as f64 * small) as usize;
         let (w, h) = (size(frame.width), size(high));
-        let shrunk = (small < 1.0).then(|| resize::shrink(frame, (frame.width, high), (w, h)));
-        let pixels = shrunk.as_deref().unwrap_or(&frame.pixels);
         let (wide, tall) = (w.next_multiple_of(STRIDE), h.next_multiple_of(STRIDE));
-        let mut input = vec![0.0; 3 * wide * tall];
-        for y in 0..h {
-            for (x, pixel) in pixels[y * w * 3..][..w * 3].chunks_exact(3).enumerate() {
-                for c in 0..3 {
-                    let v = (f32::from(pixel[c]) / 255.0 - MEAN[c]) / SPREAD[c];
-                    input[(c * tall + y) * wide + x] = v;
+        let mut input = vec![0.0; 9 * wide * tall];
+        let frames = [shown.now, shown.earlier, shown.before];
+        for (frame, input) in frames.iter().zip(input.chunks_exact_mut(3 * wide * tall)) {
+            let shrunk = (small < 1.0).then(|| resize::shrink(frame, (frame.width, high), (w, h)));
+            let pixels = shrunk.as_deref().unwrap_or(&frame.pixels);
+            for y in 0..h {
+                for (x, pixel) in pixels[y * w * 3..][..w * 3].chunks_exact(3).enumerate() {
+                    for c in 0..3 {
+                        let v = (f32::from(pixel[c]) / 255.0 - MEAN[c]) / SPREAD[c];
+                        input[(c * tall + y) * wide + x] = v;
+                    }
                 }
             }
         }
-        let tensor = TensorRef::from_array_view(([1, 3, tall, wide], &*input))?;
+        let tensor = TensorRef::from_array_view(([1, 9, tall, wide], &*input))?;
         let out = self.session.run(ort::inputs![tensor])?;
         let (_, places) = out[0].try_extract_tensor::<f32>()?;
         let (shape, kinds) = out[1].try_extract_tensor::<f32>()?;

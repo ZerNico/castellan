@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use coc_device::Error;
 use coc_game::Frame;
 use coc_vision::cards::{self, Card, Health, Kind};
+use coc_vision::gray;
 use humantouch::Point;
 
 use crate::screen::Screen;
@@ -17,6 +18,8 @@ pub struct Slot {
     pub name: Option<String>,
     pub kind: Kind,
     pub count: Option<u32>,
+    /// A hero's level.
+    pub level: Option<u32>,
     /// Its card's left edge when the bar isn't dragged.
     left: i32,
 }
@@ -70,10 +73,16 @@ impl Bar {
                 if name.is_none() && card.count.is_none() {
                     continue;
                 }
+                let hero = card.kind == Kind::Hero;
+                let level = hero.then(|| {
+                    let signs = &screen.known.signs;
+                    cards::level(&gray(&self.frame), signs, card.left)
+                });
                 self.slots.push(Slot {
                     name: name.map(|(name, _)| name.to_string()),
                     kind: card.kind,
                     count: card.count,
+                    level: level.flatten(),
                     left,
                 });
             }

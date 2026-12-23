@@ -1,5 +1,6 @@
 //! Attacks played by a script, see `playing`.
 
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
@@ -192,7 +193,7 @@ impl Farm {
                 }
                 fight.landed(&unit, &at);
                 // The others walk on while many are placed.
-                self.see(fight, 2).await?;
+                self.see(fight, 3).await?;
                 done
             }
             Request::Cast { spell, at } => {
@@ -313,7 +314,7 @@ impl Farm {
     }
 
     /// Takes some pictures and finds the units in the last one, which was taken at the
-    /// time it returns. The others show what moves.
+    /// time it returns. The others show what moves, half a second is best.
     async fn see(
         &mut self,
         fight: &mut Fight<'_>,
@@ -331,8 +332,11 @@ impl Farm {
         if let Some(frame) = frames.last() {
             fight.see_heroes(frame);
         }
+        let levels = fight.levels();
         if let (Some(follow), Some(frame)) = (&mut fight.follow, frames.last()) {
-            let field = follow.look(&mut self.screen.known.fighters, frame, now);
+            let known = &mut self.screen.known;
+            follow.find_tags(&known.signs, frame, &levels, now);
+            let field = follow.look(&mut known.fighters, frame, now);
             fight.field = field.map_err(|e| Error::Odd(format!("can't find units: {e}")))?;
             let spots = fight.spots((frame.width, frame.height));
             self.screen.report(Event::Units(spots));
@@ -346,6 +350,14 @@ impl Fight<'_> {
     fn out_of_reach(&self, at: &[Place]) -> Option<String> {
         let far = at.iter().find(|at| !self.base.in_reach(at.x, at.y))?;
         Some(format!("{}, {} isn't in reach", far.x, far.y))
+    }
+
+    /// The levels of the heroes that fight, by their names.
+    fn levels(&self) -> HashMap<String, u32> {
+        let slots = self.bar.slots.iter();
+        let fights = |name: &String| self.heroes.iter().any(|hero| hero.name == *name);
+        let levels = slots.filter_map(|slot| Some((slot.name.clone()?, slot.level?)));
+        levels.filter(|(name, _)| fights(name)).collect()
     }
 
     /// Reads the heroes' cards. One can be out of view for a moment.

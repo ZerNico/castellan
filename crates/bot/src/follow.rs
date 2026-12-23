@@ -11,7 +11,8 @@ use std::time::Duration;
 
 use coc_game::{Frame, Grid};
 use coc_vision::changes::{Changes, Small};
-use coc_vision::fighters::{Fighter, Finds, Kind};
+use coc_vision::fighters::{Fighter, Finds, Kind, Shown};
+use coc_vision::{Lettering, gray};
 
 /// Everything the model isn't at least this sure of is ignored.
 const LEAST: f32 = 0.1;
@@ -67,6 +68,9 @@ const MOVING: f64 = 8.0;
 /// Others this close hide a unit, in tiles.
 const CROWD: f64 = 0.8;
 
+/// The bar over a hero is this many tiles above the middle of its body.
+const TAG: f64 = 1.25;
+
 type Place = (f64, f64);
 
 /// How a kind of unit gets around, from the game's tables.
@@ -114,6 +118,8 @@ struct Track {
     seen: Duration,
     alive: f64,
     dead: bool,
+    /// Whether the tag above it just told where it is.
+    tagged: bool,
     /// Where it was seen the last times, the newest last.
     way: VecDeque<Place>,
 }
@@ -134,13 +140,28 @@ impl Track {
     }
 }
 
+/// A frame, also in small to see what changed.
+struct Picture {
+    frame: Frame,
+    small: Small,
+}
+
+impl Picture {
+    fn new(frame: &Frame) -> Self {
+        Self {
+            frame: frame.clone(),
+            small: Small::new(frame),
+        }
+    }
+}
+
 pub struct Follow {
     grid: Grid,
     /// The model's units.
     kinds: Vec<Kind>,
     walks: HashMap<String, Walk>,
-    before: Small,
-    recent: VecDeque<(Duration, Small)>,
+    before: Picture,
+    recent: VecDeque<(Duration, Picture)>,
     waiting: Vec<(Duration, String, Place)>,
     tracks: Vec<Track>,
 }
@@ -152,7 +173,7 @@ impl Follow {
             grid,
             kinds: kinds.to_vec(),
             walks,
-            before: Small::new(before),
+            before: Picture::new(before),
             recent: VecDeque::new(),
             waiting: Vec::new(),
             tracks: Vec::new(),
@@ -197,9 +218,59 @@ impl Follow {
         }
     }
 
+    /// Finds heroes by the level above them, for the look at the same frame. That works
+    /// in Rage too, when the model takes them for something else. `heroes` are the names
+    /// and levels of those that fight, `signs` is the font of the levels.
+    pub fn find_tags(
+        &mut self,
+        signs: &Lettering,
+        frame: &Frame,
+        heroes: &HashMap<String, u32>,
+        now: Duration,
+    ) {
+        self.land(now);
+        let gray = gray(frame);
+        let mut all = Vec::new();
+        for (i, track) in self.tracks.iter().enumerate() {
+            let name = &track.name;
+            let Some(level) = heroes.get(name) else {
+                continue;
+            };
+            let reach = self.reach(track, now);
+            let (x, y) = self.body(track.place, name);
+            let (x, y) = (x, y - TAG * self.grid.tile);
+            // Tiles are less high than wide.
+            let far = (reach * self.grid.tile, reach * self.grid.tile * Grid::RATIO);
+            let (from, to) = ((x - far.0, y - far.1), (x + far.0, y + far.1));
+            for tag in signs.tags(&gray, *level, from, to) {
+                let place = self.standing(tag.x, tag.y + TAG * self.grid.tile, name);
+                let away = apart(place, track.place);
+                if away < reach {
+                    all.push((tag, away, i, place));
+                }
+            }
+        }
+        // Similar levels fit each other's tags a little. Two heroes with the same one
+        // are told apart by where they were.
+        all.sort_by(|a, b| b.0.fit.total_cmp(&a.0.fit).then(a.1.total_cmp(&b.1)));
+        let mut taken: Vec<(f64, f64)> = Vec::new();
+        for (tag, _, i, place) in all {
+            let same = |t: &(f64, f64)| (t.0 - tag.x).hypot(t.1 - tag.y) < self.grid.tile / 3.0;
+            let track = &mut self.tracks[i];
+            if track.tagged || taken.iter().any(same) {
+                continue;
+            }
+            taken.push((tag.x, tag.y));
+            track.see(place, now);
+            track.tagged = true;
+            track.alive = SURE;
+            track.dead = false;
+        }
+    }
+
     /// Remembers a frame between two looks, so the next one can tell what moves.
     pub fn glance(&mut self, frame: &Frame, now: Duration) {
-        self.recent.push_back((now, Small::new(frame)));
+        self.recent.push_back((now, Picture::new(frame)));
         let old = |then: Duration| now.saturating_sub(then) > KEPT;
         while self.recent.front().is_some_and(|(then, _)| old(*then)) {
             self.recent.pop_front();
@@ -214,14 +285,20 @@ impl Follow {
         now: Duration,
     ) -> Result<Field, Box<dyn std::error::Error + Send + Sync>> {
         self.glance(frame, now);
-        let found = finder.find(frame, self.grid.tile, LEAST)?;
-        let (_, small) = self.recent.back().ok_or("no frame")?;
-        let since = Changes::between(small, &self.before);
-        let [a, b] = EARLIER.map(|ago| {
+        let (_, last) = self.recent.back().ok_or("no frame")?;
+        let [short, long] = EARLIER.map(|ago| {
             let gap = |then: Duration| now.saturating_sub(ago).abs_diff(then);
             let nearest = self.recent.iter().min_by_key(|(then, _)| gap(*then));
-            Changes::between(small, nearest.map_or(small, |(_, small)| small))
+            nearest.map_or(last, |(_, picture)| picture)
         });
+        let shown = Shown {
+            now: frame,
+            earlier: &long.frame,
+            before: &self.before.frame,
+        };
+        let found = finder.find(shown, self.grid.tile, LEAST)?;
+        let since = Changes::between(&last.small, &self.before.small);
+        let [a, b] = [short, long].map(|then| Changes::between(&last.small, &then.small));
         let moving = a.most(&b);
         let explained = self.follow(&found, now, &|x, y| (since.at(x, y), moving.at(x, y)));
         let foes = found.iter().zip(&explained).filter(|(f, explained)| {
@@ -255,8 +332,12 @@ impl Follow {
 
     /// Where a unit stands whose body is at a place on screen.
     fn ground(&self, found: &Fighter, name: &str) -> Place {
-        let y = found.y + self.lift(name) * self.grid.tile;
-        self.grid.tile(found.x, y)
+        self.standing(found.x, found.y, name)
+    }
+
+    /// The same from the middle of its body.
+    fn standing(&self, x: f64, y: f64, name: &str) -> Place {
+        self.grid.tile(x, y + self.lift(name) * self.grid.tile)
     }
 
     /// How likely something is this unit, of all there are. Comparing only those of the
@@ -272,15 +353,8 @@ impl Follow {
         SLACK + self.walk(&track.name).speed * FASTER * since
     }
 
-    /// Moves every track to where its unit was found, and says which finds that
-    /// explains. `looks` tells how much a place on screen has changed since before the
-    /// battle, and how much it moves.
-    fn follow(
-        &mut self,
-        found: &[Fighter],
-        now: Duration,
-        looks: &dyn Fn(f64, f64) -> (f64, f64),
-    ) -> Vec<bool> {
+    /// Units that were placed and must have landed by now.
+    fn land(&mut self, now: Duration) {
         let (landed, waiting) = std::mem::take(&mut self.waiting)
             .into_iter()
             .partition(|w| w.0 <= now);
@@ -292,16 +366,34 @@ impl Follow {
                 seen,
                 alive: 1.0,
                 dead: false,
+                tagged: false,
                 way: VecDeque::from([place]),
             });
         }
+    }
+
+    /// Moves every track to where its unit was found, and says which finds that
+    /// explains. `looks` tells how much a place on screen has changed since before the
+    /// battle, and how much it moves.
+    fn follow(
+        &mut self,
+        found: &[Fighter],
+        now: Duration,
+        looks: &dyn Fn(f64, f64) -> (f64, f64),
+    ) -> Vec<bool> {
+        self.land(now);
         let living: Vec<usize> = (0..self.tracks.len())
             .filter(|i| !self.tracks[*i].dead)
             .collect();
 
         let costs = living.iter().enumerate().map(|(row, i)| {
             let track = &self.tracks[*i];
-            let reach = self.reach(track, now);
+            // Only what looks like the hero below its tag is left to explain.
+            let reach = if track.tagged {
+                1.0
+            } else {
+                self.reach(track, now)
+            };
             let to = found.iter().map(|f| {
                 let far = apart(self.ground(f, &track.name), track.place) / reach;
                 if far >= 1.0 {
@@ -333,11 +425,16 @@ impl Follow {
             let still = looks(f.x, f.y).1 < MOVING;
             let wrong = if still { WRONG_STILL } else { WRONG }.min(hit);
             let track = &mut self.tracks[*i];
-            track.alive = given(track.alive, hit, wrong).min(SURE);
-            track.see(place, now);
+            if !track.tagged {
+                track.alive = given(track.alive, hit, wrong).min(SURE);
+                track.see(place, now);
+            }
         }
         self.bring_back(found, now, looks, &mut explained);
         for (i, to) in living.iter().zip(&matched) {
+            if std::mem::take(&mut self.tracks[*i].tagged) {
+                continue;
+            }
             let track = &self.tracks[*i];
             let mut alive = (track.alive * LIVE_ON).min(SURE);
             if *to >= found.len() {

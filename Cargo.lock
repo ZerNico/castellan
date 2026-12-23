@@ -525,6 +525,7 @@ dependencies = [
  "coc-script",
  "coc-vision",
  "humantouch",
+ "ort",
  "png",
  "serde",
  "serde_json",

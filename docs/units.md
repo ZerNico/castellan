@@ -10,16 +10,18 @@ Attack scripts need to know where which units are: "when the Healers are within 
     let mut follow = Follow::new(grid, &before, fighters.kinds(), known::walks(assets)?);
     follow.placed("Archer", tile, now);       // for every tap
     follow.at_most("Archer", 9);              // optional: what the card says was placed
-    follow.glance(&frame, now);               // optional: a frame about 250 ms before each look
-    let field = follow.look(&mut fighters, &frame, now)?;   // about every 500 ms
+    follow.glance(&frame, now);               // frames about 500 and 250 ms before each look
+    follow.find_tags(&signs, &frame, &levels, now);         // heroes that fight, right before the look
+    let field = follow.look(&mut fighters, &frame, now)?;   // about once a second
 
 - `field.units`: name, side, tile and how sure. The defender's are only what this one look shows, and aren't tested much.
 - `field.groups`: units within 2.5 tiles of each other, with about how many of each. In a clump that's better than counting `units`.
+- `levels` are the heroes' names with their levels, which `cards::level` reads from their cards. `signs` is the lettering with the game's second font.
 - Health isn't in it, because it can't be read well enough.
 
-`Finds` in `coc_vision::fighters` is what finds units in a frame, so a better model can take its place. The names and heights of its units are in the model file. The numbers in `follow.rs` were fitted together with the model, so a new one needs new numbers. `placed` and `now` count from the same moment, and `before` is a frame before anything was placed.
+`Finds` in `coc_vision::fighters` is what finds units in a frame, so a better model can take its place. The names and heights of its units are in the model file. The numbers in `follow.rs` were fitted together with a model. The three-picture one does as well with the numbers of the one before. `placed` and `now` count from the same moment, and `before` is a frame before anything was placed.
 
-`examples/follow.rs` replays a recording. On three attacks it has the same units as `training/track_units.py`, 94 to 98% of them within 0.3 tiles, and the same score on labeled pictures. A look takes 124 ms on one core of an Apple M-series processor and 90 ms on two, almost all of it the model.
+`examples/follow.rs` replays a recording. On three attacks it has the same units as `training/track_units.py`, 94 to 98% of them within 0.3 tiles, and the same score on labeled pictures. A look takes about 130 ms on one core of an Apple M-series processor and 90 ms on two without tags, almost all of it the model. Tags add 20 to 60 ms.
 
 ## Approaches
 
@@ -41,7 +43,7 @@ The middle of the body and not the feet, because that's what can be seen: a Ball
 
 ## Input
 
-The network in training code takes three pictures: now, about half a second earlier, and before the battle. The bot has all three. What moved is a unit, and what was there before isn't. The first layer sees the picture of now and how it differs from the two others, which costs about a tenth more time. A network for one picture can be the start (`--init`): it answers the same as before until it's trained. **The three-picture network isn't trained yet.** The model the bot can use today takes one picture, and `Fighters` in `crates/vision` has to hand over three once there is a new one.
+The network takes three pictures: now, about half a second earlier, and before the battle. What moved is a unit, and what was there before isn't. The first layer sees the picture of now and how it differs from the two others, which costs about a tenth more time on one core. It leans on the picture from before the battle: without it, it finds only a third of the units. A network for one picture can be the start (`--init`), it answers the same as before until it's trained.
 
 Training takes about 4.4 GB for all processes with the default size and batch. `--memory` is a hard limit for the graphics card.
 
@@ -95,7 +97,25 @@ On single Barbarians with a known time of death, 67 to fit the numbers and 35 he
 
 In three attacks with four kinds of troops, on 67 labeled units: 93% are found instead of 87% in single pictures, and 98% of those have the right name. A third of the tracked ones have no label nearby. Some are hidden in a clump, others are gone or somewhere else. How many live at a time can't be checked there, because nobody knows it.
 
-The numbers in `Tuning` depend on how well the network sees. After a new training they have to be fitted again.
+The numbers in `Tuning` depend on how well the network sees. With the three-picture network they still fit: on the 35 held back, 97% of the living are known to live and 16% of the looks after a death still say alive.
+
+### How often to look
+
+Once a second is enough. On all three label sets together with twice a second, at the labeled moments:
+
+| | Found | Answers that are right | Right name |
+| --- | --- | --- | --- |
+| Twice a second | 95, 89, 80% | 66, 81, 82% | 99, 98, 99% |
+| Once a second | 96, 89, 81% | 62, 78, 80% | 98, 98, 98% |
+| Every 1.5 s | 96, 92, 81% | 57, 75, 77% | 96, 98, 99% |
+
+A death is noticed after 0.5 s instead of 0.3 s. Looking only at the base instead of the whole screen saves little: zoomed out, the map is as wide as the screen, or three quarters of it.
+
+### Heroes
+
+A hero always has its level and a health bar above it, also in Rage, and faint while the Archer Queen is invisible. `tags.rs` finds the level, drawn in the game's font, next to something that looks like a bar. The hero stands right below the middle of the bar, whose height is 1.25 tiles over the middle of the body. That was measured on 10 Barbarian Kings and Archer Queens. For the other heroes it's assumed.
+
+In a recording of both alone it had no wrong hit. The King is lost after 12 s without it, because Rage tints him, and followed almost to the end with it. On the third label set all 9 Kings and all 3 Queens are found with one look per second, instead of 7 and 3. A tag is hidden when two heroes stand in the same spot, and often too faint while the Queen is invisible. Then the last place counts.
 
 ## Scoring
 
@@ -107,7 +127,24 @@ There are three sets. `labels.json` has 254 units in 113 areas and was looked at
 
 ## Results
 
-The third network, on 254 units in 113 areas of real pictures. It has only seen drawn ones: 24,000, half of them from simulated battles. Thresholds were compared on the same pictures, and most of them show one unit or a small group.
+The fourth network, the first with three pictures, against the third, at a least score of 0.3. It has seen 20,000 drawn scenes, half of them from simulated battles, and started from the third one.
+
+| Label set | Network | Found | Answers that are right | Right name | Counts wrong by |
+| --- | --- | --- | --- | --- | --- |
+| First, 195 units with three pictures | third | 93% | 83% | 90% | 43% |
+| | **fourth** | 92% | 84% | 94% | 34% |
+| Second, 212 in crowds | third | 88% | 83% | 91% | 40% |
+| | **fourth** | 89% | 94% | 91% | 31% |
+| Third, 146 with heroes and flyers | third | 94% | 73% | 99% | 43% |
+| | **fourth** | 93% | 83% | 98% | 29% |
+
+It says less well whose a unit is: 77% instead of 95% on the third set. Unhurt units of both sides look the same, so that can't be told from a picture. The tracker knows it from what was placed.
+
+The tracker finds 95, 89 and 80% on the three sets with it, and 96, 83 and 76% with the third one.
+
+### The third network
+
+On 254 units in 113 areas of real pictures. It has only seen drawn ones: 24,000, half of them from simulated battles. Thresholds were compared on the same pictures, and most of them show one unit or a small group.
 
 | Least score | Found | Answers that are right | Right name | Right side |
 | --- | --- | --- | --- | --- |
@@ -117,7 +154,8 @@ The third network, on 254 units in 113 areas of real pictures. It has only seen 
 
 Found units are off by 0.09 tiles. Names are for a known army. The one before, without simulated battles, units on towers and looks by level, found 83% at 0.3, 76% of its answers were right, and 85% had the right side.
 
-On the second set, the crowds, it finds 88% at 0.3, 83% of the answers are right, 91% have the right name and 99% the right side. The one before found 77% and named 85% right. What it gets wrong there are mostly things that stand still, like tombstones and broken walls, and two units that overlap. On the part of the first set with three pictures it finds 93%, 83% of the answers are right and 90% have the right name. 
+On the second set, the crowds, it finds 88% at 0.3, 83% of the answers are right, 91% have the right name and 99% the right side. The one before found 77% and named 85% right. What it gets wrong there are mostly things that stand still, like tombstones and broken walls, and two units that overlap. On the part of the first set with three pictures it finds 93%, 83% of the answers are right and 90% have the right name.
+
 On the third set, one picture at a time:
 
 | Least score | Found | Answers that are right | Right name | Right side |
@@ -127,8 +165,6 @@ On the third set, one picture at a time:
 | 0.4 | 79% | 85% | 99% | 95% |
 
 Names hold even without knowing the army (95% at 0.3). Of the 50 wrong answers at 0.3, 38 lie on or next to a labeled unit, mostly a second answer for the same one, and 11 on yellow walls or their rubble. Miners and the Barbarian King get low scores: at 0.4 none of 9 Miners and 2 of 9 Kings are left, so 0.3 is the better limit. Archer Queens are found but called PEKKA or Yeti in 2 of 3 cases.
-
-The three-picture network has to beat these numbers.
 
 - **Good:** Archer, Barbarian (16 of 19), Giant, Balloon, Healer, Stone Slammer, Dragon, Golem, Electro Dragon (26 of 31, the rest overlap).
 - **Bad:** of 16 Wizards 14 are found and 9 named right. Minions, Goblins and Headhunters are misnamed at times.
