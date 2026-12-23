@@ -133,17 +133,8 @@ pub(crate) struct Path {
     pub points: Vec<P>,
     /// Tiles to walk.
     pub length: f32,
-    /// How many walls to get through.
-    pub walls: usize,
-    /// The first wall in the way.
-    pub wall: Option<u16>,
-}
-
-impl Path {
-    /// What it counts when units compare targets.
-    pub fn tiles(&self) -> f32 {
-        self.length + self.walls as f32 * TARGET_WALL_TILES
-    }
+    /// The walls to get through, the first one first.
+    pub walls: Vec<u16>,
 }
 
 pub(crate) struct Map {
@@ -315,9 +306,9 @@ impl Map {
             _ => 0,
         };
         // The most a way that counts `limit` tiles can cost: all of them walked,
-        // or as many walls as fit.
+        // or as many walls as fit, and one that's nearly broken.
         let most = if limit.is_finite() {
-            let walls = (limit / TARGET_WALL_TILES).floor().max(0.0);
+            let walls = (limit / TARGET_WALL_TILES).floor().max(0.0) + 1.0;
             (limit.max(0.0) * PER_TILE + walls * MAX_STEP as f32) as u32
         } else {
             u32::MAX
@@ -360,7 +351,7 @@ impl Map {
         }
         // Walk down the field.
         let mut points = Vec::new();
-        let (mut length, mut walls, mut wall, mut at) = (0, 0, None, start);
+        let (mut length, mut walls, mut at) = (0, Vec::new(), start);
         while field.cost[at] > 0 && points.len() < CELLS {
             let mut best = (u32::MAX, at, 0);
             steps(cells, at, |next, step| {
@@ -378,8 +369,7 @@ impl Map {
                 && jump[next] == 0
                 && !walker.jumps()
             {
-                walls += 1;
-                wall = wall.or(Some(id));
+                walls.push(id);
             }
             length += step;
             at = next;
@@ -390,7 +380,6 @@ impl Map {
             points,
             length: length as f32 / PER_TILE,
             walls,
-            wall,
         })
     }
 
@@ -523,11 +512,11 @@ mod tests {
         open.block(TARGET, None);
         let path = go(&mut open, from, WALL_WEIGHT);
         assert!(
-            path.wall.is_none() && (path.length - 9.0).abs() < 0.6,
+            path.walls.is_empty() && (path.length - 9.0).abs() < 0.6,
             "{}",
             path.length
         );
-        let through = |gap, weight| go(&mut ring(16, 24, gap), from, weight).wall.is_some();
+        let through = |gap, weight| !go(&mut ring(16, 24, gap), from, weight).walls.is_empty();
         assert!(through(None, WALL_WEIGHT));
         // About 6 tiles further.
         assert!(!through(Some([20, 16]), WALL_WEIGHT));
@@ -548,7 +537,7 @@ mod tests {
                 }
             }
             let path = go(&mut map, [13.0, 20.0], WALL_WEIGHT);
-            (path.wall.is_some(), path.length)
+            (!path.walls.is_empty(), path.length)
         };
         let last = (1..26).map(detour).take_while(|d| !d.0).last().unwrap();
         // Straight it's 6 tiles.
@@ -560,7 +549,7 @@ mod tests {
     fn archers_shoot_over_walls() {
         let walker = Walker::new(3.6, WALL_WEIGHT);
         let path = ring(16, 24, None).path([10.0, 20.0], GOAL, TARGET, 3.6, walker, f32::INFINITY);
-        assert!(path.unwrap().wall.is_none());
+        assert!(path.unwrap().walls.is_empty());
     }
 
     #[test]
@@ -588,12 +577,12 @@ mod tests {
     #[test]
     fn breaking_a_wall_updates_paths() {
         let mut map = ring(16, 24, None);
-        assert!(go(&mut map, [10.0, 20.0], WALL_WEIGHT).wall.is_some());
+        assert!(!go(&mut map, [10.0, 20.0], WALL_WEIGHT).walls.is_empty());
         map.clear(Square {
             center: [16.5, 20.5],
             half: 0.5,
         });
-        assert!(go(&mut map, [10.0, 20.0], WALL_WEIGHT).wall.is_none());
+        assert!(go(&mut map, [10.0, 20.0], WALL_WEIGHT).walls.is_empty());
     }
 
     #[test]

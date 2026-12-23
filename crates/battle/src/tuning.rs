@@ -23,10 +23,11 @@ pub const WALL_WEIGHT: f32 = 256.0;
 pub const JUMP_WEIGHT: f32 = 16.0;
 /// Whether troops slip through between walls that only touch at a corner.
 pub const DIAGONAL_GAPS: bool = true;
-/// Choosing a target, every wall on the way there counts like this many tiles.
-/// Single recorded troops allow up to about 10, and a Valkyrie that walked 9.6
-/// tiles to an open storage passed over one behind a wall right next to it.
-pub const TARGET_WALL_TILES: f32 = 10.0;
+/// Choosing a target, every wall on the way there counts like this many tiles,
+/// whatever its level, and less the more it's damaged. Giants walk 17 tiles to
+/// get through one wall instead of two, but break one when an open tower is 13
+/// tiles further. One recording speaks for 19, see docs/battle.md.
+pub const TARGET_WALL_TILES: f32 = 12.0;
 /// Troops wait this long before they choose again after losing a target.
 pub const THINK_MS: [i32; 2] = [200, 999];
 

@@ -338,7 +338,11 @@ impl Battle<'_> {
                 break;
             }
             if let Some(path) = self.path_to(id, attack, site, limit) {
-                let cost = path.tiles();
+                let walls = path.walls.iter().map(|&w| {
+                    let wall = &self.sites[usize::from(w)];
+                    tuning::TARGET_WALL_TILES * wall.hp / wall.stats.hp
+                });
+                let cost = path.length + walls.sum::<f32>();
                 if cost < limit - SAME {
                     best = Some((cost + penalty, site, path));
                 }
@@ -376,7 +380,7 @@ impl Battle<'_> {
             near.sort_by(|a, b| a.0.total_cmp(&b.0));
             for (_, site) in near {
                 if let Some(path) = self.path_to(id, attack, site, f32::INFINITY)
-                    && path.wall.is_some()
+                    && !path.walls.is_empty()
                 {
                     self.set_target(id, Target::Building(site));
                     self.follow(id, path);
@@ -410,7 +414,7 @@ impl Battle<'_> {
     }
 
     fn follow(&mut self, id: usize, path: Path) {
-        let wall = path.wall.map(usize::from);
+        let wall = path.walls.first().map(|&w| usize::from(w));
         let body = &mut self.bodies[id];
         if wall != body.wall {
             body.swing.stop();
@@ -476,8 +480,7 @@ impl Battle<'_> {
                 edge
             }],
             length: (far - range).max(0.0),
-            walls: 0,
-            wall: None,
+            walls: Vec::new(),
         };
         if body.stats.flying || body.stats.underground {
             return Some(straight);
@@ -488,8 +491,11 @@ impl Battle<'_> {
                 Goal::Building(i) => Some(usize::from(i)),
                 Goal::Spot(_) => None,
             };
-            let wall = self.first_on_line(pos, edge, skip);
-            return Some(Path { wall, ..straight });
+            let first = self.first_on_line(pos, edge, skip);
+            return Some(Path {
+                walls: first.into_iter().collect(),
+                ..straight
+            });
         }
         // Stop short of the edge, that's where the building begins.
         let stop = (range.max(0.3) / far.max(0.01)).min(1.0);

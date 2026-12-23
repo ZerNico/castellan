@@ -98,7 +98,8 @@ Sources:
 | The nearest 3 by straight distance to the solid part make the list (`TARGET_LIST_SIZE`) | T, P: 7 troops passed over a 4th or later building with a shorter way, 2 took the 3rd | high |
 | If two are equally near, the one whose middle is closer comes first | P: all 5 exact ties | mid |
 | Of the list, one in range wins. Otherwise the shortest way. Every building's way is found first, around walls or through them | M, P: 115 of 120 first targets fit | high |
-| Then a way through a wall counts 10 tiles more per wall | M says 7. A: a Valkyrie in `1798034994` walks 9.6 tiles to an open storage, with a building behind one wall right next to it. B: less than about 10, or the four troops in `043919` would have walked around | mid |
+| Then a way through a wall counts 12 tiles more per wall, whatever its level | M says 7. A: 6 Giants in `1798036317` walk about 17 tiles to get through one wall instead of two, which takes 12 or more. 3 in `1797983139` break a level 4 wall though an open tower is about 13 tiles further, which takes less than 14. B: `043919` fits up to 11 and 12 costs little. Only `1797986129` speaks for 19 | mid |
+| A damaged wall counts less, by its health | A, B: with it `1797991858`, `1797983139` and `043919` fit a little better, and nothing gets clearly worse | low |
 | 3 more candidates at 5 extra tiles (`MAX_TARGET_LIST_SIZE`, `EXTRA_TARGET_PATH_COST_PENALTY`) | T, our reading of the names. P: more than 2.4 tiles (1 troop), never seen to matter | low |
 | After losing a target 200 to 999 ms pass, heroes don't wait | M | mid |
 | 6 s without getting into position means a new choice | T, M | mid |
@@ -256,20 +257,24 @@ Read like that, on one picture each, only 4 of 31 farm bases had all walls right
 
 Which attacks may be used for tuning was decided before looking at any result: every second open base, and `1797986918`, `1797991858` and `1797992193` of the walled ones. Left out are `1797988344`, `1797988477`, `1797992093` and `1797991729`, whose percentages don't fit the detected buildings (the last one would have been a held-out ring), and `1797987739`, where the bot stopped early.
 
-Mean errors, "half" and "last" say how far off the moment is when half and all of the really destroyed number are down:
+Four held-out attacks that didn't fit were looked into later, so they count as tuning now: `1797983139`, `1797986129`, `1797992581` and `1798036317`. That leaves the held-out ones easier than before, and only one of them has a closed ring.
+
+Mean errors, "half" and "last" say how far off the moment is when half and all of the really destroyed number are down. "Before" already has the right walls but counts 10 tiles per wall:
 
 | | percent | wrong buildings | time of a destruction | half | last |
 | --- | --- | --- | --- | --- | --- |
-| 13 open for tuning, old walls | 1.7 | 0.6 | 2.4 s | 1.2 s | 9.6 s |
-| 13 open for tuning, now | 0.4 | 0.2 | 2.1 s | 1.0 s | 2.6 s |
-| 13 open held out, old walls | 4.5 | 1.4 | 5.1 s | 5.2 s | 8.5 s |
-| 13 open held out, now | 0.7 | 0.4 | 3.7 s | 3.2 s | 5.3 s |
-| 3 walled for tuning, old walls | 18.0 | 4.0 | 5.8 s | 1.9 s | 16.9 s |
-| 3 walled for tuning, now | 2.2 | 0.7 | 4.1 s | 1.6 s | 5.4 s |
-| 2 walled held out, old walls | 0.0 | 0.0 | 8.3 s | 3.6 s | 22.1 s |
-| 2 walled held out, now | 0.0 | 0.0 | 6.2 s | 2.8 s | 14.5 s |
+| 13 open for tuning, before | 0.4 | 0.2 | 2.1 s | 1.0 s | 2.5 s |
+| 13 open for tuning, now | 0.4 | 0.2 | 2.2 s | 1.0 s | 2.7 s |
+| 3 walled for tuning, before | 3.0 | 0.9 | 4.2 s | 1.7 s | 5.8 s |
+| 3 walled for tuning, now | 2.4 | 0.8 | 4.1 s | 1.7 s | 3.8 s |
+| 4 looked into, before | 1.6 | 0.7 | 10.9 s | 8.6 s | 23.0 s |
+| 4 looked into, now | 1.9 | 0.7 | 10.5 s | 8.6 s | 19.5 s |
+| 10 open held out, before and now | 0.4 | 0.3 | 1.9 s | 1.3 s | 0.8 s |
+| 1 walled held out, before and now | 0.0 | 0.0 | 0.7 s | 0.7 s | 0.8 s |
 
-Nearly all of that is the walls. The new rules make no difference on open bases and little on walled ones. In `1797991858` the real army destroys 46%, the simulated one 42 on average (37 to 69), where it was 100 with the old walls. `1797983139`, held out, is open after all, but only at the bottom: with the gaps at the top that were only misread the simulated army was 34 points off, now it's 4. So the rules for walls hold up better than they looked, but five rings are few.
+What mattered most was reading the walls right. With the walls as they were first read, the last building of the 13 open tuning attacks was 9.6 s off, and 16.9 s on the 3 walled ones. In `1797991858` the real army destroys 46%, the simulated one 43 on average (32 to 100), where it was 100 with the old walls.
+
+A count per wall level (6 plus 4.5 per level) was tried and dropped. It fits `1797986129` too, but `1797983139`, held out until then, went from 3 to 11 points off: Giants break the stronger level 4 wall there and walk around the weaker level 3 one in the other.
 
 ### "Bait 'n Switch"
 
@@ -303,9 +308,9 @@ Seen in videos of the first 19 farm attacks: the Mortar shoots every 5 s, and it
 Open:
 
 - Buildings behind the end of a wall. In `072132` 3 troops take one whose way is 0.4 to 0.5 tiles longer. In `040524` 3 or 4 round the end and go to the Collector, though the Barracks are a tile nearer. The building with the larger straight distance wins each time. Taking a third of that distance off the way fits the 15 troops with a wall in the way, but not `040524`, so it's not in.
-- `1798036317`, held out: right to 1 or 2 s for 30 s, then the simulated Goblins clear the collectors outside the ring 40 to 57 s too early. The whole attack ends 27 s too early.
-- `1797992581`, held out: ends 46 s too late. An Army Camp that really falls at 18 s stands until 81 s.
-- `1797986129`, held out: 11 s too early.
+- `1797986129`: all troops walk up to 19 tiles around a level 3 wall instead of breaking it to the Archer Tower right behind. Nothing else we have speaks for more than 13. The simulated attack ends 11 s too early.
+- Troops of one group stand on nearly the same spot, real ones spread by almost a tile around a building. So defenses hit others: in `1798036317` the Cannon takes 3 Goblins where it really takes Barbarians too, and the Gold Storage stands much longer. The attack ends about 15 s too early or, with a slightly higher wall count, 37 s too late.
+- `1797992581`: ends 48 s too late. An Army Camp that really falls at 18 s stands until 82 s, because the Archers on it die first. Maybe the same reason, not checked.
 - How strong a Rage is for Electro Dragons and Balloons, and when a spell starts after the tap.
 - Where heroes go after their abilities, and the levels of what they bring.
 - What a wall costs. `043919` and `072445` contradict each other by at least 2 tiles, both at level 1 walls.

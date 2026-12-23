@@ -307,6 +307,33 @@ fn first_target(buildings: Vec<Placed>, x: f32, y: f32) -> String {
 }
 
 #[test]
+fn damaged_walls_count_less() {
+    let data = data();
+    let mut list = wall_box(12, 17, 7, None);
+    // The open Storage is about 9 tiles further than the walled Cannon.
+    list.extend([at("Cannon", 14, 19), at("Storage", 8, 34)]);
+    let army = troops(&[("Tank", 1), ("Fighter", 2)]);
+    let mut battle = Battle::new(&data, &base(list), &army, 1).unwrap();
+    let target = |battle: &mut Battle| {
+        battle.act(&deploy("Fighter", 9.0, 20.5)).unwrap();
+        let picked = |b: &Battle| b.state().units.last().and_then(|u| u.target);
+        until(battle, 60_000, |b| picked(b).is_some());
+        battle.state().buildings[picked(battle).unwrap()]
+            .name
+            .clone()
+    };
+    assert_eq!(target(&mut battle), "Storage");
+    battle.act(&deploy("Tank", 9.0, 20.5)).unwrap();
+    let hurt = |b: &Battle| {
+        let state = b.state();
+        let mut walls = state.buildings.iter().filter(|b| b.name == "Wall");
+        walls.any(|w| w.health < 0.4)
+    };
+    assert!(until(&mut battle, 60_000, hurt).is_some());
+    assert_eq!(target(&mut battle), "Cannon");
+}
+
+#[test]
 fn equally_near_buildings_go_by_their_middle() {
     let list = vec![at("Storage", 22, 19), at("Hut", 17, 20)];
     assert_eq!(first_target(list, 20.5, 20.5), "Hut");
