@@ -198,6 +198,9 @@ def moments(film: dict, village: list[layout.Placed], rng: random.Random, n: int
 
 def work(args) -> tuple[int, str]:
     i, seed, out = args
+    if (out / "labels" / f"{i * MOMENTS:06d}.json").exists():
+        # Done before it was stopped.
+        return 0, ""
     rng = random.Random(seed * 100003 + i)
     th = rng.choice([2, 3, 3, 4, 4, 5, 5, 6, 7, 8, 9, 10, 11, 12, 12, 13, 13, 14, 15, 16, 17, 18])
     village = layout.generate(th, rng)

@@ -246,13 +246,15 @@ def snowy(name: str, seed: int) -> Image.Image:
 
 
 def draw(village: list[Placed], rng: random.Random, scenery: Scenery | None = None, scenery_frame: int = 0,
-         patch_alpha: float = 1.0, ground=None, winter: bool = False, drawn=None) -> tuple[Image.Image, list[Label]]:
+         patch_alpha: float = 1.0, ground=None, winter: bool = False, drawn=None, area=None) -> tuple[Image.Image, list[Label]]:
     """`patch_alpha` fades the grass patches under buildings. `ground(img)`
     draws on the ground, under all sprites. In `winter` snow lies on trees.
+    `area` draws only that part of the background, left, top, right, bottom.
     `drawn(p, picture, x, y)` hears of everything that stands on the ground, back to front."""
     sc = scenery or sceneries()[0]
-    top = sc.top
-    img = background(sc, scenery_frame).copy()
+    img = background(sc, scenery_frame)
+    area = area or (0, 0, *img.size)
+    img, top = img.crop(area), (sc.top[0] - area[0], sc.top[1] - area[1])
     walls = {(p.x, p.y) for p in village if is_wall(p.type)}
     buildings = [p for p in village if not is_wall(p.type) and not isinstance(p, Figure)]
     standing = False

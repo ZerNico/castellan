@@ -29,6 +29,8 @@ from .assets import MAP, RATIO, ROOT, TILE, building_types, frame, frame_count, 
 WIDEST = 36
 # The most units on a picture.
 MOST = 130
+# So much is drawn around what the screen shows, in pixels.
+EDGE = 40
 # Every this many pixels it's noted which unit is in front.
 STEP = 4
 # Pictures in a row that show the same scenery.
@@ -371,20 +373,26 @@ def sample(i: int, seed: int, th: int | None = None, whole: list[layout.Placed] 
     cx = min(max(cx, left + w / 2 / scale), right - w / 2 / scale)
     cy = min(max(cy, upper + h / 2 / scale), lower - h / 2 / scale)
 
-    spots = [render.to_canvas(f.x, f.y, sc.top) for f in scene.figures] or [render.to_canvas(22, 22, sc.top)]
+    # Only what the screen shows is drawn, and a bit around it.
+    size = render.background(sc, season).size
+    area = [max(0, int(cx - w / 2 / scale) - EDGE) // STEP * STEP, max(0, int(cy - h / 2 / scale) - EDGE) // STEP * STEP]
+    area += [min(size[0], int(cx + w / 2 / scale) + EDGE), min(size[1], int(cy + h / 2 / scale) + EDGE)]
+    top, size = (sc.top[0] - area[0], sc.top[1] - area[1]), (area[2] - area[0], area[3] - area[1])
+    cx, cy = cx - area[0], cy - area[1]
+
+    spots = [render.to_canvas(f.x, f.y, top) for f in scene.figures] or [render.to_canvas(22, 22, top)]
     near = lambda: tuple(v + rng.gauss(0, 60) for v in rng.choice(spots))
     zone, landing = attack.zone_tiles(village), rng.random() < 0.2
-    size = render.background(sc, season).size
     front = np.zeros((size[1] // STEP + 1, size[0] // STEP + 1), np.uint16)
     own = [0] * len(scene.figures)
     number = {id(f): i for i, f in enumerate(scene.figures)}
 
     def ground(world):
         if landing:
-            attack.draw_line(world, zone, sc.top, rng.uniform(1.6, 2.6) / scale)
+            attack.draw_line(world, zone, top, rng.uniform(1.6, 2.6) / scale)
         if moment:
             for name, x, y, radius in moment.spells:
-                spell(world, *render.to_canvas(x, y, sc.top), rng, SPELLS.get(name.split()[0].lower()), radius)
+                spell(world, *render.to_canvas(x, y, top), rng, SPELLS.get(name.split()[0].lower()), radius)
             return
         for _ in range(rng.choice([0, 0, 0, 1, 1, 2, 4])):
             spell(world, *near(), rng)
@@ -401,19 +409,19 @@ def sample(i: int, seed: int, th: int | None = None, whole: list[layout.Placed] 
         if n is not None:
             own[n] = int(a.sum())
 
-    world, labels = render.draw(village + around + scene.figures, rng, sc, season, rng.uniform(0.85, 1.0), ground, winter=rng.random() < 0.3, drawn=drawn)
+    world, labels = render.draw(village + around + scene.figures, rng, sc, season, rng.uniform(0.85, 1.0), ground, winter=rng.random() < 0.3, drawn=drawn, area=tuple(area))
     clear = thumb(world)
     for p in rng.sample(scene.standing, min(len(scene.standing), rng.choice([0, 0, 1, 2]))):
-        target(world, p, sc.top, rng)
+        target(world, p, top, rng)
     for kind, ax, ay, bx, by in moment.shots if moment else guessed(scene, rng):
-        projectile(world, kind, render.to_canvas(ax, ay, sc.top), render.to_canvas(bx, by, sc.top), rng)
+        projectile(world, kind, render.to_canvas(ax, ay, top), render.to_canvas(bx, by, top), rng)
     if not moment and rng.random() < 0.15:
         # Some of a spell's light lies over the units.
         spell(world, *near(), rng)
     for _ in range(rng.choice([0, 0, 1, 2] if moment else [0, 1, 2, 4, 8, 14])):
         (fire if rng.random() < 0.6 else shot)(world, *near(), rng)
     for f, fact in zip(scene.figures, scene.facts):
-        x, y = render.to_canvas(f.x, f.y, sc.top)
+        x, y = render.to_canvas(f.x, f.y, top)
         if fact["landing"]:
             # A ring spreads where a unit landed.
             r = rng.uniform(0.3, 0.9) * TILE
@@ -427,7 +435,7 @@ def sample(i: int, seed: int, th: int | None = None, whole: list[layout.Placed] 
     img = render.view(world, (cx, cy), scale, w, h).convert("RGB")
     ox, oy = cx - w / 2 / scale, cy - h / 2 / scale
     if moment:
-        building_bars(img, labels, moment.hurt, sc.top, (ox, oy), scale)
+        building_bars(img, labels, moment.hurt, top, (ox, oy), scale)
     else:
         attack.health_bars(img, labels, (ox, oy), scale, h, rng)
     attack.clan_signs(img, labels, (ox, oy), scale, h, rng)
@@ -439,7 +447,7 @@ def sample(i: int, seed: int, th: int | None = None, whole: list[layout.Placed] 
     small = min(1.0, WIDEST / (TILE * scale))
     out = []
     for f, fact, n, all_of_it in zip(scene.figures, scene.facts, seen, own):
-        gx, gy = render.to_canvas(f.x, f.y, sc.top)
+        gx, gy = render.to_canvas(f.x, f.y, top)
         x, y = (gx + fact["middle"][0] - ox) * scale, (gy + fact["middle"][1] - oy) * scale
         if not (0 <= x < w and 0 <= y < h) or hidden[int(y), int(x)]:
             continue
