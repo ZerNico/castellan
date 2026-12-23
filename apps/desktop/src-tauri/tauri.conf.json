@@ -3,8 +3,7 @@
   "productName": "Castellan",
   "identifier": "dev.castellan.desktop",
   "build": {
-    "beforeBuildCommand": "pnpm -C ../web build",
-    "frontendDist": "../../web/dist"
+    "beforeBuildCommand": "pnpm -C ../web build"
   },
   "app": {
     "windows": [],

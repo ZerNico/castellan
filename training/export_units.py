@@ -25,6 +25,10 @@ def main():
         torch.onnx.export(net, (torch.zeros(1, 9, 576, 1280),), str(path), input_names=["image"], output_names=["where", "what", "more"],
                           dynamic_shapes={"x": {2: 32 * height, 3: 32 * width}}, dynamo=True, external_data=False)
         model = shrink(onnx.load(path))
+    # The exporter notes where in the code each step came from, with paths of this computer.
+    for part in [*model.graph.node, *model.graph.value_info, *model.graph.initializer, *model.graph.input, *model.graph.output]:
+        del part.metadata_props[:]
+        part.doc_string = ""
     onnx.helper.set_model_props(model, {"classes": json.dumps(classes)})
     onnx.save(model, sys.argv[2])
     print(f"{Path(sys.argv[2]).stat().st_size / 1e6:.1f} MB")

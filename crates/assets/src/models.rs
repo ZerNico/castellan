@@ -35,8 +35,8 @@ pub const BUILDER: Model = Model {
 /// Finds units in battles.
 pub const UNITS: Model = Model {
     name: "units",
-    sha: "5ac319b1c2d4bd981e90a1a048e34f89770015547809b270fdefb9b038ee52a0",
-    size: 3_494_151,
+    sha: "7f3494366450d87df4bf0c97cf7673e8e7e3915ca33dacd0fa2e0e4740f9b629",
+    size: 3_113_492,
 };
 const ALL: [&Model; 3] = [&HOME, &BUILDER, &UNITS];
 
