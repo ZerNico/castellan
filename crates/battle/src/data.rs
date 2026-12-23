@@ -180,6 +180,12 @@ impl GameData {
     }
 
     /// How many levels something has.
+    /// What a hero wears at first.
+    pub fn default_items(&self, hero: &str) -> Vec<&str> {
+        let rows = self.tables["heroes"].get(hero);
+        rows.map_or(Vec::new(), |rows| rows[0].list("DefaultItems"))
+    }
+
     pub fn is_siege(&self, name: &str) -> bool {
         let rows = self.tables["characters"].get(name);
         rows.is_some_and(|rows| rows[0].text("ProductionBuilding").contains("Workshop"))

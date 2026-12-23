@@ -442,12 +442,8 @@ impl<'a> Battle<'a> {
             let items: Vec<(String, u32)> = match &hero.items {
                 Some(items) => items.iter().map(|i| (i.name.clone(), i.level)).collect(),
                 None => {
-                    use crate::data::Cells;
-                    let row = self.data.row("heroes", &hero.name, hero.level)?;
-                    row.list("DefaultItems")
-                        .into_iter()
-                        .map(|i| (i.to_string(), 1))
-                        .collect()
+                    let items = self.data.default_items(&hero.name).into_iter();
+                    items.map(|item| (item.to_string(), 1)).collect()
                 }
             };
             let unit = Arc::new(
@@ -701,7 +697,7 @@ impl<'a> Battle<'a> {
                 && !fighting
                 && self.shots.is_empty()
                 && self.sprung.is_empty()
-                && self.casts.is_empty()
+                && !self.casting()
             {
                 break;
             }
@@ -715,7 +711,7 @@ impl<'a> Battle<'a> {
             return true;
         }
         let fighting = self.fighting();
-        let pending = !self.shots.is_empty() || !self.casts.is_empty() || !self.sprung.is_empty();
+        let pending = !self.shots.is_empty() || self.casting() || !self.sprung.is_empty();
         let stock = self.troops.iter().chain(&self.siege).any(|s| s.left > 0)
             || self.heroes.iter().any(|h| h.body.is_none())
             || self.spells.iter().any(|s| {
@@ -724,6 +720,11 @@ impl<'a> Battle<'a> {
             || !self.ride.is_empty()
             || !self.recalled.is_empty();
         !fighting && !pending && !stock
+    }
+
+    /// Whether something the attacker cast still works. A defender's aura never ends.
+    fn casting(&self) -> bool {
+        self.casts.iter().any(|cast| cast.team == Team::Attack)
     }
 
     /// Healers alone can't win anything, the game ends the battle then.

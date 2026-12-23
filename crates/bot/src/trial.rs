@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use coc_battle::{
-    Action, Army, Base, Battle, Error, GameData, Hero, Loot, Placed, Replay, Squad, State,
+    Action, Army, Base, Battle, Error, GameData, Guard, Hero, Loot, Placed, Replay, Squad, State,
 };
 use coc_script::{Answer, Place, Request, Village};
 use serde::{Deserialize, Serialize};
@@ -75,6 +75,10 @@ pub struct Said {
 struct Made {
     town_hall: u32,
     army: Vec<(String, u32)>,
+    /// How many of each troop are in its Clan Castle.
+    castle: Vec<(String, u32)>,
+    /// The tiles its heroes stand on.
+    heroes: Vec<(String, i32, i32)>,
     /// Level and corner of each building, by its name.
     buildings: BTreeMap<String, Vec<(u32, i32, i32)>>,
 }
@@ -108,7 +112,7 @@ pub async fn run(
     if army.iter().map(|a| a.count).sum::<u32>() > MOST {
         return Err(Error(format!("The army is too large, {MOST} is the most")));
     }
-    let base = base(made);
+    let base = base(data, made);
     let brought = bring(data, town_hall, army)?;
     // The same script and army always play the same battle.
     let battle = Battle::filmed(data, &base, &brought.army, 1)?;
@@ -144,7 +148,20 @@ pub async fn run(
     })
 }
 
-fn base(made: Made) -> Base {
+fn base(data: &GameData, made: Made) -> Base {
+    let hall = made.town_hall;
+    let castle = made.castle.into_iter().map(|(name, count)| Squad {
+        level: usual(data, "characters", &name, hall),
+        name,
+        count,
+    });
+    let heroes = made.heroes.into_iter().map(|(name, x, y)| Guard {
+        level: usual(data, "heroes", &name, hall),
+        name,
+        x: x as f32 + 0.5,
+        y: y as f32 + 0.5,
+    });
+    let (castle, heroes) = (castle.collect(), heroes.collect());
     let buildings = made.buildings.into_iter().flat_map(|(name, all)| {
         all.into_iter().map(move |(level, x, y)| Placed {
             name: name.clone(),
@@ -157,6 +174,8 @@ fn base(made: Made) -> Base {
     let much = 50_000.0 * made.town_hall as f32;
     Base {
         buildings: buildings.collect(),
+        castle,
+        heroes,
         loot: Loot {
             gold: much,
             elixir: much,
@@ -166,8 +185,24 @@ fn base(made: Made) -> Base {
                 0.0
             },
         },
-        ..Base::default()
     }
+}
+
+/// The level people usually have something at.
+fn usual(data: &GameData, table: &str, name: &str, town_hall: u32) -> u32 {
+    let levels = data.levels(table, name);
+    (levels * town_hall / 17).clamp(1, levels.max(1))
+}
+
+/// A hero's first items, at the level people usually have them.
+fn worn(data: &GameData, hero: &str, town_hall: u32) -> Vec<Squad> {
+    let items = data.default_items(hero).into_iter();
+    let item = |name: &str| Squad {
+        level: usual(data, "character_items", name, town_hall),
+        name: name.into(),
+        count: 1,
+    };
+    items.map(item).collect()
 }
 
 /// A card on the bar.
@@ -194,8 +229,7 @@ fn bring(data: &GameData, town_hall: u32, wanted: &[Amount]) -> Result<Brought, 
             .into_iter()
             .find(|table| data.names(table).contains(&name.as_str()));
         let table = table.ok_or_else(|| Error(format!("There's no {name}")))?;
-        let levels = data.levels(table, name);
-        let level = (levels * town_hall / 17).clamp(1, levels.max(1));
+        let level = usual(data, table, name, town_hall);
         let squad = Squad {
             name: name.clone(),
             level,
@@ -207,7 +241,7 @@ fn bring(data: &GameData, town_hall: u32, wanted: &[Amount]) -> Result<Brought, 
                 army.heroes.push(Hero {
                     name: name.clone(),
                     level,
-                    items: None,
+                    items: Some(worn(data, name, town_hall)),
                     pet: None,
                 });
                 ("hero", 1)
@@ -486,14 +520,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_example_does_well_everywhere() {
+    async fn the_example_plays_everywhere() {
         let Some(data) = data() else { return };
         for TrialBase { town_hall, army } in targets() {
             let script = Village::Home.example();
             let trial = run(&data, script, town_hall, &army).await.unwrap();
             assert_eq!(trial.problem, None, "Town Hall {town_hall}");
             let outcome = trial.replay.outcome().unwrap();
-            assert!(outcome.percent > 30, "Town Hall {town_hall}");
+            assert!(
+                outcome.percent > 10 && outcome.time < 180_000,
+                "Town Hall {town_hall}"
+            );
         }
     }
 
