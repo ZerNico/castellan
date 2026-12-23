@@ -101,7 +101,7 @@ The numbers in `Tuning` depend on how well the network sees. After a new trainin
 
 `score_units.py` on real pictures labeled by hand (`$COC_DATA/units/real`): how many units are found within 0.6 tiles, how many answers are right, how many of the found ones have the right name and side, how far the counts are off, and the health of those with bars. Pictures from the generator aren't used for scoring.
 
-There are two sets. `labels.json` has 254 units in 113 areas and was looked at while tuning. `labels2.json` has 212 in 39 areas, almost all from crowds in recordings that weren't used for anything else. Labels from recordings name the pictures from half a second earlier and before the battle. `labels_three.json` is the part of the first set that has them: 195 units in 84 areas.
+There are three sets. `labels.json` has 254 units in 113 areas and was looked at while tuning. `labels2.json` has 212 in 39 areas, almost all from crowds in recordings that weren't used for anything else. `labels3.json` has 146 in 62 areas from five attacks on one goblin base: heroes, Witches with Skeletons, Bowlers, Hog Riders, Valkyries, Miners, flyers and golems. It was labeled without seeing the network's answers, and clumps nobody can count by eye are left out. Labels from recordings name the pictures from half a second earlier and before the battle. `labels_three.json` is the part of the first set that has them: 195 units in 84 areas.
 
 `score_units.py --counts` compares with how many units the bot placed in its recordings. In a recording a unit shows up 0.3 to 0.55 s after its tap.
 
@@ -117,7 +117,18 @@ The third network, on 254 units in 113 areas of real pictures. It has only seen 
 
 Found units are off by 0.09 tiles. Names are for a known army. The one before, without simulated battles, units on towers and looks by level, found 83% at 0.3, 76% of its answers were right, and 85% had the right side.
 
-On the second set, the crowds, it finds 88% at 0.3, 83% of the answers are right, 91% have the right name and 99% the right side. The one before found 77% and named 85% right. What it gets wrong there are mostly things that stand still, like tombstones and broken walls, and two units that overlap. On the part of the first set with three pictures it finds 93%, 83% of the answers are right and 90% have the right name. The three-picture network has to beat these numbers.
+On the second set, the crowds, it finds 88% at 0.3, 83% of the answers are right, 91% have the right name and 99% the right side. The one before found 77% and named 85% right. What it gets wrong there are mostly things that stand still, like tombstones and broken walls, and two units that overlap. On the part of the first set with three pictures it finds 93%, 83% of the answers are right and 90% have the right name. 
+On the third set, one picture at a time:
+
+| Least score | Found | Answers that are right | Right name | Right side |
+| --- | --- | --- | --- | --- |
+| 0.2 | 97% | 57% | 98% | 95% |
+| 0.3 | 94% | 73% | 99% | 95% |
+| 0.4 | 79% | 85% | 99% | 95% |
+
+Names hold even without knowing the army (95% at 0.3). Of the 50 wrong answers at 0.3, 38 lie on or next to a labeled unit, mostly a second answer for the same one, and 11 on yellow walls or their rubble. Miners and the Barbarian King get low scores: at 0.4 none of 9 Miners and 2 of 9 Kings are left, so 0.3 is the better limit. Archer Queens are found but called PEKKA or Yeti in 2 of 3 cases.
+
+The three-picture network has to beat these numbers.
 
 - **Good:** Archer, Barbarian (16 of 19), Giant, Balloon, Healer, Stone Slammer, Dragon, Golem, Electro Dragon (26 of 31, the rest overlap).
 - **Bad:** of 16 Wizards 14 are found and 9 named right. Minions, Goblins and Headhunters are misnamed at times.
