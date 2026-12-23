@@ -69,6 +69,10 @@ Builders and the laboratory have a list each on the right of the screen, with th
 
 New buildings are in the same list. The game finds a free place and the bot taps the check. New walls stand anywhere then, so they're only placed if the Town Hall may be upgraded: the game wants all new buildings before that, walls too. What the game refuses isn't tried again for an hour.
 
+### Super troops
+
+The user names up to two that stay active, and how much dark elixir always stays. Their building has a sign while none is active and a timer afterwards, so without a sign the bot taps where the building stands in every village, and goes on only if the list opened. It pays with dark elixir only: name, price and the drop have to fit on the troop's page, and the price again in the window that asks once more. It looks once an hour whether one has run out.
+
 ### Obstacles
 
 They look different in every season, so the bot doesn't look for trees and stones, but for anything that stands on open ground. It taps it and reads what the game says. Only if name, price and resource are those of an ordinary obstacle in the game's tables, it's removed. Those from events cost something else and are left, because they never come back.

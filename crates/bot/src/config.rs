@@ -11,6 +11,7 @@ pub struct Config {
     pub farming: Farming,
     pub collect: Collect,
     pub upgrades: Upgrades,
+    pub super_troops: SuperTroops,
     pub obstacles: Obstacles,
     pub builder: Builder,
     /// When it plays. Always if there are none.
@@ -118,6 +119,17 @@ pub struct Collect {
     pub on: bool,
     /// What the shop gives away for free.
     pub gifts: bool,
+}
+
+/// Super troops that are kept active, for dark elixir. Each works for three days.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct SuperTroops {
+    /// By their names in the game's tables. There can be two at a time.
+    #[schema(max_items = 2)]
+    pub active: Vec<String>,
+    /// How much dark elixir always stays.
+    pub keep: u32,
 }
 
 /// Trees and stones that grow again. Removing them costs gold or elixir and

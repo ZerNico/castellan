@@ -21,6 +21,7 @@ use humantouch::Profile;
 use crate::facts::{self, AllFacts};
 use crate::follow::Walk;
 use crate::order::{Group, Troop};
+use crate::supers::Super;
 
 /// How many processor cores the search for units may use. More hardly make it faster.
 const CORES: usize = 2;
@@ -72,6 +73,7 @@ pub struct Known {
     pub kinds: Vec<Kind>,
     /// Finds units in a battle.
     pub fighters: Fighters,
+    pub supers: Vec<Super>,
     /// How every unit gets around, by its name.
     pub walks: HashMap<String, Walk>,
     /// What troops of the Builder Base do when their card is tapped, by their names.
@@ -114,6 +116,7 @@ impl Known {
             kinds: kinds(folders, "classes.json")?,
             fighters: Fighters::open(&folders.bundle.join("units.onnx"), CORES)?,
             walks: walks(assets)?,
+            supers: supers(assets)?,
             abilities: abilities(assets)?,
             reach,
             facts,
@@ -495,6 +498,8 @@ pub struct Choices {
     /// The same two for the Builder Base.
     pub builder_buildings: Vec<String>,
     pub builder_army: Vec<String>,
+    /// Those that can be activated.
+    pub super_troops: Vec<String>,
 }
 
 pub fn choices(assets: &Path) -> Result<Choices, Error> {
@@ -587,7 +592,22 @@ pub fn choices(assets: &Path) -> Result<Choices, Error> {
         army,
         builder_buildings,
         builder_army,
+        super_troops: supers(assets)?.into_iter().map(|one| one.name).collect(),
     })
+}
+
+/// The super troops that can be activated for dark elixir at any time.
+fn supers(assets: &Path) -> Result<Vec<Super>, Error> {
+    let rows = table(assets, "super_licences")?;
+    let one = |row: &HashMap<String, String>| {
+        let always = row.get("EnabledByCalendar").is_none_or(String::is_empty);
+        let dark = row.get("Resource").is_some_and(|with| with == "DarkElixir");
+        Some(Super {
+            name: row.get("Replacement").filter(|_| always && dark)?.clone(),
+            price: row.get("ResourceCost")?.parse().ok()?,
+        })
+    };
+    Ok(rows.iter().filter_map(one).collect())
 }
 
 fn texts(assets: &Path) -> Result<HashMap<String, String>, Error> {

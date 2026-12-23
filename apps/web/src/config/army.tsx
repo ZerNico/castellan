@@ -9,7 +9,10 @@ import type { SectionProps } from "./sections";
 /** Below which health heroes use their abilities, if it's switched on again. */
 const HEALTH = 50;
 
-export function Army({ config: { farming }, choices, save }: SectionProps) {
+/** The game allows two at a time. */
+const SUPERS = 2;
+
+export function Army({ config: { farming, super_troops: supers }, choices, save }: SectionProps) {
   const set = (change: Partial<Farming>) => save({ farming: { ...farming, ...change } });
   return (
     <>
@@ -27,6 +30,28 @@ export function Army({ config: { farming }, choices, save }: SectionProps) {
           />
         </Row>
       </SwitchCard>
+      <Card title="Keep super troops active">
+        <FirstUnits
+          label="Super troops"
+          first={supers.active}
+          units={
+            supers.active.length < SUPERS
+              ? choices.units.filter(({ name }) => choices.super_troops.includes(name))
+              : []
+          }
+          onChange={(active) => save({ super_troops: { ...supers, active } })}
+        />
+        {supers.active.length > 0 && (
+          <Row label="Dark elixir to keep">
+            <NumberField
+              value={supers.keep}
+              min={0}
+              max={1_000_000}
+              onChange={(keep) => save({ super_troops: { ...supers, keep } })}
+            />
+          </Row>
+        )}
+      </Card>
       <Card title="Place first">
         <FirstUnits
           first={farming.first}

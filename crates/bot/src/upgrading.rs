@@ -40,6 +40,8 @@ pub struct Memory {
     refused: Vec<(String, u32, Instant)>,
     /// The lists that were read to their end, and when.
     lists: Vec<(List, Instant, Vec<Row>)>,
+    /// When all wanted super troops were seen to.
+    pub(crate) supers: Option<Instant>,
 }
 
 /// A row of a list, and how many pages down it was.

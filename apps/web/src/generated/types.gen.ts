@@ -146,6 +146,10 @@ export type Choices = {
      * Buildings, traps and heroes, for builders.
      */
     buildings: Array<string>;
+    /**
+     * Those that can be activated.
+     */
+    super_troops: Array<string>;
     units: Array<Unit>;
 };
 
@@ -170,6 +174,7 @@ export type Config = {
      */
     playing: Array<Hours>;
     recovery: Recovery;
+    super_troops: SuperTroops;
     upgrades: Upgrades;
 };
 
@@ -639,6 +644,20 @@ export type Squad = {
 export type State = 'stopped' | 'starting' | 'looking' | 'playing' | 'waiting' | 'resting';
 
 export type Step = 'game' | 'screen' | 'touch' | 'village';
+
+/**
+ * Super troops that are kept active, for dark elixir. Each works for three days.
+ */
+export type SuperTroops = {
+    /**
+     * By their names in the game's tables. There can be two at a time.
+     */
+    active: Array<string>;
+    /**
+     * How much dark elixir always stays.
+     */
+    keep: number;
+};
 
 export type Target = {
     kind: 'discord';
