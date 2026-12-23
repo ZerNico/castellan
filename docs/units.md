@@ -56,7 +56,7 @@ Each unit has a probability to be alive. How much a look without it says depends
 - It was walking: it walked on, so it's looked for in a growing circle.
 - Something moves there, like smoke, or others stand close: it's likely hidden.
 
-- It's one that digs, like a Miner: it's below the ground until the next building, so it's kept for about ten seconds. If it died, that's noticed late.
+- It's one that digs, like a Miner: it's below the ground until the next building, so it's kept for about seven seconds, and comes back for twelve. If it died, that's noticed late.
 
 One taken for dead comes back if something sure and unexplained moves near it. Tombstones aren't used: there's one per tile at most, and none next to buildings. Neither is health, which can't be read well enough. Units that weren't placed, like the defender's and Skeletons, aren't followed yet.
 
@@ -64,15 +64,15 @@ On single Barbarians with a known time of death, 67 to fit the numbers and 35 he
 
 | | 67 | 35 held back |
 | --- | --- | --- |
-| Living ones seen in a single picture | 74% | 72% |
-| Living ones known to live | 95% | 92% |
-| Looks in the 6 s after a death that still say alive | 24% | 22% |
-| Time of death, typical error | 0.5 s | 0.3 s |
-| Dead more than 2 s too early, too late | 6, 4 | 7, 1 |
+| Living ones seen in a single picture | 97% | 91% |
+| Living ones known to live | 97% | 95% |
+| Looks in the 6 s after a death that still say alive | 15% | 14% |
+| Time of death, typical error | 0.3 s | 0.3 s |
+| Dead more than 2 s too early, too late | 2, 5 | 3, 1 |
 
-In three attacks with four kinds of troops, on 67 labeled units: 93% are found instead of 85% in single pictures, and 95% of those have the right name instead of 88%. A third of the tracked ones have no label nearby. Some are hidden in a clump, others are gone or somewhere else. How many live at a time can't be checked there, because nobody knows it.
+In three attacks with four kinds of troops, on 67 labeled units: 93% are found instead of 87% in single pictures, and 98% of those have the right name. A third of the tracked ones have no label nearby. Some are hidden in a clump, others are gone or somewhere else. How many live at a time can't be checked there, because nobody knows it.
 
-Barbarians the network misses while they walk are lost, and stay at their last place until they're given up.
+The numbers in `Tuning` depend on how well the network sees. After a new training they have to be fitted again.
 
 ## Scoring
 
@@ -82,22 +82,21 @@ Barbarians the network misses while they walk are lost, and stay at their last p
 
 ## Results
 
-The second network, stopped after 8 of 14 epochs, on 254 units in 113 areas of real pictures. It has only seen drawn ones. Thresholds were compared on the same pictures, and most of them show one unit or a small group.
+The third network, on 254 units in 113 areas of real pictures. It has only seen drawn ones: 24,000, half of them from simulated battles. Thresholds were compared on the same pictures, and most of them show one unit or a small group.
 
 | Least score | Found | Answers that are right | Right name | Right side |
 | --- | --- | --- | --- | --- |
-| 0.2 | 90% | 57% | 91% | 84% |
-| 0.3 | 83% | 76% | 92% | 85% |
-| 0.4 | 71% | 88% | 93% | 84% |
+| 0.2 | 94% | 65% | 93% | 94% |
+| 0.3 | 91% | 82% | 94% | 94% |
+| 0.4 | 87% | 88% | 94% | 95% |
 
-Found units are off by 0.09 tiles. Names are for a known army. Without it 87% are right at 0.3.
+Found units are off by 0.09 tiles. Names are for a known army. The one before, without simulated battles, units on towers and looks by level, found 83% at 0.3, 76% of its answers were right, and 85% had the right side.
 
-- **Good:** Archer, Giant, Balloon, Healer, Stone Slammer, Dragon, Goblin.
-- **Bad:** Wizards (7 of 11 named right) and Barbarians (9 of 13) are taken for Archers. Of 31 Electro Dragons 19 are found at 0.3, most are missed where they overlap. Minions are often misnamed.
+- **Good:** Archer, Barbarian (16 of 19), Giant, Balloon, Healer, Stone Slammer, Dragon, Golem, Electro Dragon (26 of 31, the rest overlap).
+- **Bad:** of 16 Wizards 14 are found and 9 named right. Minions, Goblins and Headhunters are misnamed at times.
 - **Hardly tested:** most other units have one to four labels, and super troops, pets and most heroes none.
-- **Side:** all 5 defenders it found were right, but about one in six of our own units is called a defender.
-- **Health:** off by 0.23, no use.
-- **Counts:** wrong by about 70% on whole pictures of small troops, also with a check that something changed since before the battle. Tombstones, smoke and broken buildings become Archers, and Barbarians and Goblins in a clump are missed. Don't build on counts yet.
+- **Health:** off by 0.20, no use.
+- **Counts in one picture:** wrong by about 55% on whole pictures of small troops. Use the tracker.
 
 The file has 3.5 MB. On one core of an Apple M-series processor a battle picture takes about 95 ms without the cards at the bottom, on two 55 ms, and a part of 768 by 384 pixels 37 ms. It hasn't been timed on an old PC, which will be slower.
 

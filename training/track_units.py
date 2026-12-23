@@ -19,42 +19,43 @@ RATIO = 0.75
 
 @dataclass
 class Tuning:
-    """Fitted to 67 single Barbarians with a known time of death."""
+    """Fitted to 67 single Barbarians with a known time of death, and to labeled
+    pictures of two attacks. They depend on how well the network sees."""
 
     # A unit shows up this long after the tap, in ms.
     lands: float = 350
     # How far it can be from where it's expected, in tiles, on top of its speed.
-    slack: float = 1
-    faster: float = 1.3
+    slack: float = 0.7
+    faster: float = 1.1
     # What not finding a unit costs, compared with a doubtful match.
-    alone: float = 4.5
+    alone: float = 3.5
     # How likely a living unit isn't found: where nothing moves or nothing changed,
     # next to others, and under effects. Units always move a little.
     empty: float = 0.08
     # One that was walking has only walked on, so an empty place says little.
-    walking: float = 0.5
-    crowded: float = 0.8
-    covered: float = 0.8
+    walking: float = 0.2
+    crowded: float = 0.5
+    covered: float = 0.2
     # One that digs is gone until the next building, so an empty place says next to
     # nothing. It comes back for longer, too.
     digging: float = 0.85
     dug: float = 12000
     # How likely an answer near a dead unit is wrong, where something moves and where nothing does.
-    wrong: float = 0.12
+    wrong: float = 0.3
     wrong_still: float = 0.6
     # Nothing is surer than this, so a few empty looks are enough.
-    sure: float = 0.95
+    sure: float = 0.9
     # Units that die per second, at any time.
-    dying: float = 0.01
+    dying: float = 0.03
     # Below this it's dead.
-    dead: float = 0.2
+    dead: float = 0.3
     # One taken for dead comes back for this long, in ms, if something this sure
     # and moving is where it can be and nothing else explains it.
     back: float = 4000
     back_score: float = 0.45
     # Colors that differ by less haven't changed.
     changed: float = 24
-    moving: float = 11
+    moving: float = 8
     crowd: float = 0.8
 
 
