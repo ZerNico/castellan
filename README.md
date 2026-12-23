@@ -30,11 +30,14 @@ A Clash of Clans bot that plays through the screen: it reads frames, finds build
 
 From `training/`, with `uv run`:
 
-- `python -m gen.models`: draws the 3D Guardians and heroes as sprites. Once after `coc-assets setup`.
+- `python -m gen.models`: draws the 3D Guardians, heroes and pets as sprites. Once after `coc-assets setup`.
 - `python -m gen --th 12 --scenery Summer`: one village as an image.
 - `python -m gen.attack --n 5000 --out ../data/dataset/attack`: a labeled dataset.
 - `python to_coco.py SRC OUT`, then `python train.py DATA OUT`: train the detector.
 - `python score.py CHECKPOINT`: score it on the hand-checked real frames. `--only hard --side 0.7` for the Town Hall 12 to 17 bases. Takes `.pth` and `.onnx` files.
 - `uv run --with "rfdetr[onnx]==1.13.2" python export.py CHECKPOINT OUT.onnx`: the small file the Rust detector runs.
+- `python -m gen.battle --n 12000 --out ../data/units/data/train`: battles with every unit labeled, see `docs/units.md`.
+- `python units_train.py DATA OUT.pth`: train the unit network. `python units_score.py OUT.pth` scores it on hand-labeled real frames, `units_export.py` makes the small ONNX file.
+- `python fit.py ../data/loop/attack-*`: how close drawn units are to the ones in recordings.
 - `python recording.py ../data/loop/battle-*`: read recorded attacks for the battle simulator's `compare`.
 - `python probes.py ../data/loop/battle-*`: read what single troops did, after `recording.py`, for the simulator's `probes`.
