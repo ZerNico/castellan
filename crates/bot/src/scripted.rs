@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
-use coc_game::Building;
+use coc_game::{Building, Frame};
 use coc_script::{Answer, Place, Request, Village};
 use coc_vision::cards::Kind;
 use coc_vision::fighters::Finds;
@@ -143,6 +143,8 @@ impl Farm {
                     return Ok(Answer::Wrong(format!("{unit} can't land there")));
                 }
                 fight.landed(&unit, &at);
+                // The others walk on while many are placed.
+                self.see(fight, 2).await?;
                 done
             }
             Request::Cast { spell, at } => {
@@ -242,18 +244,29 @@ impl Farm {
         }
         let read = self.screen.known.lettering.damage(&gray(&look.frame));
         fight.damage = read.unwrap_or(fight.damage);
+        let (frames, now) = self.see(fight, 3).await?;
+        if let Some(track) = &mut fight.track {
+            let scene = track.look(&frames, fight.base, now);
+            fight.standing = scene.standing.into_iter().cloned().collect();
+        }
+        Ok(())
+    }
+
+    /// Takes some pictures and finds the units in the last one, which was taken at the
+    /// time it returns. The others show what moves.
+    async fn see(
+        &mut self,
+        fight: &mut Fight<'_>,
+        count: usize,
+    ) -> Result<(Vec<Frame>, Duration), Error> {
         let mut frames = Vec::new();
         let mut now = Duration::ZERO;
-        for _ in 0..3 {
+        for _ in 0..count {
             if let (Some(follow), Some(frame)) = (&mut fight.follow, frames.last()) {
                 follow.glance(frame, now);
             }
             now = fight.since.elapsed();
             frames.extend(self.frames(1).await?);
-        }
-        if let Some(track) = &mut fight.track {
-            let scene = track.look(&frames, fight.base, now);
-            fight.standing = scene.standing.into_iter().cloned().collect();
         }
         if let (Some(follow), Some(frame)) = (&mut fight.follow, frames.last()) {
             let field = follow.look(&mut self.screen.known.fighters, frame, now);
@@ -261,7 +274,7 @@ impl Farm {
             let spots = fight.spots((frame.width, frame.height));
             self.screen.report(Event::Units(spots));
         }
-        Ok(())
+        Ok((frames, now))
     }
 }
 
