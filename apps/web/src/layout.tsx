@@ -1,7 +1,7 @@
 // The header with the device, what its bot does, and Start or Stop.
 
 import { useMutation } from "@tanstack/react-query";
-import { Link, type LinkProps, Outlet, useNavigate } from "@tanstack/react-router";
+import { Link, type LinkProps, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   Select,
   SelectContent,
@@ -19,6 +19,7 @@ import { Button } from "./ui/button";
 
 export function Layout() {
   const { device, devices } = useDevice();
+  const pathname = useLocation({ select: (location) => location.pathname });
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="bg-head text-head-fg">
@@ -43,7 +44,8 @@ export function Layout() {
         </div>
         <nav className="mx-auto flex max-w-6xl gap-1 px-4">
           <Tab
-            to={device ? "/devices/$serial" : "/"}
+            // The start page shows a device, too.
+            to={device && pathname !== "/" ? "/devices/$serial" : "/"}
             params={{ serial: device?.serial ?? "" }}
             exact
           >

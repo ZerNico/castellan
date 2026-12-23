@@ -9,6 +9,7 @@
   "rules": {
     "react/rules-of-hooks": "error",
     "react/hooks": "off",
+    "unicorn/require-post-message-target-origin": "off",
     "react/exhaustive-effect-dependencies": "off",
     "react/react-in-jsx-scope": "off",
     "typescript/no-unsafe-type-assertion": "off",

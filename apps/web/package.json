@@ -8,8 +8,12 @@
     "typecheck": "tsc"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-javascript": "^6.2.5",
     "@codemirror/language": "^6.13.1",
+    "@codemirror/lint": "^6.9.8",
+    "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.4",
     "@lezer/highlight": "^1.2.5",
     "@tanstack/react-query": "^5.108.0",
@@ -19,7 +23,8 @@
     "codemirror": "^6.0.2",
     "lucide-react": "^1.85.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "ts-browser": "npm:typescript@6.0.3"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

@@ -7,6 +7,11 @@ interface Place {
   y: number;
 }
 
+/** As in the game's tables, like "Archer". The editor suggests them. */
+type UnitName = string;
+type SpellName = string;
+type BuildingName = string;
+
 interface Building extends Place {
   /** As in the game's tables, like "Town Hall" or "Air Defense". `x` and `y` are its middle. */
   name: string;
@@ -53,10 +58,10 @@ interface Battle {
    * Places units, one at each place. With one place and a count they all go there. It's an
    * error if none of them can land.
    */
-  deploy(unit: string, at: Place | Place[], count?: number): void;
-  cast(spell: string, at: Place): void;
+  deploy(unit: UnitName, at: Place | Place[], count?: number): void;
+  cast(spell: SpellName, at: Place): void;
   /** Uses a hero's ability. */
-  ability(hero: string): void;
+  ability(hero: UnitName): void;
   wait(seconds: number): void;
   /** Waits until something is true, but not longer than some seconds. Tells whether it is. */
   waitUntil(what: () => boolean, seconds: number): boolean;
@@ -64,11 +69,11 @@ interface Battle {
   end(): never;
 
   /** The standing buildings with one of these names. */
-  find(...names: string[]): Building[];
+  find(...names: BuildingName[]): Building[];
   /** Your units on the map, or only those with this name. Heroes too, but not Skeletons. */
-  fighting(unit?: string): Fighter[];
+  fighting(unit?: UnitName): Fighter[];
   /** How many of a unit are left to place. */
-  left(unit: string): number;
+  left(unit: UnitName): number;
   /** The place of the edge that's closest to something. */
   closest(to: Place): Place;
   /** Places along the edge around one of them, `width` tiles from the first to the last. */

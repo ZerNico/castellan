@@ -56,7 +56,7 @@ Once all units are placed, spells follow one by one. The bot follows the units f
 A rule can name a script, and then it plays the attack instead of the bot. It's TypeScript, runs in QuickJS and sees only what's in `crates/script/src/home.d.ts`: the base, the army, the damage and where which units are. No files, no network, and a limit for memory and for thinking.
 
 - A script is plain code from top to bottom, without `await`. It runs on a thread of its own and waits there while the bot does what it asked for.
-- Mistakes are found while writing, and otherwise go to the log with their line. The battle goes on.
+- The editor runs TypeScript in the browser, so it finds mistakes while writing and suggests what's in the types, with the names from the game's tables. Mistakes while playing go to the log with their line, and the battle goes on.
 - Movement doesn't tell which unit it is. A second model finds units in the picture, and the bot follows each one from where it was placed, see [units.md](units.md).
 
 ## Chores

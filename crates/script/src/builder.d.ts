@@ -8,6 +8,10 @@ interface Place {
   y: number;
 }
 
+/** As in the game's tables, like "Night Witch". The editor suggests them. */
+type UnitName = string;
+type BuildingName = string;
+
 interface Building extends Place {
   /** As in the game's tables, like "Builder Hall" or "Giant Cannon". `x` and `y` are its middle. */
   name: string;
@@ -59,11 +63,11 @@ interface Battle {
   waitUntil(what: () => boolean, seconds: number): boolean;
 
   /** The camps that can be placed, of one unit or all. */
-  ready(unit?: string): Camp[];
+  ready(unit?: UnitName): Camp[];
   /** The camps that are fighting, of one unit or all. */
-  fighting(unit?: string): Camp[];
+  fighting(unit?: UnitName): Camp[];
   /** The standing buildings with one of these names. */
-  find(...names: string[]): Building[];
+  find(...names: BuildingName[]): Building[];
   /** The place of the edge that's closest to something. */
   closest(to: Place): Place;
   /** Places along the edge around one of them, `width` tiles from the first to the last. */
