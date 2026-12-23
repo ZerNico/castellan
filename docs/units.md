@@ -42,13 +42,31 @@ A unit is only marked while it's hurt: by a green to red bar if it's the attacke
 
 Health is read at the unit's point, but not well enough to use: see Results. Treat it as unknown. Comparing the bars with the game's own pictures of them was tried as well. It was close where it found a bar, but it found only 2 of 11 real ones.
 
-## With tracking and cards
+## Tracking
 
-Not built yet, meant for the bot:
+`track_units.py` starts from what the bot placed: which unit, where and when. A look then only has to say where each one is now. Name and side are known from the start, and the network's doubtful answers can be used, because one counts only where a unit can have got to.
 
-- The cards say how many of each unit are on the field at most. If there are more answers, the weakest go.
-- `track.rs` knows where groups can have got to since the last look. An answer far from any is a building or a tree.
-- A unit keeps its name and side over several looks. One picture in which an explosion hides it doesn't matter.
+Each unit has a probability to be alive. How much a look without it says depends on why it isn't seen:
+
+- It stood and fought, and its place is now empty or still: it's likely dead.
+- It was walking: it walked on, so it's looked for in a growing circle.
+- Something moves there, like smoke, or others stand close: it's likely hidden.
+
+One taken for dead comes back if something sure and unexplained moves near it. Tombstones aren't used: there's one per tile at most, and none next to buildings. Neither is health, which can't be read well enough. Units that weren't placed, like the defender's and Skeletons, aren't followed yet.
+
+On single Barbarians with a known time of death, 67 to fit the numbers and 35 held back:
+
+| | 67 | 35 held back |
+| --- | --- | --- |
+| Living ones seen in a single picture | 74% | 72% |
+| Living ones known to live | 95% | 92% |
+| Looks in the 6 s after a death that still say alive | 24% | 22% |
+| Time of death, typical error | 0.5 s | 0.3 s |
+| Dead more than 2 s too early, too late | 6, 4 | 7, 1 |
+
+In three attacks with four kinds of troops, on 67 labeled units: 93% are found instead of 85% in single pictures, and 95% of those have the right name instead of 88%. A third of the tracked ones have no label nearby. Some are hidden in a clump, others are gone or somewhere else. How many live at a time can't be checked there, because nobody knows it.
+
+Barbarians the network misses while they walk are lost, and stay at their last place until they're given up.
 
 ## Scoring
 
