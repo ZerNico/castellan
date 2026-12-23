@@ -35,13 +35,15 @@ pub enum Word {
     FindNow,
     /// Empties the elixir cart.
     Collect,
+    /// Over the daily rewards.
+    DailyReward,
 }
 
 /// What's written, in which sizes, and where on the screen its middle can be:
 /// left, top, right and bottom as parts of it.
 type Look = (Word, &'static str, &'static [f64], [f64; 4]);
 
-const LOOKS: [Look; 18] = [
+const LOOKS: [Look; 19] = [
     (Word::Battle, "Battle", &[15.0], [0.0, 0.88, 0.2, 1.0]),
     (Word::Build, "Build", &[15.0], [0.8, 0.88, 1.0, 1.0]),
     (
@@ -82,6 +84,12 @@ const LOOKS: [Look; 18] = [
         "Find Now!",
         &[20.75],
         [0.62, 0.55, 0.85, 0.75],
+    ),
+    (
+        Word::DailyReward,
+        "Daily Reward!",
+        &[21.25],
+        [0.44, 0.12, 0.54, 0.2],
     ),
     (Word::Collect, "Collect", &[15.5], [0.62, 0.78, 0.85, 0.9]),
     (

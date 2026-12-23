@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
-use coc_vision::Word;
+use coc_vision::{Word, daily};
 
 use crate::screen::{Look, Screen};
 use crate::view::View;
@@ -30,6 +30,15 @@ impl Screen {
         match look.view {
             View::Result => self.go(look, Word::Return).await,
             View::StarBonus => self.go(look, Word::Claim).await,
+            View::DailyReward => {
+                if let Some((x, y)) = daily::claim(&look.frame) {
+                    self.tap(x, y, 0.06, 0.02).await?;
+                } else if !self.press(look, Word::Close).await? {
+                    self.device.back().await?;
+                }
+                self.pause(1.0, 2.0).await;
+                Ok(())
+            }
             View::Reward => self.go(look, Word::Continue).await,
             View::Notice => self.go(look, Word::Okay).await,
             View::Cart => {

@@ -8,6 +8,7 @@ pub mod builder;
 pub mod cards;
 pub mod cart;
 mod cut;
+pub mod daily;
 pub mod detector;
 pub mod grid;
 mod lab;
