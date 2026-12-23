@@ -63,7 +63,7 @@ Every scene is drawn three times, for the three pictures the network sees. Betwe
 
 Towers have the unit the game's tables put on them, at the height they give in 1/100 tile, checked on 9 real Archer Towers. Defenses and units shoot their own projectiles. In simulated battles units look like their level.
 
-`real_units.py` makes them from recorded attacks. The tracker labels the real units, because it knows what was placed. What it can't explain is marked as unclear, which training ignores, unless the place looks like before the battle. Two of three pictures also get drawn groups pasted in, with every kind of unit, because the recordings mostly have the same four troops. Recordings that show a base from the label sets must not be used. 13 are left, for 2,463 pictures. No network has been trained on them yet.
+`real_units.py` makes them from recorded attacks. The tracker labels the real units, because it knows what was placed. What it can't explain is marked as unclear, which training ignores, unless the place looks like before the battle. Two of three pictures also get drawn groups pasted in, with every kind of unit, because the recordings mostly have the same four troops. Recordings that show a base from the label sets must not be used. 13 are left, for 2,463 pictures. A fifth network that learned from them wasn't better, see Results.
 
 `fit.py` compares drawn units to real ones right after they were placed, pixel by pixel.
 
@@ -143,6 +143,12 @@ The fourth network, the first with three pictures, against the third, at a least
 It says less well whose a unit is: 77% instead of 95% on the third set. Unhurt units of both sides look the same, so that can't be told from a picture. The tracker knows it from what was placed.
 
 The tracker finds 95, 89 and 80% on the three sets with it, and 96, 83 and 76% with the third one.
+
+### Learning from recorded attacks
+
+The fifth network started from the fourth and also saw the pictures from recorded attacks. It isn't used. At 0.3 it finds as many units, but fewer answers are right: 81, 94 and 76% on the three sets instead of 84, 94 and 83%. The tracker finds as many with it, and 75% instead of 80% of its answers on the third set are right.
+
+What grew are second answers for the same unit, from 27 to 36 on the third set and from 18 to 28 on the first. The labels are the likely reason: such an answer can't be explained by the tracker, so it was marked as unclear and never counted as a mistake. It should count as one where the tracker knows of no other unit nearby.
 
 ### The third network
 
