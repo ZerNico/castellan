@@ -23,14 +23,16 @@ from gen.assets import RATIO, TILE, frame_count
 from gen.units import picture, units
 
 
-def pictures(folder: Path) -> tuple[list[float], list[np.ndarray]]:
-    """Arrival times in ms and the pictures of a recording."""
-    times = [float(t) for t in (folder / "pictures.txt").read_text().split()]
+def pictures(folder: Path, wanted: set[int]) -> dict[int, np.ndarray]:
+    """Some pictures of a recording by number. A whole one takes gigabytes."""
     video = cv2.VideoCapture(str(folder / "battle.h264"))
-    out = []
-    while (read := video.read())[0]:
-        out.append(read[1])
-    return times[: len(out)], out
+    out = {}
+    for k in range(max(wanted, default=-1) + 1):
+        if not video.grab():
+            break
+        if k in wanted:
+            out[k] = video.retrieve()[1]
+    return out
 
 
 def events(folder: Path) -> tuple[dict, list[dict]]:
@@ -127,15 +129,21 @@ def main():
     a = ap.parse_args()
     rows, sums = [], defaultdict(list)
     for folder in map(Path, a.recordings):
-        times, frames = pictures(folder)
+        times = [float(t) for t in (folder / "pictures.txt").read_text().split()]
         base, happened = events(folder)
         grid, scale = base["grid"], base["grid"][2] / TILE
+        moments = []
         for e in happened:
             if e["what"] != "place" or e["unit"] not in units() or a.unit not in (None, e["unit"]) or e["at"] < a.start:
                 continue
             k = min(range(len(times)), key=lambda i: abs(times[i] - e["at"] - a.after))
             before = [i for i in range(len(times)) if times[i] < e["at"] - 250 * len(e["on"]) - 600][-1]
-            real, calm, calmer = (frames[i].astype(np.float32) for i in (k, before, max(0, before - 5)))
+            moments.append((e, (k, before, max(0, before - 5))))
+        frames = pictures(folder, {i for _, three in moments for i in three})
+        for e, three in moments:
+            if not all(i in frames for i in three):
+                continue
+            real, calm, calmer = (frames[i].astype(np.float32) for i in three)
             for a_, b_ in e["on"][-1:]:
                 at = screen(grid, a_, b_)
                 best = fit(real, calm, units()[e["unit"]], at, scale, round(grid[2] * 0.7))

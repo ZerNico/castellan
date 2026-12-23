@@ -20,7 +20,7 @@ def main():
     ap.add_argument("--epochs", type=int, default=12)
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--lr", type=float, default=1.5e-3)
-    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--device", default="mps")
     ap.add_argument("--init", help="start from this checkpoint")
     ap.add_argument("--threads", type=int, help="processor cores to use without a graphics card")
@@ -60,6 +60,9 @@ def main():
             plan.step()
             step += 1
             seen = seen * 0.98 + parts.cpu() * 0.02
+            if a.device == "mps" and step % 20 == 0:
+                # Otherwise it keeps gigabytes it doesn't use.
+                torch.mps.empty_cache()
             if step % 50 == 0 or step == steps:
                 names = ("where", "what", "whose", "health", "many")
                 fair = seen / (1 - 0.98**step)

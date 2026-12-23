@@ -22,7 +22,7 @@ The middle of the body and not the feet, because that's what can be seen: a Ball
 
 ## Input
 
-The game shows battles so far away that a tile is 22 pixels wide on a 1280x720 screen, and an Archer 8 by 16. So the picture isn't shrunk. It's only shrunk if a tile is wider than 36 pixels, and never enlarged. The cards at the bottom are cut off. The network takes any size that's a multiple of 32, so the bot can look only at the part where units can be, which costs less.
+The game shows battles so far away that a tile is 22 pixels wide on a 1280x720 screen, and an Archer 8 by 16. So the picture isn't shrunk. It's only shrunk if a tile is wider than 36 pixels, and never enlarged. The network takes any size that's a multiple of 32, so the bot can look only at the part where units can be, which costs less.
 
 ## Classes
 
@@ -40,7 +40,7 @@ Places aren't from the battle simulator: it needs a plan per base and knows few 
 
 A unit is only marked while it's hurt: by a green to red bar if it's the attacker's, and a purple one if it's the defender's. Heroes always have one, with their level. Unhurt troops of both sides look the same. So the side has to come from more than one picture: a unit the attacker didn't bring is the defender's, one that starts where something was placed is ours, and a bar settles it.
 
-Health is read at the unit's point and is 1 without a bar. In a clump bars cover each other, so there only the average is meant.
+Health is read at the unit's point, but not well enough to use: see Results. Treat it as unknown. Comparing the bars with the game's own pictures of them was tried as well. It was close where it found a bar, but it found only 2 of 11 real ones.
 
 ## With tracking and cards
 
@@ -53,3 +53,28 @@ Not built yet, meant for the bot:
 ## Scoring
 
 `score_units.py` on real pictures labeled by hand (`$COC_DATA/units/real`): how many units are found within 0.6 tiles, how many answers are right, how many of the found ones have the right name and side, how far the counts are off, and the health of those with bars. Pictures from the generator aren't used for scoring.
+
+`score_units.py --counts` compares with how many units the bot placed in its recordings. In a recording a unit shows up 0.3 to 0.55 s after its tap.
+
+## Results
+
+The second network, stopped after 8 of 14 epochs, on 254 units in 113 areas of real pictures. It has only seen drawn ones. Thresholds were compared on the same pictures, and most of them show one unit or a small group.
+
+| Least score | Found | Answers that are right | Right name | Right side |
+| --- | --- | --- | --- | --- |
+| 0.2 | 90% | 57% | 91% | 84% |
+| 0.3 | 83% | 76% | 92% | 85% |
+| 0.4 | 71% | 88% | 93% | 84% |
+
+Found units are off by 0.09 tiles. Names are for a known army. Without it 87% are right at 0.3.
+
+- **Good:** Archer, Giant, Balloon, Healer, Stone Slammer, Dragon, Goblin.
+- **Bad:** Wizards (7 of 11 named right) and Barbarians (9 of 13) are taken for Archers. Of 31 Electro Dragons 19 are found at 0.3, most are missed where they overlap. Minions are often misnamed.
+- **Hardly tested:** most other units have one to four labels, and super troops, pets and most heroes none.
+- **Side:** all 5 defenders it found were right, but about one in six of our own units is called a defender.
+- **Health:** off by 0.23, no use.
+- **Counts:** wrong by about 70% on whole pictures of small troops, also with a check that something changed since before the battle. Tombstones, smoke and broken buildings become Archers, and Barbarians and Goblins in a clump are missed. Don't build on counts yet.
+
+The file has 3.5 MB. On one core of an Apple M-series processor a battle picture takes about 95 ms without the cards at the bottom, on two 55 ms, and a part of 768 by 384 pixels 37 ms. It hasn't been timed on an old PC, which will be slower.
+
+Drawn units that were matched to the right sprite have the game's size within 4% and are 2 to 10% brighter than the real ones, which the generator makes up for. Colors differ by 17 to 28 of 255 on average, mostly because an animation is between two of the exported pictures.

@@ -11,8 +11,8 @@ A unit counts as found if an answer is within 0.6 tiles, whatever it's called.
     python score_units.py MODEL --counts RECORDING...
 
 compares how many of each unit are found on the whole map with how many were
-placed, after each of the first groups of recorded attacks. Later some have
-fallen, and nobody knows how many.
+placed, after each of the first groups of recorded attacks. That's only the most
+there can be, because some fall within seconds.
 """
 
 import argparse
@@ -185,7 +185,7 @@ def main():
                 cells.append(drawn(im, x, found))
         p, r = n["found"] / max(1, n["answers"]), n["found"] / max(1, n["units"])
         print(f"over {threshold}: right {p:.0%}, found {r:.0%}, F1 {2 * p * r / max(1e-9, p + r):.2f}, named right {n['named'] / max(1, n['found']):.0%}, whose {n['sided'] / max(1, n['found']):.0%} (defenders {n['foes seen']}/{n['foes']}), "
-              f"off by {np.median(off or [0]):.2f} tiles, counts wrong by {np.sum(missed) / max(1, n['units']):.0%}, health off by {np.mean(health or [0]):.2f} ({len(health)} with bars)")
+              f"off by {np.median(off or [0]):.2f} tiles, counts wrong by {np.sum(missed) / max(1, n['units']):.0%}, health off by {np.median(health or [0]):.2f} ({len(health)} with bars)")
         print("   " + ", ".join(f"{k} {v['named']}/{v['found']}/{v['units']}" for k, v in sorted(by_name.items(), key=lambda kv: -kv[1]["units"])))
         if cells:
             sheet(cells, a.sheet)
