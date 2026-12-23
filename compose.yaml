@@ -1,0 +1,22 @@
+# docker compose up -d, then open http://localhost:7450
+services:
+  coc-bot:
+    build:
+      context: .
+      additional_contexts:
+        bundle: data/bundle
+    image: coc-bot
+    restart: unless-stopped
+    ports:
+      - "7450:7450"
+    environment:
+      # Everyone who reaches the port needs it.
+      COC_PASSWORD: ${COC_PASSWORD:?set a password, like COC_PASSWORD=secret docker compose up -d}
+      TZ: ${TZ:-Etc/UTC}
+    # Emulators on this computer are at host.docker.internal:5555.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - data:/data
+volumes:
+  data:

@@ -2,7 +2,7 @@
 //! Only if `COC_RECORD` names a folder. Every attack gets a folder of its own:
 //!
 //! - `battle.h264`: Android's video, without times.
-//! - `pictures.txt`: when each of its pictures arrived, in ms like everything.
+//! - `pictures.txt`: when each of its pictures began to arrive, in ms like everything.
 //! - `events.jsonl`: the base with its grid, and then everything the bot did.
 
 use std::fs::File;
@@ -33,7 +33,7 @@ impl Recording {
         let time = SystemTime::UNIX_EPOCH.elapsed().ok()?.as_secs();
         let folder = folder.join(format!("attack-{time}"));
         std::fs::create_dir_all(&folder).ok()?;
-        let video = device.video().await.ok()?;
+        let video = device.recording().await.ok()?;
         let files = files(&folder).ok()?;
         let mut recording = Self {
             since,
@@ -84,6 +84,8 @@ async fn write(
     (mut file, mut times): (BufWriter<File>, File),
     since: Instant,
 ) -> Result<(), coc_device::Error> {
+    // A picture is only known to be over when the next one starts.
+    let mut began = since.elapsed();
     while let Some(unit) = video.next().await? {
         match unit {
             Unit::Settings { sequence, picture } => {
@@ -95,9 +97,10 @@ async fn write(
             Unit::Picture { data, .. } => {
                 file.write_all(&START)?;
                 file.write_all(&data)?;
-                writeln!(times, "{}", since.elapsed().as_millis())?;
+                writeln!(times, "{}", began.as_millis())?;
             }
         }
+        began = since.elapsed();
         // It can be stopped at any time.
         file.flush()?;
     }

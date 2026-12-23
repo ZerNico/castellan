@@ -1,0 +1,14 @@
+*
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!crates
+!apps/web
+!apps/desktop/src-tauri
+!tools/api-client/package.json
+**/node_modules
+**/target
+apps/web/dist

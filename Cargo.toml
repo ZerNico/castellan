@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "apps/desktop/src-tauri"]
+# The desktop app takes long to build, and Docker doesn't need it.
+default-members = ["crates/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,6 +16,7 @@ coc-game = { path = "crates/game" }
 coc-bot = { path = "crates/bot" }
 coc-assets = { path = "crates/assets" }
 coc-device = { path = "crates/device" }
+coc-server = { path = "crates/server" }
 coc-vision = { path = "crates/vision" }
 humantouch = { path = "crates/humantouch" }
 axum = { version = "0.8.9", features = ["ws"] }
@@ -32,6 +35,8 @@ serde_json = "1"
 rust-embed = { version = "8", features = ["mime-guess"] }
 sha1 = "0.11"
 sha2 = "0.11"
+tauri = "2.13.0"
+tauri-build = "2.8.0"
 tokio = { version = "1.54.1", features = ["io-util", "net", "process", "time"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
 tower = { version = "0.5", features = ["util"] }

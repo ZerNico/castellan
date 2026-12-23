@@ -34,6 +34,9 @@ const LOOT: [[Field; 3]; 2] = [
     [loot(59.3, 98.0), loot(58.6, 134.1), loot(58.6, 169.7)],
 ];
 
+/// How much further right, and lower or higher, the dark elixir can be, in units.
+const OFF: (f64, f64) = (1.4, 2.7);
+
 const fn loot(x: f64, baseline: f64) -> Field {
     Field {
         x,
@@ -50,9 +53,28 @@ impl Lettering {
             Some(Loot {
                 gold: self.number(gray, *gold)?,
                 elixir: self.number(gray, *elixir)?,
-                dark_elixir: self.number(gray, *dark),
+                dark_elixir: self.dark(gray, *dark),
             })
         })
+    }
+
+    /// The dark elixir, which is a little higher or lower on some screens. At the
+    /// wrong place a single digit can still fit.
+    fn dark(&self, gray: &Plane, field: Field) -> Option<u32> {
+        let (right, down) = OFF;
+        let read = [(0.0, 0.0), (right, down), (right, -down)].map(|(right, down)| {
+            let (x, baseline) = (field.x + right, field.baseline + down);
+            self.number(
+                gray,
+                Field {
+                    x,
+                    baseline,
+                    ..field
+                },
+            )
+        });
+        let read = read.into_iter().rev().flatten();
+        read.max_by_key(|n| n.checked_ilog10())
     }
 
     /// The number in a field of a gray picture, or `None` if there's none.

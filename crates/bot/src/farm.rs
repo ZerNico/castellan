@@ -243,27 +243,38 @@ impl Farm {
             before = Before::new(frames, &base.hud);
         }
         let limit = settings.ability_health;
-        let mut heroes: Vec<Slot> = units
-            .iter()
-            .filter(|slot| slot.kind == Kind::Hero)
-            .cloned()
-            .collect();
+        let mut heroes: Vec<Slot> = Vec::new();
+        // Which units go where. Every card is only picked once, for all sides.
+        let mut parts: Vec<Vec<&[(f64, f64)]>> = vec![Vec::new(); units.len()];
         for (i, wave) in waves.iter().enumerate() {
             let shares = share(&mut left, wave.len(), waves[i..].iter().map(Vec::len).sum());
             let mut rest = &wave[..];
-            for (slot, count) in units.iter().zip(shares) {
+            for (parts, count) in parts.iter_mut().zip(shares) {
                 let (part, after) = rest.split_at(count);
                 rest = after;
-                if !part.is_empty() && bar.pick(&mut self.screen, slot).await? {
-                    self.screen.taps(&on_screen(base, part)).await?;
-                    self.note("place", slot, part);
+                if !part.is_empty() {
+                    parts.push(part);
                 }
-                // The first heroes already fight while the others are placed.
+            }
+        }
+        for (slot, parts) in units.iter().zip(parts) {
+            if parts.is_empty() || !bar.pick(&mut self.screen, slot).await? {
+                continue;
+            }
+            for part in parts {
+                self.screen.taps(&on_screen(base, part)).await?;
+                self.note("place", slot, part);
+            }
+            // The first heroes already fight while the others are placed.
+            if !heroes.is_empty() {
                 let frame = self.screen.device.frame().await?;
                 self.abilities(&mut bar, &mut heroes, limit, &frame).await?;
             }
-            self.screen.pause(0.6, 1.8).await;
+            if slot.kind == Kind::Hero {
+                heroes.push(slot.clone());
+            }
         }
+        self.screen.pause(0.6, 1.8).await;
         // Some may not have landed. They get another try at the first places.
         // Not heroes, a tap on one that's fighting uses its ability.
         bar.again(&mut self.screen).await?;

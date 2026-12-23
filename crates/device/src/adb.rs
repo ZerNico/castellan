@@ -80,7 +80,9 @@ impl Server {
                 start.arg("start-server").output().await?;
                 Ok(TcpStream::connect(self.address).await?)
             }
-            (Err(e), None) => Err(e.into()),
+            (Err(_), None) => Err(Error::Odd(
+                "adb isn't installed, get Android's platform tools".into(),
+            )),
         }
     }
 
