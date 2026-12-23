@@ -30,8 +30,6 @@ const BOOST: (f64, f64, f64) = (2.7, 441.2, 25.5);
 const FREE: (f64, f64) = (526.0, 14.1);
 /// How well a text has to fit, from -1 to 1.
 const FIT: f32 = 0.75;
-/// Texts that fit this much worse than the best one can still be the right one.
-const CLOSE: f32 = 0.06;
 /// The boat's bubble: its size in units and how well it has to fit.
 const BOAT: (f64, f64) = (29.6, 32.0);
 const BOAT_FIT: f32 = 0.72;
@@ -149,8 +147,8 @@ pub fn outcome(frame: &Frame, lettering: &Lettering) -> Option<Outcome> {
     })
 }
 
-/// Which of some texts is written around a place. Of those that fit about
-/// equally well the longest is right: a single 0 also fits in the middle of 76000.
+/// Which of some texts is written around a place. A single 0 also fits in the middle
+/// of 76000, so it only counts if nothing else does.
 fn centered(
     gray: &Plane,
     lettering: &Lettering,
@@ -162,15 +160,15 @@ fn centered(
     let fits = texts.map(|(value, text)| {
         let x = middle - width(lettering, &text) * size * unit / 2.0;
         let shape = lettering.draw(&text, x, line * unit, size * unit, unit);
-        (text.len(), shape.best(gray, (-2, -2), (2, 2)).0, value)
+        (shape.best(gray, (-2, -2), (2, 2)).0, value)
     });
-    let fits: Vec<_> = fits.collect();
-    let best = fits.iter().map(|(_, fit, _)| *fit).fold(FIT, f32::max);
-    let close = fits
-        .iter()
-        .filter(|(_, fit, _)| *fit > best - CLOSE && *fit > FIT);
-    let best = close.max_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
-    best.map(|(_, _, value)| *value)
+    let fits: Vec<_> = fits.filter(|(fit, _)| *fit > FIT).collect();
+    let best = |zero: bool| {
+        let same = fits.iter().filter(|(_, value)| (*value == 0) == zero);
+        same.max_by(|a, b| a.0.total_cmp(&b.0))
+    };
+    let (_, value) = best(false).or(best(true))?;
+    Some(*value)
 }
 
 /// Where to tap for the free boost of the selected clock tower. Next to it is a

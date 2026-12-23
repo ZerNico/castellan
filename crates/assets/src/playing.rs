@@ -7,7 +7,7 @@ use crate::training::OVERLAYS;
 use crate::{Clips, Config, Game, Part, Pose, Progress, Rect, Result, Selection, Set};
 
 /// Counts up when the bot needs something new.
-const NEEDS: u32 = 1;
+const NEEDS: u32 = 2;
 /// Says which needs a folder was made for.
 const MARK: &str = "playing.txt";
 /// Plenty for every sprite.
@@ -101,10 +101,16 @@ pub fn selection(game: &Game) -> Result<Selection> {
     });
     Ok(Selection {
         tables: tables.map(String::from).collect(),
-        files: vec![(
-            "font/Supercell-Magic_5.ttf".into(),
-            "font/Supercell-Magic.ttf".into(),
-        )],
+        files: vec![
+            (
+                "font/Supercell-Magic_5.ttf".into(),
+                "font/Supercell-Magic.ttf".into(),
+            ),
+            (
+                "font/CCBackBeat-Light_5.ttf".into(),
+                "font/CCBackBeat-Light.ttf".into(),
+            ),
+        ],
         sets,
     })
 }

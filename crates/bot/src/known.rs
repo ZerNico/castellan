@@ -47,6 +47,8 @@ impl Folders {
 
 pub struct Known {
     pub lettering: Lettering,
+    /// The font of signs over buildings.
+    pub signs: Lettering,
     pub units: Units,
     /// What every unit is for, by its name.
     pub groups: HashMap<String, Group>,
@@ -91,6 +93,7 @@ impl Known {
         }
         Ok(Self {
             lettering: Lettering::new(font)?,
+            signs: Lettering::new(std::fs::read(assets.join("font/CCBackBeat-Light.ttf"))?)?,
             units: units(assets)?,
             groups: groups(assets)?,
             bubbles: bubbles(assets, height)?,

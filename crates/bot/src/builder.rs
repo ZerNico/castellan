@@ -10,7 +10,7 @@ use humantouch::Point;
 
 use crate::config::Builder;
 use crate::farm::{LEAST, SIDE};
-use crate::landing;
+use crate::landing::{self, Landing};
 use crate::report::{Attack, Doing, Event, Village};
 use crate::screen::Screen;
 use crate::view::View;
@@ -18,8 +18,8 @@ use crate::view::View;
 /// Both villages of a battle take six minutes at most, with the time to look
 /// at them.
 const BATTLE: Duration = Duration::from_secs(8 * 60);
-/// Time between two uses of the hero's ability. The game wants 14 s.
-const ABILITY: Duration = Duration::from_secs(15);
+/// Time between two uses of the hero's ability. It charges for 14 s once it's over.
+const ABILITY: Duration = Duration::from_secs(19);
 /// Places to put units if the base can't be read, from the screen's middle in
 /// parts of its height. They have to be outside of the red line, but still on
 /// the map.
@@ -254,9 +254,9 @@ impl Screen {
     async fn builder_battle(&mut self) -> Result<(), Error> {
         self.doing(Doing::Attacking);
         let start = Instant::now();
-        let mut fought = false;
+        let (mut fought, mut told) = (false, false);
         // Where to land in this village, the best place last.
-        let mut spots: Vec<(f64, f64)> = Vec::new();
+        let mut spots: Vec<Landing> = Vec::new();
         let mut ability = Instant::now();
         while start.elapsed() < BATTLE {
             let look = self.look().await?;
@@ -267,7 +267,10 @@ impl Screen {
                     self.go(&look, Word::FindNow).await?;
                     fought = true;
                 }
+                // Still the same one.
+                View::Result if told => self.go(&look, Word::Return).await?,
                 View::Result => {
+                    told = true;
                     // The numbers count up.
                     self.pause(2.5, 4.0).await;
                     let frame = self.device.frame().await?;
@@ -313,8 +316,8 @@ impl Screen {
                     if spots.is_empty() {
                         spots = self.landing().await?;
                     }
-                    if let Some(spot) = spots.last().copied()
-                        && !self.place_camps(&cards, spot).await?
+                    if let Some(spot) = spots.last().cloned()
+                        && !self.place_camps(&cards, &spot).await?
                     {
                         spots.pop();
                     }
@@ -327,7 +330,7 @@ impl Screen {
     }
 
     /// Where to put the units on the base in view, the best place last.
-    async fn landing(&mut self) -> Result<Vec<(f64, f64)>, Error> {
+    async fn landing(&mut self) -> Result<Vec<Landing>, Error> {
         // It fades in.
         self.pause(1.2, 2.0).await;
         let frame = self.device.frame().await?;
@@ -339,16 +342,17 @@ impl Screen {
         if spots.is_empty() {
             self.log("Can't read this base");
             let side = if self.random(2) == 0 { -1.0 } else { 1.0 };
-            let at = |side: f64| PLACES.map(|far| (w / 2.0 + side * far * h, DOWN * h));
+            let at = |side: f64| PLACES.map(|far| vec![(w / 2.0 + side * far * h, DOWN * h)]);
             spots = [at(side), at(-side)].concat();
         }
         spots.reverse();
         Ok(spots)
     }
 
-    /// Places all that's ready around a spot. `false` if the first one can't be
-    /// placed there.
-    async fn place_camps(&mut self, cards: &[Card], (x, y): (f64, f64)) -> Result<bool, Error> {
+    /// Places all that's ready, one after the other on each place of a landing. The
+    /// first card, which is the hero's, goes in the middle and draws the fire.
+    /// `false` if it can't be placed there.
+    async fn place_camps(&mut self, cards: &[Card], landing: &Landing) -> Result<bool, Error> {
         let ready: Vec<Card> = cards
             .iter()
             .filter(|c| c.state == State::Ready)
@@ -357,12 +361,16 @@ impl Screen {
         for (i, card) in ready.iter().enumerate() {
             self.tap(card.at.0, card.at.1, 0.06, 0.06).await?;
             self.pause(0.15, 0.4).await;
+            let (x, y) = landing[i % landing.len()];
             self.tap(x, y, 0.04, 0.04).await?;
             self.pause(0.2, 0.5).await;
             if i == 0 {
                 let now = builder::cards(&self.device.frame().await?);
                 if count(&now, State::Ready) >= ready.len() {
                     return Ok(false);
+                }
+                if card.hero {
+                    self.pause(1.0, 1.8).await;
                 }
             }
         }

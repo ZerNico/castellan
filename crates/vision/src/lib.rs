@@ -6,6 +6,7 @@ pub mod battle;
 pub mod bubbles;
 pub mod builder;
 pub mod cards;
+pub mod cart;
 mod cut;
 pub mod detector;
 pub mod grid;

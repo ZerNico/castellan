@@ -44,7 +44,7 @@ fn lands_next_to_real_bases() {
         let spots = landing::spots(&found, kinds, (1280.0, 720.0));
         println!("{file}: {spots:.0?}");
         assert!(spots.len() >= 4, "{file}");
-        for (x, y) in spots {
+        for (x, y) in spots.concat() {
             let on = |f: &coc_vision::Found| {
                 let [x0, y0, x1, y1] = f.area.map(f64::from);
                 let (w, h) = ((x1 - x0) / 2.0, (y1 - y0) / 2.0);

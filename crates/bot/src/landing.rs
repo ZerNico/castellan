@@ -1,4 +1,5 @@
-//! Where to put the units of a Builder Base battle, which all start together.
+//! Where to put the units of a Builder Base battle. They start close together, but
+//! not in one clump, which a single hit would take down.
 
 use coc_vision::{Found, Kind};
 
@@ -13,6 +14,8 @@ const AROUND: usize = 24;
 /// Tiles between the buildings and the units: some for walls and the red line,
 /// and more if that wasn't enough.
 const AWAY: [f64; 3] = [2.5, 4.0, 5.5];
+/// How far the sides are turned from the middle, seen from the base's, in radians.
+const FAN: f64 = 0.3;
 /// How many directions are worth a try.
 const TRIES: usize = 4;
 /// Defenses this many tiles away don't matter.
@@ -28,8 +31,11 @@ struct Place {
     hall: bool,
 }
 
-/// Places to tap, the best one first. Empty if there's no base to see.
-pub fn spots(found: &[Found], kinds: &[Kind], screen: (f64, f64)) -> Vec<(f64, f64)> {
+/// Places to tap for one landing: its middle, and one on each side.
+pub type Landing = Vec<(f64, f64)>;
+
+/// Where to land, the best place first. Empty if there's no base to see.
+pub fn spots(found: &[Found], kinds: &[Kind], screen: (f64, f64)) -> Vec<Landing> {
     let seen: Vec<(&Kind, [f64; 4])> = found
         .iter()
         .filter(|f| f.score > SURE)
@@ -64,22 +70,29 @@ pub fn spots(found: &[Found], kinds: &[Kind], screen: (f64, f64)) -> Vec<(f64, f
     let center = (sum.0 / n, sum.1 / n);
     let hall = places.iter().find(|p| p.hall).map_or(center, |p| p.at);
 
-    let mut ways: Vec<(f64, Vec<(f64, f64)>)> = (0..AROUND)
+    let mut ways: Vec<(f64, Vec<Landing>)> = (0..AROUND)
         .filter_map(|i| {
-            let (sin, cos) = (i as f64 / AROUND as f64 * std::f64::consts::TAU).sin_cos();
-            let spots: Vec<(f64, f64)> = AWAY
-                .iter()
-                .map(|away| outside(&places, center, (cos, sin), *away))
-                .collect();
-            let first = spots[0];
-            let on_screen = spots.into_iter().map(|at| map.screen(at));
-            let free: Vec<_> = on_screen.filter(|at| reachable(*at, screen)).collect();
-            (!free.is_empty()).then(|| (cost(&places, hall, first), free))
+            let angle = i as f64 / AROUND as f64 * std::f64::consts::TAU;
+            let at = |away: f64, turn: f64| {
+                let (sin, cos) = (angle + turn).sin_cos();
+                outside(&places, center, (cos, sin), away)
+            };
+            let landing = |away: &f64| -> Option<Landing> {
+                let spots = [0.0, FAN, -FAN].map(|turn| map.screen(at(*away, turn)));
+                let mut free = spots.into_iter().filter(|at| reachable(*at, screen));
+                // The middle has to be free, the sides are a bonus.
+                let middle = free.next().filter(|at| *at == spots[0])?;
+                Some([middle].into_iter().chain(free).collect())
+            };
+            let free: Vec<Landing> = AWAY.iter().filter_map(landing).collect();
+            (!free.is_empty()).then(|| (cost(&places, hall, at(AWAY[0], 0.0)), free))
         })
         .collect();
     ways.sort_by(|a, b| a.0.total_cmp(&b.0));
     ways.truncate(TRIES);
-    ways.into_iter().flat_map(|(_, spots)| spots).collect()
+    ways.into_iter()
+        .flat_map(|(_, landings)| landings)
+        .collect()
 }
 
 /// The first place in a direction that's `away` from every building further in.
@@ -193,9 +206,9 @@ mod tests {
             base.push(building(1, -5.0, b));
         }
         let spots = spots(&base, &kinds(), SCREEN);
-        let (a, _) = MAP.tile(spots[0].0, spots[0].1);
+        let (a, _) = MAP.tile(spots[0][0].0, spots[0][0].1);
         assert!(a < -5.0, "{spots:?}");
-        for (x, y) in spots {
+        for (x, y) in spots.concat() {
             assert!(reachable((x, y), SCREEN));
             let at = MAP.tile(x, y);
             for f in &base {
