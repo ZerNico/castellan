@@ -1,0 +1,362 @@
+"""Training pictures of battles with every unit's place, type, side and health.
+
+Each picture: a village like in `gen.attack`, partly destroyed, with groups of
+units moving through it, the defender's troops and heroes, spells, explosions
+and health bars, at the size the game shows battles in. Labels are the middle
+of each unit's body, because that's what can be seen, and the point on the
+ground below it.
+
+    python -m gen.battle --n 10000 --out $COC_DATA/units/train
+"""
+
+import argparse
+import functools
+import json
+import math
+import random
+from multiprocessing import Pool
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+from . import attack, hud, layout, render, units
+from .assets import MAP, ROOT, TILE, building_types, frame, frame_count, sprites
+
+# Tiles are at most this many pixels wide on a saved picture. More doesn't help,
+# and the bot shrinks closer views the same way.
+WIDEST = 36
+# The most units on a picture.
+MOST = 130
+# Every this many pixels it's noted which unit is in front.
+STEP = 4
+# Pictures in a row that show the same scenery.
+CHUNK = 16
+# Compared to the sprites, real units are a little darker (see fit.py).
+LIGHT = (0.9, 1.02)
+SPELLS = {"rage": (150, 40, 200), "heal": (255, 225, 90), "haste": (255, 90, 170), "poison": (240, 110, 30), "jump": (90, 230, 90),
+          "freeze": (130, 215, 255), "invisible": (200, 200, 220), "earth": (120, 85, 50), "recall": (90, 120, 255), "overgrowth": (60, 160, 50)}
+
+
+@functools.cache
+def effects() -> list[str]:
+    """Pictures of explosions, smoke and shots that aren't larger than a building."""
+    return [k for k, s in sprites().items() if k.startswith("fx:") and 12 < max(frame(k, 0).size) < 260]
+
+
+def side(clip: units.Clip, angle: float, rng) -> tuple[str, bool]:
+    """The sprite of a unit that looks in a direction on screen, 0 is right and
+    a quarter turn is down, and whether it's mirrored."""
+    n = len(clip.sprites)
+    if n > 3:
+        return clip.sprites[round(angle / (2 * math.pi) * n) % n], False
+    if n < 3:
+        return rng.choice(clip.sprites), rng.random() < 0.3
+    down = math.sin(angle)
+    return clip.sprites[0 if down < -0.35 else 2 if down > 0.35 else 1], math.cos(angle) < 0
+
+
+def look_of(unit: units.Unit, rng) -> dict[str, list[units.Clip]]:
+    return rng.choice(unit.looks)
+
+
+class Scene:
+    """The units of a battle."""
+
+    def __init__(self, standing: list[layout.Placed], everything: list[layout.Placed], rng: random.Random):
+        self.rng = rng
+        self.standing, self.everything = [p for p in standing if not render.is_wall(p.type)], everything
+        self.figures: list[render.Figure] = []
+        self.facts: list[dict] = []
+        self.solid = {(x, y) for p in self.standing for x in range(p.x + 1, p.x + p.size - 1) for y in range(p.y + 1, p.y + p.size - 1)}
+
+    def spot(self) -> tuple[float, float, float]:
+        """Where a group is and which way it goes: next to a building, or just
+        landed at the edge of the base."""
+        rng = self.rng
+        p = rng.choice(self.standing or self.everything)
+        a = rng.uniform(0, 2 * math.pi)
+        r = p.size / 2 + abs(rng.gauss(0.3, 1.2))
+        if rng.random() < 0.25:
+            r = rng.uniform(4, 14)
+        x, y = p.x + p.size / 2 + r * math.cos(a), p.y + p.size / 2 + r * math.sin(a)
+        dx, dy = -math.cos(a), -math.sin(a)
+        return min(max(x, -2.5), MAP + 2.5), min(max(y, -2.5), MAP + 2.5), math.atan2((dx + dy) * 0.75, dx - dy)
+
+    def add(self, name: str, look: dict, x: float, y: float, angle: float, mine: bool, hurt: float, tint) -> None:
+        rng, unit = self.rng, units.units()[name]
+        if len(self.figures) >= MOST or (not unit.flying and (int(x), int(y)) in self.solid):
+            return
+        action = rng.choices(["walk", "attack", "idle", "any"], [0.45, 0.4, 0.1, 0.05])[0]
+        clip = rng.choice(look.get(action) or rng.choice(list(look.values())))
+        sprite, mirrored = side(clip, angle + rng.gauss(0, 0.5), rng)
+        k = rng.randrange(frame_count(sprite))
+        bx, by, solid = units.body(sprite, k)
+        if not solid:
+            return
+        im, ox, oy = units.picture(sprite, k, clip, mirrored)
+        if tint:
+            im = tinted(im, *tint)
+        middle = (-bx if mirrored else bx) * clip.scale, (by - clip.raised) * clip.scale
+        top = (highest(sprite, k) - clip.raised) * clip.scale
+        health = 1.0 if rng.random() > hurt else rng.uniform(0.02, 0.98)
+        self.figures.append(render.Figure("unit", 1, x, y, 0, sprite, "", im, (ox, oy), unit.flying))
+        self.facts.append({"unit": name, "mine": mine, "health": health, "middle": middle, "top": top})
+
+    def group(self, army: list[tuple[str, int]], mine: bool, place=None) -> None:
+        """Units that move together."""
+        rng = self.rng
+        x, y, angle = place or self.spot()
+        hurt = rng.choice([0, 0.1, 0.4, 0.8])
+        tint = rng.choice([((150, 40, 200), 0.3), ((255, 110, 190), 0.15), ((60, 40, 80), 0.3), ((140, 220, 255), 0.45), ((255, 240, 160), 0.2)]) if rng.random() < 0.12 else None
+        # From a tight clump to a loose crowd, or a line like units are placed in.
+        spread, line = rng.choice([0.35, 0.6, 1.0, 1.6, 2.6]), rng.random() < 0.3
+        a = rng.uniform(0, math.pi)
+        for name, count in army:
+            look = look_of(units.units()[name], rng)
+            # Kinds keep a little apart, because some are faster or shoot further.
+            mx, my = x + rng.gauss(0, 0.8), y + rng.gauss(0, 0.8)
+            for _ in range(count):
+                if line:
+                    r = rng.uniform(-1, 1) * max(1.5, spread * 2.5)
+                    px, py = mx + r * math.cos(a) + rng.gauss(0, 0.25), my + r * math.sin(a) + rng.gauss(0, 0.25)
+                else:
+                    px, py = mx + rng.gauss(0, spread), my + rng.gauss(0, spread)
+                self.add(name, look, px, py, angle, mine, hurt, tint)
+
+
+@functools.lru_cache(maxsize=6000)
+def highest(name: str, k: int) -> int:
+    """Where a sprite's solid part starts, from its ground point."""
+    rows = np.nonzero((np.asarray(frame(name, k))[..., 3] > units.SOLID).any(1))[0]
+    return int(rows[0]) - sprites()[name].origin[1]
+
+
+def tinted(im: Image.Image, color, much: float) -> Image.Image:
+    """In the color of a spell or of what freezes or poisons it."""
+    px = np.asarray(im).astype(np.float32)
+    px[..., :3] += (np.array(color) - px[..., :3]) * much
+    return Image.fromarray(px.clip(0, 255).astype(np.uint8))
+
+
+def armies(rng: random.Random) -> list[tuple[str, int]]:
+    """A few kinds of units, every kind as often as any other. Small ones come
+    in larger numbers."""
+    kinds = rng.sample(units.classes(), rng.choice([1, 2, 3, 3, 4, 5, 6, 8]))
+    out = []
+    for name in kinds:
+        space = units.units()[name].space
+        most = 1 if name in units.HEROES or space > 45 else max(1, min(40, round(110 / space)))
+        # Mostly a few, sometimes as many as an army holds.
+        out.append((name, max(1, round(most * rng.random() ** 2))))
+    return out
+
+
+def spell(world: Image.Image, x: float, y: float, rng) -> None:
+    """A spell's light on the ground: a pale veil with bright rings at its edge,
+    or a glow like of a Freeze Spell."""
+    color = np.array(rng.choice(list(SPELLS.values())), float)
+    r = rng.uniform(2.5, 5.5) * TILE
+    w, h = int(2 * r), int(2 * r * 0.75)
+    ys, xs = np.mgrid[:h, :w]
+    d = np.hypot((xs - w / 2) / (w / 2), (ys - h / 2) / (h / 2))
+    px = np.zeros((h, w, 4), np.float32)
+    if rng.random() < 0.3:
+        px[..., :3] = color + (255 - color) * np.clip(1 - 2 * d, 0, 1)[..., None]
+        px[..., 3] = 255 * np.clip(1 - d, 0, 1) ** 0.7 * rng.uniform(0.4, 0.95)
+    else:
+        pale = rng.uniform(0, 0.7)
+        px[..., :3] = color + (255 - color) * pale
+        rings = np.exp(-(((d - 0.97) / 0.012) ** 2)) + rng.choice([0, 0.6]) * np.exp(-(((d - 0.9) / 0.01) ** 2))
+        px[..., 3] = 255 * np.clip(np.where(d < 0.97, rng.uniform(0.1, 0.45), 0) + rings * rng.uniform(0.3, 0.9), 0, 0.95)
+    render.blit(world, Image.fromarray(px.clip(0, 255).astype(np.uint8)), int(x - w / 2), int(y - h / 2))
+
+
+def fire(world: Image.Image, x: float, y: float, rng) -> None:
+    """An explosion or smoke, from the game's own pictures or soft blobs."""
+    if rng.random() < 0.6:
+        name = rng.choice(effects())
+        im = frame(name, rng.randrange(frame_count(name)))
+        render.blit(world, im, int(x - sprites()[name].origin[0]), int(y - sprites()[name].origin[1]))
+        return
+    r = rng.uniform(12, 60)
+    color = rng.choice([(255, 170, 60), (255, 230, 140), (250, 250, 250), (90, 85, 80), (170, 165, 160), (255, 100, 30), (150, 220, 255)])
+    size = int(4 * r)
+    layer = Image.new("RGBA", (size, size), (*color, 0))
+    d = ImageDraw.Draw(layer)
+    for _ in range(rng.randint(2, 8)):
+        cx, cy, s = size / 2 + rng.gauss(0, r * 0.4), size / 2 + rng.gauss(0, r * 0.4), r * rng.uniform(0.3, 0.9)
+        d.ellipse((cx - s, cy - s, cx + s, cy + s), fill=(*color, rng.randint(60, 210)))
+    render.blit(world, layer.filter(ImageFilter.GaussianBlur(r * 0.2)), int(x - size / 2), int(y - size / 2))
+
+
+def shot(world: Image.Image, x: float, y: float, rng) -> None:
+    """An arrow, a ball or a ray."""
+    d = ImageDraw.Draw(world, "RGBA")
+    a, length = rng.uniform(0, 2 * math.pi), rng.choice([10, 25, 60, 250])
+    color = rng.choice([(255, 240, 150), (255, 150, 60), (190, 230, 255), (230, 120, 255), (90, 80, 70), (120, 200, 255)])
+    d.line((x, y, x + length * math.cos(a), y + length * 0.75 * math.sin(a)), fill=(*color, rng.randint(130, 255)), width=rng.randint(2, 7))
+
+
+def target(world: Image.Image, p: layout.Placed, top, rng) -> None:
+    """The crosshair on a building a new unit picked."""
+    x, y = render.to_canvas(p.x + p.size / 2, p.y + p.size / 2, top)
+    r, c = p.size * TILE * rng.uniform(0.3, 0.45), (*rng.choice([(255, 90, 30), (240, 60, 20), (255, 140, 40)]), rng.randint(150, 255))
+    d = ImageDraw.Draw(world, "RGBA")
+    d.ellipse((x - r, y - r * 0.75, x + r, y + r * 0.75), outline=c, width=5)
+    if rng.random() < 0.6:
+        for dx, dy in ((1, 0), (-1, 0), (0, 0.75), (0, -0.75)):
+            d.line((x + dx * r * 0.7, y + dy * r * 0.7, x + dx * r * 1.3, y + dy * r * 1.3), fill=(255, 170, 60, 255), width=7)
+
+
+def bar(world: Image.Image, x: float, y: float, fact: dict, rng) -> None:
+    """The health bar over a unit, with the level next to it for heroes."""
+    if fact["unit"] in units.HEROES:
+        d = ImageDraw.Draw(world, "RGBA")
+        y -= 14
+        full = (95, 215, 50) if fact["health"] > 0.5 else (240, 160, 40) if fact["health"] > 0.25 else (225, 40, 30)
+        d.rectangle((x - 22, y - 6, x + 54, y + 6), fill=(20, 20, 20, 235))
+        d.rectangle((x - 19, y - 4, x - 19 + 70 * fact["health"], y + 4), fill=full if fact["mine"] else (140, 60, 200))
+        d.rounded_rectangle((x - 46, y - 11, x - 18, y + 11), 5, fill=(45, 38, 50, 245))
+        font = ImageFont.truetype(str(hud.FONTS["magic"]), 16)
+        d.text((x - 32, y), str(rng.randint(1, 105)), font=font, anchor="mm", fill="white", stroke_width=2, stroke_fill=(20, 20, 20))
+        return
+    if fact["health"] == 1:
+        return
+    name = "bar:health_bar" if fact["mine"] else rng.choice(["bar:health_bar_enemy", "bar:health_bar_enemy", "bar:health_bar_clan"])
+    im = frame(name, round(fact["health"] * (frame_count(name) - 1)))
+    ox, oy = sprites()[name].origin
+    render.blit(world, im, round(x - ox), round(y - 10 - oy))
+
+
+def sample(i: int, seed: int) -> tuple[Image.Image, dict]:
+    rng = random.Random(seed * 100003 + i)
+    scs = render.sceneries()
+    # Neighbors share a scenery, because opening one takes longest.
+    same = random.Random(seed * 7919 + i // CHUNK)
+    sc, season = scs[0] if same.random() < 0.45 else same.choice(scs), same.randrange(3)
+    th = rng.randint(2, 18)
+    whole = layout.generate(th, rng)
+    village, ruins = attack.destroy(whole, rng)
+    around = ruins + attack.add_banners(village + ruins, th, rng)
+    around += attack.add_obstacles(village + around, rng, rng.randrange(5, 60))
+    if rng.random() < 0.5:
+        around += attack.add_tombstones(village + around, rng, rng.randrange(8, 70))
+    if rng.random() < 0.6:
+        around += attack.add_decorations(village + around, rng, rng.randrange(2, 60))
+    if rng.random() < 0.2:
+        around += attack.add_traps(village + around, rng, rng.randrange(3, 20))
+
+    scene = Scene(village, whole, rng)
+    # Now and then nobody is there, so buildings and trees don't become units.
+    for _ in range(0 if rng.random() < 0.04 else rng.choice([1, 1, 2, 2, 3, 4])):
+        army = armies(rng)
+        for _ in range(rng.choice([1, 1, 2])):
+            scene.group(army, True)
+    if rng.random() < 0.45:
+        castle = next((p for p in village if p.type == "Clan Castle"), None)
+        place = (castle.x + 1.5 + rng.gauss(0, 2), castle.y + 1.5 + rng.gauss(0, 2), rng.uniform(0, 6.28)) if castle and rng.random() < 0.6 else None
+        scene.group([(n, min(c, 12)) for n, c in armies(rng)[:4]], False, place)
+
+    w, h = rng.choice([(1280, 720), (1280, 720), (1280, 720), (1600, 720), (1520, 720)])
+    # The game starts battles zoomed out as far as it goes, which depends on the screen.
+    scale = rng.choices([rng.uniform(0.38, 0.48), rng.uniform(0.48, 0.75), rng.uniform(0.8, 1.2)], [0.75, 0.18, 0.07])[0]
+    left, upper, right, lower = render.visible(sc.name)
+    scale = max(scale, w / (right - left), h / (lower - upper))
+    if scene.figures and scale > 0.55 or rng.random() < 0.15:
+        # Close up, look at the units.
+        f = rng.choice(scene.figures) if scene.figures else rng.choice(whole)
+        middle = f.x + rng.gauss(0, 3), f.y + rng.gauss(0, 3)
+    else:
+        middle = 22 + rng.uniform(-3, 3), 22 + rng.uniform(-3, 3)
+    cx, cy = render.to_canvas(*middle, sc.top)
+    cx = min(max(cx, left + w / 2 / scale), right - w / 2 / scale)
+    cy = min(max(cy, upper + h / 2 / scale), lower - h / 2 / scale)
+
+    spots = [render.to_canvas(f.x, f.y, sc.top) for f in scene.figures] or [render.to_canvas(22, 22, sc.top)]
+    near = lambda: tuple(v + rng.gauss(0, 60) for v in rng.choice(spots))
+    zone, landing = attack.zone_tiles(village), rng.random() < 0.2
+    size = render.background(sc, season).size
+    front = np.zeros((size[1] // STEP + 1, size[0] // STEP + 1), np.uint16)
+    own = [0] * len(scene.figures)
+    number = {id(f): i for i, f in enumerate(scene.figures)}
+
+    def ground(world):
+        if landing:
+            attack.draw_line(world, zone, sc.top, rng.uniform(1.6, 2.6) / scale)
+        for _ in range(rng.choice([0, 0, 0, 1, 1, 2, 4])):
+            spell(world, *near(), rng)
+
+    def drawn(p, im, x, y):
+        a = np.asarray(im.getchannel("A"))[-y % STEP :: STEP, -x % STEP :: STEP] > units.SOLID
+        x0, y0 = -(-x // STEP), -(-y // STEP)
+        cut = front[max(0, y0) : y0 + a.shape[0], max(0, x0) : x0 + a.shape[1]]
+        a = a[max(0, -y0) :, max(0, -x0) :][: cut.shape[0], : cut.shape[1]]
+        n = number.get(id(p))
+        cut[a] = 0 if n is None else n + 1
+        if n is not None:
+            own[n] = int(a.sum())
+
+    world, labels = render.draw(village + around + scene.figures, rng, sc, season, rng.uniform(0.85, 1.0), ground, winter=rng.random() < 0.3, drawn=drawn)
+    for p in rng.sample(scene.standing, min(len(scene.standing), rng.choice([0, 0, 1, 2]))):
+        target(world, p, sc.top, rng)
+    if rng.random() < 0.15:
+        # Some of a spell's light lies over the units.
+        spell(world, *near(), rng)
+    for _ in range(rng.choice([0, 1, 2, 4, 8, 14])):
+        (fire if rng.random() < 0.6 else shot)(world, *near(), rng)
+    for f, fact in zip(scene.figures, scene.facts):
+        x, y = render.to_canvas(f.x, f.y, sc.top)
+        bar(world, x, y + fact["top"], fact, rng)
+
+    img = render.view(world, (cx, cy), scale, w, h).convert("RGB")
+    ox, oy = cx - w / 2 / scale, cy - h / 2 / scale
+    attack.health_bars(img, labels, (ox, oy), scale, h, rng)
+    attack.clan_signs(img, labels, (ox, oy), scale, h, rng)
+    img, hidden = hud.draw(img, "battle", hud.random_battle(th, rng), rng.choice([0, rng.uniform(0, 95)]) if w / h > 1.9 else 0)
+    light = rng.uniform(*LIGHT)
+    img = attack.captured(img.point(lambda v: v * light), rng)
+
+    seen = np.bincount(front.ravel(), minlength=len(own) + 1)[1:]
+    small = min(1.0, WIDEST / (TILE * scale))
+    out = []
+    for f, fact, n, all_of_it in zip(scene.figures, scene.facts, seen, own):
+        gx, gy = render.to_canvas(f.x, f.y, sc.top)
+        x, y = (gx + fact["middle"][0] - ox) * scale, (gy + fact["middle"][1] - oy) * scale
+        if not (0 <= x < w and 0 <= y < h) or hidden[int(y), int(x)]:
+            continue
+        out.append({"class": units.classes().index(fact["unit"]), "at": [round(x * small, 1), round(y * small, 1)],
+                    "ground": [round((gx - ox) * scale * small, 1), round((gy - oy) * scale * small, 1)],
+                    "mine": fact["mine"], "health": round(fact["health"], 2), "visible": round(float(n / max(1, all_of_it)), 2)})
+    if small < 1:
+        img = img.resize((round(w * small), round(h * small)), Image.BILINEAR, reducing_gap=2)
+    return img, {"scenery": sc.name, "th": th, "tile": round(TILE * scale * small, 2), "units": out}
+
+
+def work(args) -> int:
+    i, seed, out = args
+    img, meta = sample(i, seed)
+    img.save(out / "images" / f"{i:06d}.jpg", quality=88)
+    (out / "labels" / f"{i:06d}.json").write_text(json.dumps(meta))
+    return len(meta["units"])
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--n", type=int, default=100)
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--start", type=int, default=0)
+    ap.add_argument("--out", default=str(ROOT / "units/train"))
+    ap.add_argument("--jobs", type=int, default=4)
+    a = ap.parse_args()
+    out = Path(a.out).expanduser()
+    for d in ("images", "labels"):
+        (out / d).mkdir(parents=True, exist_ok=True)
+    (out / "classes.json").write_text(json.dumps([{"name": n, "lift": units.lifts()[n], "flying": u.flying} for n, u in units.units().items()]))
+    with Pool(a.jobs) as p:
+        n = sum(p.imap_unordered(work, [(i, a.seed, out) for i in range(a.start, a.start + a.n)], chunksize=CHUNK))
+    print(f"{a.n} pictures, {n} units, in {out}")
+
+
+if __name__ == "__main__":
+    main()
