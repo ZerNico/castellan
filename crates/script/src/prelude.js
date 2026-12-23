@@ -1,9 +1,11 @@
-// Makes what `battle.d.ts` promises from the few things the bot can do.
+// Makes what `home.d.ts` and `builder.d.ts` promise from the few things the bot can do.
 {
   // Their own, because a script could replace them.
   const { parse, stringify } = JSON;
   const ask = globalThis.ASK;
   delete globalThis.ASK;
+  const builder = globalThis.BUILDER;
+  delete globalThis.BUILDER;
   const call = (what, details = {}) => {
     const { is, wrong } = parse(ask(stringify({ what, ...details })));
     if (wrong !== undefined) throw new Error(wrong);
@@ -25,30 +27,11 @@
   const nearest = (places, to) =>
     places.reduce((a, b) => (distance(b, to) < distance(a, to) ? b : a), places[0]);
 
-  globalThis.battle = Object.freeze({
-    get army() {
-      return call("army");
-    },
-    get buildings() {
-      return call("buildings");
-    },
-    get groups() {
-      return call("groups");
-    },
-    get time() {
-      return call("time");
-    },
-    get damage() {
-      return call("damage");
-    },
+  const get = (what) => ({ enumerable: true, get: () => call(what) });
+  const camps = (state, unit) =>
+    battle.army.filter((camp) => camp.state === state && (unit === undefined || camp.unit === unit));
+  const shared = {
     edge,
-    deploy(unit, at, count) {
-      const places = list(at).map(place);
-      const all = count === undefined ? places : Array.from({ length: count }, (_, i) => places[i % places.length]);
-      if (all.length) call("deploy", { unit, at: all });
-    },
-    cast: (spell, at) => void call("cast", { spell, at: place(at) }),
-    ability: (hero) => void call("ability", { hero }),
     wait: (seconds) => void call("wait", { seconds: Math.max(0, Number(seconds) || 0) }),
     waitUntil(what, seconds) {
       const end = battle.time + seconds;
@@ -58,9 +41,7 @@
       }
       return true;
     },
-    end: () => call("end"),
     find: (...names) => battle.buildings.filter(({ name }) => names.includes(name)),
-    left: (unit) => battle.army.find(({ name }) => name === unit)?.count ?? 0,
     closest: (to) => nearest(edge, to),
     spread(around, width, count) {
       const from = nearest(edge, around);
@@ -75,5 +56,28 @@
         return near[Math.round(part * (near.length - 1))];
       });
     },
-  });
+  };
+  const home = {
+    deploy(unit, at, count) {
+      const places = list(at).map(place);
+      const all = count === undefined ? places : Array.from({ length: count }, (_, i) => places[i % places.length]);
+      if (all.length) call("deploy", { unit, at: all });
+    },
+    cast: (spell, at) => void call("cast", { spell, at: place(at) }),
+    ability: (hero) => void call("ability", { hero }),
+    end: () => call("end"),
+    left: (unit) => battle.army.find(({ name }) => name === unit)?.count ?? 0,
+  };
+  const away = {
+    deploy: (camp, at) => void call("place", { card: camp.card, at: place(at) }),
+    ability: (camp) => void call("tap", { card: camp.card }),
+    ready: (unit) => camps("ready", unit),
+    fighting: (unit) => camps("fighting", unit),
+  };
+  const asked = ["army", "buildings", "time", "damage", builder ? "village" : "groups"];
+  const battle = Object.defineProperties(
+    { ...shared, ...(builder ? away : home) },
+    Object.fromEntries(asked.map((what) => [what, get(what)])),
+  );
+  globalThis.battle = Object.freeze(battle);
 }

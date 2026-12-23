@@ -3,7 +3,7 @@
 //!     farm SERIAL [ATTACKS] [CONFIG FILE]
 //!
 //! Does the chores before every attack and after the last one. Needs everything
-//! under `data/` (or `$COC_DATA`).
+//! under `data/` (or `$COC_DATA`). Scripts are named by their files in the config.
 
 use std::path::PathBuf;
 
@@ -31,6 +31,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         other => println!("{other:?}"),
     });
     let mut player = Player::open(Server::new(None), serial, &folders, report).await?;
+    let rules = config.farming.rules.iter().map(|rule| &rule.script);
+    let named = rules.chain([&config.builder.script]).flatten();
+    let scripts = named.map(|file| Ok((file.clone(), std::fs::read_to_string(file)?)));
+    player.set_scripts(scripts.collect::<std::io::Result<_>>()?);
     let mut visits = Visits::new();
     for _ in 0..attacks {
         player.chores(&config).await?;

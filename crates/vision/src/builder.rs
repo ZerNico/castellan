@@ -37,6 +37,8 @@ const TROOP_BAR: (f64, f64, f64) = (540.4, -36.0, 37.0);
 /// lines and sizes.
 const TOTAL: (f64, f64, f64) = (0.0, 297.8, 36.8);
 const GOLD: (f64, f64, f64) = (148.2, 403.3, 14.7);
+/// The damage while fighting: where it ends, from the right, its line and size.
+const DAMAGE: (f64, f64, f64) = (22.6, 489.8, 20.3);
 /// The window that asks whether to start it: its title and its button. Middles
 /// from the screen's, lines and sizes.
 const ASKS: (f64, f64, f64) = (-6.2, 165.3, 22.2);
@@ -188,6 +190,30 @@ pub struct Outcome {
     /// Up to 200, for both villages.
     pub damage: u32,
     pub gold: u32,
+}
+
+/// How much of both villages is destroyed, in percent, while fighting.
+pub fn damage(frame: &Frame, lettering: &Lettering) -> Option<u32> {
+    let unit = frame.height as f64 / UNITS;
+    let (right, line, size) = DAMAGE;
+    let gray = gray(frame);
+    let fits = (0..=200).map(|damage| {
+        let text = format!("{damage}%");
+        let left = right + width(lettering, &text) * size;
+        let x = frame.width as f64 - left * unit;
+        let shape = lettering.draw(&text, x, line * unit, size * unit, unit);
+        (shape.best(&gray, (-2, -2), (2, 2)).0, damage)
+    });
+    let mut fits: Vec<_> = fits.filter(|(fit, _)| *fit > FIT).collect();
+    // 7% fits just as well into 97%, so of those that are about as good, longer ones go
+    // first.
+    let top = fits.iter().map(|(fit, _)| *fit).reduce(f32::max)?;
+    fits.retain(|(fit, _)| *fit > top - 0.05);
+    let digits = |damage: u32| damage.to_string().len();
+    let longest = fits.iter().map(|(_, damage)| digits(*damage)).max()?;
+    let best = fits.iter().filter(|(_, damage)| digits(*damage) == longest);
+    best.max_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, damage)| *damage)
 }
 
 /// The numbers of a result, once they stopped counting up.

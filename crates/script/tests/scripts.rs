@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use coc_script::{Answer, Battlefield, Request, run};
+use coc_script::{Answer, Battlefield, Request, Village, run};
 use serde_json::json;
 
 /// Notes everything down, and lets 10 seconds pass at most.
@@ -55,13 +55,14 @@ impl Battlefield for Notes {
             }
             Request::End => Answer::Over,
             Request::Log { text } => note(text),
+            other => Answer::Wrong(format!("{other:?}")),
         }
     }
 }
 
 fn play(script: &str) -> (Result<(), String>, Vec<String>) {
     let notes = Notes::default();
-    let result = run(script, notes.clone());
+    let result = run(script, Village::Home, notes.clone());
     let done = notes.done.lock().unwrap().clone();
     (result, done)
 }
@@ -167,4 +168,88 @@ fn cant_change_what_the_bot_gets() {
         "#,
     );
     assert_eq!((result, done), (Ok(()), vec!["still 1".to_string()]));
+}
+
+/// A Builder Base battle where everything lands and nobody is hurt.
+#[derive(Clone, Default)]
+struct Camps {
+    done: Arc<Mutex<Vec<String>>>,
+    placed: Vec<usize>,
+    time: f64,
+}
+
+impl Battlefield for Camps {
+    fn answer(&mut self, request: Request) -> Answer {
+        let nothing = Answer::Is(json!(null));
+        let note = |text: String| self.done.lock().unwrap().push(text);
+        match request {
+            Request::Army => {
+                let camp = |card: usize| {
+                    let placed = self.placed.contains(&card);
+                    json!({
+                        "card": card,
+                        "unit": if card == 0 { "Hero" } else { "Night Witch" },
+                        "hero": card == 0,
+                        "state": if placed { "fighting" } else { "ready" },
+                        "health": 100 - 10 * card,
+                        "charges": if card == 0 { self.time as usize / 5 } else { 0 },
+                        "ability": if card == 0 { json!(null) } else { json!("once") },
+                    })
+                };
+                Answer::Is((0..6).map(camp).collect())
+            }
+            Request::Buildings => Answer::Is(json!([
+                { "name": "Builder Hall", "x": 20, "y": 20, "size": 4 },
+            ])),
+            Request::Edge => {
+                let edge: Vec<_> = (0..40).map(|y| json!({ "x": 0, "y": y })).collect();
+                Answer::Is(json!(edge))
+            }
+            Request::Village => Answer::Is(json!(1)),
+            Request::Time => Answer::Is(json!(self.time)),
+            Request::Damage => Answer::Is(json!(0)),
+            Request::Place { card, at } => {
+                self.placed.push(card);
+                note(format!("place {card} {},{}", at.x, at.y));
+                nothing
+            }
+            Request::Tap { card } => {
+                note(format!("tap {card}"));
+                nothing
+            }
+            Request::Wait { seconds } => {
+                self.time += seconds;
+                if self.time > 20.0 {
+                    return Answer::Over;
+                }
+                nothing
+            }
+            Request::Log { text } => {
+                note(text);
+                nothing
+            }
+            other => Answer::Wrong(format!("{other:?}")),
+        }
+    }
+}
+
+#[test]
+fn plays_in_the_builder_base() {
+    let camps = Camps::default();
+    let example = Village::Builder.example();
+    assert_eq!(run(example, Village::Builder, camps.clone()), Ok(()));
+    let done = camps.done.lock().unwrap().clone();
+    // The hero first, the others behind, and abilities for the hurt and the charged.
+    assert_eq!(done[0], "place 0 0,20");
+    assert_eq!(
+        done[1..6].iter().filter(|d| d.starts_with("place")).count(),
+        5
+    );
+    assert_eq!(done[6], "tap 5");
+    assert!(done[7..].iter().all(|d| d == "tap 0"), "{done:?}");
+
+    let camps = Camps::default();
+    let script = "log(battle.village, battle.ready('Night Witch').length, typeof battle.cast)";
+    assert_eq!(run(script, Village::Builder, camps.clone()), Ok(()));
+    assert_eq!(*camps.done.lock().unwrap(), ["1 5 undefined"]);
 }

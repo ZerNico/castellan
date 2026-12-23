@@ -8,6 +8,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use coc_bot::config::Config;
 use coc_game::Frame;
+use coc_script::Village;
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
 use utoipa::ToSchema;
@@ -39,6 +40,8 @@ pub struct Named {
 pub struct Script {
     pub id: String,
     pub name: String,
+    /// Where it plays.
+    pub village: Village,
     /// In TypeScript.
     pub text: String,
 }
@@ -115,14 +118,15 @@ impl Settings {
                 && rules.iter().all(|rule| (1..=4).contains(&rule.sides))
                 && config.playing.iter().all(|h| h.from < 1440 && h.to < 1440)
         };
-        let script_known = |id: &String| self.scripts.iter().any(|script| script.id == *id);
+        let script_known = |id: &Option<String>, village: Village| {
+            let mut scripts = self.scripts.iter();
+            id.as_ref()
+                .is_none_or(|id| scripts.any(|s| s.id == *id && s.village == village))
+        };
         let scripts_known = |config: &Config| {
-            let mut named = config
-                .farming
-                .rules
-                .iter()
-                .filter_map(|rule| rule.script.as_ref());
-            named.all(script_known)
+            let mut rules = config.farming.rules.iter();
+            rules.all(|rule| script_known(&rule.script, Village::Home))
+                && script_known(&config.builder.script, Village::Builder)
         };
         if !self
             .configs

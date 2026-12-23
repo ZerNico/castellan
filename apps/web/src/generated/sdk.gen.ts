@@ -143,6 +143,9 @@ export const start = <ThrowOnError extends boolean = false>(options: Options<Sta
  */
 export const stop = <ThrowOnError extends boolean = false>(options: Options<StopData, ThrowOnError>): RequestResult<StopResponses, unknown, ThrowOnError> => (options.client ?? client).post<StopResponses, unknown, ThrowOnError>({ url: '/api/devices/{serial}/stop', ...options });
 
+/**
+ * Adds a script, which starts with an example.
+ */
 export const addScript = <ThrowOnError extends boolean = false>(options: Options<AddScriptData, ThrowOnError>): RequestResult<AddScriptResponses, AddScriptErrors, ThrowOnError> => (options.client ?? client).post<AddScriptResponses, AddScriptErrors, ThrowOnError>({
     url: '/api/scripts',
     ...options,
@@ -167,7 +170,7 @@ export const checkScript = <ThrowOnError extends boolean = false>(options: Optio
 /**
  * What scripts can use, as TypeScript.
  */
-export const scriptTypes = <ThrowOnError extends boolean = false>(options?: Options<ScriptTypesData, ThrowOnError>): RequestResult<ScriptTypesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ScriptTypesResponses, unknown, ThrowOnError>({ url: '/api/scripts/types', ...options });
+export const scriptTypes = <ThrowOnError extends boolean = false>(options: Options<ScriptTypesData, ThrowOnError>): RequestResult<ScriptTypesResponses, unknown, ThrowOnError> => (options.client ?? client).get<ScriptTypesResponses, unknown, ThrowOnError>({ url: '/api/scripts/types/{village}', ...options });
 
 /**
  * Removes a script that no config uses.

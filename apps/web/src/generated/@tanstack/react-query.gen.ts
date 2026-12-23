@@ -343,6 +343,9 @@ export const stopMutation = (options?: Partial<Options<StopData>>): UseMutationO
     return mutationOptions;
 };
 
+/**
+ * Adds a script, which starts with an example.
+ */
 export const addScriptMutation = (options?: Partial<Options<AddScriptData>>): UseMutationOptions<AddScriptResponse, AddScriptError, Options<AddScriptData>> => {
     const mutationOptions: UseMutationOptions<AddScriptResponse, AddScriptError, Options<AddScriptData>> = {
         mutationFn: async (fnOptions) => {
@@ -374,12 +377,12 @@ export const checkScriptMutation = (options?: Partial<Options<CheckScriptData>>)
     return mutationOptions;
 };
 
-export const scriptTypesQueryKey = (options?: Options<ScriptTypesData>) => createQueryKey('scriptTypes', options);
+export const scriptTypesQueryKey = (options: Options<ScriptTypesData>) => createQueryKey('scriptTypes', options);
 
 /**
  * What scripts can use, as TypeScript.
  */
-export const scriptTypesOptions = (options?: Options<ScriptTypesData>) => queryOptions<ScriptTypesResponse, DefaultError, ScriptTypesResponse, ReturnType<typeof scriptTypesQueryKey>>({
+export const scriptTypesOptions = (options: Options<ScriptTypesData>) => queryOptions<ScriptTypesResponse, DefaultError, ScriptTypesResponse, ReturnType<typeof scriptTypesQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
         const { data } = await scriptTypes({
             ...options,

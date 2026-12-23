@@ -73,6 +73,10 @@ export type Builder = {
     every: number;
     on: boolean;
     /**
+     * The id of the script that plays them. `None` is the bot itself.
+     */
+    script: string | null;
+    /**
      * Its own upgrades. The Town Hall is the Builder Hall there.
      */
     upgrades: Upgrades;
@@ -294,6 +298,11 @@ export type NewConfig = {
     name: string;
 };
 
+export type NewScript = {
+    name: string;
+    village: Village;
+};
+
 /**
  * Trees and stones that grow again. Removing them costs gold or elixir and
  * can give gems. Those from events are always left.
@@ -388,14 +397,18 @@ export type Script = {
      * In TypeScript.
      */
     text: string;
+    /**
+     * Where it plays.
+     */
+    village: Village;
 };
 
 export type ScriptText = {
     name: string;
     /**
-     * In TypeScript. `None` starts with an example.
+     * In TypeScript.
      */
-    text: string | null;
+    text: string;
 };
 
 export type Session = 'out' | 'in';
@@ -529,7 +542,7 @@ export type Upgrades = {
 };
 
 /**
- * A player's two villages.
+ * Where a script fights. They're too different for the same script.
  */
 export type Village = 'home' | 'builder';
 
@@ -873,7 +886,7 @@ export type StopResponses = {
 export type StopResponse = StopResponses[keyof StopResponses];
 
 export type AddScriptData = {
-    body: ScriptText;
+    body: NewScript;
     path?: never;
     query?: never;
     url: '/api/scripts';
@@ -906,9 +919,11 @@ export type CheckScriptResponse = CheckScriptResponses[keyof CheckScriptResponse
 
 export type ScriptTypesData = {
     body?: never;
-    path?: never;
+    path: {
+        village: Village;
+    };
     query?: never;
-    url: '/api/scripts/types';
+    url: '/api/scripts/types/{village}';
 };
 
 export type ScriptTypesResponses = {

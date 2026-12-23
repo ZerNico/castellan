@@ -1,0 +1,77 @@
+// What scripts for the Builder Base can use. A script runs from top to bottom twice:
+// for each of the opponent's two villages, once it's in view. When it's done, the bot
+// places what's left and uses the abilities.
+
+/** A place on the map, in tiles. */
+interface Place {
+  x: number;
+  y: number;
+}
+
+interface Building extends Place {
+  /** As in the game's tables, like "Builder Hall" or "Giant Cannon". `x` and `y` are its middle. */
+  name: string;
+  /** Tiles along each side. */
+  size: number;
+}
+
+/** A card: all troops of one kind that are placed together, or the hero. */
+interface Camp {
+  /** From the left, the hero is 0. */
+  readonly card: number;
+  /** As in the game's tables, like "Night Witch". */
+  readonly unit: string;
+  readonly hero: boolean;
+  readonly state: "ready" | "fighting" | "gone";
+  /** In percent, while it's fighting. */
+  readonly health: number;
+  /** How many times a hero's ability is charged, up to 3. More make it stronger. */
+  readonly charges: number;
+  /**
+   * What a troop's ability does. "once": it works once, and also when the troop dies.
+   * "again": it works again after a while. "switch": it changes how the troop fights
+   * until the next time. `null`: it has none that needs a tap.
+   */
+  readonly ability: "once" | "again" | "switch" | null;
+}
+
+interface Battle {
+  /** 1 for the first village, 2 for the second. */
+  readonly village: 1 | 2;
+  readonly army: Camp[];
+  /** The buildings that still stand. This is some seconds old. */
+  readonly buildings: Building[];
+  /** Places close to the base, all around it, where units can land. */
+  readonly edge: Place[];
+  /** Seconds since the script started. */
+  readonly time: number;
+  /** In percent, for both villages together. */
+  readonly damage: number;
+
+  /** Places a camp. It's an error if it can't land there. */
+  deploy(camp: Camp, at: Place): void;
+  /** Uses the ability of a troop or hero that's fighting. */
+  ability(camp: Camp): void;
+  wait(seconds: number): void;
+  /** Waits until something is true, but not longer than some seconds. Tells whether it is. */
+  waitUntil(what: () => boolean, seconds: number): boolean;
+
+  /** The camps that can be placed, of one unit or all. */
+  ready(unit?: string): Camp[];
+  /** The camps that are fighting, of one unit or all. */
+  fighting(unit?: string): Camp[];
+  /** The standing buildings with one of these names. */
+  find(...names: string[]): Building[];
+  /** The place of the edge that's closest to something. */
+  closest(to: Place): Place;
+  /** Places along the edge around one of them, `width` tiles from the first to the last. */
+  spread(around: Place, width: number, count: number): Place[];
+}
+
+declare const battle: Battle;
+
+/** Tiles between two places. */
+declare function distance(a: Place, b: Place): number;
+
+/** Writes a line to the bot's log. */
+declare function log(...what: unknown[]): void;

@@ -1,5 +1,6 @@
 //! Runs attack scripts, written in TypeScript. What they can do is described in
-//! `battle.d.ts`. A script only sees what's in there: no files, no network.
+//! `home.d.ts` and `builder.d.ts`. A script only sees what's in there: no files, no
+//! network.
 
 mod strip;
 
@@ -13,10 +14,32 @@ use serde_json::{Value, json};
 
 pub use strip::{JavaScript, to_javascript};
 
-/// The types scripts are written against.
-pub const TYPES: &str = include_str!("battle.d.ts");
-/// What a new script starts as.
-pub const EXAMPLE: &str = include_str!("example.ts");
+/// Where a script fights. They're too different for the same script.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Village {
+    Home,
+    Builder,
+}
+
+impl Village {
+    /// The types its scripts are written against.
+    pub fn types(self) -> &'static str {
+        match self {
+            Self::Home => include_str!("home.d.ts"),
+            Self::Builder => include_str!("builder.d.ts"),
+        }
+    }
+
+    /// What a new script starts as.
+    pub fn example(self) -> &'static str {
+        match self {
+            Self::Home => include_str!("home.ts"),
+            Self::Builder => include_str!("builder.ts"),
+        }
+    }
+}
+
 const PRELUDE: &str = include_str!("prelude.js");
 
 /// What errors call the script, to tell its lines from ours.
@@ -41,12 +64,34 @@ pub enum Request {
     Edge,
     Time,
     Damage,
-    Deploy { unit: String, at: Vec<Place> },
-    Cast { spell: String, at: Place },
-    Ability { hero: String },
-    Wait { seconds: f64 },
+    Deploy {
+        unit: String,
+        at: Vec<Place>,
+    },
+    Cast {
+        spell: String,
+        at: Place,
+    },
+    Ability {
+        hero: String,
+    },
+    Wait {
+        seconds: f64,
+    },
     End,
-    Log { text: String },
+    Log {
+        text: String,
+    },
+    // Only in the Builder Base:
+    /// Whether it's the first or the second one.
+    Village,
+    Place {
+        card: usize,
+        at: Place,
+    },
+    Tap {
+        card: usize,
+    },
 }
 
 pub enum Answer {
@@ -64,7 +109,11 @@ pub trait Battlefield {
 
 /// Runs a script until it's done or the battle is over. An error says what's
 /// wrong with it and where.
-pub fn run(script: &str, field: impl Battlefield + 'static) -> Result<(), String> {
+pub fn run(
+    script: &str,
+    village: Village,
+    field: impl Battlefield + 'static,
+) -> Result<(), String> {
     let script = to_javascript(script)?;
     let runtime = Runtime::new().map_err(|e| e.to_string())?;
     runtime.set_memory_limit(MEMORY);
@@ -100,6 +149,11 @@ pub fn run(script: &str, field: impl Battlefield + 'static) -> Result<(), String
         let text = |e: CaughtError| message(&e, &script);
         let ask = Function::new(ctx.clone(), ask).catch(&ctx).map_err(text)?;
         ctx.globals().set("ASK", ask).catch(&ctx).map_err(text)?;
+        let builder = village == Village::Builder;
+        ctx.globals()
+            .set("BUILDER", builder)
+            .catch(&ctx)
+            .map_err(text)?;
         ctx.eval::<(), _>(PRELUDE).catch(&ctx).map_err(text)?;
         let module = Module::evaluate(ctx.clone(), NAME, script.code.as_str());
         let module = module.catch(&ctx).map_err(text)?;

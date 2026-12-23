@@ -565,6 +565,7 @@ dependencies = [
  "rquickjs",
  "serde",
  "serde_json",
+ "utoipa",
 ]
 
 [[package]]

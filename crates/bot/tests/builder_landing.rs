@@ -4,7 +4,7 @@ use std::path::Path;
 
 use coc_bot::farm::{LEAST, SIDE};
 use coc_bot::known::{Folders, Known};
-use coc_bot::landing;
+use coc_bot::landing::Ground;
 use coc_game::Frame;
 
 fn read(path: &Path) -> Frame {
@@ -41,7 +41,7 @@ fn lands_next_to_real_bases() {
         );
         let builder = |f: &&coc_vision::Found| kinds[f.class].name.starts_with("BB ");
         assert_eq!(found.iter().filter(builder).count(), found.len(), "{file}");
-        let spots = landing::spots(&found, kinds, (1280.0, 720.0));
+        let spots = Ground::new(&found, kinds, (1280.0, 720.0)).unwrap().spots();
         println!("{file}: {spots:.0?}");
         assert!(spots.len() >= 4, "{file}");
         for (x, y) in spots.concat() {

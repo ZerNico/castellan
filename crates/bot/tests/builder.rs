@@ -211,3 +211,18 @@ fn knows_which_abilities_take_a_tap() {
     // It works by itself.
     assert_eq!(of("BB Beta Minion"), None);
 }
+
+#[test]
+fn reads_the_damage_while_fighting() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let screens = data.join("screens/builder/damage");
+    if !screens.exists() {
+        return;
+    }
+    let font = std::fs::read(data.join("assets/font/Supercell-Magic.ttf")).unwrap();
+    let lettering = Lettering::new(font).unwrap();
+    for damage in [8, 22, 25, 47, 54, 65, 97, 100] {
+        let frame = read(&screens.join(format!("{damage}.png")));
+        assert_eq!(builder::damage(&frame, &lettering), Some(damage));
+    }
+}

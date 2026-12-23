@@ -5,18 +5,9 @@ import { useState } from "react";
 import type { End, Farming, Goal, Rule } from "../generated";
 import { Button } from "../ui/button";
 import { SwitchCard } from "../ui/card";
-import {
-  Add,
-  Choice,
-  NumberField,
-  RemoveButton,
-  Row,
-  Segments,
-  Switch,
-  TextField,
-} from "../ui/controls";
+import { Add, NumberField, RemoveButton, Row, Segments, Switch, TextField } from "../ui/controls";
 import { number } from "../ui/format";
-import { useSettings } from "../settings";
+import { PlayedBy } from "./played-by";
 import type { SectionProps } from "./sections";
 
 /** A number that only counts if it's there. */
@@ -172,9 +163,6 @@ function summary(rule: Rule): string {
   return least.length ? least.join(", ") : "Any base";
 }
 
-/** Without a script it's the bot. */
-const BOT = "";
-
 function RuleCard({
   rule,
   open,
@@ -190,8 +178,6 @@ function RuleCard({
   onMove?: (by: -1 | 1) => void;
   onRemove: () => void;
 }) {
-  const { settings } = useSettings();
-  const scripts = settings?.scripts ?? [];
   const set = (change: Partial<Rule>) => onChange({ ...rule, ...change });
   const setEnd = (change: Partial<End>) => set({ end: { ...rule.end, ...change } });
   const small = "grid size-9 place-items-center rounded-lg text-muted hover:bg-page hover:text-fg";
@@ -232,18 +218,7 @@ function RuleCard({
             </span>
           </Row>
           <Conditions title="The base has all of this" all={LOOT} values={rule} onChange={set} />
-          {scripts.length > 0 && (
-            <Row label="Played by">
-              <Choice
-                value={rule.script ?? BOT}
-                options={[
-                  { value: BOT, label: "The bot" },
-                  ...scripts.map(({ id, name }) => ({ value: id, label: name })),
-                ]}
-                onChange={(script) => set({ script: script || null })}
-              />
-            </Row>
-          )}
+          <PlayedBy village="home" script={rule.script} onChange={(script) => set({ script })} />
           {rule.script === null && (
             <>
               <div className="flex min-h-12 items-center justify-between gap-3">

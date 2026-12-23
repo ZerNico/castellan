@@ -142,7 +142,14 @@ impl Player {
         }
         // Also if something goes wrong, so it doesn't start over right away.
         visits.insert(village.into(), Instant::now());
-        Ok(self.farm.screen.visit_builder_base(settings).await?)
+        let script = settings.script.as_ref();
+        let script = script.and_then(|id| self.farm.scripts.get(id));
+        let script = script.map(String::as_str);
+        Ok(self
+            .farm
+            .screen
+            .visit_builder_base(settings, script)
+            .await?)
     }
 
     /// One search and its attack, and a rest. Without farming it's a longer

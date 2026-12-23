@@ -154,6 +154,8 @@ pub struct Builder {
     /// How many battles in each visit. The star bonus takes two or three.
     #[schema(maximum = 20)]
     pub battles: u32,
+    /// The id of the script that plays them. `None` is the bot itself.
+    pub script: Option<String>,
     /// Its own upgrades. The Town Hall is the Builder Hall there.
     pub upgrades: Upgrades,
 }
@@ -304,6 +306,7 @@ impl Default for Builder {
             collect: true,
             boost: true,
             battles: 3,
+            script: None,
             upgrades: Upgrades::default(),
         }
     }

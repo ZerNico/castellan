@@ -1,44 +1,25 @@
-//! Attacks played by a script. It runs on a thread of its own and asks for
-//! everything it wants to know or do, see `coc_script`.
+//! Attacks played by a script, see `playing`.
 
-use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
 use coc_game::Building;
-use coc_script::{Answer, Battlefield, Place, Request};
+use coc_script::{Answer, Place, Request, Village};
 use coc_vision::cards::Kind;
 use coc_vision::motion::Before;
 use coc_vision::{Base, gray};
 use serde_json::{Value, json};
-use tokio::sync::mpsc as channel;
 
 use crate::attack::on_screen;
 use crate::bar::{Bar, Slot};
 use crate::battle::BATTLE;
 use crate::farm::Farm;
+use crate::playing::Playing;
 use crate::track::Track;
 use crate::view::View;
 
-/// Longer than a script may think. Then it hangs somewhere it can't be stopped.
-const SILENT: Duration = Duration::from_secs(10);
 /// How old what a script gets to see may be.
 const FRESH: Duration = Duration::from_secs(1);
-
-/// The script's end of the connection.
-struct Asking {
-    requests: channel::UnboundedSender<Request>,
-    answers: mpsc::Receiver<Answer>,
-}
-
-impl Battlefield for Asking {
-    fn answer(&mut self, request: Request) -> Answer {
-        let sent = self.requests.send(request).is_ok();
-        let answer = sent.then(|| self.answers.recv().ok()).flatten();
-        // Nobody answers any more if the bot was stopped.
-        answer.unwrap_or(Answer::Over)
-    }
-}
 
 /// What the script's battle looks like.
 struct Fight<'a> {
@@ -81,28 +62,19 @@ impl Farm {
             looked: Instant::now(),
             placed: false,
         };
-        let (requests, mut asked) = channel::unbounded_channel();
-        let (answer, answers) = mpsc::channel();
-        let (done, mut result) = tokio::sync::oneshot::channel();
-        let script = script.to_string();
-        std::thread::spawn(move || {
-            let result = coc_script::run(&script, Asking { requests, answers });
-            let _ = done.send(result);
-        });
-        // The script's end hangs up when it's done.
+        let mut playing = Playing::start(script, Village::Home);
         loop {
-            let Ok(request) = tokio::time::timeout(SILENT, asked.recv()).await else {
-                // Its thread goes on, but nobody listens to it any more.
-                self.screen.log("The script doesn't answer any more");
-                return Ok((fight.bar, fight.placed || fight.over));
-            };
-            let Some(request) = request else { break };
-            fight.over |= fight.since.elapsed() > BATTLE;
-            let given = self.give(&mut fight, request).await?;
-            let _ = answer.send(given);
-        }
-        if let Ok(Err(problem)) = (&mut result).await {
-            self.screen.log(format!("The script stopped. {problem}"));
+            match playing.next().await {
+                Ok(Some(request)) => {
+                    fight.over |= fight.since.elapsed() > BATTLE;
+                    playing.answer(self.give(&mut fight, request).await?);
+                }
+                Ok(None) => break,
+                Err(problem) => {
+                    self.screen.log(problem);
+                    break;
+                }
+            }
         }
         Ok((fight.bar, fight.placed || fight.over))
     }
@@ -206,6 +178,9 @@ impl Farm {
                 self.screen.log(format!("Script: {text}"));
                 done
             }
+            Request::Village | Request::Place { .. } | Request::Tap { .. } => {
+                Answer::Wrong("Only in the Builder Base".into())
+            }
         })
     }
 
@@ -307,7 +282,7 @@ fn is_over(view: View) -> bool {
     !matches!(view, View::Scout | View::Battle | View::Unknown)
 }
 
-fn place(x: f64, y: f64) -> Value {
+pub(crate) fn place(x: f64, y: f64) -> Value {
     json!({ "x": x, "y": y })
 }
 

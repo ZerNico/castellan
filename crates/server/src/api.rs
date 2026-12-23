@@ -1,5 +1,6 @@
 //! The API. The web UI's client is generated from what's described here.
 
+use coc_script::Village;
 use std::convert::Infallible;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -443,24 +444,31 @@ async fn remove_config(
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, ToSchema)]
-pub struct ScriptText {
+pub struct NewScript {
     pub name: String,
-    /// In TypeScript. `None` starts with an example.
-    #[schema(required)]
-    pub text: Option<String>,
+    pub village: Village,
 }
 
-#[utoipa::path(post, path = "/api/scripts", request_body = ScriptText, responses(
+#[derive(Clone, Debug, PartialEq, Deserialize, ToSchema)]
+pub struct ScriptText {
+    pub name: String,
+    /// In TypeScript.
+    pub text: String,
+}
+
+/// Adds a script, which starts with an example.
+#[utoipa::path(post, path = "/api/scripts", request_body = NewScript, responses(
     (status = 200, body = Script), (status = 422, body = Problem)))]
 async fn add_script(
     Shared(app): Shared<Arc<App>>,
-    Json(ScriptText { name, text }): Json<ScriptText>,
+    Json(NewScript { name, village }): Json<NewScript>,
 ) -> Result<Json<Script>, Failure> {
     let script = app.store.change(|settings| {
         let script = Script {
             id: store::id(),
             name,
-            text: text.unwrap_or_else(|| coc_script::EXAMPLE.into()),
+            village,
+            text: village.example().into(),
         };
         settings.scripts.push(script.clone());
         Ok(script)
@@ -482,7 +490,7 @@ async fn save_script(
         let found = script.is_some();
         if let Some(script) = script {
             script.name = name;
-            script.text = text.unwrap_or_default();
+            script.text = text;
         }
         Ok(found)
     })?;
@@ -527,10 +535,11 @@ async fn check_script(Json(Text { text }): Json<Text>) -> Json<Mistake> {
 }
 
 /// What scripts can use, as TypeScript.
-#[utoipa::path(get, path = "/api/scripts/types", responses((status = 200, body = Text)))]
-async fn script_types() -> Json<Text> {
+#[utoipa::path(get, path = "/api/scripts/types/{village}", params(("village" = Village, Path)),
+    responses((status = 200, body = Text)))]
+async fn script_types(Path(village): Path<Village>) -> Json<Text> {
     Json(Text {
-        text: coc_script::TYPES.into(),
+        text: village.types().into(),
     })
 }
 
