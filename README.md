@@ -15,7 +15,7 @@ All of them need `data/bundle`, which isn't in git: `detector.onnx` and `builder
 ## Layout
 
 - `crates/game`: what the others share, like frames, the tile grid and buildings.
-- `crates/vision`: from a frame to facts: buildings (`detector`), the tile grid, where troops can't land (`zone`), numbers, buttons (`words`), troop cards and which unit is on them (`units`).
+- `crates/vision`: from a frame to facts: buildings (`detector`), the tile grid, where troops can't land (`zone`), numbers, buttons (`words`), troop cards and which unit is on them (`units`), units in a battle (`fighters`).
 - `crates/device`: screenshots, touches and apps on an Android device, through adb.
 - `crates/bot`: searches (`farm`), plans (`plan`) and places the army (`attack`), follows the battle (`battle`) and comes home. Collects, upgrades, builds and researches in between (`chores`). `config` has what the user can choose, like which units go first (`order`). It also visits the Builder Base (`builder`) and knows what to do when the game is interrupted (`recovery`).
 - `crates/script`: runs attack scripts in TypeScript. `src/battle.d.ts` is what they can use, `crates/bot/src/scripted.rs` what's behind it.
@@ -43,11 +43,15 @@ All of them need `data/bundle`, which isn't in git: `detector.onnx` and `builder
 
 From `training/`, with `uv run`:
 
-- `python -m gen.models`: draws the 3D Guardians and heroes as sprites. Once after `coc-assets setup`.
+- `python -m gen.models`: draws the 3D Guardians, heroes and pets as sprites. Once after `coc-assets setup`.
 - `python -m gen --th 12 --scenery Summer`: one village as an image.
 - `python -m gen.attack --n 5000 --out ../data/dataset/attack`: a labeled dataset.
 - `python to_coco.py SRC OUT`, then `python train.py DATA OUT`: train the detector.
 - `python score.py CHECKPOINT`: score it on the hand-checked real frames. `--only hard --side 0.7` for the Town Hall 12 to 17 bases. Takes `.pth` and `.onnx` files.
 - `uv run --with "rfdetr[onnx]==1.13.2" python export.py CHECKPOINT OUT.onnx`: the small file the Rust detector runs.
+- `python -m gen.battle --n 12000 --out ../data/units/data/train`: battles with every unit labeled, see `docs/units.md`.
+- `python -m gen.fight --n 12000 --out ../data/units/data/fight`: the same from battles the simulator plays. Build `coc-battle` first.
+- `python train_units.py DATA OUT.pth`: train the unit network. `python score_units.py OUT.pth` scores it on hand-labeled real frames, `export_units.py` makes the small ONNX file.
+- `python fit.py ../data/loop/attack-*`: how close drawn units are to the ones in recordings.
 - `python recording.py ../data/loop/battle-*`: read recorded attacks for the battle simulator's `compare`.
 - `python probes.py ../data/loop/battle-*`: read what single troops did, after `recording.py`, for the simulator's `probes`.

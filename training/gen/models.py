@@ -1,5 +1,6 @@
 """Draws the game's 3D figures as sprites: the Guardians, which stand on their
-building or on the Town Hall, and the heroes with some of their skins.
+building or on the Town Hall, the heroes with some of their skins, their pets
+and the troops that aren't sprites already.
 
 The models are glTF files whose JSON part is a FlatBuffers table instead (chunk
 "FLA2"), with vertices and bones described in Supercell's own extension.
@@ -30,6 +31,8 @@ HEROES = ("Barbarian King", "Archer Queen", "Grand Warden", "Royal Champion", "M
 GUARDIAN_POSES = ("idle1", "attack1", "attack2", "jump1", "stunned1", "walk1")
 HERO_POSES = ("idle1", "walk1", "fly1", "sleep1", "attack1", "fly_idle1", "fly_sleep1")
 TURNS = 16
+# Pictures of a movement. Of the others one is enough.
+MOVING, STEPS = ("walk1", "fly1", "attack1"), 4
 # Tiles per model unit, fitted to real screenshots.
 GUARDIAN_UNIT, HERO_UNIT = 0.09, 0.07
 EXT = "SC_odin_format"
@@ -45,6 +48,8 @@ class Figure:
     # Texture maps by kind: a color, m material, n bumps, e light.
     maps: dict[str, Path]
     poses: dict[str, Path]
+    # Its size in the game, 1 as modeled.
+    size: float = 1
 
 
 def _file(path: str) -> Path | None:
@@ -54,24 +59,30 @@ def _file(path: str) -> Path | None:
 
 
 def figures() -> list[Figure]:
-    """Every skin of the Guardians and heroes whose files are there."""
+    """Every skin of the Guardians, heroes, pets and troops whose files are there."""
     animations: dict[str, list[str]] = {}
+    sizes: dict[str, float] = {}
     current: list[str] = []
     for row in csv.reader(open(ASSETS / "tables/csv/animations.csv", encoding="utf-8")):
         if row[0]:
-            current = animations.setdefault(row[0], [])
+            name, column = row[0], None
+            current = animations.setdefault(name, [])
+        if "Scale" in row:
+            column = row.index("Scale")
+        elif column and row[1] == "walk" and row[column]:
+            sizes[name] = int(row[column]) / 100
         current += [v for v in row if v.endswith(".glb")]
     out = []
     for r in _rows("skins"):
         character = r["Character"]
-        if character not in GUARDIANS + HEROES or r["Name"] in {f.name for f in out}:
+        if not character or character.startswith("BB ") or r["Name"] in {f.name for f in out}:
             continue
         maps = {k: f for k, column in (("a", "Texture"), ("m", "MaterialMap"), ("n", "NormalMap"), ("e", "EmissionMap")) if (f := _file(r[column]))}
         poses = {}
         if character in GUARDIANS:
             stem = Path(r["Geometry"]).name.removesuffix("_geo.glb")
             poses = {p: f for p in GUARDIAN_POSES if (f := _file(f"{stem}_{p}.glb"))}
-        paths = animations.get(r["Animation"], []) if character in HEROES else []
+        paths = animations.get(r["Animation"], []) if character not in GUARDIANS else []
         # The Grand Warden hovers in air mode.
         for path in paths + [p.replace("_ig_", "_ig_fly_") for p in paths if "_ig_" in p]:
             p = re.search(r"_((?:fly_)?[a-z]+1)(?:_dl_opt)?\.glb$", path)
@@ -79,7 +90,8 @@ def figures() -> list[Figure]:
                 poses[p[1]] = f
         model = _file(r["Geometry"])
         if model and "a" in maps and poses:
-            out.append(Figure(r["Name"], character, model, maps, poses))
+            size = 1 if character in GUARDIANS + HEROES else sizes.get(r["Animation"], 1)
+            out.append(Figure(r["Name"], character, model, maps, poses, size))
     return out
 
 
@@ -153,8 +165,29 @@ def _matrix(move, turn, size) -> np.ndarray:
     return m
 
 
-def pose(path: Path) -> dict[str, np.ndarray]:
-    """Where every bone is in an animation's first frame."""
+# What a bone has for every frame, by flag: turn, place, one size, three sizes.
+MOVES = ((2, 4), (4, 3), (8, 1), (16, 3))
+
+
+def _moved(m: Model, packed: dict, at: float) -> dict[int, dict[int, np.ndarray]]:
+    """How bones differ at a moment from 0 to 1, by bone and flag. Each has its
+    number of frames, then all of a frame's numbers together. A few leave out
+    frames that don't matter, and stay as they start."""
+    out, start = {}, 0
+    for i, node in enumerate(packed["nodes"]):
+        size, frames, wide = node.get("dataSize", 0), node.get("frameCount", 0), sum(n for flag, n in MOVES if node.get("flags", 0) & flag)
+        if wide and size == 1 + frames * wide:
+            data = m.numbers(packed["dataAccessor"], "<i2", start + size)[start + 1 :].reshape(frames, wide)
+            parts, k = data[min(int(at * frames), frames - 1)] / 32767, 0
+            for flag, n in MOVES:
+                if node.get("flags", 0) & flag:
+                    out.setdefault(i, {})[flag], k = parts[k : k + n], k + n
+        start += size
+    return out
+
+
+def pose(path: Path, at: float = 0) -> dict[str, np.ndarray]:
+    """Where every bone is in an animation, from 0 at its start to 1 at its end."""
     m = Model(path)
     local = [[n.array(10, "f", [0, 0, 0]), n.array(7, "f", [0, 0, 0, 1]), n.array(8, "f", [1, 1, 1])] for n in m.nodes]
     packed = m.extension.get("animation", {}).get("packed")
@@ -162,8 +195,11 @@ def pose(path: Path) -> dict[str, np.ndarray]:
         n = len(packed["nodes"])
         places = m.numbers(packed["nodeAccessor"], "<f4", n * 8).reshape(n, 8)
         turns = m.numbers(packed["uintAccessor"], "<i2", n * 4).reshape(n, 4)
-        for node, f, t in zip(packed["nodes"], places, turns):
-            local[node["nodeIndex"]] = [f[:3], t / 32767, f[3:6]]
+        moved = _moved(m, packed, at) if at else {}
+        for i, (node, f, t) in enumerate(zip(packed["nodes"], places, turns)):
+            new = moved.get(i, {})
+            size = f[3:6] + new.get(8, new.get(16, 0)) * f[7]
+            local[node["nodeIndex"]] = [f[:3] + new.get(4, 0) * f[6], new.get(2, t / 32767), size]
     world: list[np.ndarray] = []
     for node, parts in zip(m.nodes, local):
         parent = node.extension(2).get("parent")
@@ -312,23 +348,38 @@ def draw(vertices, corners: np.ndarray, maps: dict, turn: float, scale: float, s
     return (small.clip(0, 1) * 255).round().astype(np.uint8), feet
 
 
+def _together(pictures: list[tuple[np.ndarray, tuple[float, float]]]) -> tuple[list[Image.Image], int, int]:
+    """Pictures of different sizes on the same one, with the feet in one place."""
+    x, y = (max(round(feet[i]) for _, feet in pictures) for i in (0, 1))
+    w = max(im.shape[1] + x - round(feet[0]) for im, feet in pictures)
+    h = max(im.shape[0] + y - round(feet[1]) for im, feet in pictures)
+    out = []
+    for im, feet in pictures:
+        out.append(Image.new("RGBA", (w, h)))
+        out[-1].paste(Image.fromarray(im), (x - round(feet[0]), y - round(feet[1])))
+    return out, x, y
+
+
 def _export(figure: Figure) -> list[dict]:
     maps = textures(figure)
     guardian = figure.character in GUARDIANS
+    kind = "guardian" if guardian else "hero" if figure.character in HEROES else "unit"
+    unit = (GUARDIAN_UNIT if guardian else HERO_UNIT) * figure.size * TILE
     out = []
     for action, file in figure.poses.items():
-        vertices, corners = shape(figure.shape, pose(file))
+        steps = STEPS if action in MOVING and not guardian else 1
+        shapes = [shape(figure.shape, pose(file, i / steps)) for i in range(steps)]
         for i in range(0, TURNS, 1 if guardian else 2):
-            im, (x, y) = draw(vertices, corners, maps, 2 * math.pi * i / TURNS, (GUARDIAN_UNIT if guardian else HERO_UNIT) * TILE)
-            name = f"{'guardian' if guardian else 'hero'}:{figure.name}:{action}:{i}"
+            pictures, x, y = _together([draw(*s, maps, 2 * math.pi * i / TURNS, unit) for s in shapes])
+            name = f"{kind}:{figure.name}:{action}:{i}"
             path = "sprite_" + name.replace(":", "_") + ".png"
-            Image.fromarray(im).save(FOLDER / path)
-            out.append({"name": name, "file": path, "frames": 1, "origin_x": round(x), "origin_y": round(y)})
+            pictures[0].save(FOLDER / path, save_all=True, append_images=pictures[1:], duration=100)
+            out.append({"name": name, "file": path, "frames": steps, "origin_x": x, "origin_y": y})
     return out
 
 
 def main():
-    with Pool(8) as pool:
+    with Pool(4) as pool:
         exports = sum(pool.imap(_export, figures()), [])
     (FOLDER / "manifest.json").write_text(json.dumps({"exports": exports}, indent=1))
     print(len(exports), "sprites")

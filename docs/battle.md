@@ -235,6 +235,17 @@ None of the 100 troops that hit something hit a wall first, neither real nor sim
 
 So whole attacks didn't clearly get better or worse. Some constants fitted to the 8 for tuning, like 5 candidates instead of 3, were wrong for single troops, so losing a little there was to be expected. Now a troop lands exactly where it's tapped, so all seeds play nearly the same, and one building that barely stands or falls costs a whole 5 to 7%. In `043644` the last Gold Mine keeps a fifth of its loot, while many troops die within half a second of the real ones.
 
+### Mixed armies
+
+19 attacks with 6 Giants, 10 Barbarians, 10 Archers and 15 Goblins on Town Halls 3 and 4 (`data/loop/attack-*`), only those whose damage steps fit the detected buildings. Troop levels are from the cards, building levels and walls are read from the picture. No rule was changed for them. Each was played 12 times with taps shifted by about a quarter tile and 0.15 s:
+
+| | half of the destroyed buildings | the last one | real time within the 12 |
+| --- | --- | --- | --- |
+| 16 without a closed wall ring, as read | off by 1.2 s | off by 3.6 s, 0.0 in the median | 11 |
+| 3 with one | off by 10 s | off by 22 s | 1 |
+
+So the speed of an attack fits, and small shifts of the taps alone move the last building by 3 to 17 s. Walled bases don't fit, in both directions: in `1797991858` the real army destroys 10 of 22 buildings and the simulated one all, in `1797986918` the simulated one is much slower. Some of it are walls that weren't read, like in `1797983139`, whose ring has gaps only for us. That has to be fixed before the wall rules can be judged.
+
 Also seen: the Mortar shoots every 5 s, and its shells land 0 to 0.6 s later than simulated, part of which is the smoke that marks them. The clock jumps to 0 when a battle ends.
 
 Open:

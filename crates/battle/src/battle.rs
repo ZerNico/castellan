@@ -1114,13 +1114,16 @@ impl Battle<'_> {
         self.bodies[from..].iter().map(unit).collect()
     }
 
-    pub(crate) fn film_units(&self) -> impl Iterator<Item = (usize, P, f32)> {
+    /// Number, place, health and the middle of what it's after.
+    pub(crate) fn film_units(&self) -> impl Iterator<Item = (usize, P, f32, Option<P>)> {
         self.living.iter().map(|&i| {
-            (
-                i,
-                self.bodies[i].pos,
-                self.bodies[i].hp.max(0.0) / self.bodies[i].max_hp,
-            )
+            let body = &self.bodies[i];
+            let after = match (body.wall, body.target) {
+                (Some(id), _) | (None, Target::Building(id)) => Some(self.sites[id].center),
+                (None, Target::Body(id)) => Some(self.bodies[id].pos),
+                (None, Target::None) => None,
+            };
+            (i, body.pos, body.hp.max(0.0) / body.max_hp, after)
         })
     }
 

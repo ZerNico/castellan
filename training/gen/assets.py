@@ -9,6 +9,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
 ROOT = Path(os.environ.get("COC_DATA", Path(__file__).resolve().parents[2] / "data"))
@@ -64,6 +65,8 @@ def sprites() -> dict[str, Sprite]:
     # Characters and decorations, as distractors: "chr:<export>", "deco:<export>".
     dirs += [(v, "chr:") for v in sorted((ASSETS / "characters").glob("*/"))]
     dirs += [(v, "bbchr:") for v in sorted((ASSETS / "characters_builder").glob("*/"))]
+    dirs += [(v, "fx:") for v in sorted((ASSETS / "effects").glob("*/"))]
+    dirs += [(ASSETS / "health_bars", "bar:"), (ASSETS / "projectiles", "shot:")]
     dirs += [(v, "deco:") for v in sorted((ASSETS / "decos").glob("*/"))]
     dirs += [(ASSETS / "models", "model:")]
     dirs += [(v, v.name + ":") for v in sorted((ASSETS / "states").glob("*/"))]
@@ -147,17 +150,37 @@ def looks(export: str) -> list[str]:
     if stem:
         out += [k for k in have if k.startswith(stem + "_") and not k.endswith(("_opening", "_closing", "_destroyed", "_covered", "_base")) and k not in out and ":" not in k and k.count("_") == export.count("_")]
     # Some buildings have nothing left to draw in the "empty" state.
-    return [k for k in out if k == export or max(Image.open(have[k].path).size) > 20]
+    return [k for k in out if k == export or max(_frames(have[k].path).shape[1:3]) > 20]
+
+
+# Unpacked sprites. Opening an animation takes longer than everything else about a picture.
+UNPACKED = ROOT / "cache/sprites"
+
+
+@functools.lru_cache(maxsize=4096)
+def _frames(path: Path) -> np.ndarray:
+    """All frames of a sprite. They're read from the disk only where they're used."""
+    kept = UNPACKED / f"{path.parent.relative_to(ASSETS)}/{path.stem}.{int(path.stat().st_mtime)}.npy"
+    if not kept.exists():
+        im = Image.open(path)
+        frames = []
+        for i in range(getattr(im, "n_frames", 1)):
+            im.seek(i)
+            frames.append(np.asarray(im.convert("RGBA")))
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        # Under another name first, so nobody reads half a file.
+        part = kept.with_suffix(f".{os.getpid()}.tmp")
+        with open(part, "wb") as f:
+            np.save(f, np.stack(frames))
+        os.replace(part, kept)
+    return np.load(kept, mmap_mode="r")
 
 
 @functools.lru_cache(maxsize=2048)
 def frame(name: str, index: int) -> Image.Image:
     """One frame of an export as RGBA. Index wraps around the animation."""
-    s = sprites()[name]
-    im = Image.open(s.path)
-    n = getattr(im, "n_frames", 1)
-    im.seek(index % n)
-    return im.convert("RGBA")
+    frames = _frames(sprites()[name].path)
+    return Image.fromarray(np.array(frames[index % len(frames)]))
 
 
 def frame_count(name: str) -> int:

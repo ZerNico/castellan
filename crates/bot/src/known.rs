@@ -17,6 +17,7 @@ use coc_vision::{
 };
 use humantouch::Profile;
 
+use crate::follow::Walk;
 use crate::order::{Group, Troop};
 
 /// Where files are.
@@ -389,6 +390,27 @@ pub fn upgrades(assets: &Path, list: List) -> Result<Vec<String>, Error> {
         }
     }
     Ok(names)
+}
+
+/// How every unit gets around, by its name.
+pub fn walks(assets: &Path) -> Result<HashMap<String, Walk>, Error> {
+    let mut walks = HashMap::new();
+    for table_name in ["characters", "heroes", "pets"] {
+        // The first level's row. The others are as fast.
+        for row in table(assets, table_name)? {
+            let speed = row.get("Speed").and_then(|v| v.parse::<f64>().ok());
+            let (Some(name), Some(speed)) = (row.get("Name"), speed) else {
+                continue;
+            };
+            let digs = row.get("IsUnderground");
+            let digs = digs.is_some_and(|v| v.eq_ignore_ascii_case("true"));
+            walks.entry(name.clone()).or_insert(Walk {
+                speed: speed / 100.0,
+                digs,
+            });
+        }
+    }
+    Ok(walks)
 }
 
 /// A unit the player can train, for choosing it.

@@ -13,6 +13,7 @@ pub mod chores;
 pub mod config;
 pub mod end;
 pub mod farm;
+pub mod follow;
 pub mod home;
 pub mod known;
 pub mod landing;

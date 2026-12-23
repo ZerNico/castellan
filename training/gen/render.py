@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
+from . import units
 from .assets import ASSETS, MAP, PLATFORM, RATIO, ROOT, TILE, frame, full_frames, looks, sprites
 from .layout import Placed
 
@@ -27,7 +28,7 @@ CACHE = ROOT / "cache"
 CROP = (3000, 2300, 3000, 2700)
 
 
-@dataclass
+@dataclass(frozen=True)
 class Scenery:
     name: str
     backdrop: Path
@@ -65,9 +66,10 @@ def builder_sceneries() -> list[Scenery]:
     return out
 
 
+@functools.lru_cache(maxsize=1)
 def background(sc: Scenery, k: int) -> Image.Image:
     """The scenery's backdrop frame k over its grass, cached on disk because
-    decoding the big animated backdrops is slow."""
+    decoding the big animated backdrops is slow. Not to be drawn on."""
     CACHE.mkdir(exist_ok=True)
     path = CACHE / f"bg_{sc.name}_{k}.png"
     if path.exists():
@@ -140,6 +142,17 @@ class Label:
     box: tuple[int, int, int, int]
     # The export drawn, with its state prefix (like "fill0.99:").
     sprite: str = ""
+
+
+@dataclass
+class Figure(Placed):
+    """Something with a picture of its own, like a unit in a battle. `x` and `y`
+    is the point on the ground its `feet` on the picture are at."""
+
+    image: Image.Image | None = None
+    feet: tuple[float, float] = (0, 0)
+    # Above all buildings.
+    flying: bool = False
 
 
 def is_wall(name: str) -> bool:
@@ -233,21 +246,26 @@ def snowy(name: str, seed: int) -> Image.Image:
 
 
 def draw(village: list[Placed], rng: random.Random, scenery: Scenery | None = None, scenery_frame: int = 0,
-         patch_alpha: float = 1.0, ground=None, winter: bool = False) -> tuple[Image.Image, list[Label]]:
+         patch_alpha: float = 1.0, ground=None, winter: bool = False, drawn=None, area=None, dice=None) -> tuple[Image.Image, list[Label]]:
     """`patch_alpha` fades the grass patches under buildings. `ground(img)`
-    draws on the ground, under all sprites. In `winter` snow lies on trees."""
+    draws on the ground, under all sprites. In `winter` snow lies on trees.
+    `area` draws only that part of the background, left, top, right, bottom.
+    `drawn(p, picture, x, y)` hears of everything that stands on the ground, back to front.
+    `dice(p)` are the random numbers something is drawn with, so it can look the same on another picture."""
     sc = scenery or sceneries()[0]
-    top = sc.top
-    img = background(sc, scenery_frame).copy()
+    img = background(sc, scenery_frame)
+    area = area or (0, 0, *img.size)
+    img, top = img.crop(area), (sc.top[0] - area[0], sc.top[1] - area[1])
     walls = {(p.x, p.y) for p in village if is_wall(p.type)}
-    buildings = [p for p in village if not is_wall(p.type)]
+    buildings = [p for p in village if not is_wall(p.type) and not isinstance(p, Figure)]
+    standing, own = False, rng
 
     def put(name: str, p: Placed, index: int, alpha: float = 1.0) -> tuple[int, int, int, int] | None:
         if name not in sprites():
             return None
         f = frame(name, index)
         if winter and name.startswith(TREES):
-            f = snowy(name, rng.randrange(3))
+            f = snowy(name, own.randrange(3))
         if alpha < 1:
             f = f.copy()
             f.putalpha(f.getchannel("A").point(lambda v: int(v * alpha)))
@@ -255,6 +273,8 @@ def draw(village: list[Placed], rng: random.Random, scenery: Scenery | None = No
         cx, cy = to_canvas(p.x, p.y, top)
         x, y = int(round(cx - ox)), int(round(cy - oy))
         blit(img, f, x, y)
+        if drawn and standing:
+            drawn(p, f, x, y)
         bb = f.getchannel("A").point(lambda v: 255 if v > 40 else 0).getbbox()
         return None if bb is None else (x + bb[0], y + bb[1], x + bb[2], y + bb[3])
 
@@ -280,7 +300,16 @@ def draw(village: list[Placed], rng: random.Random, scenery: Scenery | None = No
             put(ground_name if ground_name in sprites() else p.base, p, 0)
 
     labels = []
-    for p in sorted(village, key=lambda p: (p.x + p.y + p.size, p.x)):
+    standing = True
+    for p in sorted(village, key=lambda p: (isinstance(p, Figure) and p.flying, p.x + p.y + p.size, p.x)):
+        if isinstance(p, Figure):
+            cx, cy = to_canvas(p.x, p.y, top)
+            x, y = round(cx - p.feet[0]), round(cy - p.feet[1])
+            blit(img, p.image, x, y)
+            if drawn:
+                drawn(p, p.image, x, y)
+            continue
+        own = dice(p) if dice else rng
         if is_wall(p.type):
             name = _wall_piece(p, walls)
         elif p.type in ("obstacle", "trap", "banner", "ruin", "hero"):
@@ -290,20 +319,25 @@ def draw(village: list[Placed], rng: random.Random, scenery: Scenery | None = No
             options = looks(p.export)
             # The crafting platform is rarely empty.
             plain = 0.08 if p.export == PLATFORM else 0.25
-            name = options[0] if rng.random() < plain else rng.choice(options)
+            name = options[0] if own.random() < plain else own.choice(options)
         if p.type == "hero":
             # Heroes in the air have their shadow below them.
-            shadow(img, *to_canvas(p.x, p.y, top), rng)
+            shadow(img, *to_canvas(p.x, p.y, top), own)
             if "fly" in name:
                 p = replace(p, x=p.x - 0.7, y=p.y - 0.7)
-        box = put(name, p, rng.choice(full_frames(name)) if name in sprites() else 0)
-        if name in GUARDIAN and guardians() and rng.random() < 0.9:
+        box = put(name, p, own.choice(full_frames(name)) if name in sprites() else 0)
+        for f, dx, dy in units.on_top(p.export, p.size, own) if p.type not in ("obstacle", "trap", "banner", "ruin", "hero") else []:
+            cx, cy = to_canvas(p.x, p.y, top)
+            blit(img, f, round(cx + dx), round(cy + dy))
+            if drawn:
+                drawn(p, f, round(cx + dx), round(cy + dy))
+        if name in GUARDIAN and guardians() and own.random() < 0.9:
             # Waiting ones look to the lower left.
             waiting = [k for k in guardians() if k.endswith(":idle1:2")]
-            who = rng.choice(waiting if waiting and rng.random() < 0.6 else guardians())
+            who = own.choice(waiting if waiting and own.random() < 0.6 else guardians())
             f = frame(who, 0)
             # They're a little see-through until someone attacks.
-            solid = rng.choice([1.0, rng.uniform(0.7, 1.0)])
+            solid = own.choice([1.0, own.uniform(0.7, 1.0)])
             if solid < 1:
                 f = f.copy()
                 f.putalpha(f.getchannel("A").point(lambda v: int(v * solid)))

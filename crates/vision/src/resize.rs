@@ -23,29 +23,43 @@ fn weights(from: usize, to: usize) -> Vec<(usize, Vec<f32>)> {
 
 /// The square of `side` pixels at (`left`, `top`), as `size` by `size` RGB.
 pub fn square(frame: &Frame, left: usize, top: usize, side: usize, size: usize) -> Vec<u8> {
-    let weights = weights(side, size);
+    resized(frame, (left, top), (side, side), (size, size))
+}
+
+/// The upper left part of the frame in another size, as RGB.
+pub fn shrink(frame: &Frame, part: (usize, usize), size: (usize, usize)) -> Vec<u8> {
+    resized(frame, (0, 0), part, size)
+}
+
+fn resized(
+    frame: &Frame,
+    (left, top): (usize, usize),
+    (wide, high): (usize, usize),
+    (w, h): (usize, usize),
+) -> Vec<u8> {
+    let (across, down) = (weights(wide, w), weights(high, h));
     let round = |v: f32| (v + 0.5).clamp(0.0, 255.0) as u8;
-    let mut rows = vec![0; side * size * 3];
-    for y in 0..side {
-        let line = &frame.pixels[((top + y) * frame.width + left) * 3..][..side * 3];
-        for (x, (first, w)) in weights.iter().enumerate() {
+    let mut rows = vec![0; high * w * 3];
+    for y in 0..high {
+        let line = &frame.pixels[((top + y) * frame.width + left) * 3..][..wide * 3];
+        for (x, (first, weights)) in across.iter().enumerate() {
             for c in 0..3 {
-                let v = w.iter().enumerate();
+                let v = weights.iter().enumerate();
                 let sum = v
                     .map(|(i, w)| w * f32::from(line[(first + i) * 3 + c]))
                     .sum();
-                rows[(y * size + x) * 3 + c] = round(sum);
+                rows[(y * w + x) * 3 + c] = round(sum);
             }
         }
     }
-    let mut out = vec![0; size * size * 3];
-    for (y, (first, w)) in weights.iter().enumerate() {
-        for x in 0..size * 3 {
-            let v = w.iter().enumerate();
+    let mut out = vec![0; w * h * 3];
+    for (y, (first, weights)) in down.iter().enumerate() {
+        for x in 0..w * 3 {
+            let v = weights.iter().enumerate();
             let sum = v
-                .map(|(i, w)| w * f32::from(rows[(first + i) * size * 3 + x]))
+                .map(|(i, weight)| weight * f32::from(rows[(first + i) * w * 3 + x]))
                 .sum();
-            out[y * size * 3 + x] = round(sum);
+            out[y * w * 3 + x] = round(sum);
         }
     }
     out
