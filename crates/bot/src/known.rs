@@ -8,10 +8,13 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use coc_assets::tables;
+use coc_game::Frame;
 use coc_vision::looks::{Look, Looks};
 use coc_vision::obstacles::Ordinary;
 use coc_vision::upgrades::List;
-use coc_vision::{Bubbles, Detector, Image, Kind, Lettering, Picture, Resource, Units, cards};
+use coc_vision::{
+    Bubbles, Detector, Found, Image, Kind, Lettering, Picture, Resource, Units, cards,
+};
 use humantouch::Profile;
 
 use crate::order::{Group, Troop};
@@ -61,6 +64,9 @@ pub struct Known {
     pub kinds: Vec<Kind>,
     /// How many tiles each defense shoots.
     pub reach: HashMap<String, f64>,
+    folders: Folders,
+    /// The Builder Base's detector and its classes, while it's visited.
+    builder: Option<(Detector, Vec<Kind>)>,
 }
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -69,32 +75,20 @@ impl Known {
     /// Loads everything from the data folder, for screens of one height.
     pub fn load(folders: &Folders, height: usize) -> Result<Self, Error> {
         let assets = &folders.assets;
-        let detector = folders.bundle.join("detector.onnx");
-        let classes = folders.bundle.join("classes.json");
         let font = std::fs::read(assets.join("font/Supercell-Magic.ttf"))?;
         let rows = table(assets, "buildings")?;
-        let mut sizes: HashMap<&str, i32> = HashMap::new();
         let mut reach = HashMap::new();
         for row in &rows {
             let Some(name) = row.get("Name") else {
                 continue;
             };
             let number = |key| row.get(key).and_then(|v| v.parse::<i32>().ok());
-            if let Some(size) = number("Width") {
-                sizes.entry(name).or_insert(size);
-            }
             if let Some(range) = number("AttackRange") {
                 reach
                     .entry(name.clone())
                     .or_insert(f64::from(range) / 100.0);
             }
         }
-        let names: Vec<String> = serde_json::from_slice(&std::fs::read(classes)?)?;
-        let kind = |name: String| {
-            let size = sizes.get(name.as_str()).copied();
-            let size = size.ok_or_else(|| format!("no size for {name}"))?;
-            Ok::<_, Error>(Kind { name, size })
-        };
         Ok(Self {
             lettering: Lettering::new(font)?,
             units: units(assets)?,
@@ -107,11 +101,49 @@ impl Known {
             builder_army: upgrades(assets, List::BuilderArmy)?,
             collectors: collectors(assets)?,
             halls: halls(assets)?,
-            detector: Detector::open(&detector)?,
-            kinds: names.into_iter().map(kind).collect::<Result<_, _>>()?,
+            detector: Detector::open(&folders.bundle.join("detector.onnx"))?,
+            kinds: kinds(folders, "classes.json")?,
             reach,
+            folders: folders.clone(),
+            builder: None,
         })
     }
+
+    /// Finds buildings in the Builder Base. It's a model of its own, which is only
+    /// loaded when it's needed.
+    pub fn find_in_builder_base(
+        &mut self,
+        frame: &Frame,
+        least: f32,
+        side: f64,
+    ) -> Result<(Vec<Found>, &[Kind]), Error> {
+        if self.builder.is_none() {
+            let detector = Detector::open(&self.folders.bundle.join("builder.onnx"))?;
+            self.builder = Some((detector, kinds(&self.folders, "builder.json")?));
+        }
+        let (detector, kinds) = self.builder.as_mut().ok_or("no model")?;
+        Ok((detector.find(frame, least, side)?, kinds))
+    }
+
+    /// Frees the memory for that again.
+    pub fn leave_builder_base(&mut self) {
+        self.builder = None;
+    }
+}
+
+/// A detector's classes with their sizes.
+fn kinds(folders: &Folders, file: &str) -> Result<Vec<Kind>, Error> {
+    let names: Vec<String> = serde_json::from_slice(&std::fs::read(folders.bundle.join(file))?)?;
+    let rows = table(&folders.assets, "buildings")?;
+    let size = |name: &String| {
+        let row = rows.iter().find(|row| row.get("Name") == Some(name))?;
+        row.get("Width")?.parse().ok()
+    };
+    let kind = |name: String| {
+        let size = size(&name).ok_or_else(|| format!("no size for {name}"))?;
+        Ok(Kind { name, size })
+    };
+    names.into_iter().map(kind).collect()
 }
 
 fn table(assets: &Path, name: &str) -> Result<Vec<HashMap<String, String>>, Error> {

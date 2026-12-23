@@ -53,6 +53,7 @@ impl Screen {
                 self.upgrade(&settings.upgrades, list).await?;
             }
         }
+        self.known.leave_builder_base();
         self.home().await
     }
 
@@ -330,10 +331,11 @@ impl Screen {
         // It fades in.
         self.pause(1.2, 2.0).await;
         let frame = self.device.frame().await?;
-        let found = self.known.detector.find(&frame, LEAST, SIDE);
-        let found = found.map_err(|e| Error::Odd(format!("no detector: {e}")))?;
+        let size = (self.width(), self.height());
+        let found = self.known.find_in_builder_base(&frame, LEAST, SIDE);
+        let (found, kinds) = found.map_err(|e| Error::Odd(format!("no detector: {e}")))?;
+        let mut spots = landing::spots(&found, kinds, size);
         let (w, h) = (self.width(), self.height());
-        let mut spots = landing::spots(&found, &self.known.kinds, (w, h));
         if spots.is_empty() {
             self.log("Can't read this base");
             let side = if self.random(2) == 0 { -1.0 } else { 1.0 };

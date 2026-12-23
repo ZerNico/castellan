@@ -150,7 +150,9 @@ impl Farm {
                     Ok(slot) => slot,
                     Err(why) => return Ok(Answer::Wrong(why)),
                 };
-                self.put(fight, slot, &at, "place").await?;
+                if !self.put(fight, slot, &at, "place").await? {
+                    return Ok(Answer::Wrong(format!("{unit} can't land there")));
+                }
                 let now = fight.since.elapsed();
                 if let Some(track) = &mut fight.track {
                     track.land(at.iter().map(|at| (at.x, at.y)), now);
@@ -162,7 +164,11 @@ impl Farm {
                     return Ok(Answer::Wrong(why));
                 }
                 match fight.slot(&spell, 1, |kind| kind == Kind::Spell) {
-                    Ok(slot) => self.put(fight, slot, &[at], "spell").await?,
+                    Ok(slot) => {
+                        if !self.put(fight, slot, &[at], "spell").await? {
+                            return Ok(Answer::Wrong(format!("{spell} can't be cast there")));
+                        }
+                    }
                     Err(why) => return Ok(Answer::Wrong(why)),
                 }
                 done
@@ -203,29 +209,38 @@ impl Farm {
         })
     }
 
-    /// Taps places with a unit or spell.
+    /// Taps places with a unit or spell. `false` if nothing landed.
     async fn put(
         &mut self,
         fight: &mut Fight<'_>,
         slot: usize,
         at: &[Place],
         what: &str,
-    ) -> Result<(), Error> {
+    ) -> Result<bool, Error> {
         let unit = fight.bar.slots[slot].clone();
         if fight.bar.pick(&mut self.screen, &unit).await? {
-            fight.placed = true;
             let at: Vec<(f64, f64)> = at.iter().map(|at| (at.x, at.y)).collect();
             self.screen.taps(&on_screen(fight.base, &at)).await?;
             self.note(what, &unit, &at);
-            // What didn't land is still there.
-            self.screen.pause(0.3, 0.5).await;
-            let left = fight.left[slot].saturating_sub(at.len() as u32);
-            let count = fight.bar.count(&mut self.screen, &unit).await?;
-            // Heroes and sieges have no number.
-            let counted = count.filter(|_| unit.count.is_some());
-            fight.left[slot] = counted.unwrap_or(left);
+            // What didn't land is still there. The number takes a moment to change.
+            let before = fight.left[slot];
+            fight.left[slot] = before.saturating_sub(at.len() as u32);
+            for _ in 0..3 {
+                self.screen.pause(0.3, 0.5).await;
+                let count = fight.bar.count(&mut self.screen, &unit).await?;
+                // Heroes and sieges have none.
+                let Some(count) = count.filter(|_| unit.count.is_some()) else {
+                    break;
+                };
+                fight.left[slot] = count;
+                if count < before {
+                    break;
+                }
+            }
+            fight.placed |= fight.left[slot] < before;
+            return Ok(fight.left[slot] < before);
         }
-        Ok(())
+        Ok(false)
     }
 
     /// Looks what changed: the damage, where units are, and whether it's over.

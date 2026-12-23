@@ -25,7 +25,7 @@ Three layers. Each knows only the ones below it.
 
 - **Text** is recognized with the game's own font. The bot draws a word or number the way the game does and compares. That works in every place and season, because only the letters count.
 - **Pictures** like bubbles, troop cards and building levels are compared with the game's own, which are downloaded, never copied from screenshots.
-- **Buildings** are found by a trained model (`training/`), because there are too many levels, skins and overlaps to compare. It's the only model, and it was trained on generated villages.
+- **Buildings** are found by a trained model (`training/`), because there are too many levels, skins and overlaps to compare. It was trained on generated villages. The Builder Base has a model of its own: one for both was slightly worse at home.
 - Everything is measured in units: the screen is 640 units high, whatever its size. The game has to be in English.
 - **What's on screen** follows from the words on it (`View`). A look only counts when two pictures in a row agree.
 
@@ -126,7 +126,7 @@ In the web app a new setting goes on the page it belongs to. A page has cards, a
 
 Nothing from Supercell is in the repo or the app. On the first start the server downloads the game's files it needs from the game's own servers and draws the pictures (`coc_assets::playing`). That's a download of about 125 MB, of which 50 MB stay. A page shows how far it is.
 
-What we make ourselves is the *bundle*: the detector and its classes, a touch profile, and `touchd` for every kind of processor. The desktop app and the Docker image carry it.
+What we make ourselves is the *bundle*: the detectors and their classes, a touch profile, and `touchd` for every kind of processor. The desktop app and the Docker image carry it.
 
 `touchd` runs on the device and plays gestures on its touchscreen. It uses the existing one where it may, and creates one otherwise, which takes root on emulators but not on phones.
 

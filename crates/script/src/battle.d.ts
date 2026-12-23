@@ -39,7 +39,10 @@ interface Battle {
   /** In percent. */
   readonly damage: number;
 
-  /** Places units, one at each place. With one place and a count they all go there. */
+  /**
+   * Places units, one at each place. With one place and a count they all go there. It's an
+   * error if none of them can land.
+   */
   deploy(unit: string, at: Place | Place[], count?: number): void;
   cast(spell: string, at: Place): void;
   /** Uses a hero's ability. */

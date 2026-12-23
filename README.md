@@ -10,7 +10,7 @@ Needs adb and an Android device or emulator with Clash of Clans in English, at l
 - **Docker:** `COC_PASSWORD=secret docker compose up -d`, then http://localhost:7450. Under Devices, add an emulator on the same computer as `host.docker.internal:5555`, or a phone by its address.
 - **Without either:** `pnpm build`, then `target/release/coc-server`.
 
-All of them need `data/bundle`, which isn't in git: `detector.onnx`, `classes.json`, `touch.json` and `touchd-<processor>` for arm64-v8a, armeabi-v7a, x86 and x86_64.
+All of them need `data/bundle`, which isn't in git: `detector.onnx` and `builder.onnx` (one for each village) with `classes.json` and `builder.json`, `touch.json` and `touchd-<processor>` for arm64-v8a, armeabi-v7a, x86 and x86_64.
 
 ## Layout
 
