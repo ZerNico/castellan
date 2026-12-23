@@ -119,6 +119,8 @@ A hero always has its level and a health bar above it, also in Rage, and faint w
 
 In a recording of both alone it had no wrong hit. The King is lost after 12 s without it, because Rage tints him, and followed almost to the end with it. On the third label set all 9 Kings and all 3 Queens are found with one look per second, instead of 7 and 3. A tag is hidden when two heroes stand in the same spot, and often too faint while the Queen is invisible. Then the last place counts.
 
+Heroes get much faster in Rage, and the King jumps over walls, so a tag is looked for farther away than the hero could walk. In three recordings of both heroes that keeps the King known in 96 of 111 looks instead of 76.
+
 ## Scoring
 
 `score_units.py` on real pictures labeled by hand (`$COC_DATA/units/real`): how many units are found within 0.6 tiles, how many answers are right, how many of the found ones have the right name and side, how far the counts are off, and the health of those with bars. Pictures from the generator aren't used for scoring.

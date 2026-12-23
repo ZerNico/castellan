@@ -70,6 +70,11 @@ const CROWD: f64 = 0.8;
 
 /// The bar over a hero is this many tiles above the middle of its body.
 const TAG: f64 = 1.25;
+/// Tiles a second a hero can gain from Rage, Haste or a jump over walls. A level is
+/// hard to confuse, so it's looked for that far.
+const BOOST: f64 = 3.75;
+/// Farther than this many tiles isn't worth the time.
+const FAR: f64 = 12.0;
 
 type Place = (f64, f64);
 
@@ -239,7 +244,8 @@ impl Follow {
             let Some(level) = heroes.get(name) else {
                 continue;
             };
-            let reach = self.reach(track, now);
+            let since = now.saturating_sub(track.seen).as_secs_f64();
+            let reach = (self.reach(track, now) + BOOST * since).min(FAR);
             let (x, y) = self.body(track.place, name);
             let (x, y) = (x, y - TAG * self.grid.tile);
             // Tiles are less high than wide.
