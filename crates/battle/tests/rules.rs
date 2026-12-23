@@ -334,6 +334,29 @@ fn damaged_walls_count_less() {
 }
 
 #[test]
+fn a_wall_that_falls_shows_others_a_new_way() {
+    let data = data();
+    let mut list = wall_box(16, 16, 9, None);
+    list.push(at("Cannon", 19, 19));
+    let army = troops(&[("Tank", 2)]);
+    let mut battle = Battle::new(&data, &base(list), &army, 1).unwrap();
+    battle.act(&deploy("Tank", 14.0, 20.5)).unwrap();
+    until(&mut battle, 10_000, |_| false);
+    // The second one comes later, to another side.
+    battle.act(&deploy("Tank", 20.5, 14.0)).unwrap();
+    let standing = |b: &Battle| {
+        let state = b.state();
+        let walls = state.buildings.iter().filter(|b| b.name == "Wall");
+        walls.filter(|w| w.health > 0.0).count()
+    };
+    let all = standing(&battle);
+    assert!(until(&mut battle, 90_000, |b| standing(b) < all).is_some());
+    let hit = |b: &Battle| b.state().buildings.last().unwrap().health < 0.5;
+    assert!(until(&mut battle, 90_000, hit).is_some());
+    assert_eq!(standing(&battle), all - 1);
+}
+
+#[test]
 fn equally_near_buildings_go_by_their_middle() {
     let list = vec![at("Storage", 22, 19), at("Hut", 17, 20)];
     assert_eq!(first_target(list, 20.5, 20.5), "Hut");

@@ -582,6 +582,13 @@ impl Battle<'_> {
         {
             self.pass_wall(id, attack);
         }
+        if std::mem::take(&mut self.bodies[id].opened)
+            && self.bodies[id].wall.is_some()
+            && let Target::Building(site) = self.bodies[id].target
+            && let Some(path) = self.path_to(id, attack, site, f32::INFINITY)
+        {
+            self.follow(id, path);
+        }
         let body = &self.bodies[id];
         let pos = body.pos;
         let square = match body.target {

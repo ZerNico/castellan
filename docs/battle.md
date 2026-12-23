@@ -120,6 +120,7 @@ Sources:
 | Walls someone picked in the last 4 s are cheaper, so troops gather | T, M. B: by less than about 2 tiles, not the 5 of M | low |
 | Troops attack the first wall on their path from their normal range, unless the target is in range over the wall | M, W | mid |
 | Then they go on to the same building (`RETARGET_AFTER_DESTROYING_WALL` is false) | T | mid |
+| When a wall falls, everyone at another wall looks for a new way to the same building | A: in `1798061187` one Giant breaks through and within a second two others leave their half broken walls and walk to the hole | high |
 | Walls that only touch at corners let troops through (`DIAGONAL_GAPS`) | M, not in any recording yet | low |
 | Under a Jump Spell a wall is one more tile | T, M | mid |
 
@@ -276,6 +277,16 @@ What mattered most was reading the walls right. With the walls as they were firs
 
 A count per wall level (6 plus 4.5 per level) was tried and dropped. It fits `1797986129` too, but `1797983139`, held out until then, went from 3 to 11 points off: Giants break the stronger level 4 wall there and walk around the weaker level 3 one in the other.
 
+### Experiments
+
+7 attacks played by `training/probe.ts`, an attack script for the bot: 15 Goblins on one spot, then 6 Giants and Barbarians one by one all around the base, everything at level 2. `1798060531`, `1798060963` and `1798061418` were held out. They need `CASTELLAN_RECORD`, no rule that ends the battle, and `pause_when_full` off.
+
+Single troops do what the simulated ones do, also in the held-out ones. Real and simulated times of some buildings: 66.3 and 65.5 s, 94.1 and 101.4, 104.4 and 107.6, 123.1 and 123.2, 133.9 and 133.9 (`1798060531`), 103.6 and 103.2 (`1798060314`), 116.1 and 115.3, 126.0 and 126.1 (`1798060749`), 105.6 and 107.0 (`1798061187`, 115.7 before the rule about new ways). Giants pick the same walls to break.
+
+The new way when a wall falls comes up in none of the held-out ones. In `1797992193` single buildings are 3.4 instead of 5.3 s off with it, in `1797991858` 7.1 instead of 5.5 s.
+
+Groups are where it's still off. In 3 of the 7 the real Goblins destroy one collector more. One Mortar shell hits all simulated ones, who stand on one spot, but only some of the real ones, who stand along a side.
+
 ### "Bait 'n Switch"
 
 9 attacks on one goblin base with 112 walls of level 5, closed rings and larger troops. Its layout isn't in the game files we have, so it's read from the picture once. Its hall looks like level 2 but has the health of level 7: a bolt of 784 took a quarter of it. The bot's `events.jsonl` says when it cast spells and used abilities.
@@ -309,7 +320,7 @@ Open:
 
 - Buildings behind the end of a wall. In `072132` 3 troops take one whose way is 0.4 to 0.5 tiles longer. In `040524` 3 or 4 round the end and go to the Collector, though the Barracks are a tile nearer. The building with the larger straight distance wins each time. Taking a third of that distance off the way fits the 15 troops with a wall in the way, but not `040524`, so it's not in.
 - `1797986129`: all troops walk up to 19 tiles around a level 3 wall instead of breaking it to the Archer Tower right behind. Nothing else we have speaks for more than 13. The simulated attack ends 11 s too early.
-- Troops of one group stand on nearly the same spot, real ones spread along a building's sides from their second building on. The tables have `USE_ATTACK_POS_RANDOM_ON_1ST_TARGET` as false, which fits: single Barbarians stand exactly where expected at their first one. Walking to a random point of every later building looks right in pictures, but 200 runs per attack fit slightly worse (last building of the open bases 3.5 instead of 2.7 s off), so it's not in. For the first building too, single troops fit worse. Which way they spread needs a recording, see below.
+- Troops of one group stand on nearly the same spot, real ones spread along a building's sides from their second building on. The tables have `USE_ATTACK_POS_RANDOM_ON_1ST_TARGET` as false, which fits: single Barbarians stand exactly where expected at their first one. Walking to a random point of every later building looks right in pictures, but 200 runs per attack fit slightly worse (last building of the open bases 3.5 instead of 2.7 s off), so it's not in. For the first building too, single troops fit worse. The experiments confirm that they spread, and what it costs: in `1798061638` one Mortar shell kills nearly all simulated Goblins at a collector, but only one of two real groups. A random point is only a little better there and worse in `1798061187`, so that's not how they choose.
 - `1798036317`: its defenses fall in the right order, but the Cannon takes 3 Goblins where it really takes Barbarians too, and the Gold Storage stands much longer. The attack ends about 15 s too early.
 - `1797992581`: ends 46 s too late. It's right for 12 s. Then a real Barbarian finishes a collector 2.5 s earlier and helps with the Army Camp, the simulated one is shot on the way, the camp stands with 39% left and everything after goes another way. So one run of an attack can be far off without a wrong rule.
 - How strong a Rage is for Electro Dragons and Balloons, and when a spell starts after the tap.
@@ -329,7 +340,7 @@ The bot can do these with its Barbarians, on bases it finds. One troop at a time
 3. One Barbarian around a wall's end from two buildings about equally far, from 6 spots. Settles `072132` and `040524`.
 4. One Barbarian next to walls that only touch at a corner. Settles `DIAGONAL_GAPS`.
 5. One Barbarian next to two Builder's Huts out of reach of all defenses, at the highest frame rate. Settles `THINK_MS`.
-6. Ten Barbarians on one spot at once, next to two huts and a storage out of reach of all defenses. Shows how far they spread at the first building and at later ones, and whether they pick the same.
+6. (`probe.ts` does this with Goblins, but near defenses.) Ten Barbarians on one spot at once, next to two huts and a storage out of reach of all defenses. Shows how far they spread at the first building and at later ones, and whether they pick the same.
 7. All 20 on a Clan Castle with a clan, and on a storage of the same base. Shows how its loot depends on the base.
 8. All 20 on one spot of a base that somebody still plays. Shows collectors that aren't full.
 

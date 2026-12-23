@@ -170,6 +170,8 @@ struct Body {
     points: Vec<P>,
     /// What blocks the way: a wall, or any building for the Wall Wrecker.
     wall: Option<usize>,
+    /// A wall fell somewhere else, so there may be a better way now.
+    opened: bool,
     /// When it last hit or was in position. Too long ago means a new target.
     useful_at: i32,
     /// Where the target was when the path was made.

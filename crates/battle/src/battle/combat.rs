@@ -28,6 +28,7 @@ impl Battle<'_> {
             target: Target::None,
             points: Vec::new(),
             wall: None,
+            opened: false,
             useful_at: self.now,
             aimed_at: pos,
             // Units take turns looking around.
@@ -481,6 +482,10 @@ impl Battle<'_> {
         let (solid, stats, center) = (site.solid, site.stats.clone(), site.center);
         self.map.clear(solid);
         if stats.class == Class::Wall {
+            // Whoever is at another wall looks for a new way.
+            for body in &mut self.bodies {
+                body.opened |= body.wall.is_some_and(|w| w != id);
+            }
             return;
         }
         self.destroyed += 1;

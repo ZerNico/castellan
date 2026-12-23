@@ -254,17 +254,18 @@ def read(folder: Path) -> str:
             notes.append(f"unsure: {buildings[ids[j]][0]} {ids[j]} at {since(t):.1f}, cost {row[j]:.1f}")
     broken = [(changes[i][1], i) for i in range(count, len(places)) if i in changes and changes[i][0] < 0.5]
 
+    solid = [(*t, kinds[v[0]].size) for t, v in buildings.items()] + [(*t, 1) for t in walls]
+
     # The usual place on the map is only good to a tile or two.
     shift = []
     for axis in (0, 1):
-        low, high = (f(t[axis] + OFFSET[axis] + i for t in [*buildings, *walls] for i in (0, 1)) for f in (min, max))
+        low, high = (f(t[axis] + OFFSET[axis] + i for t in solid for i in (0, t[2])) for f in (min, max))
         shift.append(OFFSET[axis] - min(low, 0) - max(high - MAP, 0))
     to_map = lambda a, b: (round(a + shift[0], 2), round(b + shift[1], 2))
     placed = [{"type": k, "level": max(1, level or 1), **dict(zip("xy", to_map(*t)))} for t, (k, level, _) in buildings.items()]
     placed += [{"type": "Wall", "level": level, **dict(zip("xy", to_map(*t)))} for t, (level, _) in walls.items()]
     for p in placed:
         p["x"], p["y"] = int(p["x"]), int(p["y"])
-    solid = [(*t, kinds[v[0]].size) for t, v in buildings.items()] + [(*t, 1) for t in walls]
     actions = []
     for t, what, unit, spot in plan:
         ms = max(0, t - zero)
