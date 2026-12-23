@@ -38,6 +38,15 @@ pub(crate) struct Projectile {
     pub hit_spell: Option<Arc<Spell>>,
 }
 
+/// Damage that gets less from `start` to `end`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Wave {
+    pub damage: f32,
+    pub least: f32,
+    pub start: f32,
+    pub end: f32,
+}
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Attack {
     pub range: f32,
@@ -51,6 +60,8 @@ pub(crate) struct Attack {
     pub damage: [f32; 3],
     pub stage_ms: [i32; 2],
     pub splash: f32,
+    /// A second circle around the first that hurts everything else in it.
+    pub wave: Option<Wave>,
     pub from_self: bool,
     pub spares_walls: bool,
     pub air: bool,
@@ -69,6 +80,8 @@ pub(crate) struct Attack {
     pub jumps: usize,
     pub jump_range: f32,
     pub jump_keep: f32,
+    /// How long lightning takes from one to the next.
+    pub jump_ms: i32,
     pub pierce: Option<(f32, f32)>,
     pub pushback: f32,
     pub push_housing: f32,
@@ -362,7 +375,7 @@ const ATTACK: &str = "AttackRange AttackSpeed CoolDownOverride NewTargetAttackDe
  PenetratingProjectile PenetratingRadius PenetratingExtraRange Pushback PushbackHousingLimit DamagePermilHp \
  FrostOnHitTime FrostOnHitPercent AttackCount MinAttackRange TargetingConeAngle ShockwavePushStrength \
  ShockwaveArcLength ShockwaveExpandRadius TargetGroups TargetGroupsRadius RandomizeTarget FightWithGroups \
- ProjectileVariantByTargetMaxHP Damage2 Damage2Radius";
+ ProjectileVariantByTargetMaxHP Damage2 Damage2Radius Damage2Min Damage2FalloffStart Damage2FalloffEnd";
 
 const UNIT: &str = "HousingSpace Speed Hitpoints IsFlying IsJumper IsUnderground SpawnIdle \
  PreferredMovementTarget CanAttackWhileMoving WallMovementCost DoesNotOpenCC TriggersTraps ImmuneToHealing \
@@ -493,7 +506,6 @@ impl GameData {
         } else {
             [base; 3]
         };
-        let ready = row.ms("NewTargetAttackDelay");
         let cooldown = pick("CoolDownOverride") as i32;
         let burst_ms = if alt {
             row.ms("AltBurstDelay")
@@ -549,10 +561,22 @@ impl GameData {
             min_range: row.tiles("MinAttackRange"),
             period,
             windup: windup.clamp(0, period),
-            head_start: ready,
+            // With a cooldown of its own it isn't one: a Stone Slammer waits its
+            // whole 1.95 s before the first stone too.
+            head_start: if cooldown > 0 {
+                0
+            } else {
+                row.ms("NewTargetAttackDelay")
+            },
             damage,
             stage_ms: [row.ms("Lv2SwitchTime"), row.ms("Lv3SwitchTime")],
             splash: row.tiles("DamageRadius"),
+            wave: (row.num("Damage2FalloffEnd") > 0.0).then(|| Wave {
+                damage: row.num("Damage2"),
+                least: row.num("Damage2Min"),
+                start: row.tiles("Damage2FalloffStart"),
+                end: row.tiles("Damage2FalloffEnd"),
+            }),
             from_self: row.flag("SelfAsAoeCenter"),
             spares_walls: row.flag("AreaDamageIgnoresWalls"),
             air: flag("AirTargets"),
@@ -577,6 +601,12 @@ impl GameData {
             jumps,
             jump_range,
             jump_keep,
+            // One that fans out reaches all others at once.
+            jump_ms: if row.num("ChainAttackFactor") > 1.0 {
+                0
+            } else {
+                row.ms("ChainAttackDelay")
+            },
             pierce: row.flag("PenetratingProjectile").then(|| {
                 (
                     row.tiles("PenetratingRadius"),
@@ -829,7 +859,7 @@ impl GameData {
         {
             warnings.extend(u.warnings.iter().cloned());
         }
-        if row.num("Damage2") > 0.0 {
+        if row.num("Damage2") > 0.0 && row.num("Damage2FalloffEnd") == 0.0 {
             warnings.insert(format!("{name}: its second damage circle isn't simulated"));
         }
         let mut attack = self.attack(row, false)?;

@@ -628,6 +628,7 @@ fn merge(base: &Arc<Attack>, change: &Attack) -> Arc<Attack> {
     }
     if change.jumps > 0 {
         (a.jumps, a.jump_range, a.jump_keep) = (change.jumps, change.jump_range, change.jump_keep);
+        a.jump_ms = change.jump_ms;
     }
     if change.projectile.is_some() {
         a.projectile = change.projectile.clone();

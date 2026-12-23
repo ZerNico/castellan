@@ -24,8 +24,9 @@ pub const JUMP_WEIGHT: f32 = 16.0;
 /// Whether troops slip through between walls that only touch at a corner.
 pub const DIAGONAL_GAPS: bool = true;
 /// Choosing a target, every wall on the way there counts like this many tiles.
-/// Recordings only say it's less than about 10.
-pub const TARGET_WALL_TILES: f32 = 7.0;
+/// Single recorded troops allow up to about 10, and a Valkyrie that walked 9.6
+/// tiles to an open storage passed over one behind a wall right next to it.
+pub const TARGET_WALL_TILES: f32 = 10.0;
 /// Troops wait this long before they choose again after losing a target.
 pub const THINK_MS: [i32; 2] = [200, 999];
 

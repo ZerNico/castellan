@@ -1,17 +1,21 @@
 """Turns recorded attacks into input for the battle simulator, together with
 what really happened, for `coc-battle compare`.
 
-    python training/recording.py RECORDING...     # writes sim.json and sim.png into each
+    python training/recording.py RECORDING...     # writes data/sim/RECORDING/sim.json and sim.png
+
+Recordings themselves stay as they are. What was read into them before there was
+a folder for it is still used. `attacks.py` reads the newer `attack-*`.
 
 `sim.json` is a scenario (see docs/battle.md) plus `truth`. Times count from the
 first deployed troop. Look at `sim.png`: it shows what was read over the frame.
-A `fix.json` in the recording corrects it: {"remove": [[a, b]], "add": [[type,
+A `fix.json` in the new folder or the recording corrects it: {"remove": [[a, b]], "add": [[type,
 level, a, b]]}, with walls as type "Wall". "fell": [[a, b], ...] says which
 buildings fell, in order, and "deploy": [ms, ...] when the troops landed. Tiles
 are the ones of events.json.
 """
 
 import json
+import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -23,7 +27,7 @@ from scipy.optimize import linear_sum_assignment
 import loot
 import verify
 import zone
-from gen.assets import building_types
+from gen.assets import ROOT, building_types
 
 # The camera always looks at the same place, so this puts tile (0, 0) of the
 # detected grid on the simulator's map. Good to a tile, from the map's edges.
@@ -33,6 +37,20 @@ FULL = (1000, 2000, 3000, 5000, 10000, 20000)
 SIDES = ((0, 1), (1, 0), (0, -1), (-1, 0))
 PERCENT = (1150, 515, 1250, 565)
 COUNT = (150, 584, 206, 622)
+OUT = Path(os.environ.get("COC_SIM", ROOT / "sim"))
+
+
+def result(folder: Path, name: str) -> Path:
+    """Where to write something about a recording."""
+    out = OUT / folder.name
+    out.mkdir(parents=True, exist_ok=True)
+    return out / name
+
+
+def known(folder: Path, name: str) -> Path:
+    """Where to read it, older results are in the recording."""
+    new = OUT / folder.name / name
+    return new if new.exists() else folder / name
 
 
 class Numbers:
@@ -96,7 +114,7 @@ def outside(spot, footprints):
 def detect(folders):
     """Buildings on the first frame without hint text, because the text hides
     some while scouting, and on the last one. Kept in det.json."""
-    todo = [f for f in folders if not (f / "det.json").exists()]
+    todo = [f for f in folders if not known(f, "det.json").exists()]
     if not todo:
         return
     from PIL import Image
@@ -111,7 +129,7 @@ def detect(folders):
         last = next((f for f in fight if float(f.stem) > start + 2 and not running(cv2.imread(str(f)), float(f.stem) - start)), fight[-1])
         last = fight[max(0, fight.index(last) - 1)]
         out = [[f.name, find(Image.open(f).convert("RGB"), 0.4)] for f in (first, last)]
-        (folder / "det.json").write_text(json.dumps(out))
+        result(folder, "det.json").write_text(json.dumps(out))
 
 
 def running(frame, since):
@@ -125,7 +143,7 @@ def running(frame, since):
 def read(folder: Path) -> str:
     cv2.setNumThreads(1)
     events = json.loads((folder / "events.json").read_text())
-    fix = json.loads((folder / "fix.json").read_text()) if (folder / "fix.json").exists() else {}
+    fix = json.loads(known(folder, "fix.json").read_text()) if known(folder, "fix.json").exists() else {}
     base = next(e for e in events if e["what"] == "base")
     grid, origin, state = zone.Grid(*base["grid"]), base["origin"], np.array(base["zone"])
     scout = cv2.imread(str(folder / "scout.png"))
@@ -135,14 +153,14 @@ def read(folder: Path) -> str:
     times = [t for t, _ in frames]
     if max(b - a for a, b in zip(times, times[1:])) > 2.4:
         # The game stands still as well then, so no time can be trusted.
-        (folder / "sim.json").unlink(missing_ok=True)
+        result(folder, "sim.json").unlink(missing_ok=True)
         return f"{folder.name}: skipped, the machine stalled"
 
     # Numbers over time. Loot vanishes from the screen when the battle ends.
     numbers = Numbers(scout)
-    if not (folder / "numbers.json").exists():
-        (folder / "numbers.json").write_text(json.dumps([(t, *numbers.read(f)) for t, f in frames]))
-    seen = json.loads((folder / "numbers.json").read_text())
+    if not known(folder, "numbers.json").exists():
+        result(folder, "numbers.json").write_text(json.dumps([(t, *numbers.read(f)) for t, f in frames]))
+    seen = json.loads(known(folder, "numbers.json").read_text())
     end = max(t for t, have, _, _ in seen if all(v is not None for v in have))
     first = events[1]["t"] + 2
     end = min([end] + [t for t, f in frames if t > first and not running(f, t - first + 2)])
@@ -153,7 +171,7 @@ def read(folder: Path) -> str:
     amounts = [steady([(t, have[i]) for t, have, _, _ in seen], False) for i in range(len(numbers.layout.rows))]
 
     # Buildings and walls, from the scouting frame and the first one without hint text.
-    (name, late), (_, after) = json.loads((folder / "det.json").read_text())
+    (name, late), (_, after) = json.loads(known(folder, "det.json").read_text())
     clear = cv2.imread(str(folder / name))
     found = [(k, a, b) for k, a, b, _ in base["buildings"]]
     kinds = {k: t.size for k, t in building_types().items()}
@@ -293,7 +311,7 @@ def read(folder: Path) -> str:
             "walls_broken": [[a + OFFSET[0], b + OFFSET[1]] for a, b in broken],
         },
     }
-    (folder / "sim.json").write_text(json.dumps(out))
+    result(folder, "sim.json").write_text(json.dumps(out))
 
     im = cv2.resize(clear, None, fx=1.5, fy=1.5, interpolation=cv2.INTER_CUBIC)
 
@@ -314,7 +332,7 @@ def read(folder: Path) -> str:
     for i, (a, b) in enumerate(spots):
         x, y = (v * 1.5 for v in grid.screen(a, b))
         cv2.putText(im, str(i), (int(x), int(y)), 0, 0.4, (0, 255, 255), 1, cv2.LINE_AA)
-    cv2.imwrite(str(folder / "sim.png"), im[90:900, 300:1600])
+    cv2.imwrite(str(result(folder, "sim.png")), im[90:900, 300:1600])
 
     for name, k, i in (("Gold Mine", "gold", 0), ("Elixir Collector", "elixir", 1)):
         # Town Hall 2 attacks, so each level more pays 10 or 20% more.

@@ -2,7 +2,7 @@
 time, for `coc-battle probes`.
 
     python training/recording.py RECORDING...     # first, for the base
-    python training/probes.py RECORDING...        # writes probes.json into each
+    python training/probes.py RECORDING...        # writes data/sim/RECORDING/probes.json
 
 The game shows almost everything: a crosshair on the building a new troop picks,
 a bar over a troop once it's hurt, and a purple one over buildings and walls
@@ -22,7 +22,7 @@ import numpy as np
 
 import zone
 from gen.assets import building_types
-from recording import OFFSET, steady
+from recording import OFFSET, known, result, steady
 
 # A bar is a black frame of this size, and hangs this far over a troop's feet.
 BAR = (25, 4)
@@ -146,11 +146,11 @@ def track(frames, back, start):
 def read(folder: Path) -> str:
     cv2.setNumThreads(1)
     events = json.loads((folder / "events.json").read_text())
-    sim = json.loads((folder / "sim.json").read_text())
+    sim = json.loads(known(folder, "sim.json").read_text())
     grid = zone.Grid(*events[0]["grid"])
     taps = [e for e in events if e["what"] == "deploy"]
     frames = [(float(f.stem), cv2.imread(str(f))) for f in sorted(folder.glob("[0-9]*.jpg"))]
-    numbers = json.loads((folder / "numbers.json").read_text())
+    numbers = json.loads(known(folder, "numbers.json").read_text())
     left = steady([(t, n if n is not None and n <= 20 else None) for t, _, _, n in numbers], False)
     # A count is seen up to a frame late.
     times = [t for t, _ in frames]
@@ -269,7 +269,7 @@ def read(folder: Path) -> str:
                 "health": health,
             }
         )
-    (folder / "probes.json").write_text(json.dumps(out))
+    result(folder, "probes.json").write_text(json.dumps(out))
     names = [b["type"] for b in sim["base"]["buildings"]]
     for i, p in enumerate(out):
         at = lambda v: "-" if v is None else f"{(v - p['at']) / 1000:.1f}"

@@ -6,7 +6,7 @@
     cargo run --release -p coc-battle -- run attack.json          # writes data/sim/battle.js
     cargo run --release -p coc-battle -- bench attack.json        # attacks per second on one core
     cargo run --release -p coc-battle -- list characters          # names and levels
-    cargo run --release -p coc-battle -- compare data/loop/battle-*  # recorded attacks, see Calibration
+    cargo run --release -p coc-battle -- compare data/sim/attack-*   # recorded attacks, see Calibration
     cargo run --release -p coc-battle -- probes data/loop/battle-*   # single troops one by one, the same
 
 `crates/battle/viewer.html` plays the recording, or any file made with `--replay`.
@@ -61,6 +61,7 @@ Sources:
 - G: a [player's test](https://forum.supercell.com/showthread.php/1645675-A-GASP%C2%92s-perspective-New-troop-AI-explained) of the troop AI (2017, read as search excerpts, the forum is gone).
 - R: our recording `data/touch/device/20261221-134225`.
 - B: the bot's recorded attacks `data/loop/battle-*`, see Calibration.
+- A: the bot's recorded attacks `data/loop/attack-*`, see Farm attacks and "Bait 'n Switch".
 - P: single Barbarians in the bot's recordings `data/loop/battle-1222-07*`, with the number of troops that speak for a rule. Only the six recordings used for tuning count.
 
 ### Battle
@@ -97,7 +98,7 @@ Sources:
 | The nearest 3 by straight distance to the solid part make the list (`TARGET_LIST_SIZE`) | T, P: 7 troops passed over a 4th or later building with a shorter way, 2 took the 3rd | high |
 | If two are equally near, the one whose middle is closer comes first | P: all 5 exact ties | mid |
 | Of the list, one in range wins. Otherwise the shortest way. Every building's way is found first, around walls or through them | M, P: 115 of 120 first targets fit | high |
-| Then a way through a wall counts 7 tiles more per wall | M, B: less than about 10, or the four troops in `043919` would have walked around | low |
+| Then a way through a wall counts 10 tiles more per wall | M says 7. A: a Valkyrie in `1798034994` walks 9.6 tiles to an open storage, with a building behind one wall right next to it. B: less than about 10, or the four troops in `043919` would have walked around | mid |
 | 3 more candidates at 5 extra tiles (`MAX_TARGET_LIST_SIZE`, `EXTRA_TARGET_PATH_COST_PENALTY`) | T, our reading of the names. P: more than 2.4 tiles (1 troop), never seen to matter | low |
 | After losing a target 200 to 999 ms pass, heroes don't wait | M | mid |
 | 6 s without getting into position means a new choice | T, M | mid |
@@ -135,9 +136,13 @@ The Wall Wrecker goes straight to the Town Hall through everything, and breaks a
 | --- | --- | --- |
 | The first hit comes `AttackSpeed` minus `CoolDownOverride` after getting in range. Blank means the hit comes after 1.5 s at most, 0.2 s for Healers | T, M, R for the Electro Dragon, P: a Barbarian's first hit takes its whole second, 65 troops within 0.1 s for most | high, the 1.5 s limit is mid |
 | `NewTargetAttackDelay` is a head start on every new target | M, fits Super Wall Breakers and Balloons | mid |
+| but not with a `CoolDownOverride`: a Stone Slammer's first stone takes 1.95 s like every other | A: in `1798025481` and `1798034994` its first building falls about 2 s after it arrives | mid. Only it and the Scattershot have both |
+| `Damage2` is a second circle for everything the first didn't reach, from full to the minimum between the two falloff distances | T, A: walls around its target fall with one stone | mid. The Log Launcher's has no falloff and is still missing |
 | Ground troops measure range to the solid part, flying ones to the middle plus half a tile | M, P for ground troops: they stand there, and first hits come on time (65) | high for ground, mid for flying |
 | Splash does full damage to units, walls and footprints closer than the radius | M | mid |
 | Shots that track always hit. Others land where the target was | T | high |
+| Lightning jumps from the middle of a building to the footprint of the next, 128 ms each (`ChainAttackDelay`), and keeps what the tables say | T, A: one bolt in `1798039953` crosses storage, Cannon, Town Hall, Cannon, storage. From the edge it wouldn't reach the fourth | high |
+| Of equally near ones it takes the one with the highest y | A: 3 choices between 4 rivals, all in that one bolt | low, any other order that fits is as good |
 | Chains keep 80% per jump if the tables don't say | none | low |
 | Troops walk as soon as they land | B, visible in the frames, first hits fit within 0.1 s | high |
 | One troop alone lands exactly where it's put | P: 11 near ties and 5 exact ones would be random with the 0.3 tiles we had | high. Several at once are a guess |
@@ -183,7 +188,7 @@ Anything else that a used table row says ends up in the outcome's `warnings`, as
 | Heroes | stats, healing, own abilities, auras | Grand Warden walks like the others, no air mode and no following of groups. Levels of summoned troops | |
 | Equipment | Barbarian Puppet, Rage Vial, Archer Puppet, Invisibility Vial, Giant Arrow, Eternal Tome, Life Gem, Rage Gem, Healing Tome, Fireball, Heroic Torch, Seeking Shield, Royal Gem, Haste Vial, Hog Rider Puppet, Healer Puppet, Earthquake Boots, Giant Gauntlet, Vampstache, Spiky Ball, Rocket Spear, Electro Boots, Henchmen Puppet, Dark Orb, Metal Pants, Noble Iron, Snake Bracelet, Action Figure, Lavaloon Puppet | Frozen Arrow, Monolith Arrow (always its full share), Frost Charm, Blizzard Axe, Stick Horse, Dark Crown | Magic Mirror (error), Meteor Staff, Cosmic Portal, Shield Brooch |
 | Pets | | all walk and fight beside their hero, Unicorn heals it | Phoenix (error), Angry Jelly's and Spirit Fox's gifts, last wishes when the hero falls, Crow's and Sneezy's commands |
-| Siege machines | Wall Wrecker, Battle Blimp, Stone Slammer, Siege Barracks, Flame Flinger, Battle Drill, castle troops inside, self destruction | Log Launcher (one damage), Troop Launcher | |
+| Siege machines | Wall Wrecker, Battle Blimp, Stone Slammer (checked, see below), Siege Barracks, Flame Flinger, Battle Drill, castle troops inside, self destruction | Log Launcher (one damage), Troop Launcher | |
 | Spells | Lightning, Healing, Rage, Jump, Freeze, Clone, Invisibility, Poison, Earthquake, Haste, Skeleton, Bat, Overgrowth, Revive | Recall (no heroes) | Totem's totem, Ice Block's ice |
 | Defenses | Cannon, Archer Tower, Mortar, Air Defense, Wizard Tower, Air Sweeper, Hidden Tesla, Bomb Tower, X-Bow, Inferno Tower, Eagle Artillery, Scattershot, Monolith, Multi-Archer Tower, Ricochet Cannon, Multi-Gear Tower, Super Wizard Tower, Firecracker Tower, Builder's Hut shots, geared up modes, Town Hall weapons with their death damage | Spell Tower, Firespitter, Revenge Tower (never gets stronger) | Spiky Tower (never attacks), Crafting Station, supercharges, repairing huts, guardians, the healing weapon of Town Hall 18 |
 | Traps | Bomb, Giant Bomb, Air Bomb, Seeking Air Mine, Spring Trap, Skeleton Trap, Tornado Trap | Giga Bomb (doesn't throw) | |
@@ -195,7 +200,6 @@ Nothing measured speaks for or against these. Everything else has another source
 - Steps of 64 ms.
 - 200 to 999 ms before choosing again. Recordings only say it's under a second.
 - 6 s without getting into position means a new choice (the 6000 is in T).
-- The 7 tiles per wall when choosing. Only the limit of 10 is measured.
 - That a wall's health counts, that walls differ by noise, and that picked walls are cheaper.
 - A blank `WallMovementCost` is 256, and jumpers pay 16.
 - Passing between walls that touch at a corner.
@@ -205,7 +209,7 @@ Nothing measured speaks for or against these. Everything else has another source
 
 ## Calibration
 
-`prototype/loop.py` records attacks into `data/loop/battle-*`. From `training/`, `uv run python recording.py ../data/loop/battle-*` reads one into `sim.json` (input plus what really happened) and draws `sim.png` to check it by eye. `fix.json` corrects what it reads wrong. Check the walls first: one that hides behind a tree or a building leaves a gap, and gravestones look like walls. 10 of 21 recordings needed that.
+`prototype/loop.py` recorded attacks into `data/loop/battle-*`. From `training/`, `uv run python recording.py ../data/loop/battle-*` reads one into `data/sim/<recording>/sim.json` (input plus what really happened) and draws `sim.png` to check it by eye. `attacks.py` does the same for `data/loop/attack-*`, which the bot records with `COC_RECORD`. Neither changes a recording. `fix.json` corrects what it reads wrong. Check the walls first: one that hides behind a tree or a building leaves a gap, and gravestones look like walls. 10 of 21 recordings needed that.
 
 `probes.py` then reads what single troops did into `probes.json`. The game marks the building a new troop picks with a crosshair, or the wall if it goes through one. Health bars show when it's hurt and dies, and what it hits. The way before the first damage comes from the troop's colors. It was checked by eye on the 120 troops for tuning: the first target is right wherever the crosshair is in view, ways are good to about 0.3 tiles, and a death or first hit is left out when a bar was hidden. Some times of troops that walk next to others are wrong.
 
@@ -235,22 +239,75 @@ None of the 100 troops that hit something hit a wall first, neither real nor sim
 
 So whole attacks didn't clearly get better or worse. Some constants fitted to the 8 for tuning, like 5 candidates instead of 3, were wrong for single troops, so losing a little there was to be expected. Now a troop lands exactly where it's tapped, so all seeds play nearly the same, and one building that barely stands or falls costs a whole 5 to 7%. In `043644` the last Gold Mine keeps a fifth of its loot, while many troops die within half a second of the real ones.
 
-### Mixed armies
+### Walls in recordings
 
-19 attacks with 6 Giants, 10 Barbarians, 10 Archers and 15 Goblins on Town Halls 3 and 4 (`data/loop/attack-*`), only those whose damage steps fit the detected buildings. Troop levels are from the cards, building levels and walls are read from the picture. No rule was changed for them. Each was played 12 times with taps shifted by about a quarter tile and 0.15 s:
+One missing wall opens a whole base, so they decide everything. What was wrong:
 
-| | half of the destroyed buildings | the last one | real time within the 12 |
+- Walls behind a building were compared with the whole sprite, though the building covers half of it.
+- Walls two deep were thrown away, because a block of 2 by 2 counted as graves. The base in `1797986918` has them.
+- A single wall of another level, like at a corner, didn't count as one.
+- Without a red line in the picture there were no walls at all (`1797987597`, `1797993006`).
+
+Read like that, on one picture each, only 4 of 31 farm bases had all walls right, and 4 of 5 closed rings missed at least one. Now `verify.ring` compares only the pixels nothing in front covers, against graves and plain ground too, and fills what nobody can see if walls go on at both ends. All 37 bases were checked by eye, after the last change only those where several walls were different. One needed a correction by hand: 4 walls right behind a Clan Castle in `1798036317`.
+
+### Farm attacks
+
+6 Giants, 10 Barbarians, 10 Archers and 15 Goblins on Town Halls 3 and 4. Landings come from the counts on the cards, destructions from the percentage and from how each place looks. `compare` plays each 24 times, with taps shifted by up to a quarter tile and 0.15 s.
+
+Which attacks may be used for tuning was decided before looking at any result: every second open base, and `1797986918`, `1797991858` and `1797992193` of the walled ones. Left out are `1797988344`, `1797988477`, `1797992093` and `1797991729`, whose percentages don't fit the detected buildings (the last one would have been a held-out ring), and `1797987739`, where the bot stopped early.
+
+Mean errors, "half" and "last" say how far off the moment is when half and all of the really destroyed number are down:
+
+| | percent | wrong buildings | time of a destruction | half | last |
+| --- | --- | --- | --- | --- | --- |
+| 13 open for tuning, old walls | 1.7 | 0.6 | 2.4 s | 1.2 s | 9.6 s |
+| 13 open for tuning, now | 0.4 | 0.2 | 2.1 s | 1.0 s | 2.6 s |
+| 13 open held out, old walls | 4.5 | 1.4 | 5.1 s | 5.2 s | 8.5 s |
+| 13 open held out, now | 0.7 | 0.4 | 3.7 s | 3.2 s | 5.3 s |
+| 3 walled for tuning, old walls | 18.0 | 4.0 | 5.8 s | 1.9 s | 16.9 s |
+| 3 walled for tuning, now | 2.2 | 0.7 | 4.1 s | 1.6 s | 5.4 s |
+| 2 walled held out, old walls | 0.0 | 0.0 | 8.3 s | 3.6 s | 22.1 s |
+| 2 walled held out, now | 0.0 | 0.0 | 6.2 s | 2.8 s | 14.5 s |
+
+Nearly all of that is the walls. The new rules make no difference on open bases and little on walled ones. In `1797991858` the real army destroys 46%, the simulated one 42 on average (37 to 69), where it was 100 with the old walls. `1797983139`, held out, is open after all, but only at the bottom: with the gaps at the top that were only misread the simulated army was 34 points off, now it's 4. So the rules for walls hold up better than they looked, but five rings are few.
+
+### "Bait 'n Switch"
+
+9 attacks on one goblin base with 112 walls of level 5, closed rings and larger troops. Its layout isn't in the game files we have, so it's read from the picture once. Its hall looks like level 2 but has the health of level 7: a bolt of 784 took a quarter of it. The bot's `events.jsonl` says when it cast spells and used abilities.
+
+For tuning: `1798025481`, `1798034745`, `1798034994`, `1798039953`, `1798041115`. All attacks get 100%, real and simulated, so only times say something. Before and after are the old and new rules on the same corrected input:
+
+| | time of a destruction | half | last |
 | --- | --- | --- | --- |
-| 16 without a closed wall ring, as read | off by 1.2 s | off by 3.6 s, 0.0 in the median | 11 |
-| 3 with one | off by 10 s | off by 22 s | 1 |
+| 5 for tuning, before | 2.3 s | 1.5 s | 1.3 s |
+| 5 for tuning, after | 1.0 s | 0.4 s | 0.5 s |
+| 4 held out, before | 2.1 s | 1.3 s | 1.3 s |
+| 4 held out, after | 1.6 s | 0.9 s | 1.3 s |
 
-So the speed of an attack fits, and small shifts of the taps alone move the last building by 3 to 17 s. Walled bases don't fit, in both directions: in `1797991858` the real army destroys 10 of 22 buildings and the simulated one all, in `1797986918` the simulated one is much slower. Some of it are walls that weren't read, like in `1797983139`, whose ring has gaps only for us. That has to be fixed before the wall rules can be judged.
+| | How well it fits |
+| --- | --- |
+| Wizards, Miners (held out) | 0.7 and 0.8 s |
+| Hog Riders, Valkyries | 0.5 s |
+| Electro Dragons, Balloons | 0.6 s, 11 of 13 buildings within 0.6 s. After the Rage the simulated ones are 2 to 3 s faster |
+| Lava Hounds, Ice Golem, P.E.K.K.A, Yetis, Golems, Dragons, Baby Dragons | about 1 s, but only together, never one kind alone |
+| Witches, Bowlers, Minions | 1.4 s. The hall falls 7.5 s too early |
+| Stone Slammer | fits, it's in 7 of the 9 |
+| King and Queen | alone the first two buildings are right to 0.1 s, the next three fall 0.5 to 1.2 s too early. After their abilities they take other ways, single buildings are off by up to 10 s |
+| Freeze | cast in 3 attacks, but nothing here depends on it enough to say whether it's right |
+| Healers | two in one attack, not looked at |
 
-Also seen: the Mortar shoots every 5 s, and its shells land 0 to 0.6 s later than simulated, part of which is the smoke that marks them. The clock jumps to 0 when a battle ends.
+The heroes' equipment isn't on the cards. The Queen is invisible for 7.2 s, so that vial is level 15 to 17, and the Town Hall allows 15. The other three are set to 9 from counting about 15 Archers and 16 to 20 Barbarians, which is a guess that changes how fast heroes are.
+
+Seen in videos of the first 19 farm attacks: the Mortar shoots every 5 s, and its shells land 0 to 0.6 s later than simulated, part of which is the smoke that marks them. The clock jumps to 0 when a battle ends.
 
 Open:
 
 - Buildings behind the end of a wall. In `072132` 3 troops take one whose way is 0.4 to 0.5 tiles longer. In `040524` 3 or 4 round the end and go to the Collector, though the Barracks are a tile nearer. The building with the larger straight distance wins each time. Taking a third of that distance off the way fits the 15 troops with a wall in the way, but not `040524`, so it's not in.
+- `1798036317`, held out: right to 1 or 2 s for 30 s, then the simulated Goblins clear the collectors outside the ring 40 to 57 s too early. The whole attack ends 27 s too early.
+- `1797992581`, held out: ends 46 s too late. An Army Camp that really falls at 18 s stands until 81 s.
+- `1797986129`, held out: 11 s too early.
+- How strong a Rage is for Electro Dragons and Balloons, and when a spell starts after the tap.
+- Where heroes go after their abilities, and the levels of what they bring.
 - What a wall costs. `043919` and `072445` contradict each other by at least 2 tiles, both at level 1 walls.
 - `044737`: the real troops last 11 s longer and destroy two more buildings.
 - `072759`: 3 of 20 troops pick another building first. Held out, so not looked into.
