@@ -1,11 +1,13 @@
-//! Follows every unit through a recorded attack and prints where they are, twice a
-//! second, as JSON for `training/`:
+//! Follows every unit through a recorded attack and prints where they are, as JSON for
+//! `training/`. It looks every half second, or every so many milliseconds. If the
+//! places in some pictures are known, their numbers make it look at those moments too:
 //!
-//!     follow MODEL CORES ASSETS RECORDING
+//!     follow MODEL CORES ASSETS RECORDING [EVERY [PICTURE...]]
 //!
 //! The recording is a folder with `events.jsonl`, `pictures.txt` and `battle.h264`,
 //! which needs `ffmpeg`.
 
+use std::collections::HashMap;
 use std::error::Error;
 use std::io::Read;
 use std::path::Path;
@@ -15,11 +17,10 @@ use std::time::{Duration, Instant};
 use coc_bot::follow::Follow;
 use coc_bot::known;
 use coc_game::{Frame, Grid};
-use coc_vision::Fighters;
 use coc_vision::fighters::Finds;
+use coc_vision::{Fighters, Lettering, cards, gray};
 use serde_json::{Value, json};
 
-const EVERY: f64 = 500.0;
 /// Taps of one group follow each other after about this long.
 const TAPS: f64 = 200.0;
 
@@ -27,6 +28,7 @@ fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut fighters = Fighters::open(args[0].as_ref(), args[1].parse()?)?;
     let folder = Path::new(&args[3]);
+    let every: f64 = args.get(4).map_or(Ok(500.0), |v| v.parse())?;
     let events = std::fs::read_to_string(folder.join("events.jsonl"))?;
     let events: Vec<Value> = events
         .lines()
@@ -70,7 +72,24 @@ fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
         .spawn()?;
     let mut pictures = video.stdout.take().ok_or("no video")?;
     let walks = known::walks(args[2].as_ref())?;
+    let font = |name: &str| std::fs::read(Path::new(&args[2]).join("font").join(name));
+    let lettering = Lettering::new(font("Supercell-Magic.ttf")?)?;
+    let signs = Lettering::new(font("CCBackBeat-Light.ttf")?)?;
+    let units = known::units(args[2].as_ref())?;
+    let mut heroes = HashMap::new();
     let mut follow = None;
+    let known: Vec<f64> = args
+        .iter()
+        .skip(5)
+        .map(|n| Ok(times[n.parse::<usize>()?]))
+        .collect::<Result<_, std::num::ParseIntError>>()?;
+    // The next look after one. A known moment takes the place of the nearest.
+    let after = |time: f64| {
+        let next = known
+            .iter()
+            .find(|t| **t > time && **t < time + every * 1.5);
+        next.copied().unwrap_or(time + every)
+    };
     let mut due = first;
     let mut next = 0;
     for (i, time) in times.iter().enumerate() {
@@ -81,6 +100,17 @@ fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
         let frame = Frame::new(w, h, pixels);
         if i == calm {
             let kinds = fighters.kinds().to_vec();
+            let gray = gray(&frame);
+            for card in cards::read(&frame, &lettering) {
+                let name = units
+                    .name(&frame, &card)
+                    .filter(|_| card.kind == cards::Kind::Hero);
+                let level = cards::level(&gray, &signs, card.left);
+                if let (Some((name, _)), Some(level)) = (name, level) {
+                    heroes.insert(name.to_string(), level);
+                }
+            }
+            eprintln!("heroes: {heroes:?}");
             follow = Some(Follow::new(grid, &frame, &kinds, walks.clone()));
         }
         let Some(follow) = &mut follow else {
@@ -88,17 +118,18 @@ fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
         };
         let at = |ms: f64| Duration::from_secs_f64(ms.max(0.0) / 1000.0);
         if i == calm || *time < due {
-            if *time >= due - 260.0 {
+            if (due - 560.0..due - 440.0).contains(time) || *time >= due - 260.0 {
                 follow.glance(&frame, at(*time));
             }
             continue;
         }
-        due = (due + EVERY).max(time + EVERY / 2.0);
+        due = after(*time);
         while let Some((when, name, place)) = placed.get(next).filter(|p| p.0 <= *time) {
             follow.placed(name, *place, at(*when));
             next += 1;
         }
         let start = Instant::now();
+        follow.find_tags(&signs, &frame, &heroes, at(*time));
         let field = follow.look(&mut fighters, &frame, at(*time))?;
         let took = start.elapsed().as_secs_f64() * 1000.0;
         let units = field.units.iter();

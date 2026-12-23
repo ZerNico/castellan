@@ -154,18 +154,30 @@ impl Shape {
     /// Where between two corners the text fits best, and how well.
     pub fn best(&self, gray: &Plane, from: (i64, i64), to: (i64, i64)) -> (f32, i64, i64) {
         let mut best = (-1.0, from.0, from.1);
-        let skip = (self.pixels.len() / 60).max(1);
-        for v in from.1..=to.1 {
-            for u in from.0..=to.0 {
-                // A few pixels rule out most places.
-                if self.fit_some(gray, u, v, skip) > 0.45 {
-                    let fit = self.fit(gray, u, v);
-                    if fit > best.0 {
-                        best = (fit, u, v);
-                    }
-                }
+        for place in self.places(gray, from, to, -1.0, |_, _| true) {
+            if place.0 > best.0 {
+                best = place;
             }
         }
         best
+    }
+
+    /// Everywhere between two corners where the text fits better than `least`, and how
+    /// well. Only places that are `worth` it are compared.
+    pub fn places(
+        &self,
+        gray: &Plane,
+        from: (i64, i64),
+        to: (i64, i64),
+        least: f32,
+        worth: impl Fn(i64, i64) -> bool,
+    ) -> Vec<(f32, i64, i64)> {
+        let skip = (self.pixels.len() / 60).max(1);
+        let all = (from.1..=to.1).flat_map(|v| (from.0..=to.0).map(move |u| (u, v)));
+        // A few pixels rule out most places.
+        all.filter(|(u, v)| worth(*u, *v) && self.fit_some(gray, *u, *v, skip) > 0.45)
+            .map(|(u, v)| (self.fit(gray, u, v), u, v))
+            .filter(|place| place.0 > least)
+            .collect()
     }
 }

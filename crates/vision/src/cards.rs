@@ -5,6 +5,7 @@ use coc_game::Frame;
 
 use crate::lettering::{Lettering, UNITS, gray};
 use crate::numbers::Field;
+use crate::plane::Plane;
 
 /// Where a row of pixels crosses the top of every card, below its edge, as a
 /// part of the screen's height.
@@ -24,6 +25,11 @@ const COUNTS: [(f64, f64, f64); 4] = [
     (73.6, 542.8, 15.7),
     (77.4, 540.8, 17.15),
 ];
+
+/// The level on a card, in units: its middle from the card's left edge, the line it
+/// stands on, and its size. And the highest there could be.
+const LEVEL: (f64, f64, f64) = (14.6, 617.8, 15.1);
+const HIGHEST: u32 = 130;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -116,6 +122,29 @@ pub fn read(frame: &Frame, lettering: &Lettering) -> Vec<Card> {
     }
     out.sort_by_key(|card| card.left);
     out
+}
+
+/// The level on the card with its left edge at `left`. It's in the font of signs.
+pub fn level(gray: &Plane, signs: &Lettering, left: usize) -> Option<u32> {
+    let unit = gray.height as f64 / UNITS;
+    let (middle, line, size) = LEVEL;
+    let fit = |level: u32| {
+        let text = level.to_string();
+        let wide: f64 = text.chars().map(|c| signs.advance(c)).sum::<f64>() * size;
+        let x = left as f64 + (middle - wide / 2.0) * unit;
+        // Letters this small look different between two pixels.
+        let ways = [0.0, 0.33, 0.66].into_iter().flat_map(|right| {
+            [0.0, 0.5].map(|down| (x.floor() + right, (line * unit).floor() + down))
+        });
+        let fits = ways.map(|(x, y)| {
+            let shape = signs.draw(&text, x, y, size * unit, unit);
+            shape.best(gray, (-2, -1), (2, 1)).0
+        });
+        fits.fold(0.0, f32::max)
+    };
+    let fits = (1..=HIGHEST).map(|level| (fit(level), level));
+    let best = fits.max_by(|a, b| a.0.total_cmp(&b.0));
+    best.filter(|(fit, _)| *fit > 0.9).map(|(_, level)| level)
 }
 
 fn pixel(frame: &Frame, x: usize, y: usize) -> [f32; 3] {
