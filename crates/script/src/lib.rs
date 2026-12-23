@@ -1,0 +1,132 @@
+//! Runs attack scripts, written in TypeScript. What they can do is described in
+//! `battle.d.ts`. A script only sees what's in there: no files, no network.
+
+mod strip;
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use rquickjs::{CatchResultExt, CaughtError, Context, Function, Module, Runtime};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+pub use strip::{JavaScript, to_javascript};
+
+/// The types scripts are written against.
+pub const TYPES: &str = include_str!("battle.d.ts");
+/// What a new script starts as.
+pub const EXAMPLE: &str = include_str!("example.ts");
+const PRELUDE: &str = include_str!("prelude.js");
+
+/// What errors call the script, to tell its lines from ours.
+const NAME: &str = "attack";
+const MEMORY: usize = 64 * 1024 * 1024;
+/// How long a script may calculate without doing anything in the battle.
+const THINK: Duration = Duration::from_secs(5);
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Place {
+    pub x: f64,
+    pub y: f64,
+}
+
+/// What a script asks for.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(tag = "what", rename_all = "snake_case")]
+pub enum Request {
+    Army,
+    Buildings,
+    Groups,
+    Edge,
+    Time,
+    Damage,
+    Deploy { unit: String, at: Vec<Place> },
+    Cast { spell: String, at: Place },
+    Ability { hero: String },
+    Wait { seconds: f64 },
+    End,
+    Log { text: String },
+}
+
+pub enum Answer {
+    Is(Value),
+    /// The script made a mistake, like a unit that isn't there. It can catch it.
+    Wrong(String),
+    /// The battle is over, and so is the script.
+    Over,
+}
+
+/// Where a script fights: the game, or a simulation.
+pub trait Battlefield {
+    fn answer(&mut self, request: Request) -> Answer;
+}
+
+/// Runs a script until it's done or the battle is over. An error says what's
+/// wrong with it and where.
+pub fn run(script: &str, field: impl Battlefield + 'static) -> Result<(), String> {
+    let script = to_javascript(script)?;
+    let runtime = Runtime::new().map_err(|e| e.to_string())?;
+    runtime.set_memory_limit(MEMORY);
+    let context = Context::full(&runtime).map_err(|e| e.to_string())?;
+
+    let thinking = Rc::new(RefCell::new(Instant::now()));
+    let over = Rc::new(RefCell::new(false));
+    let (since, done) = (thinking.clone(), over.clone());
+    // Asked again and again while a script calculates. `true` stops it.
+    runtime.set_interrupt_handler(Some(Box::new(move || {
+        *done.borrow() || since.borrow().elapsed() > THINK
+    })));
+
+    let (requests, field) = (thinking.clone(), RefCell::new(field));
+    let ended = over.clone();
+    let ask = move |request: String| -> String {
+        let answer = match serde_json::from_str(&request) {
+            Ok(request) => field.borrow_mut().answer(request),
+            Err(e) => Answer::Wrong(e.to_string()),
+        };
+        *requests.borrow_mut() = Instant::now();
+        let answer = match answer {
+            Answer::Is(value) => json!({ "is": value }),
+            Answer::Wrong(why) => json!({ "wrong": why }),
+            Answer::Over => {
+                *ended.borrow_mut() = true;
+                json!({ "wrong": "The battle is over" })
+            }
+        };
+        answer.to_string()
+    };
+    let result = context.with(|ctx| -> Result<(), String> {
+        let text = |e: CaughtError| message(&e, &script);
+        let ask = Function::new(ctx.clone(), ask).catch(&ctx).map_err(text)?;
+        ctx.globals().set("ASK", ask).catch(&ctx).map_err(text)?;
+        ctx.eval::<(), _>(PRELUDE).catch(&ctx).map_err(text)?;
+        let module = Module::evaluate(ctx.clone(), NAME, script.code.as_str());
+        let module = module.catch(&ctx).map_err(text)?;
+        module.finish::<()>().catch(&ctx).map_err(text)
+    });
+    match result {
+        _ if *over.borrow() => Ok(()),
+        Err(_) if thinking.borrow().elapsed() > THINK => {
+            Err("The script calculated for too long, is there an endless loop?".into())
+        }
+        result => result,
+    }
+}
+
+fn message(error: &CaughtError, script: &JavaScript) -> String {
+    match error {
+        CaughtError::Exception(e) => {
+            let what = e.message().unwrap_or_default();
+            // Where in the script, not in what's around it.
+            let stack = e.stack().unwrap_or_default();
+            let line = stack.lines().find_map(|line| {
+                let (_, at) = line.split_once(&format!("({NAME}:"))?;
+                let line = at.split([':', ')']).next()?.parse().ok()?;
+                Some(script.line(line))
+            });
+            line.map_or(what.clone(), |line| format!("Line {line}: {what}"))
+        }
+        other => other.to_string(),
+    }
+}

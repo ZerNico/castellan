@@ -12,6 +12,7 @@ coc-assets.workspace = true
 coc-bot.workspace = true
 coc-device.workspace = true
 coc-game.workspace = true
+coc-script.workspace = true
 coc-vision.workspace = true
 getrandom.workspace = true
 hmac.workspace = true

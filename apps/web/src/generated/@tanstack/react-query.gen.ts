@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { addConfig, alerts, attacks, check, choices, connect, devices, findAccounts, findDevices, log, login, type Options, removeConfig, removeTarget, saveConfig, saveSetup, saveTarget, saveWhen, session, settings, start, stop } from '../sdk.gen';
-import type { AddConfigData, AddConfigError, AddConfigResponse, AlertsData, AlertsResponse, AttacksData, AttacksResponse, CheckData, CheckError, CheckResponse, ChoicesData, ChoicesResponse, ConnectData, ConnectError, ConnectResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, FindDevicesData, FindDevicesError, FindDevicesResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, RemoveTargetData, RemoveTargetResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveSetupData, SaveSetupError, SaveSetupResponse, SaveTargetData, SaveTargetError, SaveTargetResponse, SaveWhenData, SaveWhenError, SaveWhenResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, StartData, StartError, StartResponse, StopData, StopResponse } from '../types.gen';
+import { addConfig, addScript, alerts, attacks, check, checkScript, choices, connect, devices, findAccounts, findDevices, log, login, type Options, removeConfig, removeScript, removeTarget, saveConfig, saveScript, saveSetup, saveTarget, saveWhen, scriptTypes, session, settings, start, stop } from '../sdk.gen';
+import type { AddConfigData, AddConfigError, AddConfigResponse, AddScriptData, AddScriptError, AddScriptResponse, AlertsData, AlertsResponse, AttacksData, AttacksResponse, CheckData, CheckError, CheckResponse, CheckScriptData, CheckScriptResponse, ChoicesData, ChoicesResponse, ConnectData, ConnectError, ConnectResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, FindDevicesData, FindDevicesError, FindDevicesResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, RemoveScriptData, RemoveScriptError, RemoveScriptResponse, RemoveTargetData, RemoveTargetResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveScriptData, SaveScriptError, SaveScriptResponse, SaveSetupData, SaveSetupError, SaveSetupResponse, SaveTargetData, SaveTargetError, SaveTargetResponse, SaveWhenData, SaveWhenError, SaveWhenResponse, ScriptTypesData, ScriptTypesResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, StartData, StartError, StartResponse, StopData, StopResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -333,6 +333,89 @@ export const stopMutation = (options?: Partial<Options<StopData>>): UseMutationO
     const mutationOptions: UseMutationOptions<StopResponse, DefaultError, Options<StopData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await stop({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const addScriptMutation = (options?: Partial<Options<AddScriptData>>): UseMutationOptions<AddScriptResponse, AddScriptError, Options<AddScriptData>> => {
+    const mutationOptions: UseMutationOptions<AddScriptResponse, AddScriptError, Options<AddScriptData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await addScript({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Looks for mistakes in how a script is written.
+ */
+export const checkScriptMutation = (options?: Partial<Options<CheckScriptData>>): UseMutationOptions<CheckScriptResponse, DefaultError, Options<CheckScriptData>> => {
+    const mutationOptions: UseMutationOptions<CheckScriptResponse, DefaultError, Options<CheckScriptData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await checkScript({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const scriptTypesQueryKey = (options?: Options<ScriptTypesData>) => createQueryKey('scriptTypes', options);
+
+/**
+ * What scripts can use, as TypeScript.
+ */
+export const scriptTypesOptions = (options?: Options<ScriptTypesData>) => queryOptions<ScriptTypesResponse, DefaultError, ScriptTypesResponse, ReturnType<typeof scriptTypesQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await scriptTypes({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: scriptTypesQueryKey(options)
+});
+
+/**
+ * Removes a script that no config uses.
+ */
+export const removeScriptMutation = (options?: Partial<Options<RemoveScriptData>>): UseMutationOptions<RemoveScriptResponse, RemoveScriptError, Options<RemoveScriptData>> => {
+    const mutationOptions: UseMutationOptions<RemoveScriptResponse, RemoveScriptError, Options<RemoveScriptData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await removeScript({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Replaces a script, also if there are mistakes in it.
+ */
+export const saveScriptMutation = (options?: Partial<Options<SaveScriptData>>): UseMutationOptions<SaveScriptResponse, SaveScriptError, Options<SaveScriptData>> => {
+    const mutationOptions: UseMutationOptions<SaveScriptResponse, SaveScriptError, Options<SaveScriptData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await saveScript({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

@@ -16,6 +16,7 @@ coc-game = { path = "crates/game" }
 coc-bot = { path = "crates/bot" }
 coc-assets = { path = "crates/assets" }
 coc-device = { path = "crates/device" }
+coc-script = { path = "crates/script" }
 coc-server = { path = "crates/server" }
 coc-vision = { path = "crates/vision" }
 humantouch = { path = "crates/humantouch" }

@@ -305,6 +305,8 @@ async fn play(
     loop {
         // Changes count from the next round on.
         let settings = store.settings();
+        let scripts = settings.scripts.iter();
+        player.set_scripts(scripts.map(|s| (s.id.clone(), s.text.clone())).collect());
         let setup = settings.setup(serial);
         let minute = chrono::Local::now().num_seconds_from_midnight() / 60;
         let config = |account: Option<&Account>| {

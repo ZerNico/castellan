@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddConfigData, AddConfigErrors, AddConfigResponses, AlertsData, AlertsResponses, AttacksData, AttacksResponses, CheckData, CheckErrors, CheckResponses, ChoicesData, ChoicesResponses, ConnectData, ConnectErrors, ConnectResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, FindDevicesData, FindDevicesErrors, FindDevicesResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, RemoveTargetData, RemoveTargetResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveSetupData, SaveSetupErrors, SaveSetupResponses, SaveTargetData, SaveTargetErrors, SaveTargetResponses, SaveWhenData, SaveWhenErrors, SaveWhenResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, StartData, StartErrors, StartResponses, StopData, StopResponses } from './types.gen';
+import type { AddConfigData, AddConfigErrors, AddConfigResponses, AddScriptData, AddScriptErrors, AddScriptResponses, AlertsData, AlertsResponses, AttacksData, AttacksResponses, CheckData, CheckErrors, CheckResponses, CheckScriptData, CheckScriptResponses, ChoicesData, ChoicesResponses, ConnectData, ConnectErrors, ConnectResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, FindDevicesData, FindDevicesErrors, FindDevicesResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, RemoveScriptData, RemoveScriptErrors, RemoveScriptResponses, RemoveTargetData, RemoveTargetResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveScriptData, SaveScriptErrors, SaveScriptResponses, SaveSetupData, SaveSetupErrors, SaveSetupResponses, SaveTargetData, SaveTargetErrors, SaveTargetResponses, SaveWhenData, SaveWhenErrors, SaveWhenResponses, ScriptTypesData, ScriptTypesResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, StartData, StartErrors, StartResponses, StopData, StopResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -142,6 +142,49 @@ export const start = <ThrowOnError extends boolean = false>(options: Options<Sta
  * Stops the bot. The game stays open as it is.
  */
 export const stop = <ThrowOnError extends boolean = false>(options: Options<StopData, ThrowOnError>): RequestResult<StopResponses, unknown, ThrowOnError> => (options.client ?? client).post<StopResponses, unknown, ThrowOnError>({ url: '/api/devices/{serial}/stop', ...options });
+
+export const addScript = <ThrowOnError extends boolean = false>(options: Options<AddScriptData, ThrowOnError>): RequestResult<AddScriptResponses, AddScriptErrors, ThrowOnError> => (options.client ?? client).post<AddScriptResponses, AddScriptErrors, ThrowOnError>({
+    url: '/api/scripts',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Looks for mistakes in how a script is written.
+ */
+export const checkScript = <ThrowOnError extends boolean = false>(options: Options<CheckScriptData, ThrowOnError>): RequestResult<CheckScriptResponses, unknown, ThrowOnError> => (options.client ?? client).post<CheckScriptResponses, unknown, ThrowOnError>({
+    url: '/api/scripts/check',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * What scripts can use, as TypeScript.
+ */
+export const scriptTypes = <ThrowOnError extends boolean = false>(options?: Options<ScriptTypesData, ThrowOnError>): RequestResult<ScriptTypesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ScriptTypesResponses, unknown, ThrowOnError>({ url: '/api/scripts/types', ...options });
+
+/**
+ * Removes a script that no config uses.
+ */
+export const removeScript = <ThrowOnError extends boolean = false>(options: Options<RemoveScriptData, ThrowOnError>): RequestResult<RemoveScriptResponses, RemoveScriptErrors, ThrowOnError> => (options.client ?? client).delete<RemoveScriptResponses, RemoveScriptErrors, ThrowOnError>({ url: '/api/scripts/{id}', ...options });
+
+/**
+ * Replaces a script, also if there are mistakes in it.
+ */
+export const saveScript = <ThrowOnError extends boolean = false>(options: Options<SaveScriptData, ThrowOnError>): RequestResult<SaveScriptResponses, SaveScriptErrors, ThrowOnError> => (options.client ?? client).put<SaveScriptResponses, SaveScriptErrors, ThrowOnError>({
+    url: '/api/scripts/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * Whether the API can be used.

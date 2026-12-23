@@ -16,6 +16,9 @@ use utoipa::ToSchema;
 pub struct Settings {
     /// There's always one at least.
     pub configs: Vec<Named>,
+    /// Attack scripts, for all configs.
+    #[serde(default)]
+    pub scripts: Vec<Script>,
     /// By serial. Those without an entry are as `Setup::default` says.
     pub devices: BTreeMap<String, Setup>,
 }
@@ -26,6 +29,15 @@ pub struct Named {
     pub id: String,
     pub name: String,
     pub config: Config,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Script {
+    pub id: String,
+    pub name: String,
+    /// In TypeScript.
+    pub text: String,
 }
 
 /// How a device is played.
@@ -100,6 +112,29 @@ impl Settings {
                 && rules.iter().all(|rule| (1..=4).contains(&rule.sides))
                 && config.playing.iter().all(|h| h.from < 1440 && h.to < 1440)
         };
+        let script_known = |id: &String| self.scripts.iter().any(|script| script.id == *id);
+        let scripts_known = |config: &Config| {
+            let mut named = config
+                .farming
+                .rules
+                .iter()
+                .filter_map(|rule| rule.script.as_ref());
+            named.all(script_known)
+        };
+        if !self
+            .configs
+            .iter()
+            .all(|named| scripts_known(&named.config))
+        {
+            return Some("This script is still used, or it isn't there");
+        }
+        if self
+            .scripts
+            .iter()
+            .any(|script| script.name.trim().is_empty())
+        {
+            return Some("A script needs a name");
+        }
         if !self.configs.iter().all(|named| config_ok(&named.config)) {
             Some(
                 "The Builder Base is visited every 1 to 48 hours for 20 battles at most, armies count from 1, troops come from 1 to 4 sides, and a day has 24 hours",
@@ -156,6 +191,7 @@ impl Store {
                     name: "Default".into(),
                     config: Config::default(),
                 }],
+                scripts: Vec::new(),
                 devices: BTreeMap::new(),
             },
             Err(e) => return Err(e),

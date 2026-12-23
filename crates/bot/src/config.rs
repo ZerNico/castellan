@@ -56,6 +56,9 @@ pub struct Rule {
     pub half_full_collectors: Option<u32>,
     /// The highest Town Hall. One that can't be read doesn't fit.
     pub town_hall: Option<u32>,
+    /// The id of the script that plays the attack. `None` is the bot itself, with
+    /// what follows.
+    pub script: Option<String>,
     /// What the attack goes for.
     pub goal: Goal,
     /// From how many sides troops come.
@@ -203,6 +206,7 @@ impl Default for Rule {
             full_collectors: None,
             half_full_collectors: None,
             town_hall: None,
+            script: None,
             goal: Goal::Loot,
             sides: 2,
             end: End::default(),

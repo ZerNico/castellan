@@ -62,9 +62,15 @@ impl Player {
                 rng: Rng::new(seed),
                 army: None,
                 recording: None,
+                scripts: HashMap::new(),
             },
             visited: HashMap::new(),
         })
+    }
+
+    /// Attack scripts by their ids, for rules that name one.
+    pub fn set_scripts(&mut self, scripts: HashMap<String, String>) {
+        self.farm.scripts = scripts;
     }
 
     /// See `Screen::accounts` and `Screen::switch_to`.

@@ -18,6 +18,7 @@ All of them need `data/bundle`, which isn't in git: `detector.onnx`, `classes.js
 - `crates/vision`: from a frame to facts: buildings (`detector`), the tile grid, where troops can't land (`zone`), numbers, buttons (`words`), troop cards and which unit is on them (`units`).
 - `crates/device`: screenshots, touches and apps on an Android device, through adb.
 - `crates/bot`: farms (`farm`): searches, plans the attack (`plan`), plays it and comes home. Collects, upgrades, builds and researches in between (`chores`). `config` has what the user can choose, like which units go first (`order`). It also visits the Builder Base (`builder`) and knows what to do when the game is interrupted (`recovery`).
+- `crates/script`: runs attack scripts in TypeScript. `src/battle.d.ts` is what they can use, `crates/bot/src/scripted.rs` what's behind it.
 - `crates/server`: runs a bot per device, with an HTTP API, events and live video. Keeps the configs and which accounts take turns.
 - `apps/web`: the UI. Its client in `src/generated` is made from the server's own description by `pnpm api`.
 - `apps/desktop`: the server and a window that shows it, with Tauri.

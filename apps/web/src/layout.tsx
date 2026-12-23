@@ -51,6 +51,7 @@ export function Layout() {
           </Tab>
           <Tab to="/attacks">Attacks</Tab>
           <Tab to="/config">Config</Tab>
+          <Tab to="/scripts">Scripts</Tab>
           <Tab to="/devices" exact>
             Devices
           </Tab>
@@ -67,7 +68,7 @@ function Tab({ exact = false, ...props }: LinkProps & { exact?: boolean }) {
   return (
     <Link
       activeOptions={{ exact }}
-      className="rounded-t-lg px-3.5 py-2.5 text-head-muted hover:text-head-fg aria-[current=page]:bg-page aria-[current=page]:font-semibold aria-[current=page]:text-fg"
+      className="rounded-t-lg px-3.5 py-2.5 text-head-muted max-sm:px-2.5 hover:text-head-fg aria-[current=page]:bg-page aria-[current=page]:font-semibold aria-[current=page]:text-fg"
       {...props}
     />
   );

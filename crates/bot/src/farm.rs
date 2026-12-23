@@ -1,6 +1,6 @@
 //! Farms: finds a base with enough loot, attacks it and comes home.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
@@ -65,8 +65,28 @@ struct Support {
     goal: Goal,
 }
 
+impl Support {
+    /// Nothing more to do but to watch.
+    fn none(bar: Bar, goal: Goal) -> Self {
+        Self {
+            since: Instant::now(),
+            bar,
+            track: None,
+            busy: Vec::new(),
+            order: VecDeque::new(),
+            next: FIRST_SPELL,
+            spells: Vec::new(),
+            heroes: Vec::new(),
+            limit: None,
+            goal,
+        }
+    }
+}
+
 pub struct Farm {
     pub screen: Screen,
+    /// Attack scripts by their ids.
+    pub scripts: HashMap<String, String>,
     pub rng: Rng,
     /// The saved army that was loaded last, counted from 1.
     pub army: Option<u32>,
@@ -202,6 +222,18 @@ impl Farm {
         self.screen.doing(Doing::Attacking);
         let start = Instant::now();
         let mut bar = Bar::read(&mut self.screen).await?;
+        let script = rule.script.as_ref();
+        if let Some(script) = script.and_then(|id| self.scripts.get(id)).cloned() {
+            self.screen.log("Attacking with a script");
+            self.recording = Recording::start(&self.screen.device, base).await;
+            let bar = self.scripted(&script, base, bar).await?;
+            let support = Support::none(bar, rule.goal);
+            let done = self
+                .see_through(start, &rule.end, offered, base, support)
+                .await;
+            self.recording = None;
+            return done.map(Some);
+        }
         let (spells, units): (Vec<Slot>, Vec<Slot>) = bar
             .slots
             .iter()
@@ -416,7 +448,7 @@ impl Farm {
     }
 
     /// Notes down where units were placed.
-    fn note(&mut self, what: &str, slot: &Slot, on: &[(f64, f64)]) {
+    pub(crate) fn note(&mut self, what: &str, slot: &Slot, on: &[(f64, f64)]) {
         if let Some(recording) = &mut self.recording {
             let details = json!({"unit": slot.name, "on": on});
             recording.note(what, details);
@@ -468,7 +500,7 @@ impl Farm {
     }
 
     /// Some pictures, far enough apart to see what moves.
-    async fn frames(&mut self, count: usize) -> Result<Vec<Frame>, Error> {
+    pub(crate) async fn frames(&mut self, count: usize) -> Result<Vec<Frame>, Error> {
         let mut out = Vec::new();
         while out.len() < count {
             let start = Instant::now();
@@ -494,7 +526,7 @@ impl Farm {
     }
 
     /// Leaves a running battle, which the game wants to have confirmed.
-    async fn end(&mut self, look: &Look) -> Result<(), Error> {
+    pub(crate) async fn end(&mut self, look: &Look) -> Result<(), Error> {
         if !self.screen.press(look, Word::EndBattle).await? {
             self.screen.press(look, Word::Surrender).await?;
         }
@@ -510,7 +542,7 @@ impl Farm {
     }
 }
 
-fn on_screen(base: &Base, places: &[(f64, f64)]) -> Vec<(f64, f64)> {
+pub(crate) fn on_screen(base: &Base, places: &[(f64, f64)]) -> Vec<(f64, f64)> {
     places
         .iter()
         .map(|(a, b)| base.grid.screen(*a, *b))

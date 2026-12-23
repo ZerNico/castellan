@@ -5,8 +5,18 @@ import { useState } from "react";
 import type { End, Farming, Goal, Rule } from "../generated";
 import { Button } from "../ui/button";
 import { SwitchCard } from "../ui/card";
-import { Add, NumberField, RemoveButton, Row, Segments, Switch, TextField } from "../ui/controls";
+import {
+  Add,
+  Choice,
+  NumberField,
+  RemoveButton,
+  Row,
+  Segments,
+  Switch,
+  TextField,
+} from "../ui/controls";
 import { number } from "../ui/format";
+import { useSettings } from "../settings";
 import type { SectionProps } from "./sections";
 
 /** A number that only counts if it's there. */
@@ -68,6 +78,7 @@ const GOALS: { value: Goal; label: string; end: End }[] = [
 ];
 
 const NEW: Rule = {
+  script: null,
   name: "New rule",
   on: false,
   gold: null,
@@ -155,6 +166,9 @@ function summary(rule: Rule): string {
   return least.length ? least.join(", ") : "Any base";
 }
 
+/** Without a script it's the bot. */
+const BOT = "";
+
 function RuleCard({
   rule,
   open,
@@ -170,6 +184,8 @@ function RuleCard({
   onMove?: (by: -1 | 1) => void;
   onRemove: () => void;
 }) {
+  const { settings } = useSettings();
+  const scripts = settings?.scripts ?? [];
   const set = (change: Partial<Rule>) => onChange({ ...rule, ...change });
   const setEnd = (change: Partial<End>) => set({ end: { ...rule.end, ...change } });
   const small = "grid size-9 place-items-center rounded-lg text-muted hover:bg-page hover:text-fg";
@@ -210,27 +226,43 @@ function RuleCard({
             </span>
           </Row>
           <Conditions title="The base has all of this" all={LOOT} values={rule} onChange={set} />
-          <div className="flex min-h-12 items-center justify-between gap-3">
-            Go for
-            <Segments
-              label="Go for"
-              value={rule.goal}
-              options={GOALS}
-              onChange={(goal) => {
-                const { end } = GOALS.find(({ value }) => value === goal) ?? {};
-                if (end) set({ goal: goal as Goal, end });
-              }}
-            />
-          </div>
-          <div className="flex min-h-12 items-center justify-between gap-3">
-            Sides to attack from
-            <Segments
-              label="Sides to attack from"
-              value={String(rule.sides)}
-              options={["1", "2", "3", "4"].map((n) => ({ value: n, label: n }))}
-              onChange={(sides) => set({ sides: Number(sides) })}
-            />
-          </div>
+          {scripts.length > 0 && (
+            <Row label="Played by">
+              <Choice
+                value={rule.script ?? BOT}
+                options={[
+                  { value: BOT, label: "The bot" },
+                  ...scripts.map(({ id, name }) => ({ value: id, label: name })),
+                ]}
+                onChange={(script) => set({ script: script || null })}
+              />
+            </Row>
+          )}
+          {rule.script === null && (
+            <>
+              <div className="flex min-h-12 items-center justify-between gap-3">
+                Go for
+                <Segments
+                  label="Go for"
+                  value={rule.goal}
+                  options={GOALS}
+                  onChange={(goal) => {
+                    const { end } = GOALS.find(({ value }) => value === goal) ?? {};
+                    if (end) set({ goal: goal as Goal, end });
+                  }}
+                />
+              </div>
+              <div className="flex min-h-12 items-center justify-between gap-3">
+                Sides to attack from
+                <Segments
+                  label="Sides to attack from"
+                  value={String(rule.sides)}
+                  options={["1", "2", "3", "4"].map((n) => ({ value: n, label: n }))}
+                  onChange={(sides) => set({ sides: Number(sides) })}
+                />
+              </div>
+            </>
+          )}
           <Conditions
             title="End the battle at the first of these"
             all={ENDS}
