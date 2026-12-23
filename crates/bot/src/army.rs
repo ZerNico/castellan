@@ -1,6 +1,6 @@
 //! Loads one of the armies the player has saved in the game.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use coc_device::Error;
 use coc_vision::recipes;
@@ -11,6 +11,8 @@ use crate::screen::Screen;
 /// How far to scroll at once, in parts of the screen's height. Less than one
 /// army is high, so none is skipped.
 const SCROLL: f64 = 0.28;
+/// How long the window and the list may take to show.
+const OPENS: Duration = Duration::from_secs(6);
 /// More than anyone can save.
 const MOST: usize = 40;
 
@@ -21,15 +23,27 @@ impl Screen {
     /// with the army, and is there again afterwards. `false` if there's no such
     /// army.
     pub async fn load_army(&mut self, place: usize) -> Result<bool, Error> {
-        let frame = self.device.frame().await?;
-        let Some((x, y)) = recipes::tab(&frame, &self.known.lettering) else {
-            return Ok(false);
+        // The window may still be opening.
+        let (start, mut frame) = (Instant::now(), self.device.frame().await?);
+        let (x, y) = loop {
+            if let Some(tab) = recipes::tab(&frame, &self.known.lettering) {
+                break tab;
+            }
+            if start.elapsed() > OPENS {
+                return Ok(false);
+            }
+            self.pause(0.2, 0.4).await;
+            frame = self.device.frame().await?;
         };
         self.tap(x, y, 0.1, 0.03).await?;
         self.pause(0.8, 1.3).await;
         // It may still be scrolled from the last time.
         self.scroll(-2.0 * SCROLL).await?;
-        let (mut buttons, mut scrolled) = (self.buttons().await?, 0.0);
+        let (start, mut buttons) = (Instant::now(), self.buttons().await?);
+        while buttons.is_empty() && start.elapsed() < OPENS {
+            buttons = self.buttons().await?;
+        }
+        let mut scrolled = 0.0;
         for _ in 0..MOST {
             let height = frame.height;
             let found = buttons

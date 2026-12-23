@@ -186,8 +186,10 @@ impl Bar {
         screen.pull(from, to).await?;
         // The touch arrives a little later, and the bar can roll on, or spring
         // back from its end. Every frame is compared with the one before.
-        let (start, mut all) = (Instant::now(), 0);
-        while start.elapsed() < Duration::from_secs(5) {
+        // A busy computer only gets a few pictures a second.
+        let (start, mut all, mut looks) = (Instant::now(), 0, 0);
+        while start.elapsed() < Duration::from_secs(5) || looks < 15 {
+            looks += 1;
             let frame = screen.device.frame().await?;
             let pushed = cards::pushed(&self.frame, &frame);
             self.frame = frame;
