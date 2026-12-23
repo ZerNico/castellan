@@ -37,7 +37,7 @@ const ASKS: Duration = Duration::from_secs(3);
 
 #[derive(OpenApi)]
 #[openapi(
-    info(title = "coc-bot"),
+    info(title = "Castellan"),
     components(schemas(Event, live::Picture, live::Touch))
 )]
 struct Description;

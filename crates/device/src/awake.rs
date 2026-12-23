@@ -16,7 +16,7 @@ impl NoSleep {
 
     #[cfg(all(unix, not(target_os = "macos")))]
     pub fn new() -> Self {
-        let why = ["--what=idle", "--who=coc-bot", "--why=A bot plays"];
+        let why = ["--what=idle", "--who=Castellan", "--why=A bot plays"];
         Self::program(
             "systemd-inhibit",
             &[&why[..], &["sleep", "infinity"]].concat(),

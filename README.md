@@ -1,6 +1,6 @@
-# coc-bot
+# Castellan
 
-A Clash of Clans bot that plays through the screen: it reads frames, finds buildings, and answers with human-like touches.
+A castellan keeps the castle while its lord is away. This one is a Clash of Clans bot that plays through the screen: it reads frames, finds buildings, and answers with human-like touches.
 
 ## Run it
 

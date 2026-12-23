@@ -1,5 +1,5 @@
 {
-  "name": "@coc-bot/api-client",
+  "name": "@castellan/api-client",
   "private": true,
   "description": "Generates the web app's API client. A package of its own, because the generator can't use TypeScript 7 yet.",
   "type": "module",

@@ -38,7 +38,8 @@ function Form({ onLogin }: { onLogin: () => void }) {
   };
   return (
     <form onSubmit={submit} className="mx-auto grid min-h-dvh max-w-72 content-center gap-3 p-4">
-      <h1 className="text-lg font-semibold">coc-bot</h1>
+      <img src="/icon.svg" alt="" className="size-14" />
+      <h1 className="text-lg font-semibold">Castellan</h1>
       <input
         name="password"
         type="password"

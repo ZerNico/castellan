@@ -1,5 +1,5 @@
 {
-  "name": "@coc-bot/desktop",
+  "name": "@castellan/desktop",
   "private": true,
   "type": "module",
   "scripts": {

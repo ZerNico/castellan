@@ -1,11 +1,11 @@
 # docker compose up -d, then open http://localhost:7450
 services:
-  coc-bot:
+  castellan:
     build:
       context: .
       additional_contexts:
         bundle: data/bundle
-    image: coc-bot
+    image: castellan
     restart: unless-stopped
     ports:
       - "7450:7450"

@@ -51,7 +51,7 @@ fn open(app: &mut App) -> Result<(), Box<dyn Error>> {
         }
     });
     WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
-        .title("coc-bot")
+        .title("Castellan")
         .inner_size(1180.0, 800.0)
         .min_inner_size(380.0, 560.0)
         .background_color(Color(241, 234, 221, 255))

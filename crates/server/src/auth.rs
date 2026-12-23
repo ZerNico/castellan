@@ -12,7 +12,7 @@ use axum::http::{HeaderMap, HeaderValue};
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::{Digest, Sha256};
 
-const NAME: &str = "coc_bot_session";
+const NAME: &str = "castellan_session";
 const LASTS: u64 = 30 * 24 * 60 * 60;
 /// A wrong password waits this long, and only one is checked at a time, so
 /// guessing is slow.
