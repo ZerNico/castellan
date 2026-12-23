@@ -105,6 +105,9 @@ impl Player {
         if config.collect.on {
             screen.collect().await?;
         }
+        if config.collect.gifts {
+            screen.take_gifts().await?;
+        }
         for (list, on) in [
             (List::Buildings, config.upgrades.buildings.on),
             (List::Army, config.upgrades.research.on),
@@ -143,6 +146,12 @@ impl Player {
     pub async fn attack(&mut self, config: &Config) -> Result<(), Error> {
         let farming = &config.farming;
         if !farming.on {
+            self.farm.screen.doing(Doing::Resting);
+            tokio::time::sleep(IDLE).await;
+            return Ok(());
+        }
+        if farming.pause_when_full && self.farm.screen.is_full().await? {
+            self.farm.screen.log("All storages are full");
             self.farm.screen.doing(Doing::Resting);
             tokio::time::sleep(IDLE).await;
             return Ok(());

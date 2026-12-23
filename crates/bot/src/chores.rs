@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use coc_device::Error;
 use coc_vision::upgrades::{List, Offer};
-use coc_vision::{Resource, Word, cart, gray, obstacles, upgrades};
+use coc_vision::{Resource, Word, battle, cart, gray, obstacles, shop, upgrades};
 use humantouch::Point;
 
 use crate::config::{Choice, Upgrades};
@@ -18,6 +18,8 @@ const THINGS: usize = 6;
 /// How many upgrades to start in one go. More than there are builders, because new
 /// walls come one by one and need none for long.
 const STARTS: usize = 12;
+/// How many free gifts to take in one go. There's rarely more than one.
+const GIFTS: usize = 4;
 /// How long something the game refused isn't tried again.
 const REFUSED: Duration = Duration::from_secs(60 * 60);
 /// How long a window may take to open.
@@ -45,6 +47,12 @@ impl Screen {
             tokio::time::sleep(Duration::from_millis(400)).await;
         }
         Ok(())
+    }
+
+    /// Whether nothing more fits into the storages.
+    pub async fn is_full(&mut self) -> Result<bool, Error> {
+        self.home().await?;
+        Ok(battle::full(&self.device.frame().await?))
     }
 
     /// Taps every bubble over a mine, collector or drill that isn't red, and
@@ -81,6 +89,41 @@ impl Screen {
             self.pause(0.8, 1.5).await;
         }
         Ok(())
+    }
+
+    /// Takes what's free in the shop, while its button says that something is. How
+    /// many.
+    pub async fn take_gifts(&mut self) -> Result<usize, Error> {
+        let mut taken = 0;
+        while taken < GIFTS {
+            self.home().await?;
+            let frame = self.device.frame().await?;
+            let Some((x, y)) = shop::gift(&frame, &self.known.lettering) else {
+                break;
+            };
+            self.doing(Doing::Collecting);
+            self.tap(x, y, 0.05, 0.05).await?;
+            let start = Instant::now();
+            let found = loop {
+                self.pause(0.5, 0.9).await;
+                let frame = self.device.frame().await?;
+                let found = shop::free(&frame, &self.known.lettering);
+                if found.is_some() || start.elapsed() > OPENS {
+                    break found;
+                }
+            };
+            let Some((x, y)) = found else {
+                self.log("Can't find the free gift in the shop");
+                break;
+            };
+            self.tap(x, y, 0.08, 0.08).await?;
+            self.log("Took a free gift");
+            taken += 1;
+            // The shop closes by itself then.
+            self.pause(3.0, 4.0).await;
+        }
+        self.home().await?;
+        Ok(taken)
     }
 
     /// Removes a few ordinary obstacles, while a builder is free. How many.

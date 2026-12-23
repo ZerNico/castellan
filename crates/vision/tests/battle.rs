@@ -58,3 +58,19 @@ fn reads_battles_results_and_storages() {
     assert_eq!(stored("bubbles/th3"), Some(small));
     assert_eq!(stored("bubbles/th13"), Some(large));
 }
+
+#[test]
+fn knows_when_the_storages_are_full() {
+    let screens = common::root().join("data/screens");
+    if !screens.join("home").exists() {
+        return;
+    }
+    let full = |file: &str| {
+        let frame = common::read(&screens.join(format!("{file}.png")));
+        coc_vision::battle::full(&frame)
+    };
+    assert!(full("home/storages-full"));
+    // Only elixir is, and dark elixir isn't.
+    assert!(!full("home/storages-part"));
+    assert!(!full("home/loot-cart"));
+}

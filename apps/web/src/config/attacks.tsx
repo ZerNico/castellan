@@ -126,6 +126,12 @@ export function Attacks({ config: { farming }, save }: SectionProps) {
             />
           </span>
         </Row>
+        <Row label="Pause while all storages are full">
+          <Switch
+            checked={farming.pause_when_full}
+            onChange={(pause_when_full) => set({ pause_when_full })}
+          />
+        </Row>
       </SwitchCard>
       <h2 className="mt-2 font-semibold">Which bases, the first rule that fits counts</h2>
       {rules.map((rule, i) => (

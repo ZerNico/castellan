@@ -129,6 +129,13 @@ export type Choices = {
 };
 
 export type Collect = {
+    /**
+     * What the shop gives away for free.
+     */
+    gifts: boolean;
+    /**
+     * From mines, collectors, drills and the loot cart.
+     */
     on: boolean;
 };
 
@@ -218,6 +225,10 @@ export type Farming = {
      */
     first: Array<string>;
     on: boolean;
+    /**
+     * Whether to stop attacking while all storages are full.
+     */
+    pause_when_full: boolean;
     /**
      * Seconds to rest at home after an attack, at least and at most.
      */

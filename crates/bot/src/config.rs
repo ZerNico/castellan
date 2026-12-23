@@ -35,6 +35,8 @@ pub struct Farming {
     /// Heroes use their abilities below this health in percent. `None` never
     /// uses them.
     pub ability_health: Option<u32>,
+    /// Whether to stop attacking while all storages are full.
+    pub pause_when_full: bool,
     /// Seconds to rest at home after an attack, at least and at most.
     pub rest: Range,
 }
@@ -112,7 +114,10 @@ pub struct Hours {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Collect {
+    /// From mines, collectors, drills and the loot cart.
     pub on: bool,
+    /// What the shop gives away for free.
+    pub gifts: bool,
 }
 
 /// Trees and stones that grow again. Removing them costs gold or elixir and
@@ -189,6 +194,7 @@ impl Default for Farming {
             first: Vec::new(),
             spells: true,
             ability_health: Some(50),
+            pause_when_full: true,
             rest: Range { from: 2, to: 8 },
         }
     }
@@ -274,7 +280,10 @@ impl Config {
 
 impl Default for Collect {
     fn default() -> Self {
-        Self { on: true }
+        Self {
+            on: true,
+            gifts: true,
+        }
     }
 }
 
