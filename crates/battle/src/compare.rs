@@ -1,7 +1,7 @@
 //! Plays recorded attacks and says how far the simulator is off. The input
-//! comes from `training/recording.py`.
+//! comes from `training/recording.py` and `training/attacks.py`.
 
-use coc_battle::{Battle, GameData, Loot};
+use coc_battle::{Action, Battle, GameData, Loot};
 use serde::Deserialize;
 
 use crate::{Fail, Scenario};
@@ -11,6 +11,9 @@ use crate::{Fail, Scenario};
 struct Truth {
     percent: u32,
     end: i32,
+    /// The attacker gave up at the end, with an army that could go on.
+    #[serde(default)]
+    left: bool,
     /// Loot taken so far, whenever it changed.
     taken: Taken,
     /// When, and which building of the base's list.
@@ -52,6 +55,22 @@ struct Errors {
     times: f32,
     set: f32,
     order: f32,
+    /// How much later half and all of the really destroyed number of buildings
+    /// are down. Negative is too early.
+    half: f32,
+    last: f32,
+}
+
+/// How far a tap is moved at most, in tiles and ms. A battle can depend on that
+/// little, so one run says nothing.
+const SHAKE: (f32, i32) = (0.25, 150);
+
+/// A number from -1 to 1 that only depends on the run and the action.
+fn chance(run: u64, action: usize, part: u64) -> f32 {
+    let mut z = (run << 32 | (action as u64) << 2 | part).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    ((z ^ (z >> 31)) >> 40) as f32 / (1 << 23) as f32 - 1.0
 }
 
 fn seconds(ms: i32) -> f32 {
@@ -63,14 +82,34 @@ fn mean(v: impl Iterator<Item = f32>) -> f32 {
     if n == 0 { 0.0 } else { sum / n as f32 }
 }
 
-fn play(data: &GameData, s: &Scenario, seed: u64) -> Result<Run, Fail> {
+fn play(data: &GameData, s: &Scenario, seed: u64, end: i32) -> Result<Run, Fail> {
     let mut battle = Battle::new(data, &s.base, &s.army, seed)?;
     let mut fell = vec![None; s.base.buildings.len()];
     let mut curve = Vec::new();
-    let mut plan = s.plan.0.iter().peekable();
-    while !battle.over() {
-        while let Some(next) = plan.next_if(|a| a.at <= battle.time()) {
-            battle.act(&next.action)?;
+    let shake = |n: usize, part| {
+        if seed == 0 {
+            0.0
+        } else {
+            chance(seed, n, part)
+        }
+    };
+    let plan = s.plan.0.iter().enumerate();
+    let mut plan: Vec<_> = plan
+        .map(|(n, a)| (a.at + (shake(n, 0) * SHAKE.1 as f32) as i32, n, &a.action))
+        .collect();
+    plan.sort_by_key(|p| p.0);
+    let mut plan = plan.into_iter().peekable();
+    while !battle.over() && battle.time() < end {
+        while let Some((_, n, action)) = plan.next_if(|p| p.0 <= battle.time()) {
+            let mut moved = action.clone();
+            if let Action::Deploy { x, y, .. } = &mut moved {
+                *x += shake(n, 1) * SHAKE.0;
+                *y += shake(n, 2) * SHAKE.0;
+            }
+            if battle.act(&moved).is_err() {
+                // Too close to a building, or a hero that already fell.
+                let _ = battle.act(action);
+            }
         }
         battle.step();
         let now = seconds(battle.time());
@@ -97,8 +136,9 @@ fn play(data: &GameData, s: &Scenario, seed: u64) -> Result<Run, Fail> {
 fn recording(data: &GameData, folder: &str, runs: u64, brief: bool) -> Result<Errors, Fail> {
     let text = std::fs::read(format!("{folder}/sim.json")).map_err(|e| format!("{folder}: {e}"))?;
     let Recording { scenario, truth } = serde_json::from_slice(&text)?;
+    let end = if truth.left { truth.end } else { i32::MAX };
     let played: Vec<Run> = (0..runs)
-        .map(|seed| play(data, &scenario, seed))
+        .map(|seed| play(data, &scenario, seed, end))
         .collect::<Result<_, _>>()?;
     let last = |v: &[(i32, f32)]| v.last().map_or(0.0, |l| l.1);
     let at = |v: &[(i32, f32)], t: f32| {
@@ -124,11 +164,13 @@ fn recording(data: &GameData, folder: &str, runs: u64, brief: bool) -> Result<Er
         let high = played.iter().map(f).fold(0.0, f32::max);
         format!("{:.0} ({low:.0} to {high:.0})", mean(played.iter().map(f)))
     };
-    println!("{name}   real | simulated, mean and range");
-    println!("  percent  {real_percent} | {}", span(&|r| r.percent));
-    println!("  gold     {gold} | {}", span(&|r| r.loot.gold));
-    println!("  elixir   {elixir} | {}", span(&|r| r.loot.elixir));
-    println!("  length   {real_end:.1} s | {}", span(&|r| r.end));
+    if !brief {
+        println!("{name}   real | simulated, mean and range");
+        println!("  percent  {real_percent} | {}", span(&|r| r.percent));
+        println!("  gold     {gold} | {}", span(&|r| r.loot.gold));
+        println!("  elixir   {elixir} | {}", span(&|r| r.loot.elixir));
+        println!("  length   {real_end:.1} s | {}", span(&|r| r.end));
+    }
 
     // A run agrees on a building if it falls in both or in neither.
     let walls = |id: usize| scenario.base.buildings[id].name == "Wall";
@@ -189,7 +231,22 @@ fn recording(data: &GameData, folder: &str, runs: u64, brief: bool) -> Result<Er
             (sim - real).abs() / offered * 100.0
         }))
     };
+    let mut real: Vec<f32> = truth.destroyed.iter().map(|d| seconds(d.0)).collect();
+    real.sort_by(f32::total_cmp);
+    // Those that never get that far count as their end.
+    let late = |r: &Run, n: usize| {
+        let mut fell: Vec<f32> = ids.iter().filter_map(|&id| r.fell[id]).collect();
+        fell.sort_by(f32::total_cmp);
+        fell.get(n).unwrap_or(&r.end) - real[n]
+    };
+    let middle = |n: usize| {
+        let mut all: Vec<f32> = played.iter().map(|r| late(r, n)).collect();
+        all.sort_by(f32::total_cmp);
+        all[all.len() / 2]
+    };
     let errors = Errors {
+        half: real.len().checked_sub(1).map_or(0.0, |n| middle(n / 2)),
+        last: real.len().checked_sub(1).map_or(0.0, middle),
         percent: mean(played.iter().map(|r| (r.percent - real_percent).abs())),
         loot: mean(played.iter().map(|r| {
             ((r.loot.gold - gold).abs() + (r.loot.elixir - elixir).abs()) / offered * 100.0
@@ -210,12 +267,12 @@ pub fn compare(data: &GameData, folders: &[&str], runs: u64, brief: bool) -> Res
         all.push((*folder, recording(data, folder, runs, brief)?));
     }
     println!(
-        "\nmean errors           percent  loot %  loot over time %  length s  fall s  wrong buildings  wrong order %"
+        "\nmean errors           percent  loot %  loot over time %  length s  fall s  wrong buildings  wrong order %  half s  last s"
     );
     let line = |name: &str, e: &Errors| {
         println!(
-            "{name:20} {:8.1} {:7.1} {:17.1} {:9.1} {:7.1} {:16.1} {:14.0}",
-            e.percent, e.loot, e.curve, e.end, e.times, e.set, e.order
+            "{name:20} {:8.1} {:7.1} {:17.1} {:9.1} {:7.1} {:16.1} {:14.0} {:+7.1} {:+7.1}",
+            e.percent, e.loot, e.curve, e.end, e.times, e.set, e.order, e.half, e.last
         );
     };
     for (folder, e) in &all {
@@ -231,6 +288,8 @@ pub fn compare(data: &GameData, folders: &[&str], runs: u64, brief: bool) -> Res
         times: of(|e| e.times),
         set: of(|e| e.set),
         order: of(|e| e.order),
+        half: of(|e| e.half.abs()),
+        last: of(|e| e.last.abs()),
     };
     line("all", &total);
     Ok(())
