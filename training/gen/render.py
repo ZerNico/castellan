@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
+from . import units
 from .assets import ASSETS, MAP, PLATFORM, RATIO, ROOT, TILE, frame, full_frames, looks, sprites
 from .layout import Placed
 
@@ -321,6 +322,11 @@ def draw(village: list[Placed], rng: random.Random, scenery: Scenery | None = No
             if "fly" in name:
                 p = replace(p, x=p.x - 0.7, y=p.y - 0.7)
         box = put(name, p, rng.choice(full_frames(name)) if name in sprites() else 0)
+        for f, dx, dy in units.on_top(p.export, p.size, rng) if p.type not in ("obstacle", "trap", "banner", "ruin", "hero") else []:
+            cx, cy = to_canvas(p.x, p.y, top)
+            blit(img, f, round(cx + dx), round(cy + dy))
+            if drawn:
+                drawn(p, f, round(cx + dx), round(cy + dy))
         if name in GUARDIAN and guardians() and rng.random() < 0.9:
             # Waiting ones look to the lower left.
             waiting = [k for k in guardians() if k.endswith(":idle1:2")]

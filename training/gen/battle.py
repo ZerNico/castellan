@@ -22,7 +22,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from . import attack, hud, layout, render, units
-from .assets import MAP, ROOT, TILE, building_types, frame, frame_count, sprites
+from .assets import MAP, RATIO, ROOT, TILE, building_types, frame, frame_count, sprites
 
 # Tiles are at most this many pixels wide on a saved picture. More doesn't help,
 # and the bot shrinks closer views the same way.
@@ -217,6 +217,38 @@ def shot(world: Image.Image, x: float, y: float, rng, angle: float | None = None
     d.line((x, y, x + length * math.cos(a), y + length * 0.75 * math.sin(a)), fill=(*color, rng.randint(130, 255)), width=rng.randint(2, 7))
 
 
+def projectile(world: Image.Image, kind: str, a, b, rng) -> None:
+    """What a defense or unit shoots, somewhere on its way."""
+    k = rng.random()
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    _, _, _, curved, high = units.flying(kind, 0, random.Random(0))
+    start, arc = high * TILE * RATIO, 0.35 * math.hypot(dx, dy) if curved else 0
+    # Its height falls from the start to the target's middle, over a curve if it's thrown.
+    up = lambda k: start * (1 - k) + 12 * k + 4 * arc * k * (1 - k)
+    slope = (up(min(1, k + 0.02)) - up(max(0, k - 0.02))) / 0.04
+    im, ox, oy, _, _ = units.flying(kind, math.atan2(dy - slope, dx), rng)
+    render.blit(world, im, round(a[0] + dx * k - ox), round(a[1] + dy * k - up(k) - oy))
+    if k > 0.8 and rng.random() < 0.5:
+        fire(world, b[0], b[1] - 15, rng)
+
+
+def guessed(scene: Scene, rng) -> list[tuple[str, float, float, float, float]]:
+    """Shots of defenses at units near them, and of units at buildings."""
+    out = []
+    for p in rng.sample(scene.standing, min(len(scene.standing), 25)) if scene.figures else []:
+        kind = units.ammo(p.type, p.level)
+        f = rng.choice(scene.figures)
+        x, y = p.x + p.size / 2, p.y + p.size / 2
+        if kind and math.dist((f.x, f.y), (x, y)) < 11:
+            out.append((kind, x, y, f.x, f.y))
+    for f, fact in zip(scene.figures, scene.facts):
+        kind = units.ammo(fact["unit"]) if rng.random() < 0.3 else None
+        p = rng.choice(scene.standing) if scene.standing else None
+        if kind and p and math.dist((f.x, f.y), (p.x + p.size / 2, p.y + p.size / 2)) < 7:
+            out.append((kind, f.x, f.y, p.x + p.size / 2, p.y + p.size / 2))
+    return out
+
+
 def target(world: Image.Image, p: layout.Placed, top, rng) -> None:
     """The crosshair on a building a new unit picked."""
     x, y = render.to_canvas(p.x + p.size / 2, p.y + p.size / 2, top)
@@ -269,12 +301,12 @@ class Moment:
     ruins: list[layout.Placed]
     # How healthy damaged buildings are, by their corner.
     hurt: dict[tuple[int, int], float]
-    # Class, x, y, direction on screen, mine, action, health and whether it just landed.
-    fighters: list[tuple[str, float, float, float, bool, str, float, bool]]
+    # Class, x, y, direction on screen, mine, action, health, whether it just landed, and its look.
+    fighters: list[tuple[str, float, float, float, bool, str, float, bool, dict]]
     # Name, x, y and radius.
     spells: list[tuple[str, float, float, float]]
-    # From and to.
-    shots: list[tuple[float, float, float, float]]
+    # What flies, from and to.
+    shots: list[tuple[str, float, float, float, float]]
 
 
 def made_up(whole: list[layout.Placed], village: list[layout.Placed], rng) -> Scene:
@@ -297,11 +329,9 @@ def made_up(whole: list[layout.Placed], village: list[layout.Placed], rng) -> Sc
 
 
 def played(moment: Moment, whole: list[layout.Placed], rng) -> Scene:
-    """The units of a simulated battle. A kind looks the same all over it."""
+    """The units of a simulated battle."""
     scene = Scene(moment.standing, whole, rng)
-    looks: dict[tuple[str, bool], dict] = {}
-    for name, x, y, angle, mine, action, health, landing in moment.fighters:
-        look = looks.setdefault((name, mine), look_of(units.units()[name], rng))
+    for name, x, y, angle, mine, action, health, landing, look in moment.fighters:
         scene.add(name, look, x, y, angle, mine, 0, None, action, health, landing)
     return scene
 
@@ -375,13 +405,8 @@ def sample(i: int, seed: int, th: int | None = None, whole: list[layout.Placed] 
     clear = thumb(world)
     for p in rng.sample(scene.standing, min(len(scene.standing), rng.choice([0, 0, 1, 2]))):
         target(world, p, sc.top, rng)
-    for ax, ay, bx, by in moment.shots if moment else []:
-        # Where it is on its way.
-        k = rng.random()
-        a, b = render.to_canvas(ax, ay, sc.top), render.to_canvas(bx, by, sc.top)
-        shot(world, a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k - 25, rng, math.atan2(b[1] - a[1], b[0] - a[0]))
-        if k > 0.7 and rng.random() < 0.5:
-            fire(world, b[0], b[1] - 15, rng)
+    for kind, ax, ay, bx, by in moment.shots if moment else guessed(scene, rng):
+        projectile(world, kind, render.to_canvas(ax, ay, sc.top), render.to_canvas(bx, by, sc.top), rng)
     if not moment and rng.random() < 0.15:
         # Some of a spell's light lies over the units.
         spell(world, *near(), rng)

@@ -5,6 +5,7 @@ color. Used by `gen.battle`, which draws battles with them."""
 import csv
 import functools
 import json
+import math
 from dataclasses import dataclass, field
 
 import cv2
@@ -12,7 +13,7 @@ import numpy as np
 from PIL import Image
 
 from . import models
-from .assets import ASSETS, TILE, _rows, frame, frame_count, sprites
+from .assets import ASSETS, RATIO, TILE, _rows, frame, frame_count, sprites
 
 # Parts of event troops that the tables don't mark as such.
 OF_EVENTS = ("Lavaloon Pup", "Snake", "Elephant", "Rider", "Tiny Totem", "FireGoatMini", "FireGoatAdult")
@@ -184,6 +185,67 @@ def _hero(name: str) -> list[dict[str, list[Clip]]]:
 def level_count(name: str) -> int:
     """How many levels a unit, hero, pet or spell has."""
     return next((len(t[name]) for t in map(_levels, ("characters", "heroes", "pets", "spells")) if name in t), 1)
+
+
+def look_at(name: str, level: int, rng) -> dict[str, list[Clip]]:
+    """What a unit of the game's tables looks like at a level. Heroes wear any skin."""
+    rows = _levels("characters").get(name, [])
+    look = _look(rows[min(level, len(rows)) - 1].get("Animation", "")) if rows else {}
+    return look or rng.choice(units()[class_of(name)].looks)
+
+
+@functools.cache
+def _posts() -> dict[str, tuple[str, int, float]]:
+    """Who stands on a building, by its sprite: animation, how many, and how high in tiles."""
+    rows = [r for v in _levels("buildings").values() for r in v if r.get("DefenderCharacter")]
+    return {r["ExportName"]: (r["DefenderCharacter"], int(r.get("DefenderCount") or 1), int(r["DefenderZ"]) / 100) for r in rows}
+
+
+def on_top(export: str, size: int, rng) -> list[tuple[Image.Image, float, float]]:
+    """The units on a tower: picture and where it goes, from the building's top corner."""
+    if export not in _posts():
+        return []
+    animation, count, high = _posts()[export]
+    look = _look(animation)
+    turn, out = rng.uniform(0, 6.28), []
+    for i in range(count if look else 0):
+        clip = rng.choice(look.get("attack" if rng.random() < 0.4 else "idle") or next(iter(look.values())))
+        name = rng.choice(clip.sprites)
+        im, ox, oy = picture(name, rng.randrange(frame_count(name)), clip, rng.random() < 0.5)
+        # Several stand in a circle.
+        r = 0.45 * TILE if count > 1 else 0
+        a = turn + i * 6.28 / count
+        # The middle of the building is half its size below its top corner.
+        out.append((im, r * math.cos(a) - ox, (size / 2 - high + r / TILE * math.sin(a)) * TILE * RATIO - oy))
+    return sorted(out, key=lambda o: o[2] + o[0].height)
+
+
+@functools.cache
+def _projectiles() -> dict[str, dict[str, str]]:
+    return {r["Name"]: r for r in _rows("projectiles") if r["Name"]}
+
+
+def ammo(name: str, level: int = 1) -> str | None:
+    """What a building or unit of the game's tables shoots. Many hit by hand."""
+    rows = _levels("buildings").get(name) or _levels("characters").get(name) or _levels("heroes").get(name) or []
+    kind = rows[min(level, len(rows)) - 1].get("Projectile", "").split(";")[0] if rows else ""
+    return kind if f"shot:{_projectiles().get(kind, {}).get('ExportName')}" in sprites() else None
+
+
+def flying(kind: str, angle: float, rng) -> tuple[Image.Image, float, float, bool, float]:
+    """A projectile on its way in a direction on screen: picture, its middle, whether
+    it flies in a curve, and how high it starts, in tiles."""
+    row = _projectiles()[kind]
+    name = f"shot:{row['ExportName']}"
+    clip = Clip((name,), max(0.1, int(row.get("Scale") or 100) / 100))
+    im, ox, oy = picture(name, rng.randrange(frame_count(name)), clip, False)
+    if row.get("UseRotate") == "TRUE":
+        # Pictures point down. Turned around their ground point.
+        r = int(max(ox, oy, im.width - ox, im.height - oy)) + 2
+        whole = Image.new("RGBA", (2 * r, 2 * r))
+        whole.paste(im, (round(r - ox), round(r - oy)))
+        im, ox, oy = whole.rotate(90 - math.degrees(angle), Image.BICUBIC), r, r
+    return im, ox, oy, row.get("IsBallistic") == "TRUE", int(row.get("StartHeight") or 0) / 100
 
 
 def classes() -> list[str]:

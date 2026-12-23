@@ -65,7 +65,7 @@ def sprites() -> dict[str, Sprite]:
     dirs += [(v, "chr:") for v in sorted((ASSETS / "characters").glob("*/"))]
     dirs += [(v, "bbchr:") for v in sorted((ASSETS / "characters_builder").glob("*/"))]
     dirs += [(v, "fx:") for v in sorted((ASSETS / "effects").glob("*/"))]
-    dirs += [(ASSETS / "health_bars", "bar:")]
+    dirs += [(ASSETS / "health_bars", "bar:"), (ASSETS / "projectiles", "shot:")]
     dirs += [(v, "deco:") for v in sorted((ASSETS / "decos").glob("*/"))]
     dirs += [(ASSETS / "models", "model:")]
     dirs += [(v, v.name + ":") for v in sorted((ASSETS / "states").glob("*/"))]

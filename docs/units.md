@@ -22,6 +22,8 @@ The middle of the body and not the feet, because that's what can be seen: a Ball
 
 ## Input
 
+Training takes about 4.4 GB for all processes with the default size and batch. `--memory` is a hard limit for the graphics card.
+
 The game shows battles so far away that a tile is 22 pixels wide on a 1280x720 screen, and an Archer 8 by 16. So the picture isn't shrunk. It's only shrunk if a tile is wider than 36 pixels, and never enlarged. The network takes any size that's a multiple of 32, so the bot can look only at the part where units can be, which costs less.
 
 ## Classes
@@ -32,7 +34,9 @@ Every unit of the home village that isn't from an event: troops, super troops, s
 
 `gen/battle.py` draws them: villages from the building generator, partly destroyed, with groups of up to 130 units, spells, explosions, crosshairs and health bars. Units are the game's own sprites, already with their shadow and ground point. Heroes and pets are rendered from their 3D models with several steps of each movement. Since every unit is placed by us, its place, side, health and how much of it is hidden are exact. Units of which less than a fifth is visible aren't asked for.
 
-Places aren't from the battle simulator: it needs a plan per base and knows few of the units, while the network only sees single pictures. Random groups next to buildings, tight or loose or in a line, cover more.
+`gen/fight.py` draws battles the simulator plays: common armies on generated villages, with their real ways, targets, health and shots. Units stand up to about 0.3 tiles beside where the simulator has them, because there they share the same spot. The random groups of `gen/battle.py` stay for rare units and odd mixes.
+
+Towers have the unit the game's tables put on them, at the height they give in 1/100 tile, checked on 9 real Archer Towers. Defenses and units shoot their own projectiles. In simulated battles units look like their level.
 
 `fit.py` compares drawn units to real ones right after they were placed, pixel by pixel.
 

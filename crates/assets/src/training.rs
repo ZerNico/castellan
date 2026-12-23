@@ -114,6 +114,7 @@ pub fn selection(game: &Game) -> Result<Selection> {
     let character = |n: &String| whole(&format!("characters/{n}"), n, 8);
     sets.extend(characters.iter().map(character));
     sets.extend(EFFECTS.map(|n| whole(&format!("effects/{n}"), n, 6)));
+    sets.push(set("projectiles", projectiles(game)?, 8));
     let builder = |n: &str| whole(&format!("characters_builder/{n}"), n, 2);
     sets.extend(BUILDER_CHARACTERS.map(builder));
     let overlays = Clips::Named(OVERLAYS.map(String::from).to_vec());
@@ -212,17 +213,38 @@ fn models(game: &Game) -> Result<Vec<(String, String)>> {
 fn troops(game: &Game) -> Result<BTreeSet<String>> {
     let animations = animations(&game.text("csv/animations.csv")?, ".sc")?;
     let rows = game.table("logic/characters.csv")?;
+    let buildings = game.table("logic/buildings.csv")?;
+    // Those on towers have animations of their own.
+    let on_towers = buildings.iter().filter_map(|r| r.get("DefenderCharacter"));
     let home = rows.iter().filter(|r| {
         let is = |column: &str, value| r.get(column).is_some_and(|v| v == value);
         !is("VillageType", "1") && !is("Deprecated", "TRUE")
     });
     let files = home
-        .filter_map(|r| animations.get(r.get("Animation")?))
+        .filter_map(|r| r.get("Animation"))
+        .chain(on_towers)
+        .filter_map(|name| animations.get(name))
         .flatten();
     Ok(files
         .filter_map(|f| f.strip_prefix("sc/")?.strip_suffix(".sc"))
         .filter(|name| name.starts_with("chr_"))
         .map(String::from)
+        .collect())
+}
+
+/// What defenses and units shoot, with the shadows.
+fn projectiles(game: &Game) -> Result<Vec<Part>> {
+    let mut clips: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for row in game.table("logic/projectiles.csv")? {
+        for (file, clip) in [("SWF", "ExportName"), ("ShadowSWF", "ShadowExportName")] {
+            if let (Some(file), Some(clip)) = (row.get(file), row.get(clip)) {
+                clips.entry(file.clone()).or_default().insert(clip.clone());
+            }
+        }
+    }
+    let parts = clips.into_iter();
+    Ok(parts
+        .map(|(sc, names)| part(&sc, Clips::Named(names.into_iter().collect()), SPRITE_AREA))
         .collect())
 }
 

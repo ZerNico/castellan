@@ -37,6 +37,7 @@ ARMIES = [
     (12, {"Super Valkyrie": 4}), (12, {"Rocket Balloon": 3, "Super Minion": 2}), (12, {"Super Hog Rider": 4}), (13, {"Dragon Rider": 4, "Balloon": 1}), (14, {"Electro Titan": 3, "Healer": 1, "Archer": 1}),
     (15, {"Root Rider": 4, "Valkyrie": 2}), (16, {"Thrower": 3, "Ice Golem": 1}), (14, {"Druid": 3, "Valkyrie": 2}), (13, {"Apprentice Warden": 1, "PEKKA": 2, "Wizard": 2}), (15, {"Furnace": 3, "Golem": 1}),
 ]
+SMALL = {"Barbarian", "Archer", "Goblin", "Wizard"}
 HERO_FROM = {"Barbarian King": 7, "Archer Queen": 8, "Minion Prince": 9, "Grand Warden": 11, "Royal Champion": 13, "Dragon Duke": 15}
 PETS = ("LASSI", "Mighty Yak", "Electro Owl", "Unicorn", "Frosty", "Diggy", "Poison Lizard")
 SIEGE = ("Wall Wrecker", "Battle Blimp", "Stone Slammer", "Siege Barracks", "Log Launcher", "Flame Flinger", "Battle Drill")
@@ -60,7 +61,9 @@ def _squad(name: str, th: int, count: int, rng) -> dict:
 def scenario(th: int, village: list[layout.Placed], rng: random.Random) -> dict:
     """A base with defenders, and an attack on it like people play."""
     attacker = max(2, min(18, th + rng.choice([-1, 0, 0, 0, 1, 2])))
-    army = rng.choice([a for need, a in ARMIES if need <= attacker <= need + 8])
+    fitting = [a for need, a in ARMIES if need <= attacker <= need + 8]
+    # Small troops in groups are the hardest to tell apart.
+    army = rng.choice([a for a in fitting if SMALL & set(a)] if rng.random() < 0.4 else fitting)
     whole, space = sum(army.values()), SPACE[attacker] * rng.uniform(0.6, 1)
     troops = [_squad(n, attacker, max(1, round(space * share / whole / units.units()[n].space)), rng) for n, share in army.items()]
     heroes = [n for n, first in HERO_FROM.items() if attacker >= first and rng.random() < 0.6][:4]
@@ -129,6 +132,15 @@ def play(story: dict, seed: int) -> dict:
         return json.loads(film.read_text())
 
 
+def _shooter(film: dict, village: list[layout.Placed], alive: list, shot: list) -> str | None:
+    """What was shot, from who stands where the shot starts."""
+    x, y = shot[2:4]
+    if u := min((u for u in alive if film["units"][u[0]]["defends"] != bool(shot[6]) and math.hypot(u[1] - x, u[2] - y) < 0.3), key=lambda u: math.hypot(u[1] - x, u[2] - y), default=None):
+        return units.ammo(film["units"][u[0]]["name"], film["units"][u[0]]["level"])
+    p = next((p for p in village if math.hypot(p.x + p.size / 2 - x, p.y + p.size / 2 - y) < 0.3), None)
+    return units.ammo(p.type, p.level) if p and not shot[6] else None
+
+
 def moments(film: dict, village: list[layout.Placed], rng: random.Random, n: int) -> list[battle.Moment]:
     """A few moments with units in them, spread over the battle."""
     frames = film["frames"]
@@ -139,6 +151,7 @@ def moments(film: dict, village: list[layout.Placed], rng: random.Random, n: int
     born: dict[int, int] = {}
     health: dict[int, float] = {}
     own = [(rng.gauss(0, APART), rng.gauss(0, APART)) for _ in film["units"]]
+    looks: dict[tuple[str, int, bool], dict] = {}
     places = {(round(b["x"]), round(b["y"])): i for i, b in enumerate(film["buildings"])}
     types, out = building_types(), []
     for i, f in enumerate(frames):
@@ -159,6 +172,7 @@ def moments(film: dict, village: list[layout.Placed], rng: random.Random, n: int
             before = {u[0]: u for u in frames[i - 2]["units"]}
             now = [s for s in film["shots"] if s[0] <= f["t"] <= s[1]]
             fighters = []
+            shots = [(kind, *s[2:6]) for s in now if (kind := _shooter(film, village, f["units"], s))]
             for u, x, y, h, after in f["units"]:
                 about = film["units"][u]
                 name = units.class_of(about["name"])
@@ -176,16 +190,16 @@ def moments(film: dict, village: list[layout.Placed], rng: random.Random, n: int
                 landing = not about["defends"] and f["t"] - born[u] < 500
                 # Standing defenders wait for someone.
                 action = "walk" if moving else "idle" if about["defends"] and rng.random() < 0.5 else "attack"
-                fighters.append((name, x + own[u][0], y + own[u][1], math.atan2((dx + dy) * 0.75, dx - dy), not about["defends"], action, h / 100, landing))
+                fighters.append((name, x + own[u][0], y + own[u][1], math.atan2((dx + dy) * 0.75, dx - dy), not about["defends"], action, h / 100, landing, looks.setdefault((about["name"], about["level"], about["defends"]), units.look_at(about["name"], about["level"], rng))))
             spells = [(s["name"], s["x"], s["y"], s["radius"]) for s in film["spells"] if s["from"] <= f["t"] <= s["to"]]
-            out.append(battle.Moment(standing, ruins, hurt, fighters, spells, [s[2:6] for s in now]))
+            out.append(battle.Moment(standing, ruins, hurt, fighters, spells, shots))
     return out
 
 
 def work(args) -> tuple[int, str]:
     i, seed, out = args
     rng = random.Random(seed * 100003 + i)
-    th = rng.choice([2, 3, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 12, 13, 13, 14, 15, 16, 17, 18])
+    th = rng.choice([2, 3, 3, 4, 4, 5, 5, 6, 7, 8, 9, 10, 11, 12, 12, 13, 13, 14, 15, 16, 17, 18])
     village = layout.generate(th, rng)
     try:
         film = play(scenario(th, village, rng), i)

@@ -33,6 +33,7 @@ Everything is in `data/assets` (`$COC_DATA/assets`):
 | `decos/<file>/` | decorations |
 | `characters/<file>/` | everything that fights at home: troops, also super and event ones, siege machines, what they summon |
 | `effects/<file>/` | spells, shots and explosions |
+| `projectiles/` | what defenses and units shoot, pointing down |
 | `health_bars/` | the bars over hurt units, from empty to full |
 | `characters_builder/<file>/` | the Builder Base's troops |
 | `models/` | 3D models, poses, textures and light of the Guardians, heroes, pets and a few troops. `python -m gen.models` draws sprites from them |
