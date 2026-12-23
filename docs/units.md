@@ -63,6 +63,8 @@ Every scene is drawn three times, for the three pictures the network sees. Betwe
 
 Towers have the unit the game's tables put on them, at the height they give in 1/100 tile, checked on 9 real Archer Towers. Defenses and units shoot their own projectiles. In simulated battles units look like their level.
 
+`real_units.py` makes them from recorded attacks. The tracker labels the real units, because it knows what was placed. What it can't explain is marked as unclear, which training ignores, unless the place looks like before the battle. Two of three pictures also get drawn groups pasted in, with every kind of unit, because the recordings mostly have the same four troops. Recordings that show a base from the label sets must not be used. 13 are left, for 2,463 pictures. No network has been trained on them yet.
+
 `fit.py` compares drawn units to real ones right after they were placed, pixel by pixel.
 
 ## Side and health
