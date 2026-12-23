@@ -389,8 +389,13 @@ fn rank(settings: &Upgrades, choice: &Choice, offer: &Offer) -> Option<usize> {
     let wanted = allowed && !choice.never.contains(&offer.name);
     let possible = offer.affordable && offer.resource != Resource::Gems;
     let first = choice.first.iter().position(|first| first == name);
-    // Walls take what's left.
-    let rest = choice.first.len() + usize::from(name == "Wall" && !offer.new);
+    // New ones are worth most, and the Town Hall needs them all. Walls take what's
+    // left.
+    let rest = match (name, offer.new) {
+        (_, true) => 0,
+        ("Wall", false) => 2,
+        (_, false) => 1,
+    } + choice.first.len();
     (wanted && possible).then(|| first.unwrap_or(rest))
 }
 
@@ -426,7 +431,7 @@ mod tests {
     fn some_go_first_and_some_never() {
         assert_eq!(rank_of(&offer("Laboratory")), Some(0));
         assert_eq!(rank_of(&offer("Cannon")), Some(1));
-        assert_eq!(rank_of(&offer("Archer Tower")), Some(2));
+        assert_eq!(rank_of(&offer("Archer Tower")), Some(3));
         assert_eq!(rank_of(&offer("Mortar")), None);
         assert_eq!(rank_of(&offer("Town Hall")), None);
     }
@@ -446,7 +451,8 @@ mod tests {
         };
         let choice = Choice::default();
         assert_eq!(rank(&settings, &choice, &new("Wall")), Some(0));
-        assert_eq!(rank_of(&offer("Wall")), Some(3));
+        assert_eq!(rank_of(&new("Mortar 2")), Some(2));
+        assert_eq!(rank_of(&offer("Wall")), Some(4));
     }
 
     #[test]

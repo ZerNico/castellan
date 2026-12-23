@@ -97,8 +97,8 @@ export type Checked = {
 
 export type Choice = {
     /**
-     * Go first, in this order. The rest follows as the game lists it, which
-     * starts with what it suggests.
+     * Go first, in this order. Then come new buildings, and the rest as the game
+     * lists it, which starts with what it suggests.
      */
     first: Array<string>;
     /**
