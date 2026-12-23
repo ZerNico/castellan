@@ -6,7 +6,8 @@ simulator, together with what really happened, for `coc-battle compare`.
 `data/sim/armies.json` says what's on the cards, because only counts are read
 from them: {"attack-1": [[kind, name, level, left], ...]}, `left` being where the
 card starts. Kinds are troop, siege, hero and spell. A name that isn't in there
-uses "default". `data/sim/<recording>/fix.json` corrects the base: {"remove":
+uses "default". "items" has the heroes' equipment, {hero: [{"name", "level"}]}:
+how long a button glows says its level. `data/sim/<recording>/fix.json` corrects the base: {"remove":
 [[a, b]], "add": [[type, level, a, b]]}, walls have the type "Wall". "left": true
 says that the bot ended the battle while its army still fought.
 
@@ -123,11 +124,22 @@ def drops(series, start: int) -> list[int]:
 
 def changed(looks, at, k) -> tuple[float, int]:
     """How alike place `k` is before and after, and when it changed for good."""
-    first = np.median([row[k] for row in looks[1:4]], 0)
-    last = np.median([row[k] for row in looks[-5:]], 0)
+    first, last = (np.median([row[k] for row in rows], 0) for rows in (looks[1:4], looks[-5:]))
     gone = [likeness(row[k], last) > likeness(row[k], first) for row in looks]
     score = np.cumsum([0] + [-1 if g else 1 for g in gone])
     return likeness(first, last), at[min(int(score.argmax()), len(at) - 1)]
+
+
+def intact(looks, at, k) -> tuple[float, int]:
+    """The same from when it looked intact for the last time, for the end of a
+    battle that's full of dragons and spells: they cover things for a while, but
+    nothing gets repaired."""
+    first = np.median([row[k] for row in looks[1:4]], 0)
+    alike = np.array([likeness(row[k], first) for row in looks])
+    # A single good moment can be chance.
+    alike = np.minimum(alike[:-1], alike[1:])
+    good = np.nonzero(alike > max(0.45, 0.7 * np.median(alike[: max(5, len(alike) // 8)])))[0]
+    return float(alike[-3:].max()), at[min(int(good[-1]) + 2 if len(good) else 1, len(at) - 1)]
 
 
 def read(folder: Path) -> str:
@@ -213,21 +225,27 @@ def read(folder: Path) -> str:
     count = len(buildings)
     upto = sum(t <= end for t in seen["at"])
     looks, at = seen["looks"][:upto], seen["at"][:upto]
-    changes = [changed(looks, at, k) for k in range(len(watched))]
-    changes = {i: c for i, c in zip(watched, changes)}
+    changes = {i: changed(looks, at, k) for k, i in enumerate(watched)}
     steps = [(zero, 0)] + [p for p in percent if p[1] > 0]
     fallen = lambda p: next((n for n in range(count + 1) if -(-100 * n // count) == p), round(p * count / 100))
     marks = [t for (_, p), (t, q) in zip(steps, steps[1:]) for _ in range(fallen(q) - fallen(p))]
     odd = [p for _, p in steps if -(-100 * fallen(p) // count) != p]
     if odd:
         notes.append(f"{odd}% fit no whole building out of {count}")
-    fell = [changes.get(i, (0.5, 0)) for i in range(count)]
-    if "-v" in sys.argv:
-        for i, (like, t) in enumerate(fell):
-            print(list(buildings)[i], buildings[list(buildings)[i]][0], round(like, 2), round(since(t), 1))
-    # One that can't be seen, like below the clock, takes the moment that's left.
-    cost = np.array([[0.5 * like + min(1.5, max(0.0, abs(t - mark) / 1000 - 0.5)) for like, t in fell] for mark in marks]).reshape(len(marks), count)
-    destroyed = [(marks[i], int(j)) for i, j in zip(*linear_sum_assignment(cost))]
+
+    def match(fell):
+        # One that can't be seen, like below the clock, takes the moment that's left.
+        cost = [[0.5 * like + min(1.5, max(0.0, abs(t - mark) / 1000 - 0.5)) for like, t in fell] for mark in marks]
+        cost = np.array(cost).reshape(len(marks), count)
+        rows, columns = linear_sum_assignment(cost)
+        return float(cost[rows, columns].mean()) if len(rows) else 0.0, list(zip(rows, columns)), cost
+
+    # Two ways to see when something fell. The one that explains the steps better wins.
+    ways = [match([changes.get(i, (0.5, 0)) for i in range(count)])]
+    ways.append(match([intact(looks, at, watched.index(i)) if i in changes else (0.5, 0) for i in range(count)]))
+    score, pairs, cost = min(ways, key=lambda w: w[0])
+    notes.append(f"steps explained to {score:.2f}, the other way {max(w[0] for w in ways):.2f}")
+    destroyed = [(marks[i], int(j)) for i, j in pairs]
     ids = list(buildings)
     if "fell" in fix:
         destroyed = [(t, ids.index(tuple(k))) for t, k in zip(marks, fix["fell"])]
@@ -264,7 +282,8 @@ def read(folder: Path) -> str:
     army = {"troops": [], "spells": [], "heroes": [], "siege": []}
     for kind, name, level, *_ in cards:
         if kind == "hero" and used(name):
-            army["heroes"].append({"name": name, "level": level})
+            items = armies.get("items", {}).get(name)
+            army["heroes"].append({"name": name, "level": level} | ({"items": items} if items else {}))
         elif used(name):
             army[{"troop": "troops", "spell": "spells", "siege": "siege"}[kind]].append({"name": name, "level": level, "count": used(name)})
     first = lambda s: s[0][1] if s else 0
@@ -277,6 +296,8 @@ def read(folder: Path) -> str:
         "walls": sorted([t - zero, i] for t, i in broken),
     }
     result = {"base": {"buildings": placed, "loot": {k: first(s) for k, s in zip(seen["rows"], amounts)}}, "army": army, "plan": actions, "truth": truth}
+    # Where things are in the video, to compare it by eye.
+    result |= {"zero": zero, "grid": [float(v) for v in (grid.x, grid.y, grid.t)], "shift": shift}
     (out / "sim.json").write_text(json.dumps(result))
     draw(out / "sim.png", image, grid, buildings, walls, destroyed, {ids_ - count for _, ids_ in broken}, [(grid.tile(*mine.screen(*s)), u) for _, w, u, s in plan if s], since)
     fallen_names = ", ".join(f"{buildings[ids[j]][0]} {since(t):.1f}" for t, j in destroyed)

@@ -61,6 +61,8 @@ fn data() -> GameData {
                 "Name=Balloon HousingSpace=5 Speed=130 Hitpoints=150 AttackRange=0 AttackSpeed=3000 DPS=25 DamageRadius=120 SelfAsAoeCenter=TRUE PreferedTargetBuildingClass=Defense IsFlying=TRUE GroundTargets=TRUE TriggersTraps=TRUE",
                 "Name=Healer HousingSpace=14 Speed=200 Hitpoints=500 AttackRange=450 AttackSpeed=500 DPS=-40 DamageRadius=150 IsFlying=TRUE GroundTargets=TRUE",
                 "Name=Hopper HousingSpace=5 Speed=300 Hitpoints=300 AttackRange=60 AttackSpeed=1000 DPS=60 PreferedTargetBuildingClass=Defense GroundTargets=TRUE IsJumper=TRUE",
+                "Name=Spark HousingSpace=30 Speed=160 Hitpoints=4700 AttackRange=250 AttackSpeed=3500 DPS=100 IsFlying=TRUE GroundTargets=TRUE ChainAttackDistance=300 ChainAttackDepth=5 ChainAttackFactor=1 ChainAttackDelay=128 ChainAttackDamageReductionPercent=20",
+                "Name=Slammer HousingSpace=1 Speed=200 Hitpoints=6500 AttackRange=0 AttackSpeed=2500 CoolDownOverride=550 NewTargetAttackDelay=2250 DPS=160 DamageRadius=100 PreferedTargetBuildingClass=Defense IsFlying=TRUE GroundTargets=TRUE Damage2=400 Damage2Radius=300 Damage2Min=200 Damage2FalloffStart=200 Damage2FalloffEnd=300 DamageMultiplierTarget=Wall DamageMultiplierPercent=2500",
                 "Name=Golem HousingSpace=30 Speed=150 Hitpoints=60 AttackRange=100 AttackSpeed=2000 DPS=30 GroundTargets=TRUE SecondaryTroop=Fighter SecondaryTroopCnt=2 DieDamage=300 DieDamageRadius=200 TriggersTraps=TRUE",
             ]),
             "heroes" => table(&["Name=King Speed=200 Hitpoints=1000 AttackRange=100 AttackSpeed=1000 DPS=100 GroundTargets=TRUE HousingSpace=25 SpecialAbilities=Roar SpecialAbilitiesLevel=1"]),
@@ -426,6 +428,67 @@ fn splash_reaches_footprints_nearby() {
         .filter(|b| b.health < 1.0)
         .count();
     assert_eq!(hurt, 1);
+}
+
+#[test]
+fn slammer_takes_its_time_and_flattens_walls_around() {
+    let data = data();
+    let mut buildings = vec![at("Cannon", 20, 20), at("Storage", 24, 20)];
+    buildings.extend(wall_box(19, 19, 5, None));
+    buildings.push(at("Wall", 16, 25));
+    let b = base(buildings);
+    let mut battle = Battle::new(&data, &b, &troops(&[("Slammer", 1)]), 1).unwrap();
+    // 4.5 tiles until it's close enough to the middle.
+    battle.act(&deploy("Slammer", 16.5, 21.5)).unwrap();
+    let hit = until(&mut battle, 20_000, |b| b.is_destroyed(0)).unwrap();
+    assert!(
+        (2250 + 1950 - 100..2250 + 1950 + 200).contains(&hit),
+        "{hit}"
+    );
+    let state = battle.state();
+    let left = state.buildings.iter().filter(|b| b.health > 0.0);
+    let left: Vec<_> = left.filter(|b| b.name == "Wall").collect();
+    assert_eq!(left.len(), 1, "{left:?}");
+    // Its edge is 2.5 tiles from the Cannon's middle.
+    let storage = state.buildings.iter().find(|b| b.name == "Storage");
+    assert!((storage.unwrap().health - 0.7).abs() < 0.01);
+}
+
+/// The row of buildings that a recorded Electro Dragon hit with one shot.
+#[test]
+fn lightning_jumps_from_middle_to_middle_one_by_one() {
+    let data = data();
+    let b = base(vec![
+        at("Storage", 17, 11),
+        at("Cannon", 17, 15),
+        at("Town Hall", 18, 19),
+        at("Cannon", 17, 24),
+        at("Storage", 17, 28),
+        // As near as the first Cannon, and two as near as the second.
+        at("Air Defense", 21, 12),
+        at("Mortar", 23, 20),
+        at("Mortar", 14, 19),
+    ]);
+    let mut battle = Battle::new(&data, &b, &troops(&[("Spark", 1)]), 1).unwrap();
+    battle.act(&deploy("Spark", 15.5, 9.5)).unwrap();
+    let hurt = |b: &Battle, id: usize| {
+        let state = b.state();
+        state
+            .buildings
+            .iter()
+            .find(|s| s.id == id)
+            .is_none_or(|s| s.health < 1.0)
+    };
+    let first = until(&mut battle, 20_000, |b| hurt(b, 0)).unwrap();
+    let last = until(&mut battle, 20_000, |b| hurt(b, 4)).unwrap();
+    assert!((400..700).contains(&(last - first)), "{}", last - first);
+    // 350 a hit, and each jump keeps 80%.
+    let health = battle.state().buildings[4].health;
+    assert!(
+        (health - (1.0 - 0.35 * 0.8f32.powi(4))).abs() < 0.01,
+        "{health}"
+    );
+    assert!((5..8).all(|id| !hurt(&battle, id)));
 }
 
 #[test]
