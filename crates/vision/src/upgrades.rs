@@ -150,11 +150,23 @@ pub fn read(frame: &Frame, lettering: &Lettering, names: &[String]) -> Vec<Offer
             size: TEXT,
             from_right: true,
         };
-        let Some(price) = lettering.number(&gray, field) else {
-            continue;
-        };
+        // Walls that come with a Town Hall cost nothing, and have no picture there.
+        let end = w - PRICE * unit;
+        let word = lettering.draw(
+            "FREE",
+            end - width(lettering, "FREE") * TEXT * unit,
+            line,
+            TEXT * unit,
+            unit,
+        );
+        let free = word.best(&gray, (-3, -2), (3, 2)).0 > FIT;
         let middle = (line - 0.36 * TEXT * unit) as usize;
-        let Some(resource) = resource(pixel(frame, (w - RESOURCE * unit) as usize, middle)) else {
+        let paid = resource(pixel(frame, (w - RESOURCE * unit) as usize, middle));
+        let (price, resource) = if free {
+            (0, Resource::Gold)
+        } else if let (Some(price), Some(resource)) = (lettering.number(&gray, field), paid) {
+            (price, resource)
+        } else {
             continue;
         };
         // The digits are white or red.
@@ -170,7 +182,7 @@ pub fn read(frame: &Frame, lettering: &Lettering, names: &[String]) -> Vec<Offer
             price,
             resource,
             new,
-            affordable: white as f64 > 10.0 * unit * unit,
+            affordable: free || white as f64 > 10.0 * unit * unit,
             at: (w - MIDDLE * unit, top + ROW / 2.0 * unit),
         });
     }

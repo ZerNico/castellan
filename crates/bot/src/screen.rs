@@ -30,6 +30,8 @@ pub struct Screen {
     /// Since when nothing on the screen is known, and when it was last asked
     /// whether there's a message.
     unknown: Option<(Instant, Instant)>,
+    /// Upgrades the game refused: name, price and when.
+    pub refused: Vec<(String, u32, Instant)>,
 }
 
 /// One steady look at the screen.
@@ -57,6 +59,7 @@ impl Screen {
             size: (frame.width, frame.height),
             report,
             unknown: None,
+            refused: Vec::new(),
         })
     }
 

@@ -500,7 +500,7 @@ export type Upgrades = {
     buildings: Choice;
     /**
      * Whether buildings that aren't there yet are placed, too. The game picks
-     * the place. New walls are left to the player.
+     * the place. New walls only if the Town Hall may be upgraded, which needs them.
      */
     new_buildings: boolean;
     /**

@@ -14,6 +14,11 @@ use crate::view::View;
 
 /// How many things to tap in one go when looking for obstacles.
 const THINGS: usize = 6;
+/// How many upgrades to start in one go. More than there are builders, because new
+/// walls come one by one and need none for long.
+const STARTS: usize = 12;
+/// How long something the game refused isn't tried again.
+const REFUSED: Duration = Duration::from_secs(60 * 60);
 /// How long a window may take to open.
 const OPENS: Duration = Duration::from_secs(5);
 /// Where to drag the list, in units from the right and from the top.
@@ -105,8 +110,7 @@ impl Screen {
         self.doing(Doing::Upgrading);
         let mut started = Vec::new();
         self.village(list).await?;
-        // More than there are builders, in case something doesn't start.
-        for _ in 0..8 {
+        for _ in 0..STARTS {
             let look = self.look().await?;
             if ![View::Home, View::BuilderHome].contains(&look.view) {
                 break;
@@ -128,8 +132,9 @@ impl Screen {
             };
             self.village(list).await?;
             if !done {
-                self.log("That didn't work, trying again later");
-                break;
+                self.log("That didn't work, trying again in an hour");
+                self.refused.push((offer.name, offer.price, Instant::now()));
+                continue;
             }
             started.push(offer);
         }
@@ -225,6 +230,7 @@ impl Screen {
         } else {
             &settings.buildings
         };
+        self.refused.retain(|(_, _, when)| when.elapsed() < REFUSED);
         // What's wanted first can be further down, so all pages are read.
         let mut best: Option<(usize, usize, Offer)> = None;
         let mut last = Vec::new();
@@ -235,6 +241,12 @@ impl Screen {
                 break;
             }
             for offer in &offers {
+                let refused = |(name, price, _): &(String, u32, Instant)| {
+                    (name, price) == (&offer.name, &offer.price)
+                };
+                if self.refused.iter().any(refused) {
+                    continue;
+                }
                 if let Some(rank) = rank(settings, choice, offer)
                     && best.as_ref().is_none_or(|(least, _, _)| rank < *least)
                 {
@@ -306,8 +318,8 @@ impl Screen {
 fn rank(settings: &Upgrades, choice: &Choice, offer: &Offer) -> Option<usize> {
     let name = offer.name.as_str();
     let allowed = match (name, offer.new) {
-        // They'd be put wherever there's room.
-        ("Wall", true) => false,
+        // They're put wherever there's room, so only if the Town Hall needs them.
+        ("Wall", true) => settings.town_hall && settings.new_buildings,
         ("Wall", false) => settings.walls,
         ("Town Hall" | "Builder Hall", _) => settings.town_hall,
         (_, true) => settings.new_buildings,
@@ -317,7 +329,7 @@ fn rank(settings: &Upgrades, choice: &Choice, offer: &Offer) -> Option<usize> {
     let possible = offer.affordable && offer.resource != Resource::Gems;
     let first = choice.first.iter().position(|first| first == name);
     // Walls take what's left.
-    let rest = choice.first.len() + usize::from(name == "Wall");
+    let rest = choice.first.len() + usize::from(name == "Wall" && !offer.new);
     (wanted && possible).then(|| first.unwrap_or(rest))
 }
 
@@ -366,6 +378,13 @@ mod tests {
         };
         assert_eq!(rank_of(&new("Cannon")), Some(1));
         assert_eq!(rank_of(&new("Wall")), None);
+        // The Town Hall can't be upgraded without all of them.
+        let settings = Upgrades {
+            town_hall: true,
+            ..Upgrades::default()
+        };
+        let choice = Choice::default();
+        assert_eq!(rank(&settings, &choice, &new("Wall")), Some(0));
         assert_eq!(rank_of(&offer("Wall")), Some(3));
     }
 

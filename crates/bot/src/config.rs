@@ -161,7 +161,7 @@ pub struct Upgrades {
     /// Whether walls are upgraded, once nothing else can be.
     pub walls: bool,
     /// Whether buildings that aren't there yet are placed, too. The game picks
-    /// the place. New walls are left to the player.
+    /// the place. New walls only if the Town Hall may be upgraded, which needs them.
     pub new_buildings: bool,
     /// Whether the Town Hall may be upgraded, which makes stronger bases come up.
     pub town_hall: bool,

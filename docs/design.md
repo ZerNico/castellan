@@ -67,7 +67,7 @@ A rule can name a script, and then it plays the attack instead of the bot. It's 
 
 Builders and the laboratory have a list each on the right of the screen, with the same rows and the same window to confirm. The bot takes what the user put first, then whatever the game lists first, and skips what's never wanted. Before it confirms, the window has to show the same name, price and resource. Gems are never spent.
 
-New buildings are in the same list. The game finds a free place and the bot taps the check. Walls are left to the player, because they'd stand anywhere.
+New buildings are in the same list. The game finds a free place and the bot taps the check. New walls stand anywhere then, so they're only placed if the Town Hall may be upgraded: the game wants all new buildings before that, walls too. What the game refuses isn't tried again for an hour.
 
 ### Obstacles
 

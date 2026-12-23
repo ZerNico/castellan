@@ -62,8 +62,9 @@ fn reads_offers_and_confirmations() {
     ];
     let first = short("list-top");
     assert_eq!(first[..5], top);
-    // New walls are free, so they have no price.
+    // New walls are free.
     let others = [
+        row("Wall", 0, Gold, true, true),
         row("Army Camp", 2000, Elixir, false, true),
         row("Gold Mine", 300, Elixir, false, true),
         row("Gold Storage", 1500, Elixir, false, true),
@@ -84,9 +85,14 @@ fn reads_offers_and_confirmations() {
     assert_eq!(short("list-scrolled"), scrolled);
 
     // Each window only confirms its own upgrade.
-    let camp = &list("list-top")[5];
-    let mine = &list("list-full-storages")[7];
-    assert_eq!((mine.name.as_str(), mine.price), ("Gold Mine", 300));
+    let one = |file: &str, name: &str, price: u32| {
+        let mut offers = list(file).into_iter();
+        offers
+            .find(|o| (o.name.as_str(), o.price) == (name, price))
+            .unwrap()
+    };
+    let camp = &one("list-top", "Army Camp", 2000);
+    let mine = &one("list-full-storages", "Gold Mine", 300);
     let (for_camp, for_mine) = (open("confirm-army-camp"), open("confirm-gold-mine"));
     assert!(upgrades::confirm(&for_camp, &lettering, camp).is_some());
     assert!(upgrades::confirm(&for_mine, &lettering, mine).is_some());
@@ -169,4 +175,21 @@ fn finds_the_buttons_over_a_new_building() {
     ] {
         assert_eq!(place(&format!("{file}.png")), None, "{file}");
     }
+}
+
+#[test]
+fn reads_free_walls() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let file = data.join("screens/upgrades/free-walls.png");
+    if !file.exists() {
+        return;
+    }
+    let font = std::fs::read(data.join("assets/font/Supercell-Magic.ttf")).unwrap();
+    let lettering = Lettering::new(font).unwrap();
+    let names = known::upgrades(&data.join("assets"), List::Buildings).unwrap();
+    let offers = upgrades::read(&read(&file), &lettering, &names);
+    let wall = offers.iter().find(|offer| offer.name == "Wall").unwrap();
+    assert_eq!((wall.price, wall.new, wall.affordable), (0, true, true));
+    let free = offers.iter().filter(|offer| offer.price == 0).count();
+    assert_eq!((offers.len(), free), (8, 1), "{offers:#?}");
 }
