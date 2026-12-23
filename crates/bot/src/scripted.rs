@@ -6,20 +6,24 @@ use coc_device::Error;
 use coc_game::Building;
 use coc_script::{Answer, Place, Request, Village};
 use coc_vision::cards::Kind;
+use coc_vision::fighters::Finds;
 use coc_vision::motion::Before;
 use coc_vision::{Base, gray};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::attack::on_screen;
 use crate::bar::{Bar, Slot};
 use crate::battle::BATTLE;
 use crate::farm::Farm;
+use crate::follow::{Field, Follow, Group, Unit};
 use crate::playing::Playing;
 use crate::track::Track;
 use crate::view::View;
 
 /// How old what a script gets to see may be.
 const FRESH: Duration = Duration::from_secs(1);
+/// Taps of one group follow each other after about this long.
+const TAPS: Duration = Duration::from_millis(200);
 
 /// What the script's battle looks like.
 struct Fight<'a> {
@@ -28,10 +32,13 @@ struct Fight<'a> {
     bar: Bar,
     /// How many of each slot are left.
     left: Vec<u32>,
+    /// Which buildings still stand.
     track: Option<Track>,
+    /// Where every unit is.
+    follow: Option<Follow>,
     damage: u32,
     standing: Vec<Building>,
-    groups: Vec<(f64, f64)>,
+    field: Field,
     over: bool,
     /// When it was last watched.
     looked: Instant,
@@ -49,15 +56,21 @@ impl Farm {
         bar: Bar,
     ) -> Result<(Bar, bool), Error> {
         let calm = self.frames(5).await?;
+        let known = &self.screen.known;
+        let follow = calm.last().map(|before| {
+            let kinds = known.fighters.kinds();
+            Follow::new(base.grid, before, kinds, known.walks.clone())
+        });
         let mut fight = Fight {
             since: Instant::now(),
             base,
             left: bar.slots.iter().map(|s| s.count.unwrap_or(1)).collect(),
             bar,
             track: Before::new(calm, &base.hud).map(|before| Track::new(before, [])),
+            follow,
             damage: 0,
             standing: base.buildings.clone(),
-            groups: Vec::new(),
+            field: Field::default(),
             over: false,
             looked: Instant::now(),
             placed: false,
@@ -86,7 +99,7 @@ impl Farm {
         let done = Answer::Is(Value::Null);
         match request {
             // Without this a script that only asks would never see anything new.
-            Request::Buildings | Request::Groups | Request::Damage
+            Request::Buildings | Request::Groups | Request::Fighting | Request::Damage
                 if fight.looked.elapsed() > FRESH =>
             {
                 self.watch(fight).await?;
@@ -104,8 +117,10 @@ impl Farm {
         Ok(match request {
             Request::Army => Answer::Is(fight.army()),
             Request::Buildings => Answer::Is(fight.standing.iter().map(building).collect()),
-            Request::Groups => {
-                Answer::Is(fight.groups.iter().map(|(x, y)| place(*x, *y)).collect())
+            Request::Groups => Answer::Is(fight.field.groups.iter().map(group).collect()),
+            Request::Fighting => {
+                let ours = fight.field.units.iter().filter(|unit| unit.ours);
+                Answer::Is(ours.map(fighter).collect())
             }
             Request::Edge => {
                 let edge = fight.base.edge().into_iter();
@@ -125,10 +140,7 @@ impl Farm {
                 if !self.put(fight, slot, &at, "place").await? {
                     return Ok(Answer::Wrong(format!("{unit} can't land there")));
                 }
-                let now = fight.since.elapsed();
-                if let Some(track) = &mut fight.track {
-                    track.land(at.iter().map(|at| (at.x, at.y)), now);
-                }
+                fight.landed(&unit, &at);
                 done
             }
             Request::Cast { spell, at } => {
@@ -228,11 +240,22 @@ impl Farm {
         }
         let read = self.screen.known.lettering.damage(&gray(&look.frame));
         fight.damage = read.unwrap_or(fight.damage);
-        let frames = self.frames(3).await?;
+        let mut frames = Vec::new();
+        let mut now = Duration::ZERO;
+        for _ in 0..3 {
+            if let (Some(follow), Some(frame)) = (&mut fight.follow, frames.last()) {
+                follow.glance(frame, now);
+            }
+            now = fight.since.elapsed();
+            frames.extend(self.frames(1).await?);
+        }
         if let Some(track) = &mut fight.track {
-            let scene = track.look(&frames, fight.base, fight.since.elapsed());
+            let scene = track.look(&frames, fight.base, now);
             fight.standing = scene.standing.into_iter().cloned().collect();
-            fight.groups = scene.groups;
+        }
+        if let (Some(follow), Some(frame)) = (&mut fight.follow, frames.last()) {
+            let field = follow.look(&mut self.screen.known.fighters, frame, now);
+            fight.field = field.map_err(|e| Error::Odd(format!("can't find units: {e}")))?;
         }
         Ok(())
     }
@@ -243,6 +266,25 @@ impl Fight<'_> {
     fn out_of_reach(&self, at: &[Place]) -> Option<String> {
         let far = at.iter().find(|at| !self.base.in_reach(at.x, at.y))?;
         Some(format!("{}, {} isn't in reach", far.x, far.y))
+    }
+
+    /// Units were put on places. Some may have missed, which their card tells.
+    fn landed(&mut self, unit: &str, at: &[Place]) {
+        let now = self.since.elapsed();
+        let places = at.iter().map(|at| (at.x, at.y));
+        if let Some(track) = &mut self.track {
+            track.land(places.clone(), now);
+        }
+        let Some(follow) = &mut self.follow else {
+            return;
+        };
+        for (place, later) in places.zip((0..at.len() as u32).rev()) {
+            follow.placed(unit, place, now.saturating_sub(TAPS * later));
+        }
+        let cards = self.bar.slots.iter().zip(&self.left);
+        let cards = cards.filter(|(slot, _)| slot.name.as_deref() == Some(unit));
+        let placed = cards.map(|(slot, left)| slot.count.unwrap_or(1).saturating_sub(*left));
+        follow.at_most(unit, placed.sum::<u32>() as usize);
     }
 
     fn army(&self) -> Value {
@@ -284,6 +326,21 @@ fn is_over(view: View) -> bool {
 
 pub(crate) fn place(x: f64, y: f64) -> Value {
     json!({ "x": x, "y": y })
+}
+
+fn fighter(unit: &Unit) -> Value {
+    let (x, y) = unit.place;
+    json!({ "name": unit.name, "x": x, "y": y, "sure": unit.sure })
+}
+
+fn group(group: &Group) -> Value {
+    let (x, y) = group.place;
+    let counts: Map<String, Value> = group
+        .counts
+        .iter()
+        .map(|(name, count)| (name.clone(), json!(count)))
+        .collect();
+    json!({ "x": x, "y": y, "counts": counts })
 }
 
 fn building(building: &Building) -> Value {

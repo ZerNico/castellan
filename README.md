@@ -10,7 +10,7 @@ Needs adb and an Android device or emulator with Clash of Clans in English, at l
 - **Docker:** `COC_PASSWORD=secret docker compose up -d`, then http://localhost:7450. Under Devices, add an emulator on the same computer as `host.docker.internal:5555`, or a phone by its address.
 - **Without either:** `pnpm build`, then `target/release/coc-server`.
 
-All of them need `data/bundle`, which isn't in git: `detector.onnx` and `builder.onnx` (one for each village) with `classes.json` and `builder.json`, `touch.json` and `touchd-<processor>` for arm64-v8a, armeabi-v7a, x86 and x86_64.
+All of them need `data/bundle`, which isn't in git: `detector.onnx` and `builder.onnx` (one for each village) with `classes.json` and `builder.json`, `units.onnx` for units in battles, `touch.json` and `touchd-<processor>` for arm64-v8a, armeabi-v7a, x86 and x86_64.
 
 ## Layout
 
@@ -18,7 +18,7 @@ All of them need `data/bundle`, which isn't in git: `detector.onnx` and `builder
 - `crates/vision`: from a frame to facts: buildings (`detector`), the tile grid, where troops can't land (`zone`), numbers, buttons (`words`), troop cards and which unit is on them (`units`), units in a battle (`fighters`).
 - `crates/device`: screenshots, touches and apps on an Android device, through adb.
 - `crates/bot`: searches (`farm`), plans (`plan`) and places the army (`attack`), follows the battle (`battle`) and comes home. Collects, upgrades, builds and researches in between (`chores`). `config` has what the user can choose, like which units go first (`order`). It also visits the Builder Base (`builder`) and knows what to do when the game is interrupted (`recovery`).
-- `crates/script`: runs attack scripts in TypeScript. `src/battle.d.ts` is what they can use, `crates/bot/src/scripted.rs` what's behind it.
+- `crates/script`: runs attack scripts in TypeScript. `src/home.d.ts` and `src/builder.d.ts` are what they can use, `scripted.rs` and `builder_script.rs` in `crates/bot/src` what's behind it.
 - `crates/server`: runs a bot per device, with an HTTP API, events and live video. Keeps the configs and which accounts take turns.
 - `apps/web`: the UI. Its client in `src/generated` is made from the server's own description by `pnpm api`.
 - `apps/desktop`: the server and a window that shows it, with Tauri.

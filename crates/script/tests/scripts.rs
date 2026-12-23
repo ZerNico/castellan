@@ -28,7 +28,13 @@ impl Battlefield for Notes {
                 { "name": "Cannon", "x": 10, "y": 10, "size": 3 },
                 { "name": "Town Hall", "x": 20, "y": 20, "size": 4 },
             ])),
-            Request::Groups => Answer::Is(json!([])),
+            Request::Groups => Answer::Is(json!([
+                { "x": 4, "y": 5, "counts": { "Giant": 2.6, "Healer": 1 } },
+            ])),
+            Request::Fighting => Answer::Is(json!([
+                { "name": "Giant", "x": 4, "y": 5, "sure": 0.9 },
+                { "name": "Healer", "x": 3, "y": 5, "sure": 0.5 },
+            ])),
             // One side of a base.
             Request::Edge => {
                 let edge: Vec<_> = (0..20).map(|y| json!({ "x": 0, "y": y })).collect();
@@ -89,6 +95,20 @@ fn places_and_waits() {
         "2 5",
     ];
     assert_eq!(done, expected);
+}
+
+#[test]
+fn knows_which_units_are_where() {
+    let (result, done) = play(
+        r#"
+        const [healer] = battle.fighting("Healer");
+        log(battle.fighting().length, healer.x, battle.fighting("Archer").length);
+        const [group] = battle.groups;
+        log(group.counts["Giant"], group.counts["Archer"] ?? 0);
+        "#,
+    );
+    assert_eq!(result, Ok(()));
+    assert_eq!(done, ["2 3 0", "2.6 0"]);
 }
 
 #[test]

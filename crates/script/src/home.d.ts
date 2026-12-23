@@ -22,13 +22,23 @@ interface Unit {
   count: number;
 }
 
+/** One of your units on the map. */
+interface Fighter extends Place {
+  name: string;
+  /** How likely it's there and alive, up to 1. Under smoke or in a crowd it can't be seen. */
+  sure: number;
+}
+
 /** Some of your units close together. */
-interface Group extends Place {}
+interface Group extends Place {
+  /** About how many of each unit, like `group.counts["Healer"]`. */
+  counts: Partial<Record<string, number>>;
+}
 
 interface Battle {
   /** What's left to place, as on the bar. */
   readonly army: Unit[];
-  /** The buildings that still stand. This, `groups` and `damage` are a second old at most. */
+  /** The buildings that still stand. This, `groups`, `fighting` and `damage` are a second old at most. */
   readonly buildings: Building[];
   /** Where your units are, the largest group first. */
   readonly groups: Group[];
@@ -55,6 +65,8 @@ interface Battle {
 
   /** The standing buildings with one of these names. */
   find(...names: string[]): Building[];
+  /** Your units on the map, or only those with this name. Heroes too, but not Skeletons. */
+  fighting(unit?: string): Fighter[];
   /** How many of a unit are left to place. */
   left(unit: string): number;
   /** The place of the edge that's closest to something. */

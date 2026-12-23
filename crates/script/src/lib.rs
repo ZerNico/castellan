@@ -61,6 +61,8 @@ pub enum Request {
     Army,
     Buildings,
     Groups,
+    /// Every unit of ours that's likely alive.
+    Fighting,
     Edge,
     Time,
     Damage,

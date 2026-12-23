@@ -51,15 +51,13 @@ An army can't belong to a rule, because it's chosen before the search. It belong
 
 Once all units are placed, spells follow one by one. The bot follows the units from where they landed: whatever moves now but didn't before the battle, isn't a standing defense, and is close enough to where units were a second ago. Heavy hits shake the camera, so every picture is lined up with a calm one first. Spells that help go to the largest group, a bit ahead towards the nearest buildings that still stand. Those that harm go on the strongest standing defense that can hit a group. Without a good place it waits. Spells that need a plan, like Jump or Clone, are left for attack scripts. Heroes use their abilities below a health the user can set, which the bot reads from the bar on their card.
 
-Movement doesn't tell which unit it is, or whose. Attack scripts will need to know, so the detector has to learn units, trained on generated battles like it was for buildings.
-
 ### Attack scripts
 
-A rule can name a script, and then it plays the attack instead of the bot. It's TypeScript, runs in QuickJS and sees only what's in `crates/script/src/battle.d.ts`: the base, the army, the damage and where units are. No files, no network, and a limit for memory and for thinking.
+A rule can name a script, and then it plays the attack instead of the bot. It's TypeScript, runs in QuickJS and sees only what's in `crates/script/src/home.d.ts`: the base, the army, the damage and where which units are. No files, no network, and a limit for memory and for thinking.
 
 - A script is plain code from top to bottom, without `await`. It runs on a thread of its own and waits there while the bot does what it asked for.
 - Mistakes are found while writing, and otherwise go to the log with their line. The battle goes on.
-- It knows where units are, but not yet which ones. That takes a second model.
+- Movement doesn't tell which unit it is. A second model finds units in the picture, and the bot follows each one from where it was placed, see [units.md](units.md).
 
 ## Chores
 

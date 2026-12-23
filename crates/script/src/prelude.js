@@ -66,6 +66,7 @@
     cast: (spell, at) => void call("cast", { spell, at: place(at) }),
     ability: (hero) => void call("ability", { hero }),
     end: () => call("end"),
+    fighting: (unit) => call("fighting").filter(({ name }) => unit === undefined || name === unit),
     left: (unit) => battle.army.find(({ name }) => name === unit)?.count ?? 0,
   };
   const away = {

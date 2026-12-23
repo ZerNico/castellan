@@ -13,12 +13,15 @@ use coc_vision::looks::{Look, Looks};
 use coc_vision::obstacles::Ordinary;
 use coc_vision::upgrades::List;
 use coc_vision::{
-    Bubbles, Detector, Found, Image, Kind, Lettering, Picture, Resource, Units, cards,
+    Bubbles, Detector, Fighters, Found, Image, Kind, Lettering, Picture, Resource, Units, cards,
 };
 use humantouch::Profile;
 
 use crate::follow::Walk;
 use crate::order::{Group, Troop};
+
+/// How many processor cores the search for units may use. More hardly make it faster.
+const CORES: usize = 2;
 
 /// Where files are.
 #[derive(Clone, Debug)]
@@ -65,6 +68,10 @@ pub struct Known {
     pub detector: Detector,
     /// The detector's classes.
     pub kinds: Vec<Kind>,
+    /// Finds units in a battle.
+    pub fighters: Fighters,
+    /// How every unit gets around, by its name.
+    pub walks: HashMap<String, Walk>,
     /// What troops of the Builder Base do when their card is tapped, by their names.
     pub abilities: HashMap<String, Ability>,
     /// How many tiles each defense shoots.
@@ -109,6 +116,8 @@ impl Known {
             halls: halls(assets)?,
             detector: Detector::open(&folders.bundle.join("detector.onnx"))?,
             kinds: kinds(folders, "classes.json")?,
+            fighters: Fighters::open(&folders.bundle.join("units.onnx"), CORES)?,
+            walks: walks(assets)?,
             abilities: abilities(assets)?,
             reach,
             folders: folders.clone(),

@@ -1,10 +1,10 @@
 # Finding units in a battle
 
-Attack scripts need to know where which units are: "when the Healers are within 5 tiles of the Queen", "Rage where most Balloons are". This is how a frame turns into that. The attack scripts don't use it yet.
+Attack scripts need to know where which units are: "when the Healers are within 5 tiles of the Queen", "Rage where most Balloons are". This is how a frame turns into that.
 
 ## In the bot
 
-`Follow` in `crates/bot/src/follow.rs` follows our units through a battle:
+`Follow` in `crates/bot/src/follow.rs` follows our units through a battle. Attack scripts see it as `battle.fighting()` and `battle.groups`, through `scripted.rs`:
 
     let mut fighters = Fighters::open(model, cores)?;
     let mut follow = Follow::new(grid, &before, fighters.kinds(), known::walks(assets)?);
