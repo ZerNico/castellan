@@ -100,7 +100,7 @@ fn same_tiles_and_values_as_the_prototype() {
         }
         // Every troop gets a place it can land on.
         for seed in 0..20 {
-            let waves = plan::plan(&base, Goal::Loot, 41, 2, &reach, &mut Rng::new(seed));
+            let waves = plan::plan(&base, Goal::Loot, 41, 2, &[], &reach, &mut Rng::new(seed));
             assert_eq!(waves.iter().map(Vec::len).sum::<usize>(), 41);
             for (a, b) in waves.concat() {
                 assert_eq!(

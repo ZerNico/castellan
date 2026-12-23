@@ -41,6 +41,8 @@ const FIRST_SPELL: Duration = Duration::from_secs(4);
 const EACH_SPELL: Duration = Duration::from_secs(5);
 /// How long a spell that helps units works. Most do it a bit longer.
 const HELPS: Duration = Duration::from_secs(12);
+/// How many places to try on every side.
+const PROBES: usize = 5;
 /// Time between two pictures to see what moves.
 const APART: Duration = Duration::from_millis(250);
 
@@ -248,11 +250,12 @@ impl Farm {
         let mut left: Vec<usize> = units.iter().map(count).collect();
         let troops = left.iter().sum();
         let known = &self.screen.known;
-        let waves = plan::plan(
+        let mut waves = plan::plan(
             base,
             rule.goal,
             troops,
             rule.sides as usize,
+            &[],
             &known.reach,
             &mut self.rng,
         );
@@ -274,6 +277,8 @@ impl Farm {
             let frames = self.frames(5).await?;
             before = Before::new(frames, &base.hud);
         }
+        self.probe(base, rule.goal, &mut bar, &units, &mut left, &mut waves)
+            .await?;
         let limit = settings.ability_health;
         let mut heroes: Vec<Slot> = Vec::new();
         // Which units go where. Every card is only picked once, for all sides.
@@ -340,6 +345,58 @@ impl Farm {
             .await;
         self.recording = None;
         done.map(Some)
+    }
+
+    /// Places one unit of the largest group on every side, and moves those sides
+    /// where it can't land: the red line is easy to misread between walls.
+    async fn probe(
+        &mut self,
+        base: &Base,
+        goal: Goal,
+        bar: &mut Bar,
+        units: &[Slot],
+        left: &mut [usize],
+        waves: &mut [Vec<(f64, f64)>],
+    ) -> Result<(), Error> {
+        let troops = (0..units.len()).filter(|i| units[*i].kind == Kind::Troop);
+        let Some(unit) = troops.max_by_key(|i| left[*i]) else {
+            return Ok(());
+        };
+        let slot = &units[unit];
+        if left[unit] < 2 * waves.len() || !bar.pick(&mut self.screen, slot).await? {
+            return Ok(());
+        }
+        let mut avoid = Vec::new();
+        for i in 0..waves.len() {
+            for _ in 0..PROBES {
+                let Some(place) = waves[i].first().copied() else {
+                    break;
+                };
+                self.screen.taps(&on_screen(base, &[place])).await?;
+                self.note("place", slot, &[place]);
+                self.screen.pause(0.5, 0.8).await;
+                let now = bar.count(&mut self.screen, slot).await?;
+                // If it can't be read, it's as good as any other.
+                if now.is_none_or(|now| (now as usize) < left[unit]) {
+                    left[unit] -= 1;
+                    waves[i].remove(0);
+                    break;
+                }
+                self.screen.log("Can't land there, trying another place");
+                avoid.push(place);
+                let others = waves.iter().enumerate().filter(|(other, _)| *other != i);
+                let others = others.filter_map(|(_, wave)| wave.first().copied());
+                let taken: Vec<_> = avoid.iter().copied().chain(others).collect();
+                let reach = &self.screen.known.reach;
+                let count = waves[i].len();
+                let next = plan::plan(base, goal, count, 1, &taken, reach, &mut self.rng);
+                let Some(next) = next.into_iter().next() else {
+                    break;
+                };
+                waves[i] = next;
+            }
+        }
+        Ok(())
     }
 
     /// Follows the battle and ends it if the rule says so, until the result.

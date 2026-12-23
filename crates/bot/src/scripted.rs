@@ -173,7 +173,13 @@ impl Farm {
             let at: Vec<(f64, f64)> = at.iter().map(|at| (at.x, at.y)).collect();
             self.screen.taps(&on_screen(fight.base, &at)).await?;
             self.note(what, &unit, &at);
-            fight.left[slot] -= at.len() as u32;
+            // What didn't land is still there.
+            self.screen.pause(0.3, 0.5).await;
+            let left = fight.left[slot].saturating_sub(at.len() as u32);
+            let count = fight.bar.count(&mut self.screen, &unit).await?;
+            // Heroes and sieges have no number.
+            let counted = count.filter(|_| unit.count.is_some());
+            fight.left[slot] = counted.unwrap_or(left);
         }
         Ok(())
     }
