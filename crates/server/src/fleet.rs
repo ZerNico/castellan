@@ -7,7 +7,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use chrono::Timelike;
 use coc_bot::check::{Checked, check};
 use coc_bot::known::Folders;
-use coc_bot::player::{self, Player};
+use coc_bot::player::{self, Player, Visits};
 use coc_bot::recovery::{self, Recovery};
 use coc_bot::report::Event as Report;
 use coc_device::{Device, Server as Adb};
@@ -48,10 +48,16 @@ struct Entry {
 }
 
 impl Fleet {
-    pub fn new(adb: Adb, folders: Folders, store: Arc<Store>, history: Arc<History>) -> Self {
+    pub fn new(
+        adb: Adb,
+        folders: Folders,
+        store: Arc<Store>,
+        history: Arc<History>,
+        events: broadcast::Sender<Event>,
+    ) -> Self {
         let shared = Shared {
             bots: Mutex::default(),
-            events: broadcast::Sender::new(256),
+            events,
             history,
         };
         Self {
@@ -260,6 +266,14 @@ fn reporter(shared: &Arc<Shared>, serial: &str) -> Box<dyn Fn(Report) + Send> {
     Box::new(move |event| shared.report(&serial, event))
 }
 
+/// What's still true after an error.
+#[derive(Default)]
+struct Memory {
+    /// Whose turn it is and since when.
+    turn: Option<(String, Instant)>,
+    visits: Visits,
+}
+
 /// Why there's no point in going on.
 struct Over(String);
 
@@ -271,8 +285,10 @@ async fn keep_playing(
     store: &Store,
     shared: &Arc<Shared>,
 ) {
+    let mut memory = Memory::default();
     loop {
-        let problem = match play(adb.clone(), serial, folders, store, shared).await {
+        let played = play(adb.clone(), serial, folders, store, shared, &mut memory);
+        let problem = match played.await {
             Ok(Over(problem)) => {
                 shared.log(serial, format!("Stopping: {problem}"));
                 shared.change(serial, |entry| entry.bot.problem = Some(problem));
@@ -297,10 +313,11 @@ async fn play(
     folders: &Folders,
     store: &Store,
     shared: &Arc<Shared>,
+    Memory { turn, visits }: &mut Memory,
 ) -> Result<Over, Error> {
     let mut player = Player::open(adb, serial, folders, reporter(shared, serial)).await?;
-    // Whose turn it is and since when. It isn't known which village is open.
-    let mut turn: Option<(String, Instant)> = None;
+    // Which account's village is open. That isn't known at first.
+    let mut open: Option<String> = None;
     let mut opened = Instant::now();
     loop {
         // Changes count from the next round on.
@@ -320,7 +337,7 @@ async fn play(
         let account = match next(&setup, current, plays)? {
             Next::Rest => {
                 rest(&mut player, serial, shared).await?;
-                turn = None;
+                *turn = None;
                 continue;
             }
             Next::Open => None,
@@ -337,24 +354,29 @@ async fn play(
             player.close().await?;
             opened = Instant::now();
         }
-        let new = account.filter(|a| current.is_none_or(|(id, _)| id != a.id));
+        let new = account.filter(|a| open.as_ref() != Some(&a.id));
         let picture = new.map(|a| read_picture(&store.picture_file(&a.id)));
         let picture: Option<Frame> = picture.transpose()?;
-        let over = current.is_some_and(|(_, since)| since > turn_length(&setup));
+        let goes_on = |a: &&Account| {
+            current.is_some_and(|(id, since)| id == a.id && since <= turn_length(&setup))
+        };
+        let begins = account.filter(|a| !goes_on(a)).map(|a| a.id.clone());
         let round = async {
             if let (Some(account), Some(picture)) = (new, picture) {
+                open = None;
                 player.switch_to(&picture).await?;
+                open = Some(account.id.clone());
                 shared.change(serial, |entry| {
                     entry.bot.account = Some(account.id.clone());
                     entry.bot.stored = None;
                 });
             }
-            if let Some(account) = account.filter(|_| new.is_some() || over) {
-                turn = Some((account.id.clone(), Instant::now()));
+            if let Some(id) = begins {
+                *turn = Some((id, Instant::now()));
             }
             player.chores(config).await?;
             let village = account.map_or("", |account| &account.id);
-            player.builder(config, village).await?;
+            player.builder(config, village, visits).await?;
             player.attack(config).await
         };
         let Err(problem) = round.await else {

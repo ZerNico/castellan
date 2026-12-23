@@ -44,7 +44,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     // Streams stay open for as long as someone looks, so it doesn't wait for them.
     tokio::select! {
         done = coc_server::first::serve(listener, config) => done?,
-        _ = tokio::signal::ctrl_c() => {}
+        () = stopped() => {}
     }
-    Ok(())
+    // A download may still run, and would be waited for.
+    std::process::exit(0)
+}
+
+/// Ctrl-C, or how Docker and the system end a program.
+async fn stopped() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        if let Ok(mut end) = signal(SignalKind::terminate()) {
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = end.recv() => {}
+            }
+            return;
+        }
+    }
+    let _ = tokio::signal::ctrl_c().await;
 }

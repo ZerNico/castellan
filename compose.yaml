@@ -18,5 +18,8 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - data:/data
+      # So phones only have to allow it once.
+      - adb:/root/.android
 volumes:
   data:
+  adb:

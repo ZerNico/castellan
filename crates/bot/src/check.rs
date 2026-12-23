@@ -101,7 +101,7 @@ async fn one(
         Step::Touch => {
             let touch = async {
                 prepare_touch(&device, folders).await?;
-                device.play(&nothing()).await?;
+                device.try_touch(&nothing()).await?;
                 Ok::<_, Box<dyn std::error::Error + Send + Sync>>(())
             };
             match touch.await {

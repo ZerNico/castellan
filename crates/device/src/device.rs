@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use coc_game::Frame;
 use humantouch::Gesture;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 use crate::{Dialog, Error, Result, Server, Turn};
@@ -172,6 +172,26 @@ impl Device {
 
     pub(crate) fn panel(&self) -> (f64, f64) {
         (self.panel.0.into(), self.panel.1.into())
+    }
+
+    /// Plays a gesture and makes sure that it arrived, which takes a bit longer.
+    pub async fn try_touch(&self, gesture: &Gesture) -> Result<()> {
+        let lines = lines(gesture, self.turn().await?, self.panel);
+        let root = self.touch_root().await?;
+        let command = format!(
+            "exec:{root}sh -c 'head -c {} > {FOLDER}/touch.fifo && echo arrived' 2>&1",
+            lines.len()
+        );
+        let mut stream = self.stream(&command).await?;
+        stream.write_all(lines.as_bytes()).await?;
+        let mut said = String::new();
+        let read = stream.read_to_string(&mut said);
+        match tokio::time::timeout(Duration::from_secs(5), read).await {
+            Ok(Ok(_)) if said.contains("arrived") => Ok(()),
+            Ok(Err(e)) => Err(e.into()),
+            Ok(Ok(_)) => Err(Error::Odd(said.trim().into())),
+            Err(_) => Err(Error::Odd("the touch daemon doesn't answer".into())),
+        }
     }
 
     /// Plays a gesture and waits until it's over. After an error nobody knows

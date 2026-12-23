@@ -13,6 +13,10 @@ use crate::{Error, Result};
 /// Where adb listens on every computer.
 const PORT: u16 = 5037;
 
+/// How long adb may take to answer, also if it has to be started first.
+const ANSWER: Duration = Duration::from_secs(20);
+/// How long a command on a device may take.
+const COMMAND: Duration = Duration::from_secs(30);
 /// Where emulators usually listen: BlueStacks, LDPlayer, MuMu, MEmu and Nox. The
 /// first is also Android's own.
 const EMULATORS: [u16; 17] = [
@@ -122,10 +126,13 @@ impl Server {
         let known = self.devices().await?;
         let taken = |port: u16| {
             // An emulator that adb found itself has the port before it as its name.
-            let own = format!("emulator-{}", port - 1);
-            let end = format!(":{port}");
-            let same = |d: &Listed| d.serial == own || d.serial.ends_with(&end);
-            known.iter().any(same)
+            let names = [
+                format!("emulator-{}", port - 1),
+                format!("127.0.0.1:{port}"),
+                format!("localhost:{port}"),
+            ];
+            let ready = known.iter().filter(|d| d.state == "device");
+            ready.into_iter().any(|d| names.contains(&d.serial))
         };
         let mut found = 0;
         for port in EMULATORS.into_iter().filter(|port| !taken(*port)) {
@@ -142,17 +149,20 @@ impl Server {
 
     /// A stream to a service on a device, like `exec:screencap`.
     pub(crate) async fn service(&self, serial: &str, name: &str) -> Result<TcpStream> {
-        let mut stream = self.open().await?;
-        ask(&mut stream, &format!("host:transport:{serial}")).await?;
-        ask(&mut stream, name).await?;
-        Ok(stream)
+        within(ANSWER, async {
+            let mut stream = self.open().await?;
+            ask(&mut stream, &format!("host:transport:{serial}")).await?;
+            ask(&mut stream, name).await?;
+            Ok(stream)
+        })
+        .await
     }
 
     /// Everything a command on a device prints.
     pub(crate) async fn run(&self, serial: &str, command: &str) -> Result<Vec<u8>> {
         let mut stream = self.service(serial, &format!("exec:{command}")).await?;
         let mut out = Vec::new();
-        stream.read_to_end(&mut out).await?;
+        within(COMMAND, async { Ok(stream.read_to_end(&mut out).await?) }).await?;
         Ok(out)
     }
 
@@ -179,6 +189,12 @@ impl Server {
         stream.take(len.into()).read_to_end(&mut why).await?;
         Err(Error::Refused(String::from_utf8_lossy(&why).into()))
     }
+}
+
+/// A frozen emulator or a phone that's gone never answers.
+async fn within<T>(time: Duration, work: impl Future<Output = Result<T>>) -> Result<T> {
+    let late = |_| Error::Odd("the device doesn't answer".into());
+    tokio::time::timeout(time, work).await.map_err(late)?
 }
 
 async fn ask(stream: &mut TcpStream, what: &str) -> Result<()> {

@@ -15,9 +15,15 @@ use tokio::sync::mpsc as channel;
 
 use crate::attack::on_screen;
 use crate::bar::{Bar, Slot};
+use crate::battle::BATTLE;
 use crate::farm::Farm;
 use crate::track::Track;
 use crate::view::View;
+
+/// Longer than a script may think. Then it hangs somewhere it can't be stopped.
+const SILENT: Duration = Duration::from_secs(10);
+/// How old what a script gets to see may be.
+const FRESH: Duration = Duration::from_secs(1);
 
 /// The script's end of the connection.
 struct Asking {
@@ -46,17 +52,21 @@ struct Fight<'a> {
     standing: Vec<Building>,
     groups: Vec<(f64, f64)>,
     over: bool,
+    /// When it was last watched.
+    looked: Instant,
+    /// Whether the script placed anything.
+    placed: bool,
 }
 
 impl Farm {
     /// Lets a script play until it's done or the battle is over. The bar is as
-    /// the script left it.
+    /// the script left it. `false` if it did nothing at all.
     pub(crate) async fn scripted(
         &mut self,
         script: &str,
         base: &Base,
         bar: Bar,
-    ) -> Result<Bar, Error> {
+    ) -> Result<(Bar, bool), Error> {
         let calm = self.frames(5).await?;
         let mut fight = Fight {
             since: Instant::now(),
@@ -68,6 +78,8 @@ impl Farm {
             standing: base.buildings.clone(),
             groups: Vec::new(),
             over: false,
+            looked: Instant::now(),
+            placed: false,
         };
         let (requests, mut asked) = channel::unbounded_channel();
         let (answer, answers) = mpsc::channel();
@@ -77,15 +89,22 @@ impl Farm {
             let result = coc_script::run(&script, Asking { requests, answers });
             let _ = done.send(result);
         });
-        // The script's end hangs up.
-        while let Some(request) = asked.recv().await {
+        // The script's end hangs up when it's done.
+        loop {
+            let Ok(request) = tokio::time::timeout(SILENT, asked.recv()).await else {
+                // Its thread goes on, but nobody listens to it any more.
+                self.screen.log("The script doesn't answer any more");
+                return Ok((fight.bar, fight.placed || fight.over));
+            };
+            let Some(request) = request else { break };
+            fight.over |= fight.since.elapsed() > BATTLE;
             let given = self.give(&mut fight, request).await?;
             let _ = answer.send(given);
         }
         if let Ok(Err(problem)) = (&mut result).await {
             self.screen.log(format!("The script stopped. {problem}"));
         }
-        Ok(fight.bar)
+        Ok((fight.bar, fight.placed || fight.over))
     }
 
     async fn give(&mut self, fight: &mut Fight<'_>, request: Request) -> Result<Answer, Error> {
@@ -93,6 +112,23 @@ impl Farm {
             return Ok(Answer::Over);
         }
         let done = Answer::Is(Value::Null);
+        match request {
+            // Without this a script that only asks would never see anything new.
+            Request::Buildings | Request::Groups | Request::Damage
+                if fight.looked.elapsed() > FRESH =>
+            {
+                self.watch(fight).await?;
+            }
+            // Nothing is tapped after the battle.
+            Request::Deploy { .. } | Request::Cast { .. } | Request::Ability { .. } => {
+                let view = self.screen.look().await?.view;
+                fight.over = is_over(view);
+            }
+            _ => {}
+        }
+        if fight.over {
+            return Ok(Answer::Over);
+        }
         Ok(match request {
             Request::Army => Answer::Is(fight.army()),
             Request::Buildings => Answer::Is(fight.standing.iter().map(building).collect()),
@@ -107,6 +143,9 @@ impl Farm {
             Request::Time => Answer::Is(json!(fight.since.elapsed().as_secs_f64())),
             Request::Damage => Answer::Is(json!(fight.damage)),
             Request::Deploy { unit, at } => {
+                if let Some(why) = fight.out_of_reach(&at) {
+                    return Ok(Answer::Wrong(why));
+                }
                 let slot = match fight.slot(&unit, at.len() as u32, |kind| kind != Kind::Spell) {
                     Ok(slot) => slot,
                     Err(why) => return Ok(Answer::Wrong(why)),
@@ -119,6 +158,9 @@ impl Farm {
                 done
             }
             Request::Cast { spell, at } => {
+                if let Some(why) = fight.out_of_reach(&[at]) {
+                    return Ok(Answer::Wrong(why));
+                }
                 match fight.slot(&spell, 1, |kind| kind == Kind::Spell) {
                     Ok(slot) => self.put(fight, slot, &[at], "spell").await?,
                     Err(why) => return Ok(Answer::Wrong(why)),
@@ -135,7 +177,7 @@ impl Farm {
                 done
             }
             Request::Wait { seconds } => {
-                let end = Instant::now() + Duration::from_secs_f64(seconds.min(200.0));
+                let end = Instant::now() + Duration::from_secs_f64(seconds.clamp(0.0, 200.0));
                 loop {
                     self.watch(fight).await?;
                     if fight.over {
@@ -171,6 +213,7 @@ impl Farm {
     ) -> Result<(), Error> {
         let unit = fight.bar.slots[slot].clone();
         if fight.bar.pick(&mut self.screen, &unit).await? {
+            fight.placed = true;
             let at: Vec<(f64, f64)> = at.iter().map(|at| (at.x, at.y)).collect();
             self.screen.taps(&on_screen(fight.base, &at)).await?;
             self.note(what, &unit, &at);
@@ -188,7 +231,8 @@ impl Farm {
     /// Looks what changed: the damage, where units are, and whether it's over.
     async fn watch(&mut self, fight: &mut Fight<'_>) -> Result<(), Error> {
         let look = self.screen.look().await?;
-        fight.over = matches!(look.view, View::Result | View::Home);
+        fight.looked = Instant::now();
+        fight.over = is_over(look.view);
         if fight.over {
             return Ok(());
         }
@@ -205,6 +249,12 @@ impl Farm {
 }
 
 impl Fight<'_> {
+    /// Why not all places can be tapped, if so.
+    fn out_of_reach(&self, at: &[Place]) -> Option<String> {
+        let far = at.iter().find(|at| !self.base.in_reach(at.x, at.y))?;
+        Some(format!("{}, {} isn't in reach", far.x, far.y))
+    }
+
     fn army(&self) -> Value {
         let units = self.bar.slots.iter().zip(&self.left);
         let known = units.filter_map(|(slot, left)| {
@@ -235,6 +285,11 @@ impl Fight<'_> {
             _ => Ok(at),
         }
     }
+}
+
+/// Explosions can hide what's on the screen, so an unknown view isn't the end.
+fn is_over(view: View) -> bool {
+    !matches!(view, View::Scout | View::Battle | View::Unknown)
 }
 
 fn place(x: f64, y: f64) -> Value {

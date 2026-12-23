@@ -22,6 +22,7 @@ use std::sync::Arc;
 use axum::{Router, middleware};
 use coc_bot::known::{self, Choices, Folders};
 use coc_device::Server as Adb;
+use tokio::sync::broadcast;
 
 use crate::alerts::Alerts;
 use crate::auth::Auth;
@@ -52,7 +53,8 @@ pub struct Config {
 
 /// Has to be called inside of the runtime, because alerts follow the bots.
 pub fn router(config: Config) -> Result<Router, Error> {
-    let store = Arc::new(Store::open(config.own.clone())?);
+    let events = broadcast::Sender::new(256);
+    let store = Arc::new(Store::open(config.own.clone(), events.clone())?);
     let history = Arc::new(History::open(&config.own.join("attacks.jsonl"))?);
     let alerts = Arc::new(Alerts::open(config.own.join("alerts.json"))?);
     let assets = config.folders.assets.clone();
@@ -65,6 +67,7 @@ pub fn router(config: Config) -> Result<Router, Error> {
             config.folders,
             store.clone(),
             history.clone(),
+            events,
         )),
         alerts,
         store,

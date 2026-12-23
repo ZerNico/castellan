@@ -24,9 +24,10 @@ const IDLE: Duration = Duration::from_secs(5 * 60);
 
 pub struct Player {
     farm: Farm,
-    /// When which village was in the Builder Base last.
-    visited: HashMap<String, Instant>,
 }
+
+/// When each village was in the Builder Base last.
+pub type Visits = HashMap<String, Instant>;
 
 impl Player {
     pub async fn open(
@@ -64,7 +65,6 @@ impl Player {
                 recording: None,
                 scripts: HashMap::new(),
             },
-            visited: HashMap::new(),
         })
     }
 
@@ -121,15 +121,20 @@ impl Player {
     }
 
     /// Visits the Builder Base if it's time. `village` tells accounts apart.
-    pub async fn builder(&mut self, config: &Config, village: &str) -> Result<(), Error> {
+    pub async fn builder(
+        &mut self,
+        config: &Config,
+        village: &str,
+        visits: &mut Visits,
+    ) -> Result<(), Error> {
         let settings = &config.builder;
         let every = Duration::from_secs(u64::from(settings.every) * 60 * 60);
-        let last = self.visited.get(village);
+        let last = visits.get(village);
         if !settings.on || last.is_some_and(|last| last.elapsed() < every) {
             return Ok(());
         }
         // Also if something goes wrong, so it doesn't start over right away.
-        self.visited.insert(village.into(), Instant::now());
+        visits.insert(village.into(), Instant::now());
         Ok(self.farm.screen.visit_builder_base(settings).await?)
     }
 

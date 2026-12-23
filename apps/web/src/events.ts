@@ -2,7 +2,13 @@
 
 import type { QueryClient } from "@tanstack/react-query";
 import type { Event } from "./generated";
-import { attacksOptions, devicesOptions, logOptions } from "./generated/@tanstack/react-query.gen";
+import {
+  attacksOptions,
+  devicesOptions,
+  logOptions,
+  settingsOptions,
+} from "./generated/@tanstack/react-query.gen";
+import { SAVING } from "./settings";
 
 /** The server keeps this many, too. */
 const LINES = 300;
@@ -62,6 +68,12 @@ function apply(queries: QueryClient, event: Event) {
         attacksOptions().queryKey,
         (attacks) => attacks && [event.attack, ...attacks].slice(0, ATTACKS),
       );
+      break;
+    case "settings":
+      // Our own changes come back with their answer, and later ones are already shown.
+      if (!queries.isMutating({ mutationKey: SAVING })) {
+        void queries.invalidateQueries({ queryKey: settingsOptions().queryKey });
+      }
       break;
     case "reload":
       void queries.invalidateQueries();

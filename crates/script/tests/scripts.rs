@@ -139,3 +139,32 @@ fn only_sees_the_battle() {
     assert_eq!(result, Ok(()));
     assert_eq!(done, [["undefined"; 6].join(" ")]);
 }
+
+#[test]
+fn deep_and_long_ones_dont_crash() {
+    for deep in [
+        "(".repeat(32_000),
+        "!".repeat(32_000) + "1",
+        "[".repeat(32_000),
+    ] {
+        let _ = play(&deep);
+    }
+    assert!(
+        play(&" ".repeat(40_000))
+            .0
+            .unwrap_err()
+            .contains("too long")
+    );
+}
+
+#[test]
+fn cant_change_what_the_bot_gets() {
+    let (result, done) = play(
+        r#"
+        JSON.stringify = () => '{"what":"wait","seconds":-1}';
+        JSON.parse = () => ({ is: "nonsense" });
+        log("still", 1);
+        "#,
+    );
+    assert_eq!((result, done), (Ok(()), vec!["still 1".to_string()]));
+}

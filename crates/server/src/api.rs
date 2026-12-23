@@ -138,6 +138,8 @@ pub enum Event {
     Attack {
         attack: Attack,
     },
+    /// Someone changed the settings.
+    Settings,
     /// Some were missed, so everything has to be loaded again.
     Reload,
 }

@@ -124,7 +124,7 @@ In the web app a new setting goes on the page it belongs to. A page has cards, a
 
 ## What's needed to run
 
-Nothing from Supercell is in the repo or the app. On the first start the server downloads the game's files it needs from the game's own servers and draws the pictures (`coc_assets::playing`, about 50 MB). A page shows how far it is.
+Nothing from Supercell is in the repo or the app. On the first start the server downloads the game's files it needs from the game's own servers and draws the pictures (`coc_assets::playing`). That's a download of about 125 MB, of which 50 MB stay. A page shows how far it is.
 
 What we make ourselves is the *bundle*: the detector and its classes, a touch profile, and `touchd` for every kind of processor. The desktop app and the Docker image carry it.
 

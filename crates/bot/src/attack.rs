@@ -39,13 +39,19 @@ impl Farm {
         if let Some(script) = script.and_then(|id| self.scripts.get(id)).cloned() {
             self.screen.log("Attacking with a script");
             self.recording = Recording::start(&self.screen.device, base).await;
-            let bar = self.scripted(&script, base, bar).await?;
-            let support = Support::none(bar, rule.goal);
-            let done = self
-                .see_through(start, &rule.end, offered, base, support)
-                .await;
-            self.recording = None;
-            return done.map(Some);
+            let (left, played) = self.scripted(&script, base, bar).await?;
+            if played {
+                let support = Support::none(left, rule.goal);
+                let done = self
+                    .see_through(start, &rule.end, offered, base, support)
+                    .await;
+                self.recording = None;
+                return done.map(Some);
+            }
+            // Better than giving up a battle.
+            self.screen
+                .log("It placed nothing, so the bot attacks itself");
+            bar = left;
         }
         let (spells, units): (Vec<Slot>, Vec<Slot>) = bar
             .slots

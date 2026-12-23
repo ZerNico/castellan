@@ -112,15 +112,18 @@ impl Base {
             .filter(|&(i, j)| outside[(i * nb + j) as usize])
             .filter(|&(i, j)| (i - 1..=i + 1).any(|i| (j - 1..=j + 1).any(|j| blocked(i, j))))
             .map(|(i, j)| (origin.0 + i, origin.1 + j))
-            .filter(|&(a, b)| self.zone.at(a, b) == Ground::Free && self.in_reach(a, b))
+            .filter(|&(a, b)| {
+                self.zone.at(a, b) == Ground::Free
+                    && self.in_reach(f64::from(a) + 0.5, f64::from(b) + 0.5)
+            })
             .collect()
     }
 
-    /// Whether a finger can tap a tile without hitting the HUD.
-    fn in_reach(&self, a: i32, b: i32) -> bool {
+    /// Whether a finger can tap a place on the map without hitting the HUD.
+    pub fn in_reach(&self, a: f64, b: f64) -> bool {
         let (w, h) = self.screen;
         let m = (0.02 * h as f64) as i64;
-        let (x, y) = self.grid.screen(f64::from(a) + 0.5, f64::from(b) + 0.5);
+        let (x, y) = self.grid.screen(a, b);
         let (x, y) = (x as i64, y as i64);
         if x <= m || y <= m || x >= w as i64 - m || y >= h as i64 - m {
             return false;

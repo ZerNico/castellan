@@ -1,9 +1,11 @@
 // Makes what `battle.d.ts` promises from the few things the bot can do.
 {
+  // Their own, because a script could replace them.
+  const { parse, stringify } = JSON;
   const ask = globalThis.ASK;
   delete globalThis.ASK;
   const call = (what, details = {}) => {
-    const { is, wrong } = JSON.parse(ask(JSON.stringify({ what, ...details })));
+    const { is, wrong } = parse(ask(stringify({ what, ...details })));
     if (wrong !== undefined) throw new Error(wrong);
     return is;
   };
@@ -16,7 +18,7 @@
   globalThis.distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   globalThis.log = (...what) =>
     void call("log", {
-      text: what.map((one) => (typeof one === "string" ? one : JSON.stringify(one))).join(" "),
+      text: what.map((one) => (typeof one === "string" ? one : stringify(one))).join(" "),
     });
 
   const edge = call("edge");

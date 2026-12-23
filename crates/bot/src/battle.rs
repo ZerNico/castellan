@@ -21,7 +21,7 @@ use crate::track::Track;
 use crate::view::View;
 
 /// A battle takes three minutes at most, and half a minute to start.
-const BATTLE: Duration = Duration::from_secs(215);
+pub(crate) const BATTLE: Duration = Duration::from_secs(215);
 /// When the first spell is cast after the last unit was placed, and the time
 /// between two.
 pub(crate) const FIRST_SPELL: Duration = Duration::from_secs(4);

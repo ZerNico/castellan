@@ -23,8 +23,26 @@ impl JavaScript {
     }
 }
 
+/// The longest script, in bytes. Reading one goes as deep as it's nested, so this
+/// also limits how much memory that takes.
+const LONGEST: usize = 32 * 1024;
+const STACK: usize = 512 * 1024 * 1024;
+
 /// Removes the types. Only finds mistakes in the writing, not in the types.
 pub fn to_javascript(script: &str) -> Result<JavaScript, String> {
+    if script.len() > LONGEST {
+        return Err("The script is too long, 32 KB is the most".into());
+    }
+    // A thread of its own for a stack that's deep enough for any.
+    std::thread::scope(|scope| {
+        let thread = std::thread::Builder::new().stack_size(STACK);
+        let work = thread.spawn_scoped(scope, || strip(script));
+        let done = work.map_err(|e| e.to_string())?.join();
+        done.map_err(|_| "The script can't be read".to_string())?
+    })
+}
+
+fn strip(script: &str) -> Result<JavaScript, String> {
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, script, SourceType::ts()).parse();
     if let Some(error) = parsed.diagnostics.first() {

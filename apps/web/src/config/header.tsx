@@ -2,13 +2,6 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-} from "@ui-sdk/react/alert-dialog";
 import { Dialog, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { EllipsisIcon } from "lucide-react";
@@ -16,12 +9,10 @@ import { useState } from "react";
 import type { Named, NewConfig } from "../generated";
 import { addConfigMutation, settingsOptions } from "../generated/@tanstack/react-query.gen";
 import { message } from "../settings";
-import { Button, buttonClass } from "../ui/button";
+import { Button } from "../ui/button";
+import { ConfirmDelete, windowClass } from "../ui/confirm";
 import { Choice, field, option, popup } from "../ui/controls";
 import { exportConfig, importConfig } from "./share";
-
-const box =
-  "fixed inset-0 m-auto h-fit w-80 max-w-[calc(100%-2rem)] rounded-xl bg-card p-4 text-fg shadow-xl backdrop:bg-black/40";
 
 export function Header({
   named,
@@ -101,7 +92,7 @@ export function Header({
         </p>
       )}
       <Dialog open={asking === "name"} onOpenChange={(next) => !next && setAsking(null)}>
-        <DialogContent className={box}>
+        <DialogContent className={windowClass}>
           <DialogTitle className="font-semibold">Name of the config</DialogTitle>
           <form
             onSubmit={(event) => {
@@ -126,23 +117,12 @@ export function Header({
           </form>
         </DialogContent>
       </Dialog>
-      <AlertDialog open={asking === "delete"} onOpenChange={(next) => !next && setAsking(null)}>
-        <AlertDialogContent className={box}>
-          <AlertDialogTitle className="font-semibold">Delete {named.name}?</AlertDialogTitle>
-          <AlertDialogDescription className="mt-1 text-muted">
-            This can&apos;t be undone.
-          </AlertDialogDescription>
-          <div className="mt-4 flex justify-end gap-2">
-            <AlertDialogClose className={buttonClass("plain")}>Cancel</AlertDialogClose>
-            <AlertDialogClose
-              className={buttonClass("danger")}
-              onClick={() => void onRemove().catch(() => {})}
-            >
-              Delete
-            </AlertDialogClose>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDelete
+        name={named.name}
+        open={asking === "delete"}
+        onClose={() => setAsking(null)}
+        onDelete={() => void onRemove().catch(() => {})}
+      />
     </div>
   );
 }

@@ -7,7 +7,12 @@
 
 use std::path::PathBuf;
 
-use coc_bot::{config::Config, known::Folders, player::Player, report::Event};
+use coc_bot::{
+    config::Config,
+    known::Folders,
+    player::{Player, Visits},
+    report::Event,
+};
 use coc_device::Server;
 
 #[tokio::main]
@@ -26,11 +31,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         other => println!("{other:?}"),
     });
     let mut player = Player::open(Server::new(None), serial, &folders, report).await?;
+    let mut visits = Visits::new();
     for _ in 0..attacks {
         player.chores(&config).await?;
-        player.builder(&config, "").await?;
+        player.builder(&config, "", &mut visits).await?;
         player.attack(&config).await?;
     }
     player.chores(&config).await?;
-    player.builder(&config, "").await
+    player.builder(&config, "", &mut visits).await
 }

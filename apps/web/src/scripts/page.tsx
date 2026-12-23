@@ -2,8 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useState } from "react";
-import type { Script } from "../generated";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import type { Script, Settings } from "../generated";
 import {
   addScriptMutation,
   checkScriptMutation,
@@ -12,9 +12,10 @@ import {
   scriptTypesOptions,
   settingsOptions,
 } from "../generated/@tanstack/react-query.gen";
-import { message } from "../settings";
+import { message, SAVING } from "../settings";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
+import { ConfirmDelete } from "../ui/confirm";
 import { TextField } from "../ui/controls";
 
 // Large, and only needed here.
@@ -73,29 +74,47 @@ function Open({ script }: { script: Script }) {
   const { id, name } = script;
   const queries = useQueryClient();
   const navigate = useNavigate();
-  const onSuccess = (settings: Parameters<typeof queries.setQueryData>[1]) =>
-    queries.setQueryData(settingsOptions().queryKey, settings as never);
-  const save = useMutation({ ...saveScriptMutation(), onSuccess });
-  const remove = useMutation({ ...removeScriptMutation(), onSuccess });
+  const onSuccess = (settings: Settings) =>
+    queries.setQueryData(settingsOptions().queryKey, settings);
+  const save = useMutation({ ...saveScriptMutation(), mutationKey: SAVING, onSuccess });
+  const remove = useMutation({ ...removeScriptMutation(), mutationKey: SAVING, onSuccess });
   const check = useMutation(checkScriptMutation());
   const { data: types } = useQuery(scriptTypesOptions());
-  const [text, setText] = useState(script.text);
-  const { mutate: store } = save;
-  const { mutate: look } = check;
+  const [asking, setAsking] = useState(false);
+  // Only what was typed here and isn't saved yet. Otherwise it's the server's.
+  const [typed, setTyped] = useState<string | null>(null);
+  const text = typed ?? script.text;
 
+  const { mutate: look } = check;
+  const { mutateAsync } = save;
+  const store = useCallback(
+    async (next: string) => {
+      await mutateAsync({ path: { id }, body: { name, text: next } }).catch(() => {});
+      setTyped((now) => (now === next ? null : now));
+    },
+    [mutateAsync, id, name],
+  );
   useEffect(() => {
-    look({ body: { text: script.text } });
-    // Only once, afterwards it's checked with every change.
-    // oxlint-disable-next-line react/exhaustive-deps
-  }, [look]);
-  useEffect(() => {
-    if (text === script.text) return;
-    const timer = setTimeout(() => {
-      store({ path: { id }, body: { name, text } });
-      look({ body: { text } });
-    }, REST);
+    const timer = setTimeout(() => look({ body: { text } }), REST);
     return () => clearTimeout(timer);
-  }, [text, script.text, id, name, store, look]);
+  }, [text, look]);
+  useEffect(() => {
+    if (typed === null) return;
+    const timer = setTimeout(() => void store(typed), REST);
+    return () => clearTimeout(timer);
+  }, [typed, store]);
+  // Also what was typed right before leaving.
+  const last = useRef({ typed, store });
+  useEffect(() => {
+    last.current = { typed, store };
+  }, [typed, store]);
+  useEffect(
+    () => () => {
+      const { typed: rest, store: now } = last.current;
+      if (rest !== null) void now(rest);
+    },
+    [],
+  );
 
   const problem = save.error ?? remove.error;
   const mistake = check.data?.mistake;
@@ -106,19 +125,24 @@ function Open({ script }: { script: Script }) {
           <TextField
             label="Name"
             value={name}
-            onChange={(next) => store({ path: { id }, body: { name: next, text } })}
+            onChange={(next) => save.mutate({ path: { id }, body: { name: next, text } })}
           />
         </div>
-        <Button
-          onClick={async () => {
-            await remove.mutateAsync({ path: { id } }).catch(() => {});
-            await navigate({ to: "/scripts" });
+        <Button onClick={() => setAsking(true)}>Delete</Button>
+        <ConfirmDelete
+          name={name}
+          open={asking}
+          onClose={() => setAsking(false)}
+          onDelete={() => {
+            // If it's still used, it stays and says so.
+            remove
+              .mutateAsync({ path: { id } })
+              .then(() => navigate({ to: "/scripts" }))
+              .catch(() => {});
           }}
-        >
-          Delete
-        </Button>
+        />
         <span role="status" className={mistake ? "text-danger" : "text-muted"}>
-          {mistake ?? (text === script.text ? "Saved" : "")}
+          {mistake ?? (typed === null ? "Saved" : "")}
         </span>
       </div>
       {problem && (
@@ -127,7 +151,7 @@ function Open({ script }: { script: Script }) {
         </p>
       )}
       <Suspense>
-        <Editor label="Script" text={script.text} onChange={setText} />
+        <Editor label="Script" text={text} onChange={setTyped} />
         {types && (
           <Card title="What a script can use">
             <div className="max-h-96 overflow-y-auto">

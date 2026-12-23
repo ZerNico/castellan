@@ -22,7 +22,7 @@ const colors = HighlightStyle.define([
   { tag: [tags.typeName, tags.definition(tags.typeName)], color: "var(--color-accent-deep)" },
 ]);
 
-/** `text` is what it starts with, afterwards it belongs to the editor. */
+/** Shows `text`, also when it changes, and tells what's typed. */
 export function Editor({
   label,
   text,
@@ -33,7 +33,8 @@ export function Editor({
   onChange?: (text: string) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const start = useRef(text);
+  const editor = useRef<EditorView | null>(null);
+  const shown = useRef(text);
   const changed = useRef(onChange);
   useEffect(() => {
     changed.current = onChange;
@@ -41,7 +42,7 @@ export function Editor({
   useEffect(() => {
     if (!box.current) return;
     const view = new EditorView({
-      doc: start.current,
+      doc: shown.current,
       parent: box.current,
       extensions: [
         basicSetup,
@@ -52,11 +53,25 @@ export function Editor({
         EditorView.contentAttributes.of({ "aria-label": label }),
         EditorView.editable.of(Boolean(changed.current)),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) changed.current?.(update.state.doc.toString());
+          const typed = update.state.doc.toString();
+          if (update.docChanged && typed !== shown.current) {
+            shown.current = typed;
+            changed.current?.(typed);
+          }
         }),
       ],
     });
-    return () => view.destroy();
+    editor.current = view;
+    return () => {
+      editor.current = null;
+      view.destroy();
+    };
   }, [label]);
+  useEffect(() => {
+    if (text === shown.current) return;
+    shown.current = text;
+    const view = editor.current;
+    view?.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+  }, [text]);
   return <div ref={box} className="overflow-hidden rounded-lg border border-line bg-field" />;
 }

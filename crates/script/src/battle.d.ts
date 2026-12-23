@@ -28,7 +28,7 @@ interface Group extends Place {}
 interface Battle {
   /** What's left to place, as on the bar. */
   readonly army: Unit[];
-  /** The buildings that still stand. */
+  /** The buildings that still stand. This, `groups` and `damage` are a second old at most. */
   readonly buildings: Building[];
   /** Where your units are, the largest group first. */
   readonly groups: Group[];

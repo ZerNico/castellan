@@ -197,6 +197,8 @@ export type Event = {
     attack: Attack;
     type: 'attack';
 } | {
+    type: 'settings';
+} | {
     type: 'reload';
 };
 
@@ -409,8 +411,8 @@ export type Settings = {
  */
 export type Setup = {
     /**
-     * Those signed in on the device. If none is on, the bot plays the village
-     * that's open.
+     * Those signed in on the device. Without any the bot plays the village that's
+     * open. If there are some and none is on, it refuses to play.
      */
     accounts: Array<Account>;
     /**
