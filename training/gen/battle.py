@@ -14,6 +14,7 @@ import functools
 import json
 import math
 import random
+from dataclasses import dataclass
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -38,7 +39,7 @@ COMMON = ["Barbarian", "Archer", "Giant", "Goblin", "Wall Breaker", "Balloon", "
 LANDING = [((255, 60, 220), 0.55), ((35, 45, 90), 0.65), ((255, 255, 255), 0.4)]
 # Compared to the sprites, real units are a little darker (see fit.py).
 LIGHT = (0.9, 1.02)
-SPELLS = {"rage": (150, 40, 200), "heal": (255, 225, 90), "haste": (255, 90, 170), "poison": (240, 110, 30), "jump": (90, 230, 90),
+SPELLS = {"rage": (150, 40, 200), "heal": (255, 225, 90), "haste": (255, 90, 170), "healing": (255, 225, 90), "invisibility": (200, 200, 220), "earthquake": (120, 85, 50), "poison": (240, 110, 30), "jump": (90, 230, 90),
           "freeze": (130, 215, 255), "invisible": (200, 200, 220), "earth": (120, 85, 50), "recall": (90, 120, 255), "overgrowth": (60, 160, 50)}
 
 
@@ -87,11 +88,11 @@ class Scene:
         dx, dy = -math.cos(a), -math.sin(a)
         return min(max(x, -2.5), MAP + 2.5), min(max(y, -2.5), MAP + 2.5), math.atan2((dx + dy) * 0.75, dx - dy)
 
-    def add(self, name: str, look: dict, x: float, y: float, angle: float, mine: bool, hurt: float, tint) -> None:
+    def add(self, name: str, look: dict, x: float, y: float, angle: float, mine: bool, hurt: float, tint, action: str = "", health: float | None = None, landing: bool | None = None) -> None:
         rng, unit = self.rng, units.units()[name]
-        if len(self.figures) >= MOST or (not unit.flying and (int(x), int(y)) in self.solid):
+        if len(self.figures) >= MOST or (health is None and not unit.flying and (int(x), int(y)) in self.solid):
             return
-        action = rng.choices(["walk", "attack", "idle", "any"], [0.45, 0.4, 0.1, 0.05])[0]
+        action = action or rng.choices(["walk", "attack", "idle", "any"], [0.45, 0.4, 0.1, 0.05])[0]
         clip = rng.choice(look.get(action) or rng.choice(list(look.values())))
         sprite, mirrored = side(clip, angle + rng.gauss(0, 0.5), rng)
         k = rng.randrange(frame_count(sprite))
@@ -99,7 +100,8 @@ class Scene:
         if not solid:
             return
         im, ox, oy = units.picture(sprite, k, clip, mirrored)
-        landing = rng.random() < 0.05
+        if landing is None:
+            landing = rng.random() < 0.05
         if landing:
             im = tinted(im, *rng.choice(LANDING))
         elif tint:
@@ -110,7 +112,8 @@ class Scene:
             im.putalpha(im.getchannel("A").point(lambda v: round(v * 0.5)))
         middle = (-bx if mirrored else bx) * clip.scale, (by - clip.raised) * clip.scale
         top = (highest(sprite, k) - clip.raised) * clip.scale
-        health = 1.0 if rng.random() > hurt else rng.uniform(0.02, 0.98)
+        if health is None:
+            health = 1.0 if rng.random() > hurt else rng.uniform(0.02, 0.98)
         self.figures.append(render.Figure("unit", 1, x, y, 0, sprite, "", im, (ox, oy), unit.flying))
         self.facts.append({"unit": name, "mine": mine, "health": health, "middle": middle, "top": top, "landing": landing})
 
@@ -163,11 +166,11 @@ def armies(rng: random.Random) -> list[tuple[str, int]]:
     return out
 
 
-def spell(world: Image.Image, x: float, y: float, rng) -> None:
+def spell(world: Image.Image, x: float, y: float, rng, color=None, radius: float | None = None) -> None:
     """A spell's light on the ground: a pale veil with bright rings at its edge,
     or a glow like of a Freeze Spell."""
-    color = np.array(rng.choice(list(SPELLS.values())), float)
-    r = rng.uniform(2.5, 5.5) * TILE
+    color = np.array(color or rng.choice(list(SPELLS.values())), float)
+    r = (radius or rng.uniform(2.5, 5.5)) * TILE
     w, h = int(2 * r), int(2 * r * 0.75)
     ys, xs = np.mgrid[:h, :w]
     d = np.hypot((xs - w / 2) / (w / 2), (ys - h / 2) / (h / 2))
@@ -201,10 +204,15 @@ def fire(world: Image.Image, x: float, y: float, rng) -> None:
     render.blit(world, layer.filter(ImageFilter.GaussianBlur(r * 0.2)), int(x - size / 2), int(y - size / 2))
 
 
-def shot(world: Image.Image, x: float, y: float, rng) -> None:
+def thumb(world: Image.Image) -> np.ndarray:
+    """Every few pixels of a picture, to see later what changed."""
+    return np.asarray(world)[::STEP, ::STEP, :3].astype(np.int16)
+
+
+def shot(world: Image.Image, x: float, y: float, rng, angle: float | None = None) -> None:
     """An arrow, a ball or a ray."""
     d = ImageDraw.Draw(world, "RGBA")
-    a, length = rng.uniform(0, 2 * math.pi), rng.choice([10, 25, 60, 250])
+    a, length = (rng.uniform(0, 2 * math.pi), rng.choice([10, 25, 60, 250])) if angle is None else (angle, rng.choice([8, 12, 20]))
     color = rng.choice([(255, 240, 150), (255, 150, 60), (190, 230, 255), (230, 120, 255), (90, 80, 70), (120, 200, 255)])
     d.line((x, y, x + length * math.cos(a), y + length * 0.75 * math.sin(a)), fill=(*color, rng.randint(130, 255)), width=rng.randint(2, 7))
 
@@ -240,25 +248,37 @@ def bar(world: Image.Image, x: float, y: float, fact: dict, rng) -> None:
     render.blit(world, im, round(x - ox), round(y - 10 - oy))
 
 
-def sample(i: int, seed: int) -> tuple[Image.Image, dict]:
-    rng = random.Random(seed * 100003 + i)
-    scs = render.sceneries()
-    # Neighbors share a scenery, because opening one takes longest.
-    same = random.Random(seed * 7919 + i // CHUNK)
-    sc, season = scs[0] if same.random() < 0.45 else same.choice(scs), same.randrange(3)
-    th = rng.randint(2, 18)
-    whole = layout.generate(th, rng)
-    village, ruins = attack.destroy(whole, rng)
-    around = ruins + attack.add_banners(village + ruins, th, rng)
-    around += attack.add_obstacles(village + around, rng, rng.randrange(5, 60))
-    # Fields of tombstones look a lot like small troops.
-    for _ in range(rng.choice([0, 1, 1, 2, 3])):
-        around += attack.add_tombstones(village + around, rng, rng.randrange(8, 70))
-    if rng.random() < 0.6:
-        around += attack.add_decorations(village + around, rng, rng.randrange(2, 60))
-    if rng.random() < 0.2:
-        around += attack.add_traps(village + around, rng, rng.randrange(3, 20))
+def building_bars(img: Image.Image, labels, hurt: dict, top, origin, scale: float) -> None:
+    """Bars over damaged buildings, as healthy as the simulator says."""
+    corners = {tuple(round(v) for v in render.to_canvas(*k, top)): v for k, v in hurt.items()}
+    n = frame_count("bar:health_bar_enemy")
+    for lb in labels:
+        health = corners.get(tuple(round(v) for v in lb.footprint[0]))
+        if health is None:
+            continue
+        im = frame("bar:health_bar_enemy", round(health * (n - 1)))
+        im = im.resize((max(2, round(im.width * scale)), max(2, round(im.height * scale))), Image.LANCZOS)
+        img.paste(im, (int(((lb.box[0] + lb.box[2]) / 2 - origin[0]) * scale - im.width / 2), int((lb.box[1] - origin[1]) * scale - im.height)), im)
 
+
+@dataclass
+class Moment:
+    """What a simulated battle looks like at some time, see `gen.fight`."""
+
+    standing: list[layout.Placed]
+    ruins: list[layout.Placed]
+    # How healthy damaged buildings are, by their corner.
+    hurt: dict[tuple[int, int], float]
+    # Class, x, y, direction on screen, mine, action, health and whether it just landed.
+    fighters: list[tuple[str, float, float, float, bool, str, float, bool]]
+    # Name, x, y and radius.
+    spells: list[tuple[str, float, float, float]]
+    # From and to.
+    shots: list[tuple[float, float, float, float]]
+
+
+def made_up(whole: list[layout.Placed], village: list[layout.Placed], rng) -> Scene:
+    """Random groups, for rare units and odd mixes."""
     scene = Scene(village, whole, rng)
     # Now and then nobody is there, so buildings and trees don't become units.
     for _ in range(0 if rng.random() < 0.04 else rng.choice([1, 1, 2, 2, 3, 4])):
@@ -273,6 +293,38 @@ def sample(i: int, seed: int) -> tuple[Image.Image, dict]:
         # Defending heroes, each at its own place.
         for hero in rng.sample(units.HEROES, rng.randint(1, 4)):
             scene.group([(hero, 1)], False)
+    return scene
+
+
+def played(moment: Moment, whole: list[layout.Placed], rng) -> Scene:
+    """The units of a simulated battle. A kind looks the same all over it."""
+    scene = Scene(moment.standing, whole, rng)
+    looks: dict[tuple[str, bool], dict] = {}
+    for name, x, y, angle, mine, action, health, landing in moment.fighters:
+        look = looks.setdefault((name, mine), look_of(units.units()[name], rng))
+        scene.add(name, look, x, y, angle, mine, 0, None, action, health, landing)
+    return scene
+
+
+def sample(i: int, seed: int, th: int | None = None, whole: list[layout.Placed] | None = None, moment: Moment | None = None) -> tuple[Image.Image, dict]:
+    rng = random.Random(seed * 100003 + i)
+    scs = render.sceneries()
+    # Neighbors share a scenery, because opening one takes longest.
+    same = random.Random(seed * 7919 + i // CHUNK)
+    sc, season = scs[0] if same.random() < 0.45 else same.choice(scs), same.randrange(3)
+    th = th or rng.randint(2, 18)
+    whole = whole or layout.generate(th, rng)
+    village, ruins = (moment.standing, moment.ruins) if moment else attack.destroy(whole, rng)
+    around = ruins + attack.add_banners(village + ruins, th, rng)
+    around += attack.add_obstacles(village + around, rng, rng.randrange(5, 60))
+    # Fields of tombstones look a lot like small troops.
+    for _ in range(rng.choice([0, 1, 1, 2, 3])):
+        around += attack.add_tombstones(village + around, rng, rng.randrange(8, 70))
+    if rng.random() < 0.6:
+        around += attack.add_decorations(village + around, rng, rng.randrange(2, 60))
+    if rng.random() < 0.2:
+        around += attack.add_traps(village + around, rng, rng.randrange(3, 20))
+    scene = played(moment, whole, rng) if moment else made_up(whole, village, rng)
 
     w, h = rng.choice([(1280, 720), (1280, 720), (1280, 720), (1600, 720), (1520, 720)])
     # The game starts battles zoomed out as far as it goes, which depends on the screen.
@@ -300,6 +352,10 @@ def sample(i: int, seed: int) -> tuple[Image.Image, dict]:
     def ground(world):
         if landing:
             attack.draw_line(world, zone, sc.top, rng.uniform(1.6, 2.6) / scale)
+        if moment:
+            for name, x, y, radius in moment.spells:
+                spell(world, *render.to_canvas(x, y, sc.top), rng, SPELLS.get(name.split()[0].lower()), radius)
+            return
         for _ in range(rng.choice([0, 0, 0, 1, 1, 2, 4])):
             spell(world, *near(), rng)
 
@@ -316,12 +372,20 @@ def sample(i: int, seed: int) -> tuple[Image.Image, dict]:
             own[n] = int(a.sum())
 
     world, labels = render.draw(village + around + scene.figures, rng, sc, season, rng.uniform(0.85, 1.0), ground, winter=rng.random() < 0.3, drawn=drawn)
+    clear = thumb(world)
     for p in rng.sample(scene.standing, min(len(scene.standing), rng.choice([0, 0, 1, 2]))):
         target(world, p, sc.top, rng)
-    if rng.random() < 0.15:
+    for ax, ay, bx, by in moment.shots if moment else []:
+        # Where it is on its way.
+        k = rng.random()
+        a, b = render.to_canvas(ax, ay, sc.top), render.to_canvas(bx, by, sc.top)
+        shot(world, a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k - 25, rng, math.atan2(b[1] - a[1], b[0] - a[0]))
+        if k > 0.7 and rng.random() < 0.5:
+            fire(world, b[0], b[1] - 15, rng)
+    if not moment and rng.random() < 0.15:
         # Some of a spell's light lies over the units.
         spell(world, *near(), rng)
-    for _ in range(rng.choice([0, 1, 2, 4, 8, 14])):
+    for _ in range(rng.choice([0, 0, 1, 2] if moment else [0, 1, 2, 4, 8, 14])):
         (fire if rng.random() < 0.6 else shot)(world, *near(), rng)
     for f, fact in zip(scene.figures, scene.facts):
         x, y = render.to_canvas(f.x, f.y, sc.top)
@@ -331,9 +395,16 @@ def sample(i: int, seed: int) -> tuple[Image.Image, dict]:
             ImageDraw.Draw(world, "RGBA").ellipse((x - r, y - r * 0.75, x + r, y + r * 0.75), outline=(255, 255, 255, rng.randint(60, 220)), width=3)
         bar(world, x, y + fact["top"], fact, rng)
 
+    # What lies under explosions and bars can't be seen.
+    covered = np.abs(thumb(world) - clear).max(2) > 70
+    front[: covered.shape[0], : covered.shape[1]][covered] = 0
+
     img = render.view(world, (cx, cy), scale, w, h).convert("RGB")
     ox, oy = cx - w / 2 / scale, cy - h / 2 / scale
-    attack.health_bars(img, labels, (ox, oy), scale, h, rng)
+    if moment:
+        building_bars(img, labels, moment.hurt, sc.top, (ox, oy), scale)
+    else:
+        attack.health_bars(img, labels, (ox, oy), scale, h, rng)
     attack.clan_signs(img, labels, (ox, oy), scale, h, rng)
     img, hidden = hud.draw(img, "battle", hud.random_battle(th, rng), rng.choice([0, rng.uniform(0, 95)]) if w / h > 1.9 else 0)
     light = rng.uniform(*LIGHT)
@@ -355,6 +426,13 @@ def sample(i: int, seed: int) -> tuple[Image.Image, dict]:
     return img, {"scenery": sc.name, "th": th, "tile": round(TILE * scale * small, 2), "units": out}
 
 
+def prepare(out: Path) -> None:
+    """The folder of a dataset, with what each class is."""
+    for d in ("images", "labels"):
+        (out / d).mkdir(parents=True, exist_ok=True)
+    (out / "classes.json").write_text(json.dumps([{"name": n, "lift": units.lifts()[n], "size": units.sizes()[n], "flying": u.flying} for n, u in units.units().items()]))
+
+
 def work(args) -> int:
     i, seed, out = args
     img, meta = sample(i, seed)
@@ -372,9 +450,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
     out = Path(a.out).expanduser()
-    for d in ("images", "labels"):
-        (out / d).mkdir(parents=True, exist_ok=True)
-    (out / "classes.json").write_text(json.dumps([{"name": n, "lift": units.lifts()[n], "size": units.sizes()[n], "flying": u.flying} for n, u in units.units().items()]))
+    prepare(out)
     with Pool(a.jobs) as p:
         n = sum(p.imap_unordered(work, [(i, a.seed, out) for i in range(a.start, a.start + a.n)], chunksize=CHUNK))
     print(f"{a.n} pictures, {n} units, in {out}")

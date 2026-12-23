@@ -53,6 +53,7 @@ class Unit:
     looks: list[dict[str, list[Clip]]] = field(default_factory=list)
 
 
+@functools.cache
 def _levels(table: str) -> dict[str, list[dict[str, str]]]:
     """The rows of every thing in a table. Blank cells repeat the row above."""
     out: dict[str, list[dict[str, str]]] = {}
@@ -100,10 +101,24 @@ def _summoned(rows: list[dict[str, str]]) -> set[str]:
     return {r[k] for r in rows for k in ("SecondaryTroop", "SummonTroop", "EvolveToCharacter", "MergeToCharacter", "BunkerTroops") if r.get(k)}
 
 
-@functools.cache
 def units() -> dict[str, Unit]:
     """The units by name. Those with the same looks are one, like a Skeleton
     from a trap and one from a Witch."""
+    return _catalog()[0]
+
+
+def class_of(name: str) -> str | None:
+    """Which of the units something in the game's tables looks like."""
+    out, owner, table = _catalog()
+    if name in out:
+        return name
+    like = next((owner[r["Animation"]] for r in table.get(name, []) if r.get("Animation") in owner), None)
+    # Those of events share a class.
+    return like if like is None or like in out else OTHER
+
+
+@functools.cache
+def _catalog() -> tuple[dict[str, Unit], dict[str, str], dict[str, list[dict[str, str]]]]:
     table = {k: v for k, v in _levels("characters").items() if v[0].get("VillageType") != "1" and v[0].get("Deprecated") != "TRUE"}
     lasting = {k for k, v in table.items() if v[0].get("EnabledByCalendar") != "TRUE" and ("UpgradeCost" in v[0] or v[0].get("EnabledBySuperLicence") == "TRUE")}
     for _ in range(3):
@@ -148,7 +163,7 @@ def units() -> dict[str, Unit]:
         elif look and figure.character in table:
             other.looks.append(look)
     out[OTHER] = other
-    return out
+    return out, owner, table
 
 
 def _figure(prefix: str, flying: bool) -> dict[str, list[Clip]]:
@@ -163,6 +178,12 @@ def _figure(prefix: str, flying: bool) -> dict[str, list[Clip]]:
 def _hero(name: str) -> list[dict[str, list[Clip]]]:
     """The skins of a hero, the default one first."""
     return [look for f in models.figures() if f.character == name and (look := _figure(f"model:hero:{f.name}:", name in FLYING_HEROES))]
+
+
+@functools.cache
+def level_count(name: str) -> int:
+    """How many levels a unit, hero, pet or spell has."""
+    return next((len(t[name]) for t in map(_levels, ("characters", "heroes", "pets", "spells")) if name in t), 1)
 
 
 def classes() -> list[str]:
