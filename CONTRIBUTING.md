@@ -10,10 +10,10 @@ Bug reports, ideas and pull requests are welcome. For something bigger, open an 
 - `pnpm check` has to pass. Add a test for what you fix.
 - Say what you tried it on: which device or emulator, and which Town Hall level.
 - **No game files, screenshots of the game, recordings or models.** Tests on pictures run on your own `data/`.
-- No code from projects under the GPL or AGPL, also not translated. Many other bots are.
+- No code from other bots, also not translated.
 
 ## Reporting a problem
 
 Add the version, your device or emulator and the lines from the log. Screenshots help in an issue, but cover names you don't want to share.
 
-What you contribute is under the [MIT License](LICENSE).
+What you contribute is under the [AGPL-3.0-only](LICENSE).

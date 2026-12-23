@@ -38,6 +38,6 @@ See [Contributing](CONTRIBUTING.md). To report a vulnerability, follow the [secu
 
 ## License
 
-Castellan is licensed under the [MIT License](LICENSE).
+Castellan is licensed under the [GNU Affero General Public License v3.0 only](LICENSE) (AGPL-3.0-only). If you pass on a changed version, or let others use one over a network, share its source with them under the same license.
 
 It's a fan project, not affiliated with, endorsed or sponsored by Supercell. Clash of Clans and its content belong to Supercell. Nothing of it is in this repository or in the releases.

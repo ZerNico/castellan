@@ -11,7 +11,7 @@ Castellan is a Clash of Clans bot that plays through the screen. `docs/design.md
 ## Boundaries
 
 - Never commit game files, sprites, screenshots of the game, recordings, datasets or models. They all live in `data/`, which git ignores.
-- No GPL or AGPL code or models. Most other bots are, so don't take code from them.
+- No code from other bots, also not translated. No models or libraries under the GPL or AGPL either.
 - Never spend gems. Nothing is tapped that wasn't recognized, and a price is read again right before it's paid.
 - `vision` has no I/O, clock or memory. Taps go through `Screen`, adb only through `device`.
 - Screens, buttons and numbers are recognized with templates and anchors. A trained model is used only where that can't work, like finding buildings.
