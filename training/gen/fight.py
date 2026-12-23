@@ -159,20 +159,19 @@ def moments(film: dict, village: list[layout.Placed], rng: random.Random, n: int
             before = {u[0]: u for u in frames[i - 2]["units"]}
             now = [s for s in film["shots"] if s[0] <= f["t"] <= s[1]]
             fighters = []
-            for u, x, y, h in f["units"]:
+            for u, x, y, h, after in f["units"]:
                 about = film["units"][u]
                 name = units.class_of(about["name"])
                 if not name or h <= 0:
                     continue
-                was = before.get(u, (u, x, y, h))
+                was = before.get(u, (u, x, y))
                 dx, dy = x - was[1], y - was[2]
                 moving = math.hypot(dx, dy) > 0.06
                 if moving and name in UNDERGROUND:
                     continue
                 if not moving:
-                    # Towards what it fights.
-                    aim = next((s[4:6] for s in now if math.hypot(s[2] - x, s[3] - y) < 0.6), None)
-                    aim = aim or min(((p.x + p.size / 2, p.y + p.size / 2) for p in standing), key=lambda t: math.hypot(t[0] - x, t[1] - y), default=(22, 22))
+                    # The game turns units to the middle of what they fight.
+                    aim = after or min(((p.x + p.size / 2, p.y + p.size / 2) for p in standing), key=lambda t: math.hypot(t[0] - x, t[1] - y), default=(22, 22))
                     dx, dy = aim[0] - x, aim[1] - y
                 landing = not about["defends"] and f["t"] - born[u] < 500
                 # Standing defenders wait for someone.

@@ -74,8 +74,8 @@ struct Frame {
     percent: u32,
     stars: u32,
     loot: Loot,
-    /// Unit, x, y, health in percent.
-    units: Vec<(u32, f32, f32, u32)>,
+    /// Unit, x, y, health in percent, the middle of what it's after.
+    units: Vec<(u32, f32, f32, u32, Option<P>)>,
     /// Buildings whose health changed: building, percent. -1 means hidden.
     buildings: Vec<(u32, f32)>,
     /// Traps that are used up.
@@ -185,6 +185,7 @@ impl Battle<'_> {
                 round(u.1[0]),
                 round(u.1[1]),
                 (u.2 * 100.0).ceil() as u32,
+                u.3.map(|after| after.map(round)),
             ));
         }
         for (id, health) in self.film_health() {
