@@ -1,6 +1,6 @@
 # Training
 
-The bot has three models: one for buildings in each village and one for units in battles. They're on [Hugging Face](https://huggingface.co/castellan-bot/models), and the bot downloads them. You only need this to make better ones.
+The bot has three models: one for buildings in each village and one for units in battles. They're on [Hugging Face](https://huggingface.co/castellan-bot/vision), and the bot downloads them. You only need this to make better ones.
 
 They're trained on generated pictures. `cargo run --release -p coc-assets -- setup` exports what's needed for that, see [assets.md](assets.md). A graphics card or an Apple processor helps a lot.
 
