@@ -30,9 +30,12 @@ Everything is in `data/assets` (`$COC_DATA/assets`):
 | `buildings/`, `buildings2/` | every building, wall, trap and obstacle clip |
 | `building_bases/` | default ground patches |
 | `states/<state>/` | buildings with `fill0.3`, `fill0.65`, `fill0.99`, `aim1` to `aim15`, `empty` or `closed` |
-| `decos/<file>/`, `characters/<file>/` | decorations, troops and heroes |
+| `decos/<file>/` | decorations |
+| `characters/<file>/` | everything that fights at home: troops, also super and event ones, siege machines, what they summon |
+| `effects/<file>/` | spells, shots and explosions |
+| `health_bars/` | the bars over hurt units, from empty to full |
 | `characters_builder/<file>/` | the Builder Base's troops |
-| `models/` | the Guardians' 3D models, poses, textures and light. `python -m gen.models` draws sprites from them |
+| `models/` | 3D models, poses, textures and light of the Guardians, heroes, pets and a few troops. `python -m gen.models` draws sprites from them |
 | `overlays/` | bubbles, bars and icons over buildings |
 | `hud/<part>/` | buttons, bars, troop cards and icons around the village, at twice their size and without text |
 | `sceneries/<name>/` | `backdrop.png` and `grass.png`. Sceneries without grass use HomeDefault's |
@@ -56,7 +59,7 @@ Every sprite folder has a `manifest.json`:
 - `origin_x` and `origin_y` are where the clip's (0, 0) is in the image. It can be outside. For buildings it's the top corner of the footprint.
 - Images are PNG with straight alpha, cropped to what's visible. Clips with several frames are animated PNGs where every frame has the full size. Pillow reads both: `n_frames`, `seek`, `convert("RGBA")`.
 - Clips that draw nothing are a transparent pixel.
-- `frames` counts the different frames. They're spread evenly over the timeline: up to 8 for buildings, 4 for characters and overlays, 3 for sceneries, 2 for decorations, 1 for a scenery's ground patches.
+- `frames` counts the different frames. They're spread evenly over the timeline: up to 21 for health bars, 8 for buildings and characters, 6 for effects, 4 for overlays, 3 for sceneries, 2 for decorations, 1 for a scenery's ground patches.
 - `scale` is how many pixels a unit of the clip has, if it isn't 1. Sizes and origins are in pixels, texts in units.
 - `texts` lists where the game writes text on a clip: name, font, size, area from the clip's (0, 0), alignment, color and outline color. The text itself isn't drawn.
 - Several names can share a file. Always go through the manifest.

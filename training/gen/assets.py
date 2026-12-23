@@ -64,6 +64,8 @@ def sprites() -> dict[str, Sprite]:
     # Characters and decorations, as distractors: "chr:<export>", "deco:<export>".
     dirs += [(v, "chr:") for v in sorted((ASSETS / "characters").glob("*/"))]
     dirs += [(v, "bbchr:") for v in sorted((ASSETS / "characters_builder").glob("*/"))]
+    dirs += [(v, "fx:") for v in sorted((ASSETS / "effects").glob("*/"))]
+    dirs += [(ASSETS / "health_bars", "bar:")]
     dirs += [(v, "deco:") for v in sorted((ASSETS / "decos").glob("*/"))]
     dirs += [(ASSETS / "models", "model:")]
     dirs += [(v, v.name + ":") for v in sorted((ASSETS / "states").glob("*/"))]

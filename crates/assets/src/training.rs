@@ -5,33 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::tables::Row;
 use crate::{Clips, Game, Part, Pose, Rect, Result, Selection, Set};
 
-const CHARACTERS: [&str; 31] = [
-    "chr_archer",
-    "chr_baby_dragon",
-    "chr_balloon",
-    "chr_barbarian",
-    "chr_bowler",
-    "chr_dragon",
-    "chr_dragon_rider",
-    "chr_electro_dragon",
-    "chr_electro_titan",
-    "chr_giant",
-    "chr_goblin",
-    "chr_golem",
-    "chr_headhunter",
-    "chr_healer",
-    "chr_hog_rider",
-    "chr_lava_hound",
-    "chr_miner",
-    "chr_minion",
-    "chr_pekka",
-    "chr_root_rider",
-    "chr_valkyrie",
-    "chr_wall_breaker",
-    "chr_witch",
-    "chr_wizard",
+/// Characters that aren't in the table of troops.
+const CHARACTERS: [&str; 6] = [
     "chr_worker",
-    "chr_yeti",
     "hero_aq_default",
     "hero_bk_default",
     "hero_gw_default",
@@ -80,6 +56,20 @@ const OVERLAYS: [&str; 21] = [
     "building_upgrading_clip",
 ];
 
+/// Over units once they're hurt: the attacker's, the defender's, those from
+/// the Clan Castle and the heroes'. Their timeline fills them.
+const HEALTH_BARS: [&str; 6] = [
+    "health_bar",
+    "health_bar_clan",
+    "health_bar_defender",
+    "health_bar_enemy",
+    "hero_health_bar",
+    "hero_health_bar_enemy",
+];
+
+/// Spells and what units do, drawn over a battle.
+const EFFECTS: [&str; 2] = ["vfx_character", "vfx_spells"];
+
 /// Plenty for every sprite.
 const SPRITE_AREA: Rect = Rect {
     x0: -2000,
@@ -118,7 +108,12 @@ pub fn selection(game: &Game) -> Result<Selection> {
     sets.extend(states(game)?);
     sets.push(whole("building_bases", "building_bases", 8));
     sets.extend(["decos", "decos2"].map(|n| whole(&format!("decos/{n}"), n, 2)));
-    sets.extend(CHARACTERS.map(|n| whole(&format!("characters/{n}"), n, 4)));
+    let characters = CHARACTERS.map(String::from).into_iter();
+    let characters: BTreeSet<String> = characters.chain(troops(game)?).collect();
+    // Enough of every movement, because units are found by how they look.
+    let character = |n: &String| whole(&format!("characters/{n}"), n, 8);
+    sets.extend(characters.iter().map(character));
+    sets.extend(EFFECTS.map(|n| whole(&format!("effects/{n}"), n, 6)));
     let builder = |n: &str| whole(&format!("characters_builder/{n}"), n, 2);
     sets.extend(BUILDER_CHARACTERS.map(builder));
     let overlays = Clips::Named(OVERLAYS.map(String::from).to_vec());
@@ -126,6 +121,11 @@ pub fn selection(game: &Game) -> Result<Selection> {
         "overlays",
         vec![part("sc/ui.sc", overlays, SPRITE_AREA)],
         4,
+    ));
+    sets.push(set(
+        "health_bars",
+        vec![part("sc/ui.sc", named(&HEALTH_BARS), SPRITE_AREA)],
+        21,
     ));
     sets.extend(hud(game)?);
     sets.extend(sceneries(game)?);
@@ -147,18 +147,11 @@ pub fn selection(game: &Game) -> Result<Selection> {
     })
 }
 
-const HEROES: [&str; 6] = [
-    "Barbarian King",
-    "Archer Queen",
-    "Grand Warden",
-    "Royal Champion",
-    "Minion Prince",
-    "Dragon Duke",
-];
-/// Skins per hero, the default one included. The game has up to 90.
+/// Skins per hero, the default one included. The game has up to 90. Pets and
+/// the troops that are 3D have one each.
 const SKINS: usize = 12;
 
-/// The Guardians and heroes, which are 3D: shape, poses, textures and the game's light.
+/// Everything that fights and is 3D: shape, poses, textures and the game's light.
 fn models(game: &Game) -> Result<Vec<(String, String)>> {
     let all: BTreeSet<&str> = game.files().collect();
     let mut files: BTreeSet<String> = all
@@ -168,12 +161,13 @@ fn models(game: &Game) -> Result<Vec<(String, String)>> {
         .collect();
     files.extend(["env_game", "irradiance_game"].map(|f| format!("sc3d/{f}.png")));
 
-    let animations = animations(&game.text("csv/animations.csv")?)?;
+    let animations = animations(&game.text("csv/animations.csv")?, ".glb")?;
     let skins = game.table("logic/skins.csv")?;
-    for hero in HEROES {
+    let characters: BTreeSet<&String> = skins.iter().filter_map(|r| r.get("Character")).collect();
+    for character in characters.into_iter().filter(|c| !c.starts_with("BB ")) {
         let (default, other): (Vec<&Row>, Vec<&Row>) = skins
             .iter()
-            .filter(|r| r.get("Character").is_some_and(|c| c == hero))
+            .filter(|r| r.get("Character") == Some(character))
             .partition(|r| r.get("IsDefaultSkin").is_some_and(|v| v == "TRUE"));
         // Spread over all years, because newer skins look different.
         let step = other.len().div_ceil(SKINS - 1).max(1);
@@ -213,8 +207,28 @@ fn models(game: &Game) -> Result<Vec<(String, String)>> {
         .collect())
 }
 
-/// The pose files of every animation. Its table has no column names.
-fn animations(text: &[u8]) -> Result<BTreeMap<String, Vec<String>>> {
+/// The sprite files of everything that fights in the home village: troops, also
+/// super and event ones, siege machines and what they summon.
+fn troops(game: &Game) -> Result<BTreeSet<String>> {
+    let animations = animations(&game.text("csv/animations.csv")?, ".sc")?;
+    let rows = game.table("logic/characters.csv")?;
+    let home = rows.iter().filter(|r| {
+        let is = |column: &str, value| r.get(column).is_some_and(|v| v == value);
+        !is("VillageType", "1") && !is("Deprecated", "TRUE")
+    });
+    let files = home
+        .filter_map(|r| animations.get(r.get("Animation")?))
+        .flatten();
+    Ok(files
+        .filter_map(|f| f.strip_prefix("sc/")?.strip_suffix(".sc"))
+        .filter(|name| name.starts_with("chr_"))
+        .map(String::from)
+        .collect())
+}
+
+/// The files of every animation that end in `kind`: poses in `.glb` files or
+/// sprites in `.sc` files. Its table has no column names.
+fn animations(text: &[u8], kind: &str) -> Result<BTreeMap<String, Vec<String>>> {
     let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut name = String::new();
     let mut reader = csv::ReaderBuilder::new()
@@ -226,7 +240,7 @@ fn animations(text: &[u8]) -> Result<BTreeMap<String, Vec<String>>> {
         if let Some(new) = record.get(0).filter(|v| !v.is_empty()) {
             name = new.into();
         }
-        let files = record.iter().filter(|v| v.ends_with(".glb"));
+        let files = record.iter().filter(|v| v.ends_with(kind));
         out.entry(name.clone())
             .or_default()
             .extend(files.map(String::from));

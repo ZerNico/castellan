@@ -27,7 +27,7 @@ CACHE = ROOT / "cache"
 CROP = (3000, 2300, 3000, 2700)
 
 
-@dataclass
+@dataclass(frozen=True)
 class Scenery:
     name: str
     backdrop: Path
@@ -65,9 +65,10 @@ def builder_sceneries() -> list[Scenery]:
     return out
 
 
+@functools.lru_cache(maxsize=1)
 def background(sc: Scenery, k: int) -> Image.Image:
     """The scenery's backdrop frame k over its grass, cached on disk because
-    decoding the big animated backdrops is slow."""
+    decoding the big animated backdrops is slow. Not to be drawn on."""
     CACHE.mkdir(exist_ok=True)
     path = CACHE / f"bg_{sc.name}_{k}.png"
     if path.exists():
@@ -140,6 +141,17 @@ class Label:
     box: tuple[int, int, int, int]
     # The export drawn, with its state prefix (like "fill0.99:").
     sprite: str = ""
+
+
+@dataclass
+class Figure(Placed):
+    """Something with a picture of its own, like a unit in a battle. `x` and `y`
+    is the point on the ground its `feet` on the picture are at."""
+
+    image: Image.Image | None = None
+    feet: tuple[float, float] = (0, 0)
+    # Above all buildings.
+    flying: bool = False
 
 
 def is_wall(name: str) -> bool:
@@ -233,14 +245,16 @@ def snowy(name: str, seed: int) -> Image.Image:
 
 
 def draw(village: list[Placed], rng: random.Random, scenery: Scenery | None = None, scenery_frame: int = 0,
-         patch_alpha: float = 1.0, ground=None, winter: bool = False) -> tuple[Image.Image, list[Label]]:
+         patch_alpha: float = 1.0, ground=None, winter: bool = False, drawn=None) -> tuple[Image.Image, list[Label]]:
     """`patch_alpha` fades the grass patches under buildings. `ground(img)`
-    draws on the ground, under all sprites. In `winter` snow lies on trees."""
+    draws on the ground, under all sprites. In `winter` snow lies on trees.
+    `drawn(p, picture, x, y)` hears of everything that stands on the ground, back to front."""
     sc = scenery or sceneries()[0]
     top = sc.top
     img = background(sc, scenery_frame).copy()
     walls = {(p.x, p.y) for p in village if is_wall(p.type)}
-    buildings = [p for p in village if not is_wall(p.type)]
+    buildings = [p for p in village if not is_wall(p.type) and not isinstance(p, Figure)]
+    standing = False
 
     def put(name: str, p: Placed, index: int, alpha: float = 1.0) -> tuple[int, int, int, int] | None:
         if name not in sprites():
@@ -255,6 +269,8 @@ def draw(village: list[Placed], rng: random.Random, scenery: Scenery | None = No
         cx, cy = to_canvas(p.x, p.y, top)
         x, y = int(round(cx - ox)), int(round(cy - oy))
         blit(img, f, x, y)
+        if drawn and standing:
+            drawn(p, f, x, y)
         bb = f.getchannel("A").point(lambda v: 255 if v > 40 else 0).getbbox()
         return None if bb is None else (x + bb[0], y + bb[1], x + bb[2], y + bb[3])
 
@@ -280,7 +296,15 @@ def draw(village: list[Placed], rng: random.Random, scenery: Scenery | None = No
             put(ground_name if ground_name in sprites() else p.base, p, 0)
 
     labels = []
-    for p in sorted(village, key=lambda p: (p.x + p.y + p.size, p.x)):
+    standing = True
+    for p in sorted(village, key=lambda p: (isinstance(p, Figure) and p.flying, p.x + p.y + p.size, p.x)):
+        if isinstance(p, Figure):
+            cx, cy = to_canvas(p.x, p.y, top)
+            x, y = round(cx - p.feet[0]), round(cy - p.feet[1])
+            blit(img, p.image, x, y)
+            if drawn:
+                drawn(p, p.image, x, y)
+            continue
         if is_wall(p.type):
             name = _wall_piece(p, walls)
         elif p.type in ("obstacle", "trap", "banner", "ruin", "hero"):
