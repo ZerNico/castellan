@@ -201,7 +201,8 @@ class Battles(torch.utils.data.Dataset):
                 yy, xx = qy + dy, qx + dx
                 if 0 <= yy < h // 4 and 0 <= xx < w // 4 and ((dy, dx) == (0, 0) or known[yy, xx] < 1):
                     kind[yy, xx], known[yy, xx] = u["class"], 1 if (dy, dx) == (0, 0) else 0.3
-                    more[:, yy, xx] = u["mine"], u["health"]
+                    # Nobody knows the health of real units.
+                    more[:, yy, xx] = u["mine"], -1 if u["health"] is None else u["health"]
         weight[heat == 1] = 1
         return x.transpose(2, 0, 1), heat, weight, many, kind, more, known
 
@@ -218,6 +219,7 @@ def loss(out, batch):
     total = known.sum().clamp(min=1)
     b = (F.cross_entropy(what, kind.clamp(min=0), reduction="none", label_smoothing=0.02) * known).sum() / total
     c = (F.binary_cross_entropy_with_logits(more[:, 0], facts[:, 0], reduction="none") * known).sum() / total
-    d = (F.binary_cross_entropy_with_logits(more[:, 1], facts[:, 1], reduction="none") * known).sum() / total
+    health = known * (facts[:, 1] >= 0)
+    d = (F.binary_cross_entropy_with_logits(more[:, 1], facts[:, 1].clamp(min=0), reduction="none") * health).sum() / health.sum().clamp(min=1)
     e = F.poisson_nll_loss(more[:, 2] - 5, many, log_input=True, reduction="sum") / n
     return a + 0.7 * b + 0.3 * c + 0.4 * d + 0.1 * e, torch.stack([a, b, c, d, e]).detach()

@@ -60,7 +60,8 @@ fn heroes_are_below_their_levels() {
     let mut follow = Follow::new(grid, &before, &kinds, HashMap::new());
     let ground = heroes.map(|(_, _, (x, y), lift)| grid.tile(x, y + lift * grid.tile));
     for ((name, ..), (a, b)) in heroes.iter().zip(ground) {
-        follow.placed(name, (a + 1.5, b - 1.0), Duration::ZERO);
+        // Farther than they walk by then, like in Rage.
+        follow.placed(name, (a + 3.0, b - 2.0), Duration::ZERO);
     }
     let levels = heroes.map(|(name, level, ..)| (name.to_string(), level));
     let at = Duration::from_millis(1500);

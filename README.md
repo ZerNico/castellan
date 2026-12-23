@@ -57,6 +57,7 @@ From `training/`, with `uv run`:
 - `uv run --with "rfdetr[onnx]==1.13.2" python export.py CHECKPOINT OUT.onnx`: the small file the Rust detector runs.
 - `python -m gen.battle --n 12000 --out ../data/units/data/train`: battles with every unit labeled, see `docs/units.md`.
 - `python -m gen.fight --n 12000 --out ../data/units/data/fight`: the same from battles the simulator plays. Build `coc-battle` first.
+- `python real_units.py MODEL.onnx --out ../data/units/data/real RECORDING...`: training pictures from recorded attacks. Needs `onnxruntime`, and `cargo build --release -p coc-bot --example follow` first.
 - `python train_units.py DATA OUT.pth`: train the unit network. `python score_units.py OUT.pth` scores it on hand-labeled real frames, `export_units.py` makes the small ONNX file.
 - `python fit.py ../data/loop/attack-*`: how close drawn units are to the ones in recordings.
 - `python attacks.py ../data/loop/attack-*`: read attacks recorded with `COC_RECORD` for the battle simulator's `compare`, into `data/sim`. `recording.py` does it for the older `battle-*`.

@@ -63,6 +63,8 @@ Every scene is drawn three times, for the three pictures the network sees. Betwe
 
 Towers have the unit the game's tables put on them, at the height they give in 1/100 tile, checked on 9 real Archer Towers. Defenses and units shoot their own projectiles. In simulated battles units look like their level.
 
+`real_units.py` makes them from recorded attacks. The tracker labels the real units, because it knows what was placed. What it can't explain is marked as unclear, which training ignores, unless the place looks like before the battle. Two of three pictures also get drawn groups pasted in, with every kind of unit, because the recordings mostly have the same four troops. Recordings that show a base from the label sets must not be used. 13 are left, for 2,463 pictures. Networks that learned from them weren't better, see Results.
+
 `fit.py` compares drawn units to real ones right after they were placed, pixel by pixel.
 
 ## Side and health
@@ -117,6 +119,8 @@ A hero always has its level and a health bar above it, also in Rage, and faint w
 
 In a recording of both alone it had no wrong hit. The King is lost after 12 s without it, because Rage tints him, and followed almost to the end with it. On the third label set all 9 Kings and all 3 Queens are found with one look per second, instead of 7 and 3. A tag is hidden when two heroes stand in the same spot, and often too faint while the Queen is invisible. Then the last place counts.
 
+Heroes get much faster in Rage, and the King jumps over walls, so a tag is looked for farther away than the hero could walk. In three recordings of both heroes that keeps the King known in 96 of 111 looks instead of 76.
+
 ## Scoring
 
 `score_units.py` on real pictures labeled by hand (`$COC_DATA/units/real`): how many units are found within 0.6 tiles, how many answers are right, how many of the found ones have the right name and side, how far the counts are off, and the health of those with bars. Pictures from the generator aren't used for scoring.
@@ -141,6 +145,17 @@ The fourth network, the first with three pictures, against the third, at a least
 It says less well whose a unit is: 77% instead of 95% on the third set. Unhurt units of both sides look the same, so that can't be told from a picture. The tracker knows it from what was placed.
 
 The tracker finds 95, 89 and 80% on the three sets with it, and 96, 83 and 76% with the third one.
+
+### Learning from recorded attacks
+
+Two networks started from the fourth and also saw the pictures from recorded attacks. Neither is used. The first one learned from labels that marked even faint finds as unclear, so smoke, wings and second answers for one unit never counted as mistakes, and it made more of them. With that fixed, the second one is about as good as the fourth. With the tracker, at one look per second:
+
+| | Found | Answers that are right | Right name |
+| --- | --- | --- | --- |
+| Fourth network, in use | 96, 89, 82% | 62, 78, 80% | 98, 98, 99% |
+| With recorded attacks | 98, 85, 82% | 64, 79, 81% | 99, 99, 100% |
+
+It tells better whose a unit is, 90% instead of 77% on the third set, but finds fewer in crowds. 13 recordings with mostly the same four troops aren't enough to learn more. Other bases and armies would help.
 
 ### The third network
 
