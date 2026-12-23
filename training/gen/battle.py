@@ -117,6 +117,8 @@ class Scene:
         if not solid:
             return
         im, ox, oy = units.picture(sprite, k, clip, mirrored)
+        if clip.solid:
+            im = lit(im, own)
         if landing:
             im = tinted(im, *rng.choice(LANDING))
         elif tint:
@@ -185,6 +187,15 @@ def tinted(im: Image.Image, color, much: float) -> Image.Image:
     """In the color of a spell or of what freezes or poisons it."""
     px = np.asarray(im).astype(np.float32)
     px[..., :3] += (np.array(color) - px[..., :3]) * much
+    return Image.fromarray(px.clip(0, 255).astype(np.uint8))
+
+
+def lit(im: Image.Image, rng) -> Image.Image:
+    """A 3D figure in another light. The game's shine more or less than ours,
+    like gold that glows."""
+    px = np.asarray(im).astype(np.float32)
+    grey = px[..., :3].mean(2, keepdims=True)
+    px[..., :3] = (grey + (px[..., :3] - grey) * rng.uniform(0.8, 1.7)) * rng.uniform(0.7, 1.5)
     return Image.fromarray(px.clip(0, 255).astype(np.uint8))
 
 
@@ -354,6 +365,11 @@ def made_up(whole: list[layout.Placed], village: list[layout.Placed], rng) -> Sc
         army = armies(rng)
         for _ in range(rng.choice([1, 1, 2])):
             scene.group(army, True)
+    if rng.random() < 0.4:
+        # The attacker's heroes, often in the middle of the others.
+        for hero in rng.sample(units.HEROES, rng.randint(1, 4)):
+            f = rng.choice(scene.figures) if scene.figures and rng.random() < 0.6 else None
+            scene.group([(hero, 1)], True, f and (f.x, f.y, rng.uniform(0, 6.28)))
     if rng.random() < 0.45:
         castle = next((p for p in village if p.type == "Clan Castle"), None)
         place = (castle.x + 1.5 + rng.gauss(0, 2), castle.y + 1.5 + rng.gauss(0, 2), rng.uniform(0, 6.28)) if castle and rng.random() < 0.6 else None
