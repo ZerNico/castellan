@@ -46,7 +46,7 @@ function Form({ onLogin }: { onLogin: () => void }) {
         placeholder="Password"
         autoComplete="current-password"
         required
-        className="h-11 rounded-lg border border-line bg-white px-3 text-base"
+        className="h-11 rounded-lg border border-line bg-field px-3 text-base"
       />
       <button type="submit" disabled={login.isPending} className={buttonClass("primary")}>
         Log in

@@ -1,7 +1,9 @@
 // A small code editor for TypeScript.
 
 import { javascript } from "@codemirror/lang-javascript";
+import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
+import { tags } from "@lezer/highlight";
 import { basicSetup } from "codemirror";
 import { useEffect, useRef } from "react";
 
@@ -12,6 +14,13 @@ const look = EditorView.theme({
   ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "var(--color-tint)" },
   ".cm-content": { fontFamily: "ui-monospace, Menlo, Consolas, monospace" },
 });
+
+const colors = HighlightStyle.define([
+  { tag: tags.comment, color: "var(--color-muted)" },
+  { tag: [tags.keyword, tags.modifier], color: "var(--color-elixir)" },
+  { tag: [tags.string, tags.number, tags.bool], color: "var(--color-gold)" },
+  { tag: [tags.typeName, tags.definition(tags.typeName)], color: "var(--color-accent-deep)" },
+]);
 
 /** `text` is what it starts with, afterwards it belongs to the editor. */
 export function Editor({
@@ -38,6 +47,7 @@ export function Editor({
         basicSetup,
         javascript({ typescript: true }),
         look,
+        syntaxHighlighting(colors),
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ "aria-label": label }),
         EditorView.editable.of(Boolean(changed.current)),
@@ -48,5 +58,5 @@ export function Editor({
     });
     return () => view.destroy();
   }, [label]);
-  return <div ref={box} className="overflow-hidden rounded-lg border border-line bg-white" />;
+  return <div ref={box} className="overflow-hidden rounded-lg border border-line bg-field" />;
 }

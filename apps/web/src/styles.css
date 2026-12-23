@@ -8,11 +8,13 @@
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
   --color-head: #3d2f28;
-  --color-head-line: #54433a;
   --color-head-fg: #ffffff;
   --color-head-muted: #cfbfb1;
   --color-page: #f1eadd;
   --color-card: #fffdf9;
+  --color-field: #ffffff;
+  /* A switch that's off. */
+  --color-off: #cbbfae;
   --color-line: #e2d8c6;
   --color-tint: #edf4e3;
   --color-fg: #2d231d;
@@ -25,9 +27,31 @@
   --color-danger: #b93a26;
 }
 
+/* The same at night. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-head: #1b1512;
+    --color-head-muted: #a89a8d;
+    --color-page: #251e1a;
+    --color-card: #312823;
+    --color-field: #1f1915;
+    --color-off: #5d5048;
+    --color-line: #453931;
+    --color-tint: #3a3f2a;
+    --color-fg: #f3ebe1;
+    --color-muted: #b3a496;
+    --color-accent: #4f9120;
+    --color-accent-deep: #8fcb5c;
+    --color-gold: #e2a024;
+    --color-elixir: #c868dd;
+    --color-dark: #9d8fc0;
+    --color-danger: #ee7a64;
+  }
+}
+
 @layer base {
   html {
-    color-scheme: light;
+    color-scheme: light dark;
   }
 
   body {

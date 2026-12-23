@@ -25,7 +25,7 @@ import { ChevronDownIcon, XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { clock, number } from "./format";
 
-export const field = "h-9 rounded-lg border border-line bg-white px-2.5 text-base sm:text-sm";
+export const field = "h-9 rounded-lg border border-line bg-field px-2.5 text-base sm:text-sm";
 export const popup =
   "z-20 max-h-72 overflow-y-auto rounded-xl border border-line bg-card p-1 text-fg shadow-lg";
 export const option = "cursor-default rounded-lg px-2.5 py-2 data-highlighted:bg-tint";
@@ -54,7 +54,7 @@ export function Switch({
       aria-label={label}
       checked={checked}
       onCheckedChange={(next) => onChange(next)}
-      className="h-6 w-10.5 shrink-0 rounded-full bg-[#cbbfae] p-0.75 transition-colors data-checked:bg-accent"
+      className="h-6 w-10.5 shrink-0 rounded-full bg-off p-0.75 transition-colors data-checked:bg-accent"
     >
       <SwitchThumb className="block size-4.5 rounded-full bg-white transition-transform data-checked:translate-x-4.5" />
     </BaseSwitch>
@@ -183,7 +183,7 @@ export function TimeField({
         // It's empty while it's being typed.
         if (hour !== undefined && minute !== undefined) onChange(hour * 60 + minute);
       }}
-      className="h-9 rounded-lg border border-line bg-white px-2.5 text-base sm:text-sm"
+      className={field}
     />
   );
 }
