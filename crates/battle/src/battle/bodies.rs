@@ -4,6 +4,9 @@ use super::*;
 use crate::map::{Goal, Path, Walker};
 use crate::stats::Prefer;
 
+/// Spots around a building that troops compare.
+const SPOTS: usize = 24;
+
 /// Distances closer than this count as equal.
 const SAME: f32 = 0.01;
 
@@ -349,11 +352,46 @@ impl Battle<'_> {
             }
         }
         match best {
-            Some((_, site, path)) => {
+            Some((_, site, mut path)) => {
+                if self.bodies[id].chose {
+                    self.pick_spot(id, attack, site, &mut path);
+                }
                 self.set_target(id, Target::Building(site));
                 self.follow(id, path);
             }
             None => self.set_target(id, Target::Building(near[0].2)),
+        }
+        self.bodies[id].chose = true;
+    }
+
+    /// Troops compare spots around a building and take a near one, with a bit of
+    /// chance unless it's their first building. So groups spread around it.
+    fn pick_spot(&mut self, id: usize, attack: &Attack, site: usize, path: &mut Path) {
+        let body = &self.bodies[id];
+        let stats = &body.stats;
+        let straight = stats.flying || stats.underground || stats.walk_to_town_hall;
+        if straight || !path.walls.is_empty() {
+            return;
+        }
+        // From where it comes around the last corner.
+        let from = path.points.get(1).copied().unwrap_or(body.pos);
+        let solid = self.sites[site].solid;
+        let range = attack.range.max(0.3) - 0.05;
+        let mut best = (f32::INFINITY, None);
+        for n in 0..SPOTS {
+            let (sin, cos) = (n as f32 / SPOTS as f32 * std::f32::consts::TAU).sin_cos();
+            // At the edge of the solid part, and straight away from there.
+            let out = solid.half / sin.abs().max(cos.abs());
+            let at = |far: f32| [solid.center[0] + cos * far, solid.center[1] + sin * far];
+            let spot = at(out + range);
+            let cost = dist(from, spot) + self.random() * tuning::SPOT_CHANCE;
+            if cost < best.0 && self.map.clear_line(from, spot) {
+                best = (cost, Some(at(out)));
+            }
+        }
+        if let Some(edge) = best.1 {
+            let last = path.points.len().min(1);
+            path.points.splice(..last, [edge]);
         }
     }
 

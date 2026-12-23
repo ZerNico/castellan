@@ -28,6 +28,7 @@ impl Battle<'_> {
             target: Target::None,
             points: Vec::new(),
             wall: None,
+            chose: false,
             opened: false,
             useful_at: self.now,
             aimed_at: pos,

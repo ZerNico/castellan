@@ -357,6 +357,28 @@ fn a_wall_that_falls_shows_others_a_new_way() {
 }
 
 #[test]
+fn groups_spread_from_their_second_building_on() {
+    let data = data();
+    let list = vec![at("Mine", 20, 20), at("Storage", 28, 20)];
+    let army = troops(&[("Fighter", 6)]);
+    let mut battle = Battle::new(&data, &base(list), &army, 1).unwrap();
+    for _ in 0..6 {
+        battle.act(&deploy("Fighter", 18.5, 21.5)).unwrap();
+    }
+    // How far apart they stand once all of them hit the same building.
+    let mut apart = |id: usize| {
+        let hit = |b: &Battle| b.state().buildings[id].health < 0.9;
+        assert!(until(&mut battle, 60_000, hit).is_some());
+        let units = battle.state().units;
+        let y = |f: fn(f32, f32) -> f32| units.iter().map(|u| u.y).reduce(f).unwrap();
+        y(f32::max) - y(f32::min)
+    };
+    let (first, second) = (apart(0), apart(1));
+    assert!(first < 0.05, "{first}");
+    assert!((0.1..2.0).contains(&second), "{second}");
+}
+
+#[test]
 fn equally_near_buildings_go_by_their_middle() {
     let list = vec![at("Storage", 22, 19), at("Hut", 17, 20)];
     assert_eq!(first_target(list, 20.5, 20.5), "Hut");

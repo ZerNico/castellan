@@ -61,7 +61,8 @@ Sources:
 - G: a [player's test](https://forum.supercell.com/showthread.php/1645675-A-GASP%C2%92s-perspective-New-troop-AI-explained) of the troop AI (2017, read as search excerpts, the forum is gone).
 - R: our recording `data/touch/device/20261221-134225`.
 - B: the bot's recorded attacks `data/loop/battle-*`, see Calibration.
-- A: the bot's recorded attacks `data/loop/attack-*`, see Farm attacks and "Bait 'n Switch".
+- A: the bot's recorded attacks `data/loop/attack-*`, see Farm attacks, Experiments and "Bait 'n Switch".
+- N: Supercell's patch notes: [December 2019](https://supercell.com/en/games/clashofclans/blog/news/december-update-patch-notes/), [December 2020](https://www.republicworld.com/tech/gaming/clash-of-clans-patch-notes-how-to-fix-update-not-working-issue) (a reprint), [February 2022](https://supercell.com/en/games/clashofclans/blog/release-notes/quality-of-life-bonus-update-2/), [October 2022](https://supercell.com/en/games/clashofclans/blog/release-notes/full-release-notes-2/).
 - P: single Barbarians in the bot's recordings `data/loop/battle-1222-07*`, with the number of troops that speak for a rule. Only the six recordings used for tuning count.
 
 ### Battle
@@ -100,9 +101,9 @@ Sources:
 | Of the list, one in range wins. Otherwise the shortest way. Every building's way is found first, around walls or through them | M, P: 115 of 120 first targets fit | high |
 | Then a way through a wall counts 12 tiles more per wall, whatever its level | M says 7. A: 6 Giants in `1798036317` walk about 17 tiles to get through one wall instead of two, which takes 12 or more. 3 in `1797983139` break a level 4 wall though an open tower is about 13 tiles further, which takes less than 14. B: `043919` fits up to 11 and 12 costs little. Only `1797986129` speaks for 19 | mid |
 | A damaged wall counts less, by its health | A, B: with it `1797991858`, `1797983139` and `043919` fit a little better, and nothing gets clearly worse | low |
-| 3 more candidates at 5 extra tiles (`MAX_TARGET_LIST_SIZE`, `EXTRA_TARGET_PATH_COST_PENALTY`) | T, our reading of the names. P: more than 2.4 tiles (1 troop), never seen to matter | low |
+| 3 more candidates at 5 extra tiles (`MAX_TARGET_LIST_SIZE`, `EXTRA_TARGET_PATH_COST_PENALTY`) | T, N (December 2020): extra targets count "if those are much easier to reach than the first 3". P: more than 2.4 tiles (1 troop) | mid |
 | After losing a target 200 to 999 ms pass, heroes don't wait | M | mid |
-| 6 s without getting into position means a new choice | T, M | mid |
+| 6 s without getting into position means a new choice | T, M. A speaks against it for buildings: in `1798063348` 10 Barbarians need longer to a Hero Hall and all stay with it | low |
 | A Tesla that shows up makes everyone choose again | W | mid |
 | Troops without a preference turn to defending units within 7 tiles | T, W | mid |
 | Flying troops ignore walls and just take the nearest | W, M | high |
@@ -120,7 +121,9 @@ Sources:
 | Walls someone picked in the last 4 s are cheaper, so troops gather | T, M. B: by less than about 2 tiles, not the 5 of M | low |
 | Troops attack the first wall on their path from their normal range, unless the target is in range over the wall | M, W | mid |
 | Then they go on to the same building (`RETARGET_AFTER_DESTROYING_WALL` is false) | T | mid |
-| When a wall falls, everyone at another wall looks for a new way to the same building | A: in `1798061187` one Giant breaks through and within a second two others leave their half broken walls and walk to the hole | high |
+| When a wall falls, everyone at another wall looks for a new way to the same building | N (December 2019): "if any Wall is destroyed all units who are attacking Wall will retarget", T (`STICK_TO_TARGETED_BUILDING_WHEN_FORCING_RETARGET`), A: in `1798061187` two Giants leave their half broken walls within a second. That they finish their hit first (N) is still missing | high |
+| From their second building on troops compare 24 spots around it, with up to 0.5 tiles of chance (`SPOT_CHANCE`) | T (`USE_ATTACK_POS_RANDOM_ON_1ST_TARGET` is false), N (February 2022): "Limit the randomness in attack position selection of ground troops if the target is in close proximity", A: Giants of one group stand 0.3 to 1.5 tiles apart, in 10 cases read by eye | high that they do, mid how much |
+| Spots blocked by walls count more (`BLOCKED_ATTACK_POSITION_PENALTY` 6, `MAYBE_BLOCKED_...` 4) | T, N (October 2022) | not simulated |
 | Walls that only touch at corners let troops through (`DIAGONAL_GAPS`) | M, not in any recording yet | low |
 | Under a Jump Spell a wall is one more tile | T, M | mid |
 
@@ -285,7 +288,24 @@ Single troops do what the simulated ones do, also in the held-out ones. Real and
 
 The new way when a wall falls comes up in none of the held-out ones. In `1797992193` single buildings are 3.4 instead of 5.3 s off with it, in `1797991858` 7.1 instead of 5.5 s.
 
-Groups are where it's still off. In 3 of the 7 the real Goblins destroy one collector more. One Mortar shell hits all simulated ones, who stand on one spot, but only some of the real ones, who stand along a side.
+6 more were played by `training/groups.ts`: Barbarians, Goblins, Giants and Archers, each group on one spot away from Mortars. `1798063107`, `1798063565` and `1798063985` were held out. In `1798063565` the first 12 buildings fall within 1.3 s of the real ones, up to 155 s into the battle.
+
+Comparing spots around a building, before and after, over 100 runs:
+
+| | percent | wrong buildings | time of a destruction | half | last |
+| --- | --- | --- | --- | --- | --- |
+| `1798063780`, for tuning, before | 0.0 | 0.0 | 22.8 s | 15.3 s | 6.9 s |
+| `1798063780`, for tuning, after | 0.0 | 0.0 | 18.1 s | 15.3 s | 1.4 s |
+| 3 with groups, held out, before | 7.6 | 2.0 | 3.5 s | 4.7 s | 2.3 s |
+| 3 with groups, held out, after | 5.8 | 1.7 | 4.0 s | 1.4 s | 1.9 s |
+| 3 with single troops, held out, before | 5.5 | 1.6 | 4.3 s | 20.9 s | 17.6 s |
+| 3 with single troops, held out, after | 6.4 | 1.8 | 4.9 s | 21.2 s | 72.5 s |
+| 10 open farm attacks, held out, before | 0.4 | 0.2 | 1.9 s | 1.3 s | 0.9 s |
+| 10 open farm attacks, held out, after | 0.9 | 0.3 | 2.0 s | 1.2 s | 1.2 s |
+| 4 older, held out, before | 4.5 | 1.0 | 1.3 s | 1.4 s | 2.5 s |
+| 4 older, held out, after | 3.5 | 0.8 | 1.2 s | 1.3 s | 1.4 s |
+
+So whole attacks don't clearly get better. It's in because the game does it, and because it decides what splash hits. Bombs are hidden, so a recording can have one that the simulated base doesn't, like in `1798062880` at 10 s.
 
 ### "Bait 'n Switch"
 
@@ -320,7 +340,9 @@ Open:
 
 - Buildings behind the end of a wall. In `072132` 3 troops take one whose way is 0.4 to 0.5 tiles longer. In `040524` 3 or 4 round the end and go to the Collector, though the Barracks are a tile nearer. The building with the larger straight distance wins each time. Taking a third of that distance off the way fits the 15 troops with a wall in the way, but not `040524`, so it's not in.
 - `1797986129`: all troops walk up to 19 tiles around a level 3 wall instead of breaking it to the Archer Tower right behind. Nothing else we have speaks for more than 13. The simulated attack ends 11 s too early.
-- Troops of one group stand on nearly the same spot, real ones spread along a building's sides from their second building on. The tables have `USE_ATTACK_POS_RANDOM_ON_1ST_TARGET` as false, which fits: single Barbarians stand exactly where expected at their first one. Walking to a random point of every later building looks right in pictures, but 200 runs per attack fit slightly worse (last building of the open bases 3.5 instead of 2.7 s off), so it's not in. For the first building too, single troops fit worse. The experiments confirm that they spread, and what it costs: in `1798061638` one Mortar shell kills nearly all simulated Goblins at a collector, but only one of two real groups. A random point is only a little better there and worse in `1798061187`, so that's not how they choose.
+- Whether troops forget a building after 6 s. Without that the Hero Hall in `1798063348` falls at 20.4 s instead of 32.5, really 19.7. But the 8 older attacks fit slightly worse.
+- In `1798063107` and `1798063985` Barbarians destroy a Hero Hall 5 and 10 s earlier than simulated ones, for another reason.
+- How much further away a spot blocked by walls counts, and whether that explains `1797986129`.
 - `1798036317`: its defenses fall in the right order, but the Cannon takes 3 Goblins where it really takes Barbarians too, and the Gold Storage stands much longer. The attack ends about 15 s too early.
 - `1797992581`: ends 46 s too late. It's right for 12 s. Then a real Barbarian finishes a collector 2.5 s earlier and helps with the Army Camp, the simulated one is shot on the way, the camp stands with 39% left and everything after goes another way. So one run of an attack can be far off without a wrong rule.
 - How strong a Rage is for Electro Dragons and Balloons, and when a spell starts after the tap.
@@ -340,7 +362,7 @@ The bot can do these with its Barbarians, on bases it finds. One troop at a time
 3. One Barbarian around a wall's end from two buildings about equally far, from 6 spots. Settles `072132` and `040524`.
 4. One Barbarian next to walls that only touch at a corner. Settles `DIAGONAL_GAPS`.
 5. One Barbarian next to two Builder's Huts out of reach of all defenses, at the highest frame rate. Settles `THINK_MS`.
-6. (`probe.ts` does this with Goblins, but near defenses.) Ten Barbarians on one spot at once, next to two huts and a storage out of reach of all defenses. Shows how far they spread at the first building and at later ones, and whether they pick the same.
+6. (`probe.ts` and `groups.ts` do this near defenses.) Ten Barbarians on one spot at once, next to two huts and a storage out of reach of all defenses. Shows how far they spread at the first building and at later ones, and whether they pick the same.
 7. All 20 on a Clan Castle with a clan, and on a storage of the same base. Shows how its loot depends on the base.
 8. All 20 on one spot of a base that somebody still plays. Shows collectors that aren't full.
 

@@ -28,6 +28,9 @@ pub const DIAGONAL_GAPS: bool = true;
 /// get through one wall instead of two, but break one when an open tower is 13
 /// tiles further. One recording speaks for 19, see docs/battle.md.
 pub const TARGET_WALL_TILES: f32 = 12.0;
+/// Up to so many tiles of chance when troops compare spots around a building.
+/// Recorded Giants of one group stand 0.3 to 1.5 tiles apart.
+pub const SPOT_CHANCE: f32 = 0.5;
 /// Troops wait this long before they choose again after losing a target.
 pub const THINK_MS: [i32; 2] = [200, 999];
 
