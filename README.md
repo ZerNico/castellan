@@ -53,5 +53,5 @@ From `training/`, with `uv run`:
 - `python -m gen.fight --n 12000 --out ../data/units/data/fight`: the same from battles the simulator plays. Build `coc-battle` first.
 - `python train_units.py DATA OUT.pth`: train the unit network. `python score_units.py OUT.pth` scores it on hand-labeled real frames, `export_units.py` makes the small ONNX file.
 - `python fit.py ../data/loop/attack-*`: how close drawn units are to the ones in recordings.
-- `python recording.py ../data/loop/battle-*`: read recorded attacks for the battle simulator's `compare`.
+- `python attacks.py ../data/loop/attack-*`: read attacks recorded with `COC_RECORD` for the battle simulator's `compare`, into `data/sim`. `recording.py` does it for the older `battle-*`.
 - `python probes.py ../data/loop/battle-*`: read what single troops did, after `recording.py`, for the simulator's `probes`.
