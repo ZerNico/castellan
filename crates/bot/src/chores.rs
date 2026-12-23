@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use coc_device::Error;
 use coc_vision::upgrades::{List, Offer};
-use coc_vision::{Resource, Word, gray, obstacles, upgrades};
+use coc_vision::{Resource, Word, cart, gray, obstacles, upgrades};
 use humantouch::Point;
 
 use crate::config::{Choice, Upgrades};
@@ -46,8 +46,8 @@ impl Screen {
         Ok(())
     }
 
-    /// Taps every bubble over a mine, collector or drill that isn't red. How
-    /// many.
+    /// Taps every bubble over a mine, collector or drill that isn't red, and
+    /// empties the loot cart. How many bubbles.
     pub async fn collect(&mut self) -> Result<usize, Error> {
         self.doing(Doing::Collecting);
         self.home().await?;
@@ -63,7 +63,23 @@ impl Screen {
         if !found.is_empty() {
             self.log(format!("Collected from {}", found.len()));
         }
+        if let Some((x, y)) = cart::cart(&frame, &self.known.signs) {
+            self.collect_cart(x, y).await?;
+        }
         Ok(found.len())
+    }
+
+    /// Collects what the loot cart brought back after someone attacked the village.
+    async fn collect_cart(&mut self, x: f64, y: f64) -> Result<(), Error> {
+        self.tap(x, y, 0.02, 0.02).await?;
+        self.pause(0.6, 1.0).await;
+        let found = cart::collect(&self.device.frame().await?, &self.known.lettering);
+        if let Some((x, y)) = found {
+            self.tap(x, y, 0.06, 0.06).await?;
+            self.log("Collected from the loot cart");
+            self.pause(0.8, 1.5).await;
+        }
+        Ok(())
     }
 
     /// Removes a few ordinary obstacles, while a builder is free. How many.

@@ -4,6 +4,8 @@
 //! - `battle.h264`: Android's video, without times.
 //! - `pictures.txt`: when each of its pictures began to arrive, in ms like everything.
 //! - `events.jsonl`: the base with its grid, and then everything the bot did.
+//!
+//! Next to them are pictures it couldn't read.
 
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
@@ -11,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime};
 
 use coc_device::{Device, Unit, Video};
+use coc_game::Frame;
 use coc_vision::Base;
 use serde_json::{Value, json};
 
@@ -72,6 +75,23 @@ impl Drop for Recording {
     fn drop(&mut self) {
         self.video.abort();
     }
+}
+
+/// Keeps a picture the bot can't make sense of, named by the time.
+pub fn keep(what: &str, frame: &Frame) {
+    let Some(folder) = std::env::var_os("COC_RECORD") else {
+        return;
+    };
+    let write = || -> Result<(), Box<dyn std::error::Error>> {
+        let time = SystemTime::UNIX_EPOCH.elapsed()?.as_secs();
+        let file = File::create(PathBuf::from(folder).join(format!("{what}-{time}.png")))?;
+        let mut png = png::Encoder::new(file, frame.width as u32, frame.height as u32);
+        png.set_color(png::ColorType::Rgb);
+        png.write_header()?.write_image_data(&frame.pixels)?;
+        Ok(())
+    };
+    // It's only for developing.
+    let _ = write();
 }
 
 fn files(folder: &Path) -> io::Result<(BufWriter<File>, File)> {

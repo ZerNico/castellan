@@ -11,6 +11,7 @@ use humantouch::Point;
 use crate::config::Builder;
 use crate::farm::{LEAST, SIDE};
 use crate::landing::{self, Landing};
+use crate::record;
 use crate::report::{Attack, Doing, Event, Village};
 use crate::screen::Screen;
 use crate::view::View;
@@ -336,7 +337,7 @@ impl Screen {
         let size = (self.width(), self.height());
         let mut spots = Vec::new();
         // It fades in.
-        for _ in 0..FADES {
+        for look in 1..=FADES {
             self.pause(0.8, 1.4).await;
             let frame = self.device.frame().await?;
             let found = self.known.find_in_builder_base(&frame, LEAST, SIDE);
@@ -344,6 +345,9 @@ impl Screen {
             spots = landing::spots(&found, kinds, size);
             if !spots.is_empty() {
                 break;
+            }
+            if look == FADES {
+                record::keep("unread", &frame);
             }
         }
         let (w, h) = (self.width(), self.height());
