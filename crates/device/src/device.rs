@@ -127,8 +127,8 @@ impl Device {
             .ok_or_else(|| Error::Odd("no orientation".into()))
     }
 
-    /// Makes sure the touch daemon runs, and says whether it had to be started.
-    /// Then the open app may have to start again to notice the touchscreen.
+    /// Makes sure the touch daemon runs, and says whether it created a touchscreen.
+    /// Then the open app has to start again to notice it.
     pub async fn prepare_touch(&self, daemon: &[u8]) -> Result<bool> {
         if !self.text("pidof touchd").await?.is_empty() {
             return Ok(false);
@@ -140,16 +140,18 @@ impl Device {
         let may = self.text("test -w /dev/uinput && echo yes").await? == "yes";
         let root = if may { "" } else { "su 0 " };
         let (w, h) = self.panel;
+        // Android ends what a command started together with it, so it gets a session
+        // of its own, and a moment to do so.
         self.run(&format!(
-            "{root}sh -c 'nohup {FOLDER}/touchd {w} {h} --fifo {FOLDER}/touch.fifo \
-             > {FOLDER}/touchd.log 2>&1 &'"
+            "{root}sh -c 'setsid nohup {FOLDER}/touchd {w} {h} --fifo {FOLDER}/touch.fifo \
+             < /dev/null > {FOLDER}/touchd.log 2>&1 & sleep 0.5'"
         ))
         .await?;
-        for _ in 0..20 {
+        for _ in 0..50 {
             tokio::time::sleep(Duration::from_millis(200)).await;
             let said = self.text(&format!("{root}cat {FOLDER}/touchd.log")).await?;
             if said.contains("touchd ready") {
-                return Ok(true);
+                return Ok(said.contains("created"));
             } else if !said.is_empty() {
                 return Err(Error::Odd(said));
             }

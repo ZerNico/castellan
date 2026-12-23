@@ -204,6 +204,7 @@ impl Screen {
                 )?;
             }
         }
+        let before = nodes();
         // SAFETY: as above.
         unsafe {
             let mut s: libc::uinput_setup = zeroed();
@@ -221,7 +222,7 @@ impl Screen {
             )?;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
-        let (path, node) = device_node(&file)?;
+        let (path, node) = device_node(&file, &before)?;
         // Let Android's input reader open it before the first touch.
         std::thread::sleep(std::time::Duration::from_millis(300));
         Ok(Screen {
@@ -335,9 +336,16 @@ impl Drop for Screen {
     }
 }
 
+/// The input devices' nodes there are now.
+fn nodes() -> Vec<PathBuf> {
+    let nodes = fs::read_dir("/dev/input").into_iter().flatten().flatten();
+    nodes.map(|e| e.path()).collect()
+}
+
 /// The created device's node, and whether we had to make it: in a container
-/// with its own /dev (Redroid) the kernel's node never shows up.
-fn device_node(file: &File) -> io::Result<(PathBuf, Option<PathBuf>)> {
+/// with its own /dev (Redroid) the kernel's node never shows up. `before` are the
+/// nodes from before it was created.
+fn device_node(file: &File, before: &[PathBuf]) -> io::Result<(PathBuf, Option<PathBuf>)> {
     let mut sys = [0u8; 64];
     let req = ioc(READ, b'U', 44, sys.len());
     // SAFETY: the kernel writes at most the 64 bytes encoded in the request.
@@ -361,7 +369,10 @@ fn device_node(file: &File) -> io::Result<(PathBuf, Option<PathBuf>)> {
         return Err(io::Error::other("the new touchscreen has no event device"));
     };
     let path = Path::new("/dev/input").join(&event);
-    if path.exists() {
+    if before.contains(&path) {
+        // Left behind by a touchd that was killed. Android only notices new ones.
+        fs::remove_file(&path)?;
+    } else if path.exists() {
         return Ok((path, None));
     }
     let dev = fs::read_to_string(dir.join(&event).join("dev"))?;

@@ -38,7 +38,7 @@ All of them need `data/bundle`, which isn't in git: `detector.onnx` and `builder
 - `cargo test --workspace`: all Rust tests.
 - `cargo build --release -p touchd --target aarch64-unknown-linux-musl`: `touchd` for ARM devices. The others are `armv7-unknown-linux-musleabihf`, `i686-unknown-linux-musl` and `x86_64-unknown-linux-musl`.
 - `cargo run --release -p coc-device --example device -- list`: devices adb knows. With a serial it also takes screenshots and taps.
-- `cargo run --release -p coc-bot --bin farm -- SERIAL 3 config.json`: three attacks on a device, with chores in between. The config is optional, `{"upgrades": {"buildings": {"on": true}, "research": {"on": true}}}` turns on upgrades. Needs `touchd` running on the device.
+- `cargo run --release -p coc-bot --bin farm -- SERIAL 3 config.json`: three attacks on a device, with chores in between. The config is optional, `{"upgrades": {"buildings": {"on": true}, "research": {"on": true}}}` turns on upgrades.
 - `cargo run --release -p coc-bot --example bar -- SERIAL 0 12`: during an attack, reads the army and selects units 0 and 12 without placing any.
 
 From `training/`, with `uv run`:

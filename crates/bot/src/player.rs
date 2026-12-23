@@ -157,11 +157,14 @@ impl Player {
     }
 }
 
-/// Makes sure the touch daemon runs on a device.
+/// Makes sure the touch daemon runs on a device. If that creates a touchscreen, an
+/// open game is closed, because it wouldn't notice.
 pub async fn prepare_touch(device: &Device, folders: &Folders) -> Result<(), Error> {
     let touchd = format!("touchd-{}", device.processor().await?);
     let touchd = folders.bundle.join(touchd);
     let touchd = std::fs::read(&touchd).map_err(|e| format!("{}: {e}", touchd.display()))?;
-    device.prepare_touch(&touchd).await?;
+    if device.prepare_touch(&touchd).await? {
+        device.stop(GAME).await?;
+    }
     Ok(())
 }
