@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use coc_device::Error;
 use coc_vision::battle::Stored;
 use coc_vision::upgrades::{List, Offer};
-use coc_vision::{Resource, Word, upgrades};
+use coc_vision::{Resource, Word, shop, upgrades};
 use humantouch::Point;
 
 use crate::config::{Choice, Upgrades};
@@ -125,7 +125,7 @@ impl Screen {
             ));
             self.tap(offer.at.0, offer.at.1, 0.1, 0.03).await?;
             let done = if offer.new {
-                self.place().await?
+                self.place(&offer).await?
             } else {
                 self.confirm(&offer, list).await?
             };
@@ -185,11 +185,22 @@ impl Screen {
     }
 
     /// Places a new building where the game suggests.
-    async fn place(&mut self) -> Result<bool, Error> {
+    async fn place(&mut self, offer: &Offer) -> Result<bool, Error> {
         // The view moves there first, so the buttons have to stand still.
-        let (start, mut last) = (Instant::now(), None);
+        let (mut start, mut last) = (Instant::now(), None);
+        let mut chosen = false;
         while start.elapsed() < OPENS {
-            let found = upgrades::place(&self.device.frame().await?);
+            let frame = self.device.frame().await?;
+            let found = upgrades::place(&frame);
+            if !chosen
+                && found.is_none()
+                && let Some((x, y)) = shop::building(&frame, &self.known.lettering, offer)
+            {
+                self.pause(0.4, 1.0).await;
+                self.tap(x, y, 0.1, 0.1).await?;
+                (chosen, start) = (true, Instant::now());
+                continue;
+            }
             if let Some(((x, y), _)) = found
                 && found == last
             {

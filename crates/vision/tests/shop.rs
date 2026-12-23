@@ -2,7 +2,8 @@
 
 mod common;
 
-use coc_vision::{Lettering, shop};
+use coc_vision::upgrades::Offer;
+use coc_vision::{Lettering, Resource, shop};
 
 #[test]
 fn only_what_says_free_is_free() {
@@ -28,4 +29,31 @@ fn only_what_says_free_is_free() {
     for file in ["home/shop-free", "home/shop-nothing", "upgrades/free-walls"] {
         assert_eq!(shop::free(&read(file), &font), None, "{file}");
     }
+}
+
+#[test]
+fn finds_the_card_of_a_new_building() {
+    let screens = common::root().join("data/screens/play");
+    if !screens.join("shop-building.png").exists() {
+        return;
+    }
+    let font = std::fs::read(common::root().join("data/assets/font/Supercell-Magic.ttf"));
+    let font = Lettering::new(font.unwrap()).unwrap();
+    let find = |file: &str, name: &str, price| {
+        let offer = Offer {
+            name: name.into(),
+            price,
+            resource: Resource::Gold,
+            new: true,
+            affordable: true,
+            at: (0.0, 0.0),
+        };
+        let frame = common::read(&screens.join(format!("{file}.png")));
+        shop::building(&frame, &font, &offer)
+    };
+    let (x, y) = find("shop-building", "Air Defense", 22_000).expect("no card");
+    assert!((970.0..1250.0).contains(&x) && (300.0..560.0).contains(&y));
+    assert_eq!(find("shop-building", "Air Defense", 28_000), None);
+    assert_eq!(find("shop-building", "Mortar", 22_000), None);
+    assert_eq!(find("shop-offers", "Air Defense", 22_000), None);
 }
