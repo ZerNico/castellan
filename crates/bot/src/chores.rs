@@ -198,6 +198,10 @@ impl Screen {
             }
             started.push(offer);
         }
+        // The Town Hall may only have been waiting for them.
+        if started.iter().any(|offer| offer.new) {
+            self.refused.clear();
+        }
         self.village(list).await?;
         Ok(started)
     }
