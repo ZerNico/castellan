@@ -309,8 +309,9 @@ Open:
 
 - Buildings behind the end of a wall. In `072132` 3 troops take one whose way is 0.4 to 0.5 tiles longer. In `040524` 3 or 4 round the end and go to the Collector, though the Barracks are a tile nearer. The building with the larger straight distance wins each time. Taking a third of that distance off the way fits the 15 troops with a wall in the way, but not `040524`, so it's not in.
 - `1797986129`: all troops walk up to 19 tiles around a level 3 wall instead of breaking it to the Archer Tower right behind. Nothing else we have speaks for more than 13. The simulated attack ends 11 s too early.
-- Troops of one group stand on nearly the same spot, real ones spread by almost a tile around a building. So defenses hit others: in `1798036317` the Cannon takes 3 Goblins where it really takes Barbarians too, and the Gold Storage stands much longer. The attack ends about 15 s too early or, with a slightly higher wall count, 37 s too late.
-- `1797992581`: ends 48 s too late. An Army Camp that really falls at 18 s stands until 82 s, because the Archers on it die first. Maybe the same reason, not checked.
+- Troops of one group stand on nearly the same spot, real ones spread along a building's sides from their second building on. The tables have `USE_ATTACK_POS_RANDOM_ON_1ST_TARGET` as false, which fits: single Barbarians stand exactly where expected at their first one. Walking to a random point of every later building looks right in pictures, but 200 runs per attack fit slightly worse (last building of the open bases 3.5 instead of 2.7 s off), so it's not in. For the first building too, single troops fit worse. Which way they spread needs a recording, see below.
+- `1798036317`: its defenses fall in the right order, but the Cannon takes 3 Goblins where it really takes Barbarians too, and the Gold Storage stands much longer. The attack ends about 15 s too early.
+- `1797992581`: ends 46 s too late. It's right for 12 s. Then a real Barbarian finishes a collector 2.5 s earlier and helps with the Army Camp, the simulated one is shot on the way, the camp stands with 39% left and everything after goes another way. So one run of an attack can be far off without a wrong rule.
 - How strong a Rage is for Electro Dragons and Balloons, and when a spell starts after the tap.
 - Where heroes go after their abilities, and the levels of what they bring.
 - What a wall costs. `043919` and `072445` contradict each other by at least 2 tiles, both at level 1 walls.
@@ -328,7 +329,7 @@ The bot can do these with its Barbarians, on bases it finds. One troop at a time
 3. One Barbarian around a wall's end from two buildings about equally far, from 6 spots. Settles `072132` and `040524`.
 4. One Barbarian next to walls that only touch at a corner. Settles `DIAGONAL_GAPS`.
 5. One Barbarian next to two Builder's Huts out of reach of all defenses, at the highest frame rate. Settles `THINK_MS`.
-6. Four Barbarians on one spot at once. Shows how far they spread and whether they pick the same building.
+6. Ten Barbarians on one spot at once, next to two huts and a storage out of reach of all defenses. Shows how far they spread at the first building and at later ones, and whether they pick the same.
 7. All 20 on a Clan Castle with a clan, and on a storage of the same base. Shows how its loot depends on the base.
 8. All 20 on one spot of a base that somebody still plays. Shows collectors that aren't full.
 
