@@ -103,7 +103,7 @@ Sources:
 | A damaged wall counts less, by its health | A, B: with it `1797991858`, `1797983139` and `043919` fit a little better, and nothing gets clearly worse | low |
 | 3 more candidates at 5 extra tiles (`MAX_TARGET_LIST_SIZE`, `EXTRA_TARGET_PATH_COST_PENALTY`) | T, N (December 2020): extra targets count "if those are much easier to reach than the first 3". P: more than 2.4 tiles (1 troop) | mid |
 | After losing a target 200 to 999 ms pass, heroes don't wait | M | mid |
-| 6 s without getting into position means a new choice | T, M. A speaks against it for buildings: in `1798063348` 10 Barbarians need longer to a Hero Hall and all stay with it | low |
+| Troops who chase an enemy unit for 6 s without reaching it choose again (`FORGET_TARGET_TIME`). Buildings aren't forgotten | T for the 6 s, M said buildings too. A: that changes a target in 4 of 35 recordings. In `1798063348` 10 Barbarians keep walking to a Hero Hall and in `1798061187` a Giant to a Cannon, the other two say nothing | high for buildings, low for units |
 | A Tesla that shows up makes everyone choose again | W | mid |
 | Troops without a preference turn to defending units within 7 tiles | T, W | mid |
 | Flying troops ignore walls and just take the nearest | W, M | high |
@@ -121,7 +121,7 @@ Sources:
 | Walls someone picked in the last 4 s are cheaper, so troops gather | T, M. B: by less than about 2 tiles, not the 5 of M | low |
 | Troops attack the first wall on their path from their normal range, unless the target is in range over the wall | M, W | mid |
 | Then they go on to the same building (`RETARGET_AFTER_DESTROYING_WALL` is false) | T | mid |
-| When a wall falls, everyone at another wall looks for a new way to the same building | N (December 2019): "if any Wall is destroyed all units who are attacking Wall will retarget", T (`STICK_TO_TARGETED_BUILDING_WHEN_FORCING_RETARGET`), A: in `1798061187` two Giants leave their half broken walls within a second. That they finish their hit first (N) is still missing | high |
+| When a wall falls, everyone at another wall looks for a new way to the same building | N (December 2019): "if any Wall is destroyed all units who are attacking Wall will retarget", T (`STICK_TO_TARGETED_BUILDING_WHEN_FORCING_RETARGET`), A: in `1798061187` two Giants leave their half broken walls within a second. They finish their hit first (N) | high |
 | From their second building on troops compare 24 spots around it, with up to 0.5 tiles of chance (`SPOT_CHANCE`) | T (`USE_ATTACK_POS_RANDOM_ON_1ST_TARGET` is false), N (February 2022): "Limit the randomness in attack position selection of ground troops if the target is in close proximity", A: Giants of one group stand 0.3 to 1.5 tiles apart, in 10 cases read by eye | high that they do, mid how much |
 | Spots blocked by walls count more (`BLOCKED_ATTACK_POSITION_PENALTY` 6, `MAYBE_BLOCKED_...` 4) | T, N (October 2022) | not simulated |
 | Walls that only touch at corners let troops through (`DIAGONAL_GAPS`) | M, not in any recording yet | low |
@@ -204,7 +204,7 @@ Nothing measured speaks for or against these. Everything else has another source
 
 - Steps of 64 ms.
 - 200 to 999 ms before choosing again. Recordings only say it's under a second.
-- 6 s without getting into position means a new choice (the 6000 is in T).
+- That troops give up on an enemy unit after 6 s (the 6000 is in T).
 - That a wall's health counts, that walls differ by noise, and that picked walls are cheaper.
 - A blank `WallMovementCost` is 256, and jumpers pay 16.
 - Passing between walls that touch at a corner.
@@ -305,6 +305,8 @@ Comparing spots around a building, before and after, over 100 runs:
 | 4 older, held out, before | 4.5 | 1.0 | 1.3 s | 1.4 s | 2.5 s |
 | 4 older, held out, after | 3.5 | 0.8 | 1.2 s | 1.3 s | 1.4 s |
 
+The 72.5 s are one collector in `1798060963` that mostly stands. One that never falls counts as falling at the end.
+
 So whole attacks don't clearly get better. It's in because the game does it, and because it decides what splash hits. Bombs are hidden, so a recording can have one that the simulated base doesn't, like in `1798062880` at 10 s.
 
 ### "Bait 'n Switch"
@@ -340,9 +342,8 @@ Open:
 
 - Buildings behind the end of a wall. In `072132` 3 troops take one whose way is 0.4 to 0.5 tiles longer. In `040524` 3 or 4 round the end and go to the Collector, though the Barracks are a tile nearer. The building with the larger straight distance wins each time. Taking a third of that distance off the way fits the 15 troops with a wall in the way, but not `040524`, so it's not in.
 - `1797986129`: all troops walk up to 19 tiles around a level 3 wall instead of breaking it to the Archer Tower right behind. Nothing else we have speaks for more than 13. The simulated attack ends 11 s too early.
-- Whether troops forget a building after 6 s. Without that the Hero Hall in `1798063348` falls at 20.4 s instead of 32.5, really 19.7. But the 8 older attacks fit slightly worse.
 - In `1798063107` and `1798063985` Barbarians destroy a Hero Hall 5 and 10 s earlier than simulated ones, for another reason.
-- How much further away a spot blocked by walls counts, and whether that explains `1797986129`.
+- How much further away a spot blocked by walls counts. It can't explain `1797986129`: the tower there stands right against a wall, but so does what the Giants break in to in `1797983139`.
 - `1798036317`: its defenses fall in the right order, but the Cannon takes 3 Goblins where it really takes Barbarians too, and the Gold Storage stands much longer. The attack ends about 15 s too early.
 - `1797992581`: ends 46 s too late. It's right for 12 s. Then a real Barbarian finishes a collector 2.5 s earlier and helps with the Army Camp, the simulated one is shot on the way, the camp stands with 39% left and everything after goes another way. So one run of an attack can be far off without a wrong rule.
 - How strong a Rage is for Electro Dragons and Balloons, and when a spell starts after the tap.

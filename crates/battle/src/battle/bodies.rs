@@ -216,11 +216,13 @@ impl Battle<'_> {
     fn find_enemy(&mut self, id: usize, attack: &Attack) {
         let due = self.scan_due(id);
         let mut valid = self.still_there(id, attack);
-        // Someone who can't get to work for a while thinks again.
+        // Someone who can't catch an enemy for a while thinks again. Buildings
+        // aren't forgotten, however long the way is.
         let forget = self.data.rules.forget_ms;
-        if self.now - self.bodies[id].useful_at > forget {
+        let chases = matches!(self.bodies[id].target, Target::Body(_));
+        if chases && self.now - self.bodies[id].useful_at > forget {
             self.bodies[id].useful_at = self.now;
-            valid = valid && self.bodies[id].stats.walk_to_town_hall;
+            valid = false;
         } else if !valid && self.bodies[id].target != Target::None {
             // Losing a target takes a moment to get over, except for heroes.
             self.set_target(id, Target::None);
@@ -620,7 +622,9 @@ impl Battle<'_> {
         {
             self.pass_wall(id, attack);
         }
-        if std::mem::take(&mut self.bodies[id].opened)
+        // They finish their hit first.
+        if !self.bodies[id].swing.winding
+            && std::mem::take(&mut self.bodies[id].opened)
             && self.bodies[id].wall.is_some()
             && let Target::Building(site) = self.bodies[id].target
             && let Some(path) = self.path_to(id, attack, site, f32::INFINITY)

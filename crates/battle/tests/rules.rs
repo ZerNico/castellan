@@ -379,6 +379,30 @@ fn groups_spread_from_their_second_building_on() {
 }
 
 #[test]
+fn nobody_forgets_a_building_on_a_long_way() {
+    let data = data();
+    let mut list: Vec<_> = (6..31).map(|y| at("Wall", 20, y)).collect();
+    // Around the end of the wall to the first Cannon takes a slow Tank over 6 s,
+    // and then the Mortar is closer.
+    list.extend([
+        at("Cannon", 22, 23),
+        at("Cannon", 22, 19),
+        at("Cannon", 25, 23),
+        at("Mortar", 21, 33),
+    ]);
+    let cannon = list.len() - 4;
+    let mut battle = Battle::new(&data, &base(list), &troops(&[("Tank", 1)]), 1).unwrap();
+    battle.act(&deploy("Tank", 18.0, 25.0)).unwrap();
+    battle.step();
+    let target = |b: &Battle| b.state().units[0].target;
+    assert_eq!(target(&battle), Some(cannon));
+    let hit = |b: &Battle| b.state().buildings.iter().any(|b| b.health < 1.0);
+    let took = until(&mut battle, 30_000, hit).unwrap();
+    assert!(took > 7_000, "{took}");
+    assert_eq!(target(&battle), Some(cannon));
+}
+
+#[test]
 fn equally_near_buildings_go_by_their_middle() {
     let list = vec![at("Storage", 22, 19), at("Hut", 17, 20)];
     assert_eq!(first_target(list, 20.5, 20.5), "Hut");
