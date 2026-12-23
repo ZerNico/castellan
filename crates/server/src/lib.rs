@@ -12,6 +12,7 @@ mod guard;
 pub mod history;
 mod live;
 mod mp4;
+mod revive;
 mod store;
 mod ui;
 
@@ -82,6 +83,7 @@ pub fn router(config: Config) -> Result<Router, Error> {
             store.clone(),
             history.clone(),
             events,
+            config.own.join("emulators.json"),
         )),
         alerts,
         store,

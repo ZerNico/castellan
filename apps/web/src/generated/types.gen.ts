@@ -194,6 +194,24 @@ export type Device = {
 export type Doing = 'collecting' | 'upgrading' | 'clearing' | 'searching' | 'attacking' | 'switching' | 'resting';
 
 /**
+ * An emulator on the server's computer.
+ */
+export type EmulatorInfo = {
+    brand: string;
+    can_stop: boolean;
+    /**
+     * The serial of the device it is, if adb knows it or a bot plays it.
+     */
+    device: string | null;
+    id: string;
+    running: boolean;
+    /**
+     * What the user called it.
+     */
+    title: string;
+};
+
+/**
  * When to go home before a battle is over: at the first of these.
  */
 export type End = {
@@ -606,6 +624,11 @@ export type Setup = {
      * What the user calls the device. `None` shows its serial.
      */
     name: string | null;
+    /**
+     * Whether the bot starts the device's emulator if it's off or hangs, as far as this
+     * computer can.
+     */
+    start_emulator: boolean;
 };
 
 /**
@@ -1111,6 +1134,69 @@ export type StopResponses = {
 };
 
 export type StopResponse = StopResponses[keyof StopResponses];
+
+export type ListEmulatorsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/emulators';
+};
+
+export type ListEmulatorsErrors = {
+    502: Problem;
+};
+
+export type ListEmulatorsError = ListEmulatorsErrors[keyof ListEmulatorsErrors];
+
+export type ListEmulatorsResponses = {
+    200: Array<EmulatorInfo>;
+};
+
+export type ListEmulatorsResponse = ListEmulatorsResponses[keyof ListEmulatorsResponses];
+
+export type StartEmulatorData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/emulators/{id}/start';
+};
+
+export type StartEmulatorErrors = {
+    404: Problem;
+    502: Problem;
+};
+
+export type StartEmulatorError = StartEmulatorErrors[keyof StartEmulatorErrors];
+
+export type StartEmulatorResponses = {
+    204: void;
+};
+
+export type StartEmulatorResponse = StartEmulatorResponses[keyof StartEmulatorResponses];
+
+export type StopEmulatorData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/emulators/{id}/stop';
+};
+
+export type StopEmulatorErrors = {
+    404: Problem;
+    502: Problem;
+};
+
+export type StopEmulatorError = StopEmulatorErrors[keyof StopEmulatorErrors];
+
+export type StopEmulatorResponses = {
+    204: void;
+};
+
+export type StopEmulatorResponse = StopEmulatorResponses[keyof StopEmulatorResponses];
 
 export type AddScriptData = {
     body: NewScript;

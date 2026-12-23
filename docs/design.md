@@ -95,6 +95,10 @@ One task per device:
 
     whose turn is it -> switch if needed -> chores -> Builder Base -> search and attack -> repeat
 
+- If a device is gone, the bot connects it again. If that doesn't help and it's an emulator on the same computer, it's started, and stopped first if it hangs. It gets longer to start each time that didn't help (`revive.rs`). Phones and devices elsewhere can only be waited for.
+- `crates/device/src/emulators` has a file for each brand: where its program is, how it lists its instances, and the commands to start and stop one. LDPlayer, BlueStacks, MuMu, MEmu and Nox on Windows, BlueStacks Air and MuMuPlayer Pro on Macs. Brands share ports, so what's behind a device is the one that runs.
+- Anything else, like a container on a server, can have commands in `emulators.json` next to the settings. The bot only reads it: whoever can use the web page shouldn't be able to run programs.
+- The computer doesn't go to sleep while a bot plays.
 - An account belongs to one device. They take turns for as long as the user sets.
 - Accounts are recognized by the picture of their card in the game's list. Names can be in any language and aren't in the game's font, so they aren't read. A card has to be alike and clearly more so than any other, otherwise nothing is tapped. Lists longer than the screen aren't scrolled yet.
 - Accounts that were found are switched off at first. If a device has accounts and none is on, the bot refuses to play, instead of playing whichever village is open.

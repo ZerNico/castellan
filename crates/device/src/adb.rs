@@ -121,6 +121,19 @@ impl Server {
         }
     }
 
+    /// Connects a device again that adb lost, if it's one with an address. adb keeps those
+    /// it can't reach any more, and then connecting does nothing.
+    pub async fn reconnect(&self, address: &str) -> Result<()> {
+        if !address.contains(':') {
+            return Err(Error::Odd("it has to be plugged in".into()));
+        }
+        let mut stream = self.open().await?;
+        ask(&mut stream, &format!("host:disconnect:{address}"))
+            .await
+            .ok();
+        within(ANSWER, self.connect(address)).await
+    }
+
     /// Connects the emulators that run on this computer. How many are new.
     pub async fn find_emulators(&self) -> Result<usize> {
         let known = self.devices().await?;

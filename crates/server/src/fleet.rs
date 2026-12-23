@@ -1,6 +1,7 @@
 //! The devices, and the bots that play on them.
 
 use std::collections::{BTreeMap, VecDeque};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -11,13 +12,14 @@ use coc_bot::player::{self, Player, Visits};
 use coc_bot::recovery::{self, Recovery};
 use coc_bot::report::Event as Report;
 use coc_bot::screen::PREVIEW;
-use coc_device::{Device, Server as Adb};
+use coc_device::{Device, Emulator, NoSleep, Server as Adb, emulators};
 use coc_game::Frame;
 use coc_vision::resize::preview;
 use tokio::sync::{Notify, broadcast};
 
 use crate::api::{Bot, Event, Line, State};
 use crate::history::{Attack, History};
+use crate::revive::Reviver;
 use crate::store::{Account, Setup, Store, read_picture};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -33,6 +35,8 @@ pub struct Fleet {
     adb: Adb,
     folders: Folders,
     store: Arc<Store>,
+    /// The user's own commands to start emulators.
+    own: PathBuf,
     shared: Arc<Shared>,
 }
 
@@ -60,6 +64,7 @@ impl Fleet {
         store: Arc<Store>,
         history: Arc<History>,
         events: broadcast::Sender<Event>,
+        own: PathBuf,
     ) -> Self {
         let shared = Shared {
             bots: Mutex::default(),
@@ -70,6 +75,7 @@ impl Fleet {
             adb,
             folders,
             store,
+            own,
             shared: Arc::new(shared),
         }
     }
@@ -104,6 +110,11 @@ impl Fleet {
         Ok(frame)
     }
 
+    /// The emulators on this computer.
+    pub async fn emulators(&self) -> Result<Vec<Emulator>, coc_device::Error> {
+        emulators(&self.own).await
+    }
+
     pub fn note(&self, serial: &str, text: String) {
         self.shared.log(serial, text);
     }
@@ -134,14 +145,16 @@ impl Fleet {
         };
         let (shared, serial) = (self.shared.clone(), serial.to_string());
         let (adb, folders, store) = (self.adb.clone(), self.folders.clone(), self.store.clone());
+        let reviver = Reviver::new(self.adb.clone(), &serial, &self.own);
         let runtime = tokio::runtime::Handle::current();
         // It has a thread of its own, because it calculates a lot in between.
         std::thread::spawn(move || {
             let _stopped = Stopped(shared.clone(), serial.clone());
             runtime.block_on(async {
+                let _awake = NoSleep::new();
                 tokio::select! {
                     () = stop.notified() => {}
-                    () = keep_playing(adb, &serial, &folders, &store, &shared) => {}
+                    () = keep_playing(adb, &serial, &folders, &store, &shared, reviver) => {}
                 }
             });
         });
@@ -315,6 +328,7 @@ async fn keep_playing(
     folders: &Folders,
     store: &Store,
     shared: &Arc<Shared>,
+    mut reviver: Reviver,
 ) {
     let mut memory = Memory::default();
     loop {
@@ -335,6 +349,10 @@ async fn keep_playing(
             entry.bot.problem = Some(problem);
         });
         tokio::time::sleep(RETRY).await;
+        let setup = store.settings().setup(serial);
+        reviver
+            .revive(&setup, |text| shared.log(serial, text))
+            .await;
     }
 }
 
@@ -528,6 +546,7 @@ mod tests {
             accounts: vec![account("a", true), account("b", false), account("c", true)],
             minutes: 10,
             config: None,
+            start_emulator: true,
         };
         // Who's next, if those in `asleep` don't play at this time.
         let who = |setup: &Setup, current: Option<(&str, u64)>, asleep: &[&str]| {

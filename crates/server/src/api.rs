@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use axum::Json;
 use axum::extract::{Path, State as Shared, WebSocketUpgrade};
@@ -17,6 +18,7 @@ use coc_bot::config::Config;
 use coc_bot::known::Choices;
 use coc_bot::report::{Doing, Spot};
 use coc_bot::trial;
+use coc_device::Emulator;
 use serde::{Deserialize, Serialize};
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream, StreamExt};
@@ -27,7 +29,11 @@ use utoipa_axum::routes;
 use crate::alerts::{self, Shown, Target, When};
 use crate::history::{Attack, Loot};
 use crate::store::{self, Named, Refused, Script, Settings, Setup};
-use crate::{App, live};
+use crate::{App, live, revive};
+
+/// How long an emulator may take until adb reaches it, and how often to try.
+const BOOTS: Duration = Duration::from_secs(150);
+const ASKS: Duration = Duration::from_secs(3);
 
 #[derive(OpenApi)]
 #[openapi(
@@ -57,6 +63,9 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(settings))
         .routes(routes!(add_config))
         .routes(routes!(save_config, remove_config))
+        .routes(routes!(list_emulators))
+        .routes(routes!(start_emulator))
+        .routes(routes!(stop_emulator))
         .routes(routes!(trials, try_script))
         .routes(routes!(choices))
         .routes(routes!(session, login))
@@ -307,6 +316,91 @@ async fn connect(
 ) -> Result<StatusCode, Failure> {
     let done = app.fleet.adb().connect(address.trim()).await;
     done.map_err(|e| Failure(StatusCode::BAD_GATEWAY, e.to_string()))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// An emulator on the server's computer.
+#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+pub struct EmulatorInfo {
+    pub id: String,
+    pub brand: String,
+    /// What the user called it.
+    pub title: String,
+    pub running: bool,
+    pub can_stop: bool,
+    /// The serial of the device it is, if adb knows it or a bot plays it.
+    #[schema(required)]
+    pub device: Option<String>,
+}
+
+/// The emulators the server can start.
+#[utoipa::path(get, path = "/api/emulators", responses(
+    (status = 200, body = Vec<EmulatorInfo>), (status = 502, body = Problem)))]
+async fn list_emulators(Shared(app): Shared<Arc<App>>) -> Result<Json<Vec<EmulatorInfo>>, Failure> {
+    let all = app.fleet.emulators().await.map_err(failed)?;
+    let listed = app.fleet.adb().devices().await.unwrap_or_default();
+    let mut serials: Vec<String> = listed.into_iter().map(|device| device.serial).collect();
+    serials.extend(app.fleet.bots().into_keys());
+    let device = |emulator: &Emulator| {
+        let mut own = serials.iter();
+        let serial = own.find(|serial| emulator.is(serial))?;
+        let behind = revive::behind(serial, all.clone())?;
+        (behind.id == emulator.id).then(|| serial.clone())
+    };
+    let info = |emulator: &Emulator| EmulatorInfo {
+        id: emulator.id.clone(),
+        brand: emulator.brand.clone(),
+        title: emulator.title.clone(),
+        running: emulator.running,
+        can_stop: emulator.can_stop,
+        device: device(emulator),
+    };
+    Ok(Json(all.iter().map(info).collect()))
+}
+
+fn failed(e: coc_device::Error) -> Failure {
+    Failure(StatusCode::BAD_GATEWAY, e.to_string())
+}
+
+async fn emulator(app: &App, id: &str) -> Result<Emulator, Failure> {
+    let all = app.fleet.emulators().await.map_err(failed)?;
+    let found = all.into_iter().find(|emulator| emulator.id == id);
+    found.ok_or(Failure(StatusCode::NOT_FOUND, "No such emulator".into()))
+}
+
+/// Starts an emulator and connects it, which can take minutes.
+#[utoipa::path(post, path = "/api/emulators/{id}/start", params(("id" = String, Path)),
+    responses((status = 204), (status = 404, body = Problem), (status = 502, body = Problem)))]
+async fn start_emulator(
+    Shared(app): Shared<Arc<App>>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, Failure> {
+    let emulator = emulator(&app, &id).await?;
+    emulator.start().await.map_err(failed)?;
+    let Some(address) = emulator.address() else {
+        return Ok(StatusCode::NO_CONTENT);
+    };
+    let start = Instant::now();
+    loop {
+        match app.fleet.adb().reconnect(address).await {
+            Ok(()) => return Ok(StatusCode::NO_CONTENT),
+            Err(_) if start.elapsed() < BOOTS => tokio::time::sleep(ASKS).await,
+            Err(_) => {
+                let why = "It started, but adb can't reach it. Is adb switched on in its settings?";
+                return Err(Failure(StatusCode::BAD_GATEWAY, why.into()));
+            }
+        }
+    }
+}
+
+#[utoipa::path(post, path = "/api/emulators/{id}/stop", params(("id" = String, Path)),
+    responses((status = 204), (status = 404, body = Problem), (status = 502, body = Problem)))]
+async fn stop_emulator(
+    Shared(app): Shared<Arc<App>>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, Failure> {
+    let emulator = emulator(&app, &id).await?;
+    emulator.stop().await.map_err(failed)?;
     Ok(StatusCode::NO_CONTENT)
 }
 

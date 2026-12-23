@@ -62,6 +62,9 @@ pub struct Setup {
     /// How long each account plays before it's the next one's turn.
     #[schema(minimum = 5, maximum = 1440)]
     pub minutes: u32,
+    /// Whether the bot starts the device's emulator if it's off or hangs, as far as this
+    /// computer can.
+    pub start_emulator: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -81,6 +84,7 @@ impl Default for Setup {
             config: None,
             accounts: Vec::new(),
             minutes: 60,
+            start_emulator: true,
         }
     }
 }
