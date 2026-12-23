@@ -142,6 +142,22 @@ struct AbilityState {
     hurt: f32,
 }
 
+impl AbilityState {
+    fn new(ability: &Ability) -> Self {
+        Self {
+            ability: ability.clone(),
+            uses: ability.uses,
+            starts: 0,
+            active: false,
+            until: 0,
+            hits: 0,
+            to_spawn: 0,
+            next_spawn: 0,
+            hurt: 0.0,
+        }
+    }
+}
+
 /// What a unit's active abilities add up to.
 #[derive(Clone, Debug, Default)]
 struct Mods {

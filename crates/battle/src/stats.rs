@@ -163,7 +163,8 @@ pub(crate) struct Ability {
     pub spawn_batch: u32,
     pub spawn_ms: i32,
     pub spawn_per_damage: f32,
-    pub spawn_invisible_ms: i32,
+    /// What the spawned troops get for a while.
+    pub gift: Option<Arc<Ability>>,
     /// Replaces the normal attack while it's active.
     pub attack: Option<Arc<Attack>>,
     /// Fired once when it starts.
@@ -280,6 +281,8 @@ pub(crate) struct Spell {
 pub(crate) struct Building {
     pub name: String,
     pub level: u32,
+    /// Where it comes in the game's table.
+    pub place: usize,
     pub size: f32,
     pub solid: f32,
     pub hp: f32,
@@ -396,7 +399,7 @@ const ABILITY: &str = "PreActivationDelayTime DeactivateAfterTime DeactivateAfte
  ProjectileOnActivationCopyTarget ActiveAfterPlayerInput ActiveOnDeath ActiveOnMasterDeath ActiveWhileAlive \
  ActiveAfterTakingDamage ActiveOnBecomingTargetable SimulatePlayerInputOnDeath PoisonOnHitSpell \
  PoisonOnHitSpellLevel PoisonOnHitDuration ExtraDamageTarget ExtraDamagePercentageAgainstTarget \
- DeactivateAfterMasterDies";
+ DeactivateAfterMasterDies GiveAbilityToSpawnedTroop GivenAbility GivenAbilityLevel";
 
 impl GameData {
     pub(crate) fn unit(
@@ -756,17 +759,16 @@ impl GameData {
         }
         let length = row.ms("DeactivateAfterTime");
         let given = row.text("GivenAbility");
-        let spawn_invisible_ms =
-            if row.flag("GiveAbilityToSpawnedTroop") && self.has("special_abilities", given) {
-                let given = self.row("special_abilities", given, 1)?;
-                if given.flag("IsInvisible") {
-                    given.ms("DeactivateAfterTime")
-                } else {
-                    0
-                }
-            } else {
-                0
-            };
+        // Like speed and damage for the King's Barbarians.
+        let gift = if row.flag("GiveAbilityToSpawnedTroop") && self.has("special_abilities", given)
+        {
+            let level = row.num("GivenAbilityLevel").max(1.0) as u32;
+            let (gift, more) = self.ability(given, level, owner)?;
+            warnings.extend(more);
+            Some(Arc::new(gift))
+        } else {
+            None
+        };
         let regen_ms = row.num("RegenerationTimeBetweenHitsMS").max(1.0);
         let ability = Ability {
             trigger,
@@ -795,7 +797,7 @@ impl GameData {
             spawn_batch: row.num("SpawnnedTroopsPerHit").max(1.0) as u32,
             spawn_ms: row.ms("SpawnDelayBetweenHitsMS"),
             spawn_per_damage: row.num("SpawnnedTroopsPerDamage"),
-            spawn_invisible_ms,
+            gift,
             attack: replaces.then(|| Arc::new(attack)),
             shot: shot.map(Arc::new),
         };
@@ -1104,6 +1106,7 @@ impl GameData {
         Ok(Building {
             name: name.into(),
             level,
+            place: self.place(name),
             size,
             solid: if solid > 0.0 && kind != Class::Wall {
                 solid

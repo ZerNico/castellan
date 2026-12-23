@@ -6,17 +6,7 @@ use crate::stats::{Blast, Prefer, Wave};
 impl Battle<'_> {
     pub(super) fn spawn(&mut self, unit: &Arc<Unit>, team: Team, pos: P) -> usize {
         let id = self.bodies.len();
-        let abilities = unit.abilities.iter().map(|a| AbilityState {
-            ability: a.clone(),
-            uses: a.uses,
-            starts: 0,
-            active: false,
-            until: 0,
-            hits: 0,
-            to_spawn: 0,
-            next_spawn: 0,
-            hurt: 0.0,
-        });
+        let abilities = unit.abilities.iter().map(AbilityState::new);
         self.bodies.push(Body {
             stats: unit.clone(),
             team,
@@ -252,10 +242,11 @@ impl Battle<'_> {
                     && !skip.contains(&Target::Building(i))
                 {
                     let d = s.footprint().dist(at);
-                    // Three choices between equally near ones in a recording
-                    // all went to the highest y.
+                    // Of equally near ones the one that comes first in the
+                    // game's table wins, in all 6 recorded choices.
+                    let rank = |s: &Site| (s.stats.place, s.corner[0]);
                     let wins = match best.1 {
-                        Some(Target::Building(b)) => s.corner[1] > self.sites[b].corner[1],
+                        Some(Target::Building(b)) => rank(s) < rank(&self.sites[b]),
                         Some(_) => false,
                         None => true,
                     };

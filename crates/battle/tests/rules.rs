@@ -65,8 +65,11 @@ fn data() -> GameData {
                 "Name=Slammer HousingSpace=1 Speed=200 Hitpoints=6500 AttackRange=0 AttackSpeed=2500 CoolDownOverride=550 NewTargetAttackDelay=2250 DPS=160 DamageRadius=100 PreferedTargetBuildingClass=Defense IsFlying=TRUE GroundTargets=TRUE Damage2=400 Damage2Radius=300 Damage2Min=200 Damage2FalloffStart=200 Damage2FalloffEnd=300 DamageMultiplierTarget=Wall DamageMultiplierPercent=2500",
                 "Name=Golem HousingSpace=30 Speed=150 Hitpoints=60 AttackRange=100 AttackSpeed=2000 DPS=30 GroundTargets=TRUE SecondaryTroop=Fighter SecondaryTroopCnt=2 DieDamage=300 DieDamageRadius=200 TriggersTraps=TRUE",
             ]),
-            "heroes" => table(&["Name=King Speed=200 Hitpoints=1000 AttackRange=100 AttackSpeed=1000 DPS=100 GroundTargets=TRUE HousingSpace=25 SpecialAbilities=Roar SpecialAbilitiesLevel=1"]),
-            "special_abilities" => table(&["Name=Roar HealOnActivation=500 SpeedBoost=100 BoostDamagePercentage=100 ActiveAfterPlayerInput=TRUE MaxActivations=1 DeactivateAfterTime=5000"]),
+            "heroes" => table(&["Name=King Speed=200 Hitpoints=1000 AttackRange=100 AttackSpeed=1000 DPS=100 GroundTargets=TRUE HousingSpace=25 SpecialAbilities=Roar SpecialAbilitiesLevel=1",
+                "Name=Chief Speed=200 Hitpoints=1000 AttackRange=100 AttackSpeed=1000 DPS=1 GroundTargets=TRUE HousingSpace=25 SpecialAbilities=Muster SpecialAbilitiesLevel=1"]),
+            "special_abilities" => table(&["Name=Roar HealOnActivation=500 SpeedBoost=100 BoostDamagePercentage=100 ActiveAfterPlayerInput=TRUE MaxActivations=1 DeactivateAfterTime=5000",
+                "Name=Muster SpawnedTroop=Fighter TroopCount=4 TroopLevel=1 SpawnnedTroopsPerHit=4 GiveAbilityToSpawnedTroop=TRUE GivenAbility=Frenzy GivenAbilityLevel=1 ActiveAfterPlayerInput=TRUE MaxActivations=1 DeactivateAfterTime=5000",
+                "Name=Frenzy BoostDamagePercentage=200 MaxActivations=1 DeactivateAfterTime=8000"]),
             "traps" => table(&[
                 "Name=Bomb Width=1 Damage=30 DamageRadius=300 TriggerRadius=150 MinTriggerHousingLimit=1 ActionFrame=36 GroundTrigger=TRUE",
                 "Name=Spring Width=1 Damage=100 TriggerRadius=100 MinTriggerHousingLimit=1 EjectHousingLimit=10 EjectWhenKilling=TRUE GroundTrigger=TRUE",
@@ -403,6 +406,22 @@ fn nobody_forgets_a_building_on_a_long_way() {
 }
 
 #[test]
+fn flying_groups_spread_too() {
+    let data = data();
+    let list = vec![at("Mine", 20, 20), at("Storage", 32, 20)];
+    let mut battle = Battle::new(&data, &base(list), &troops(&[("Spark", 6)]), 1).unwrap();
+    for _ in 0..6 {
+        battle.act(&deploy("Spark", 15.0, 21.5)).unwrap();
+    }
+    let hit = |b: &Battle| b.state().buildings[1].health < 0.9;
+    assert!(until(&mut battle, 60_000, hit).is_some());
+    let y: Vec<f32> = battle.state().units.iter().map(|u| u.y).collect();
+    let apart =
+        y.iter().fold(0.0, |a: f32, b| a.max(*b)) - y.iter().fold(99.0, |a: f32, b| a.min(*b));
+    assert!((0.5..5.0).contains(&apart), "{apart}");
+}
+
+#[test]
 fn equally_near_buildings_go_by_their_middle() {
     let list = vec![at("Storage", 22, 19), at("Hut", 17, 20)];
     assert_eq!(first_target(list, 20.5, 20.5), "Hut");
@@ -585,6 +604,26 @@ fn lightning_jumps_from_middle_to_middle_one_by_one() {
         "{health}"
     );
     assert!((5..8).all(|id| !hurt(&battle, id)));
+}
+
+#[test]
+fn lightning_prefers_what_comes_first_in_the_table() {
+    let data = data();
+    let b = base(vec![
+        at("Storage", 17, 28),
+        // Both 2.5 tiles from the middle of the Storage.
+        at("Air Defense", 21, 27),
+        at("Cannon", 17, 24),
+        at("Town Hall", 18, 19),
+    ]);
+    let mut battle = Battle::new(&data, &b, &troops(&[("Spark", 1)]), 1).unwrap();
+    battle.act(&deploy("Spark", 14.0, 32.0)).unwrap();
+    let hurt = |b: &Battle, id: usize| {
+        let state = b.state();
+        state.buildings.iter().any(|s| s.id == id && s.health < 1.0)
+    };
+    assert!(until(&mut battle, 20_000, |b| hurt(b, 3)).is_some());
+    assert!(hurt(&battle, 2) && !hurt(&battle, 1));
 }
 
 #[test]
@@ -859,6 +898,40 @@ fn hero_ability_heals_and_saves_from_death() {
             .is_err(),
         "only once"
     );
+}
+
+#[test]
+fn summoned_troops_get_the_heros_gift_for_a_while() {
+    let data = data();
+    let army = Army {
+        heroes: vec![coc_battle::Hero {
+            name: "Chief".into(),
+            level: 1,
+            items: Some(vec![]),
+            pet: None,
+        }],
+        ..Army::default()
+    };
+    let b = base(vec![at("Storage", 20, 20)]);
+    let mut battle = Battle::new(&data, &b, &army, 1).unwrap();
+    battle.act(&deploy("Chief", 18.0, 21.5)).unwrap();
+    battle.step();
+    battle
+        .act(&Action::Ability {
+            unit: "Chief".into(),
+        })
+        .unwrap();
+    let health = |b: &Battle| b.state().buildings[0].health * 1000.0;
+    // 4 Fighters do 10 a second each, three times that while it lasts.
+    let mut lost = |from: i32, to: i32| {
+        until(&mut battle, from, |_| false);
+        let before = health(&battle);
+        until(&mut battle, to, |_| false);
+        before - health(&battle)
+    };
+    let (early, late) = (lost(4_000, 7_000), lost(10_000, 13_000));
+    assert!((280.0..440.0).contains(&early), "{early}");
+    assert!((80.0..160.0).contains(&late), "{late}");
 }
 
 #[test]

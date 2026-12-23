@@ -563,11 +563,16 @@ impl Battle<'_> {
             a.next_spawn = now + a.ability.spawn_ms;
             batch
         };
-        let hide = a.ability.spawn_invisible_ms;
+        let gift = a.ability.gift.clone();
         for _ in 0..batch {
             let at = self.around(pos, spawn.distance);
             let child = self.spawn(&spawn.unit, team, at);
-            self.bodies[child].effects.hidden = now + hide;
+            if let Some(gift) = &gift {
+                let n = self.bodies[child].abilities.len();
+                self.bodies[child].abilities.push(AbilityState::new(gift));
+                self.begin(child, n);
+                self.sum_mods(child);
+            }
         }
     }
 

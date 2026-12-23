@@ -31,6 +31,9 @@ pub const TARGET_WALL_TILES: f32 = 12.0;
 /// Up to so many tiles of chance when troops compare spots around a building.
 /// Recorded Giants of one group stand 0.3 to 1.5 tiles apart.
 pub const SPOT_CHANCE: f32 = 0.5;
+/// The same for flying troops. Recorded Electro Dragons of one group stand about
+/// 4 tiles apart and split up from there.
+pub const AIR_SPOT_CHANCE: f32 = 2.0;
 /// Troops wait this long before they choose again after losing a target.
 pub const THINK_MS: [i32; 2] = [200, 999];
 

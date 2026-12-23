@@ -371,8 +371,23 @@ impl Battle<'_> {
     fn pick_spot(&mut self, id: usize, attack: &Attack, site: usize, path: &mut Path) {
         let body = &self.bodies[id];
         let stats = &body.stats;
-        let straight = stats.flying || stats.underground || stats.walk_to_town_hall;
-        if straight || !path.walls.is_empty() {
+        if stats.underground || stats.walk_to_town_hall || !path.walls.is_empty() {
+            return;
+        }
+        if stats.flying {
+            // On the circle from where it can shoot.
+            let (pos, center) = (body.pos, self.sites[site].center);
+            let range = attack.range + tuning::EXTRA_RANGE - 0.05;
+            let mut best = (f32::INFINITY, pos);
+            for n in 0..SPOTS {
+                let (sin, cos) = (n as f32 / SPOTS as f32 * std::f32::consts::TAU).sin_cos();
+                let spot = [center[0] + cos * range, center[1] + sin * range];
+                let cost = dist(pos, spot) + self.random() * tuning::AIR_SPOT_CHANCE;
+                if cost < best.0 {
+                    best = (cost, spot);
+                }
+            }
+            path.points = vec![best.1];
             return;
         }
         // From where it comes around the last corner.

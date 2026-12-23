@@ -123,6 +123,7 @@ Sources:
 | Then they go on to the same building (`RETARGET_AFTER_DESTROYING_WALL` is false) | T | mid |
 | When a wall falls, everyone at another wall looks for a new way to the same building | N (December 2019): "if any Wall is destroyed all units who are attacking Wall will retarget", T (`STICK_TO_TARGETED_BUILDING_WHEN_FORCING_RETARGET`), A: in `1798061187` two Giants leave their half broken walls within a second. They finish their hit first (N) | high |
 | From their second building on troops compare 24 spots around it, with up to 0.5 tiles of chance (`SPOT_CHANCE`) | T (`USE_ATTACK_POS_RANDOM_ON_1ST_TARGET` is false), N (February 2022): "Limit the randomness in attack position selection of ground troops if the target is in close proximity", A: Giants of one group stand 0.3 to 1.5 tiles apart, in 10 cases read by eye | high that they do, mid how much |
+| Flying troops do the same on the circle they shoot from, with up to 2 tiles of chance (`AIR_SPOT_CHANCE`) | A: in `1798044273` 9 Electro Dragons stand about 4 tiles apart and split into groups, where simulated ones stood on one spot | high that they do, mid how much |
 | Spots blocked by walls count more (`BLOCKED_ATTACK_POSITION_PENALTY` 6, `MAYBE_BLOCKED_...` 4) | T, N (October 2022) | not simulated |
 | Walls that only touch at corners let troops through (`DIAGONAL_GAPS`) | M, not in any recording yet | low |
 | Under a Jump Spell a wall is one more tile | T, M | mid |
@@ -147,7 +148,7 @@ The Wall Wrecker goes straight to the Town Hall through everything, and breaks a
 | Splash does full damage to units, walls and footprints closer than the radius | M | mid |
 | Shots that track always hit. Others land where the target was | T | high |
 | Lightning jumps from the middle of a building to the footprint of the next, 128 ms each (`ChainAttackDelay`), and keeps what the tables say | T, A: one bolt in `1798039953` crosses storage, Cannon, Town Hall, Cannon, storage. From the edge it wouldn't reach the fourth | high |
-| Of equally near ones it takes the one with the highest y | A: 3 choices between 4 rivals, all in that one bolt | low, any other order that fits is as good |
+| Of equally near ones it takes the one that comes first in the buildings table, like a Cannon before a Mortar before an Air Defense, and of the same kind the one with the lower x | A: 6 choices in 4 bolts of `1798039953` and `1798052358`. The highest y, the rule before, is wrong in the second | mid, the lower x rests on one choice |
 | Chains keep 80% per jump if the tables don't say | none | low |
 | Troops walk as soon as they land | B, visible in the frames, first hits fit within 0.1 s | high |
 | One troop alone lands exactly where it's put | P: 11 near ties and 5 exact ones would be random with the 0.3 tiles we had | high. Several at once are a guess |
@@ -177,9 +178,10 @@ They go off for units with enough housing within the radius, after their frames.
 | Healers stay with the closest ground group of more than 2 housing until it's gone | W | high |
 | Several Healers on one unit: 100, 100, 90, 90, 70, 40, 10, 0% | T, W | high |
 | Heroes get 55% of healing and half of Rage. They and troops that prefer buildings get half the speed | T, W | high |
-| A spell works 0.8 s after the tap plus `HitTimeMS` | T, our reading | low |
+| A spell works 0.8 s after the tap plus `HitTimeMS`, so 1.2 s for a Freeze, which then lasts its `FreezeTimeMS` | T, A: the ice of two Freezes in `1798044273` is there from 1.1 to 6.4 s after the tap, 1.2 to 6.7 s by the tables. Rage glows from about 1.2 s | high |
 | Repeated earthquakes do a third, a fifth and so on, but more and more to walls. Four break any wall | W | high, the steps for walls are low |
 | Poison ramps up over 10 pulses and ends 0.5 s after leaving it. The wiki says 6 s | T | low |
+| Troops a hero summons get an ability of their own (`GivenAbility`): the King's Barbarians speed and 2 to 3.2 times the damage for 20 s, the Queen's Archers are invisible for 3.5 to 6.5 s | T | high |
 | Heroes use their ability by themselves right before they fall | T | high |
 | Below Town Hall 6 heroes have a part of their stats | T, W | high |
 
@@ -311,28 +313,25 @@ So whole attacks don't clearly get better. It's in because the game does it, and
 
 ### "Bait 'n Switch"
 
-9 attacks on one goblin base with 112 walls of level 5, closed rings and larger troops. Its layout isn't in the game files we have, so it's read from the picture once. Its hall looks like level 2 but has the health of level 7: a bolt of 784 took a quarter of it. The bot's `events.jsonl` says when it cast spells and used abilities.
+13 attacks on one goblin base with 112 walls of level 5, closed rings and larger troops. Its layout isn't in the game files we have, so it's read from the picture once. Its hall looks like level 2 but has the health of level 7: a bolt of 784 took a quarter of it. The bot's `events.jsonl` says when it cast spells and used abilities.
 
-For tuning: `1798025481`, `1798034745`, `1798034994`, `1798039953`, `1798041115`. All attacks get 100%, real and simulated, so only times say something. Before and after are the old and new rules on the same corrected input:
+Which building fell when was read again by eye in all 13 recordings of this base (4 came later). The reader had given 52 of 169 moments to another building, mostly to one that fell right after, so its times were 0.5 s off. Now it's 20 of 169 and 0.13 s. Numbers written down before that are partly reading errors and aren't comparable. All attacks were looked at by now, so none is held out anymore.
+
+All attacks get 100%, real and simulated, so only times say something:
 
 | | time of a destruction | half | last |
 | --- | --- | --- | --- |
-| 5 for tuning, before | 2.3 s | 1.5 s | 1.3 s |
-| 5 for tuning, after | 1.0 s | 0.4 s | 0.5 s |
-| 4 held out, before | 2.1 s | 1.3 s | 1.3 s |
-| 4 held out, after | 1.6 s | 0.9 s | 1.3 s |
+| Wizards, Miners (2 attacks) | 0.7 s | 0.2 s | 0.5 s |
+| Hog Riders, Valkyries | 0.4 s | 0.2 s | 0.1 s |
+| Electro Dragons (2) | 0.5 s, 1.4 before the new order of lightning | 0.3 s | 1.1 s |
+| P.E.K.K.A, Golems, Yetis, Dragons, Lava Hounds, mixed (2) | 1.1 s | 0.8 s | 0.3 s |
+| King and Queen, then Electro Dragons (3) | 1.1 s | 0.3 s | 0.9 s |
+| Witches and 10 Healers (2) | 1.4 s | 0.8 s | 2.4 s |
+| Witches, Bowlers, Minions | 1.4 s | 2.9 s | 2.8 s |
 
-| | How well it fits |
-| --- | --- |
-| Wizards, Miners (held out) | 0.7 and 0.8 s |
-| Hog Riders, Valkyries | 0.5 s |
-| Electro Dragons, Balloons | 0.6 s, 11 of 13 buildings within 0.6 s. After the Rage the simulated ones are 2 to 3 s faster |
-| Lava Hounds, Ice Golem, P.E.K.K.A, Yetis, Golems, Dragons, Baby Dragons | about 1 s, but only together, never one kind alone |
-| Witches, Bowlers, Minions | 1.4 s. The hall falls 7.5 s too early |
-| Stone Slammer | fits, it's in 7 of the 9 |
-| King and Queen | alone the first two buildings are right to 0.1 s, the next three fall 0.5 to 1.2 s too early. After their abilities they take other ways, single buildings are off by up to 10 s |
-| Freeze | cast in 3 attacks, but nothing here depends on it enough to say whether it's right |
-| Healers | two in one attack, not looked at |
+Healers follow Witches and heroes like in the videos. How much they heal can't be seen, because hardly anyone gets hurt here.
+
+`1798044273` is a real base with 78 buildings, 9 Electro Dragons, heroes, Rage and Freeze. The real army destroys 94%. The simulated one was 18 points off with all dragons on one spot, now it's 7. Which building falls when is still 17 s off, because the dragons split up by chance.
 
 The heroes' equipment isn't on the cards. The Queen is invisible for 7.2 s, so that vial is level 15 to 17, and the Town Hall allows 15. The other three are set to 9 from counting about 15 Archers and 16 to 20 Barbarians, which is a guess that changes how fast heroes are.
 
@@ -346,7 +345,7 @@ Open:
 - How much further away a spot blocked by walls counts. It can't explain `1797986129`: the tower there stands right against a wall, but so does what the Giants break in to in `1797983139`.
 - `1798036317`: its defenses fall in the right order, but the Cannon takes 3 Goblins where it really takes Barbarians too, and the Gold Storage stands much longer. The attack ends about 15 s too early.
 - `1797992581`: ends 46 s too late. It's right for 12 s. Then a real Barbarian finishes a collector 2.5 s earlier and helps with the Army Camp, the simulated one is shot on the way, the camp stands with 39% left and everything after goes another way. So one run of an attack can be far off without a wrong rule.
-- How strong a Rage is for Electro Dragons and Balloons, and when a spell starts after the tap.
+- How strong a Rage is for Electro Dragons and Balloons.
 - Where heroes go after their abilities, and the levels of what they bring.
 - What a wall costs. `043919` and `072445` contradict each other by at least 2 tiles, both at level 1 walls.
 - `044737`: the real troops last 11 s longer and destroy two more buildings.

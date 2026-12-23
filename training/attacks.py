@@ -9,7 +9,8 @@ card starts. Kinds are troop, siege, hero and spell. A name that isn't in there
 uses "default". "items" has the heroes' equipment, {hero: [{"name", "level"}]}:
 how long a button glows says its level. `data/sim/<recording>/fix.json` corrects the base: {"remove":
 [[a, b]], "add": [[type, level, a, b]]}, walls have the type "Wall". "left": true
-says that the bot ended the battle while its army still fought.
+says that the bot ended the battle while its army still fought, "skip": [unit] that
+a unit never landed, and "clock": false that the base covers the clock.
 
 Several recordings of one base can share it: "base" in `fix.json` names the one
 it's read from, and the pictures are laid over each other.
@@ -36,7 +37,7 @@ from recording import OFFSET, OUT, PERCENT, Numbers, likeness, outside, patch, r
 # The first pictures can be blurred.
 CALM = 3
 # How many pictures (at 15 per second) between two looks.
-LOOT, PATCHES = 8, 6
+LOOT, PATCHES = 8, 2
 
 
 def on_top(first, other) -> tuple[float, float, float]:
@@ -130,16 +131,18 @@ def changed(looks, at, k) -> tuple[float, int]:
     return likeness(first, last), at[min(int(score.argmax()), len(at) - 1)]
 
 
-def intact(looks, at, k) -> tuple[float, int]:
-    """The same from when it looked intact for the last time, for the end of a
-    battle that's full of dragons and spells: they cover things for a while, but
-    nothing gets repaired."""
-    first = np.median([row[k] for row in looks[1:4]], 0)
-    alike = np.array([likeness(row[k], first) for row in looks])
-    # A single good moment can be chance.
-    alike = np.minimum(alike[:-1], alike[1:])
-    good = np.nonzero(alike > max(0.45, 0.7 * np.median(alike[: max(5, len(alike) // 8)])))[0]
-    return float(alike[-3:].max()), at[min(int(good[-1]) + 2 if len(good) else 1, len(at) - 1)]
+def stands(looks, at, k) -> np.ndarray:
+    """How much place `k` looks like it still stands in each picture, from -2 to
+    2: like at the start, and not like the ruins at the end. Dragons and spells
+    cover things for a while, so one look alone says little."""
+    if not looks[1][k].size:
+        return np.full(len(looks), 1.5)
+    first, last = (np.median([row[k] for row in rows], 0) for rows in (looks[1:13], looks[-12:]))
+    before, after = (np.array([likeness(row[k], look) for row in looks]) for look in (first, last))
+    seen = np.clip((before - 0.5) * 4, -1, 1) + np.clip((before - after) * 3, -1, 1)
+    # Everything stands at the start, also what's hard to see.
+    early = max(6, int((at - at[0] < min(5000, (at[-1] - at[0]) / 5)).sum()))
+    return np.clip(seen - min(2.0, float(np.median(seen[:early]))) + 1.5, -2, 2)
 
 
 def read(folder: Path) -> str:
@@ -155,7 +158,9 @@ def read(folder: Path) -> str:
     if "base" in fix:
         other = folder.parent / fix["base"]
         their_fix = OUT / other.name / "fix.json"
-        fix |= json.loads(their_fix.read_text()) if their_fix.exists() else {}
+        # Only what's about the base, not in which order it fell.
+        theirs = json.loads(their_fix.read_text()) if their_fix.exists() else {}
+        fix |= {k: v for k, v in theirs.items() if k in ("remove", "add")}
         grid, buildings, walls, notes = base_of(other, fix)
         zoom, dx, dy = on_top(pictures(other, {CALM})[CALM], image)
         grid = zone.Grid(grid.x * zoom + dx, grid.y * zoom + dy, grid.t * zoom)
@@ -186,6 +191,8 @@ def read(folder: Path) -> str:
             lands[name] = drops(series, max(set(values), key=values.count)) if values else []
     plan = []
     for e in done:
+        if e["unit"] in fix.get("skip", []):
+            continue
         name, spots = e["unit"], e.get("on") or [None]
         counted = lands.get(name, [])
         if e["what"] == "place" and counted:
@@ -212,7 +219,7 @@ def read(folder: Path) -> str:
     since = lambda t: (t - zero) / 1000
     stops = [t for t, clock in seen["running"] if since(t) > 2 and not clock_runs(clock, since(t))]
     # Goblin maps have no clock. There it's over when the percentage is gone.
-    timed = len(stops) < 0.7 * len(seen["running"])
+    timed = len(stops) < 0.7 * len(seen["running"]) and fix.get("clock", True)
     end = stops[0] if stops and timed else max(t for t, p in seen["percent"] if p is not None)
     # Before the battle the price of the next base stands there. It says 0% first.
     begins = next((t for t, p in seen["percent"] if p == 0 and t > zero - 500), zero)
@@ -225,7 +232,8 @@ def read(folder: Path) -> str:
     count = len(buildings)
     upto = sum(t <= end for t in seen["at"])
     looks, at = seen["looks"][:upto], seen["at"][:upto]
-    changes = {i: changed(looks, at, k) for k, i in enumerate(watched)}
+    # Only walls need this. Every third look is enough for them.
+    changes = {i: changed(looks[::3], at[::3], k) for k, i in enumerate(watched) if i >= count}
     steps = [(zero, 0)] + [p for p in percent if p[1] > 0]
     fallen = lambda p: next((n for n in range(count + 1) if -(-100 * n // count) == p), round(p * count / 100))
     marks = [t for (_, p), (t, q) in zip(steps, steps[1:]) for _ in range(fallen(q) - fallen(p))]
@@ -233,25 +241,27 @@ def read(folder: Path) -> str:
     if odd:
         notes.append(f"{odd}% fit no whole building out of {count}")
 
-    def match(fell):
-        # One that can't be seen, like below the clock, takes the moment that's left.
-        cost = [[0.5 * like + min(1.5, max(0.0, abs(t - mark) / 1000 - 0.5)) for like, t in fell] for mark in marks]
-        cost = np.array(cost).reshape(len(marks), count)
-        rows, columns = linear_sum_assignment(cost)
-        return float(cost[rows, columns].mean()) if len(rows) else 0.0, list(zip(rows, columns)), cost
-
-    # Two ways to see when something fell. The one that explains the steps better wins.
-    ways = [match([changes.get(i, (0.5, 0)) for i in range(count)])]
-    ways.append(match([intact(looks, at, watched.index(i)) if i in changes else (0.5, 0) for i in range(count)]))
-    score, pairs, cost = min(ways, key=lambda w: w[0])
-    notes.append(f"steps explained to {score:.2f}, the other way {max(w[0] for w in ways):.2f}")
-    destroyed = [(marks[i], int(j)) for i, j in pairs]
+    # Each moment gets the building that looks best as standing until then and as
+    # ruins from then on, compared with standing to the end, and what happens
+    # right around it counts once more. Against 13 attacks read by eye 20 of 169
+    # are wrong, and times are 0.13 s off.
+    times = np.array(at)
+    sight = np.full((count, upto), 1.5)
+    for k, i in enumerate(watched):
+        if i < count:
+            sight[i] = stands(looks, times, k)
+    cost = np.zeros((len(marks), count))
+    for n, mark in enumerate(marks):
+        after, near = times >= mark - 60, abs(times - mark) < 1500
+        cost[n] = (sight * np.where(after, 2, 0)).mean(1) + (sight * np.where(after, 1, -1) * near).sum(1) / max(1, near.sum())
+    rows, columns = linear_sum_assignment(cost)
+    destroyed = [(marks[i], int(j)) for i, j in zip(rows, columns)]
     ids = list(buildings)
     if "fell" in fix:
         destroyed = [(t, ids.index(tuple(k))) for t, k in zip(marks, fix["fell"])]
     for (t, j), row in zip(destroyed, cost):
-        if row[j] > 1.2:
-            notes.append(f"unsure: {buildings[ids[j]][0]} {ids[j]} at {since(t):.1f}, cost {row[j]:.1f}")
+        if row[j] > 0:
+            notes.append(f"unsure: {buildings[ids[j]][0]} {ids[j]} at {since(t):.1f}")
     broken = [(changes[i][1], i) for i in range(count, len(places)) if i in changes and changes[i][0] < 0.5]
 
     solid = [(*t, kinds[v[0]].size) for t, v in buildings.items()] + [(*t, 1) for t in walls]

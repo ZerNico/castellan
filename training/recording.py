@@ -97,7 +97,9 @@ def patch(frame, grid, a, b, size):
     """The middle of a building on screen."""
     x, y = grid.screen(a + size / 2, b + size / 2)
     r = grid.t * size * 0.3
-    return cv2.GaussianBlur(frame[int(y - r) : int(y + r * 0.7), int(x - r) : int(x + r)], (0, 0), 1.5)
+    part = frame[max(0, int(y - r)) : max(0, int(y + r * 0.7)), max(0, int(x - r)) : max(0, int(x + r))]
+    # Empty if it's outside of the picture.
+    return cv2.GaussianBlur(part, (0, 0), 1.5) if part.size else part
 
 
 def outside(spot, footprints):
