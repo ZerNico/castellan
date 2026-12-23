@@ -13,8 +13,9 @@ use coc_vision::{Base, gray};
 use serde_json::{Value, json};
 use tokio::sync::mpsc as channel;
 
+use crate::attack::on_screen;
 use crate::bar::{Bar, Slot};
-use crate::farm::{Farm, on_screen};
+use crate::farm::Farm;
 use crate::track::Track;
 use crate::view::View;
 
