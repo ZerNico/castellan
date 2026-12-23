@@ -84,7 +84,7 @@ impl Screen {
                     }
                 }
                 View::Scout => self.go(&look, Word::EndBattle).await?,
-                View::Battle => {}
+                View::Battle | View::Attacked => {}
                 View::Unknown => {
                     // It may just be loading.
                     let since = *unknown.get_or_insert_with(Instant::now);

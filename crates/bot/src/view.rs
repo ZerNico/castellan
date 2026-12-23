@@ -34,6 +34,8 @@ pub enum View {
     SkipChest,
     /// Asks whether to quit the game.
     Quit,
+    /// Someone attacks the own village. It only takes waiting.
+    Attacked,
     /// Something with an X over the village.
     Popup,
     Unknown,
@@ -55,16 +57,18 @@ impl View {
     }
 
     pub fn of(words: &[Seen]) -> Self {
-        // Dim words are behind a window. Only the chest's blinks.
+        // Dim words are behind a window. But the chest's blinks, and this one is red.
+        let always = [Word::Tap, Word::LiveReplay];
         let lit = |word| {
             words
                 .iter()
-                .any(|s| s.word == word && (s.lit || word == Word::Tap))
+                .any(|s| s.word == word && (s.lit || always.contains(&word)))
         };
         // The most telling words first: some screens show others' words, too.
         let telling = [
             (Word::Yes, Self::SkipChest),
             (Word::ConfirmExit, Self::Quit),
+            (Word::LiveReplay, Self::Attacked),
             (Word::DailyReward, Self::DailyReward),
             (Word::Claim, Self::StarBonus),
             (Word::Continue, Self::Reward),

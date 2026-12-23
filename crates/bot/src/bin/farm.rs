@@ -2,6 +2,8 @@
 //!
 //!     farm SERIAL [ATTACKS] [CONFIG FILE]
 //!
+//! With `here` for ATTACKS it attacks the base that's in view, like one of the goblins'.
+//!
 //! Does the chores before every attack and after the last one. Needs everything
 //! under `data/` (or `$COC_DATA`). Scripts are named by their files in the config.
 
@@ -19,7 +21,11 @@ use coc_device::Server;
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let serial = args.first().ok_or("farm SERIAL [ATTACKS] [CONFIG FILE]")?;
-    let attacks = args.get(1).map_or(Ok(1), |v| v.parse::<u32>())?;
+    let here = args.get(1).is_some_and(|v| v == "here");
+    let attacks = args
+        .get(1)
+        .filter(|_| !here)
+        .map_or(Ok(1), |v| v.parse::<u32>())?;
     let config: Config = match args.get(2) {
         Some(file) => serde_json::from_slice(&std::fs::read(file)?)?,
         None => Config::default(),
@@ -35,6 +41,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let named = rules.chain([&config.builder.script]).flatten();
     let scripts = named.map(|file| Ok((file.clone(), std::fs::read_to_string(file)?)));
     player.set_scripts(scripts.collect::<std::io::Result<_>>()?);
+    if here {
+        return player.attack_in_view(&config).await;
+    }
     let mut visits = Visits::new();
     for _ in 0..attacks {
         player.chores(&config).await?;

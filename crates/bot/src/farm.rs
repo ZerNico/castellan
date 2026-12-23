@@ -122,6 +122,28 @@ impl Farm {
         Ok(None)
     }
 
+    /// Attacks the base that's in view already, like one of the goblins', with the first
+    /// rule. `None` if that doesn't work.
+    pub async fn attack_in_view(&mut self, settings: &Farming) -> Result<Option<Attack>, Error> {
+        let Some(rule) = settings.rules.first() else {
+            return Ok(None);
+        };
+        self.screen.zoom_out().await?;
+        let Some((base, _)) = self.read_base().await? else {
+            return Ok(None);
+        };
+        let nothing = Loot {
+            gold: 0,
+            elixir: 0,
+            dark_elixir: None,
+        };
+        let attack = self.attack(settings, rule, nothing, &base).await?;
+        if attack.is_some() {
+            self.screen.home().await?;
+        }
+        Ok(attack)
+    }
+
     /// The base in view, and what rules want to know about it.
     async fn read_base(&mut self) -> Result<Option<(Base, Scouted)>, Error> {
         let frame = self.screen.device.frame().await?;

@@ -152,6 +152,15 @@ impl Player {
             .await?)
     }
 
+    /// See `Farm::attack_in_view`.
+    pub async fn attack_in_view(&mut self, config: &Config) -> Result<(), Error> {
+        let attack = self.farm.attack_in_view(&config.farming).await?;
+        if attack.is_none() {
+            return Err("Can't attack what's in view".into());
+        }
+        Ok(())
+    }
+
     /// One search and its attack, and a rest. Without farming it's a longer
     /// one, until there's something to do again.
     pub async fn attack(&mut self, config: &Config) -> Result<(), Error> {

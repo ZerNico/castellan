@@ -34,6 +34,11 @@ fn knows_windows_that_come_by_themselves() {
     );
     let quit = read(&screens.join("home/confirm-exit.png"));
     assert_eq!(View::seen(&quit, &words.find(&quit)), View::Quit);
+    let attacked = read(&screens.join("home/under-attack.png"));
+    let view = View::seen(&attacked, &words.find(&attacked));
+    assert_eq!(view, View::Attacked);
+    let over = read(&screens.join("home/attack-over.png"));
+    assert_eq!(View::seen(&over, &words.find(&over)), View::Result);
     let home = read(&screens.join("home/loot-cart.png"));
     assert_eq!(View::seen(&home, &words.find(&home)), View::Home);
     assert_eq!(daily::claim(&home), None);

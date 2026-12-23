@@ -39,13 +39,15 @@ pub enum Word {
     DailyReward,
     /// Asks whether to quit the game, after going back once too often.
     ConfirmExit,
+    /// While someone attacks the own village.
+    LiveReplay,
 }
 
 /// What's written, in which sizes, and where on the screen its middle can be:
 /// left, top, right and bottom as parts of it.
 type Look = (Word, &'static str, &'static [f64], [f64; 4]);
 
-const LOOKS: [Look; 20] = [
+const LOOKS: [Look; 22] = [
     (Word::Battle, "Battle", &[15.0], [0.0, 0.88, 0.2, 1.0]),
     (Word::Build, "Build", &[15.0], [0.8, 0.88, 1.0, 1.0]),
     (
@@ -64,6 +66,8 @@ const LOOKS: [Look; 20] = [
     ),
     (Word::Surrender, "Surrender", &[13.0], [0.0, 0.68, 0.2, 0.8]),
     (Word::Return, "Return", &[14.0], [0.35, 0.78, 0.65, 0.92]),
+    // The same after someone attacked the own village.
+    (Word::Return, "Return", &[17.0], [0.02, 0.85, 0.12, 0.97]),
     (Word::Settings, "Settings", &[13.5], [0.4, 0.0, 1.0, 0.15]),
     (
         Word::Close,
@@ -86,6 +90,12 @@ const LOOKS: [Look; 20] = [
         "Find Now!",
         &[20.75],
         [0.62, 0.55, 0.85, 0.75],
+    ),
+    (
+        Word::LiveReplay,
+        "Live Replay",
+        &[20.5],
+        [0.8, 0.72, 1.0, 0.85],
     ),
     (
         Word::ConfirmExit,
