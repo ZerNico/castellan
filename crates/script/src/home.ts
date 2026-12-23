@@ -1,14 +1,14 @@
-// Tanks open on the side of the Town Hall and everyone else follows them. Then spells go
-// where most units meet defenses. Heroes use their abilities close to the Town Hall, or
-// when they're badly hurt.
+// Tanks open on the safest short way to the Town Hall and everyone else follows them. Then
+// spells go where most units meet defenses, and heroes use their abilities when they're hurt.
 const TANKS = ["Golem", "Lava Hound", "Ice Golem", "PEKKA", "Yeti", "Giant"];
-const DEFENSES = ["Inferno Tower", "Scattershot", "Eagle Artillery", "X-Bow", "Wizard Tower"];
-const SIMPLE = ["Archer Tower", "Cannon", "Mortar", "Air Defense", "Hidden Tesla", "Bomb Tower"];
+const STRONG = ["Inferno Tower", "Scattershot", "Eagle Artillery", "Monolith", "X-Bow"];
 const HELP = ["Rage", "Healing", "Haste"];
 
+// A way that's a tile longer is as bad as one more defense.
 const [hall] = battle.find("Town Hall");
-const goal: Place = hall ?? battle.buildings[0];
-const start = battle.closest(goal);
+const goal = hall ?? battle.buildings[0];
+const cost = (side: Side) => side.danger + distance(side, goal);
+const [start] = battle.sides.toSorted((a, b) => cost(a) - cost(b));
 
 const place = (unit: string, width: number) => {
   const count = battle.left(unit);
@@ -20,33 +20,20 @@ battle.wait(3);
 for (const { name, kind } of battle.army) if (kind === "troop") place(name, 12);
 for (const { name, kind } of battle.army) if (kind === "siege" || kind === "hero") place(name, 4);
 
-let next = 0;
-battle.waitUntil(() => battle.fighting().length > 0, 5);
-
-// The bot takes over once this is done or nobody is left.
-while (battle.fighting().length) {
-  for (const { name, health, ready } of battle.heroes) {
-    const [at] = battle.fighting(name);
-    if (ready && (health < 40 || (at && distance(at, goal) < 7))) battle.ability(name);
-  }
-
-  // The largest group that's close to a defense.
-  const standing = battle.find(...DEFENSES, ...SIMPLE);
-  const fight = battle.groups
-    .map((group) => ({ group, near: standing.filter((one) => distance(one, group) < 8) }))
-    .find(({ near }) => near.length);
-  if (fight && battle.time > next) {
-    const { group, near } = fight;
-    const help = HELP.find((spell) => battle.left(spell));
-    const [worst] = near.filter(({ name }) => DEFENSES.includes(name));
-    if (worst && battle.left("Freeze")) {
-      battle.cast("Freeze", worst);
-      next = battle.time + 4;
-    } else if (help) {
-      // Units walk on while it works, so it goes a bit ahead of them.
-      battle.cast(help, { x: (2 * group.x + near[0].x) / 3, y: (2 * group.y + near[0].y) / 3 });
-      next = battle.time + 8;
-    }
-  }
-  battle.wait(1);
+for (const { name } of battle.heroes) {
+  const hurt = () => battle.heroes.some((hero) => hero.name === name && hero.health < 50);
+  battle.when(hurt, () => battle.ability(name));
 }
+
+battle.every(8, () => {
+  // The largest group that defenses can hit.
+  const group = battle.groups.find((one) => battle.danger(one) > 0);
+  const help = HELP.find((spell) => battle.left(spell));
+  if (group && help) battle.cast(help, battle.ahead(group));
+});
+
+battle.every(4, () => {
+  const [group] = battle.groups;
+  const strong = battle.find(...STRONG).find((one) => group && distance(one, group) < 8);
+  if (strong && battle.left("Freeze")) battle.cast("Freeze", strong);
+});

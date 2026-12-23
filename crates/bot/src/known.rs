@@ -18,6 +18,7 @@ use coc_vision::{
 };
 use humantouch::Profile;
 
+use crate::facts::{self, AllFacts};
 use crate::follow::Walk;
 use crate::order::{Group, Troop};
 
@@ -77,6 +78,8 @@ pub struct Known {
     pub abilities: HashMap<String, Ability>,
     /// How many tiles each defense shoots.
     pub reach: HashMap<String, f64>,
+    /// What scripts get to know about buildings.
+    pub facts: AllFacts,
     folders: Folders,
     /// The Builder Base's detector and its classes, while it's visited.
     builder: Option<(Detector, Vec<Kind>)>,
@@ -90,18 +93,10 @@ impl Known {
         let assets = &folders.assets;
         let font = std::fs::read(assets.join("font/Supercell-Magic.ttf"))?;
         let rows = table(assets, "buildings")?;
-        let mut reach = HashMap::new();
-        for row in &rows {
-            let Some(name) = row.get("Name") else {
-                continue;
-            };
-            let number = |key| row.get(key).and_then(|v| v.parse::<i32>().ok());
-            if let Some(range) = number("AttackRange") {
-                reach
-                    .entry(name.clone())
-                    .or_insert(f64::from(range) / 100.0);
-            }
-        }
+        let facts = facts::facts(&rows);
+        let shoot = facts.iter().filter(|(_, facts)| facts.range > 0.0);
+        let reach = shoot.map(|(name, facts)| (name.clone(), facts.range));
+        let reach = reach.collect();
         Ok(Self {
             lettering: Lettering::new(font)?,
             signs: Lettering::new(std::fs::read(assets.join("font/CCBackBeat-Light.ttf"))?)?,
@@ -121,6 +116,7 @@ impl Known {
             walks: walks(assets)?,
             abilities: abilities(assets)?,
             reach,
+            facts,
             folders: folders.clone(),
             builder: None,
         })
@@ -400,6 +396,11 @@ pub fn upgrades(assets: &Path, list: List) -> Result<Vec<String>, Error> {
         }
     }
     Ok(names)
+}
+
+/// What scripts get to know about buildings.
+pub fn building_facts(assets: &Path) -> Result<AllFacts, Error> {
+    Ok(facts::facts(&table(assets, "buildings")?))
 }
 
 /// How every unit gets around, by its name.

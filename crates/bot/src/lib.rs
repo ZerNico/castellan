@@ -12,6 +12,7 @@ pub mod check;
 pub mod chores;
 pub mod config;
 pub mod end;
+pub mod facts;
 pub mod farm;
 pub mod follow;
 pub mod home;

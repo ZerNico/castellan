@@ -1,4 +1,5 @@
 // Makes what `home.d.ts` and `builder.d.ts` promise from the few things the bot can do.
+// Its value is what has to run after the script.
 {
   // Their own, because a script could replace them.
   const { parse, stringify } = JSON;
@@ -27,12 +28,71 @@
   const nearest = (places, to) =>
     places.reduce((a, b) => (distance(b, to) < distance(a, to) ? b : a), places[0]);
 
+  const middle = (places) => ({
+    x: places.reduce((sum, { x }) => sum + x, 0) / places.length,
+    y: places.reduce((sum, { y }) => sum + y, 0) / places.length,
+  });
+
+  // The edge in eight parts, each with the place in its middle.
+  const SIDES = 8;
+  const NEAR = 8;
+  const sides = () => {
+    const { buildings } = battle;
+    if (!buildings.length) return [];
+    const from = middle(buildings);
+    const defenses = buildings.filter(({ kind }) => kind === "defense");
+    const loot = buildings.filter(({ kind }) => kind === "resource");
+    const best = Array.from({ length: SIDES });
+    for (const { x, y } of edge) {
+      const turn = ((Math.atan2(y - from.y, x - from.x) / (2 * Math.PI) + 1) % 1) * SIDES;
+      const side = Math.round(turn) % SIDES;
+      const off = Math.abs(turn - Math.round(turn));
+      if (!best[side] || off < best[side].off) best[side] = { x, y, off };
+    }
+    return best
+      .filter(Boolean)
+      .map(({ x, y }) => ({
+        x,
+        y,
+        danger: defenses.filter((one) => distance(one, { x, y }) <= one.range).length,
+        loot: loot.filter((one) => distance(one, { x, y }) < NEAR).length,
+      }))
+      .sort((a, b) => a.danger - b.danger || b.loot - a.loot);
+  };
+
+  // What `when` and `every` asked for. It's looked at while the script waits.
+  const rules = [];
+  let checking = false;
+  const check = () => {
+    checking = true;
+    try {
+      for (const rule of [...rules]) {
+        if (rule.what ? !rule.what() : battle.time < rule.next) continue;
+        if (rule.what) rules.splice(rules.indexOf(rule), 1);
+        rule.then();
+        rule.next = battle.time + rule.seconds;
+      }
+    } finally {
+      checking = false;
+    }
+  };
+
   const get = (what) => ({ enumerable: true, get: () => call(what) });
   const camps = (state, unit) =>
     battle.army.filter((camp) => camp.state === state && (unit === undefined || camp.unit === unit));
   const shared = {
     edge,
-    wait: (seconds) => void call("wait", { seconds: Math.max(0, Number(seconds) || 0) }),
+    wait(seconds) {
+      const end = battle.time + Math.max(0, Number(seconds) || 0);
+      if (!rules.length || checking) return void call("wait", { seconds: end - battle.time });
+      check();
+      for (let rest = end - battle.time; rest > 0; rest = end - battle.time) {
+        call("wait", { seconds: Math.min(rest, 0.5) });
+        check();
+      }
+    },
+    when: (what, then) => void rules.push({ what, then }),
+    every: (seconds, then) => void rules.push({ seconds, then, next: 0 }),
     waitUntil(what, seconds) {
       const end = battle.time + seconds;
       while (!what()) {
@@ -43,6 +103,15 @@
     },
     find: (...names) => battle.buildings.filter(({ name }) => names.includes(name)),
     closest: (to) => nearest(edge, to),
+    danger: (at, to) =>
+      battle.defenses.filter((one) => distance(one, at) <= one.range && (to === undefined || one[to])).length,
+    ahead(from, tiles = 3) {
+      const next = battle.buildings.toSorted((a, b) => distance(a, from) - distance(b, from)).slice(0, 3);
+      if (!next.length) return place(from);
+      const to = middle(next);
+      const part = Math.min(1, tiles / (distance(from, to) || 1));
+      return { x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part };
+    },
     spread(around, width, count) {
       const from = nearest(edge, around);
       const near = edge.filter((one) => distance(one, from) <= width / 2);
@@ -75,10 +144,33 @@
     ready: (unit) => camps("ready", unit),
     fighting: (unit) => camps("fighting", unit),
   };
-  const asked = ["army", "buildings", "time", "damage", ...(builder ? ["village"] : ["groups", "heroes"])];
+  const asked = ["army", "buildings", "time", "damage", ...(builder ? ["village"] : ["groups", "heroes", "loot"])];
+  const made = {
+    defenses: () => battle.buildings.filter(({ kind }) => kind === "defense"),
+    sides,
+  };
+  if (!builder) {
+    made.timeLeft = () => call("time_left");
+    const halls = call("buildings").filter(({ kind }) => kind === "hall").length;
+    made.stars = () => {
+      const { damage, buildings } = battle;
+      const hall = halls > 0 && !buildings.some(({ kind }) => kind === "hall");
+      return Number(damage >= 50) + Number(hall || damage === 100) + Number(damage === 100);
+    };
+  }
   const battle = Object.defineProperties(
     { ...shared, ...(builder ? away : home) },
-    Object.fromEntries(asked.map((what) => [what, get(what)])),
+    Object.fromEntries([
+      ...asked.map((what) => [what, get(what)]),
+      ...Object.entries(made).map(([what, make]) => [what, { enumerable: true, get: make }]),
+    ]),
   );
   globalThis.battle = Object.freeze(battle);
+
+  // Rules go on as long as someone fights.
+  const finish = () => {
+    while (rules.length && battle.fighting().length) battle.wait(1);
+  };
+  // oxlint-disable-next-line no-unused-expressions
+  finish;
 }

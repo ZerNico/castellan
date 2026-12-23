@@ -8,6 +8,7 @@ use coc_vision::builder::{self, State};
 use serde_json::{Value, json};
 
 use crate::builder_battle::{BATTLE, Camp, LASTS};
+use crate::facts::{self, AllFacts};
 use crate::farm::{LEAST, SIDE};
 use crate::known::Ability;
 use crate::landing::{Ground, Standing};
@@ -115,7 +116,9 @@ impl Screen {
                     fight.standing = fight.ground.still(&found.0, found.1);
                     fight.counted = Instant::now();
                 }
-                Answer::Is(fight.standing.iter().map(building).collect())
+                let facts = &self.known.facts;
+                let standing = fight.standing.iter();
+                Answer::Is(standing.map(|b| building(b, facts)).collect())
             }
             Request::Edge => {
                 let edge = fight.ground.edge().into_iter();
@@ -322,11 +325,7 @@ impl Slot {
     }
 }
 
-fn building(building: &Standing) -> Value {
-    json!({
-        "name": building.name,
-        "x": building.at.0,
-        "y": building.at.1,
-        "size": building.size,
-    })
+fn building(building: &Standing, facts: &AllFacts) -> Value {
+    let known = facts.get(&format!("BB {}", building.name));
+    facts::building(&building.name, building.at, building.size, known)
 }

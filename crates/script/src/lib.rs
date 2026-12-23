@@ -67,7 +67,11 @@ pub enum Request {
     Heroes,
     Edge,
     Time,
+    /// Seconds until the battle ends.
+    TimeLeft,
     Damage,
+    /// What's left to take.
+    Loot,
     Deploy {
         unit: String,
         at: Vec<Place>,
@@ -158,10 +162,12 @@ pub fn run(
             .set("BUILDER", builder)
             .catch(&ctx)
             .map_err(text)?;
-        ctx.eval::<(), _>(PRELUDE).catch(&ctx).map_err(text)?;
+        // It gives back what has to run after the script.
+        let finish: Function = ctx.eval(PRELUDE).catch(&ctx).map_err(text)?;
         let module = Module::evaluate(ctx.clone(), NAME, script.code.as_str());
         let module = module.catch(&ctx).map_err(text)?;
-        module.finish::<()>().catch(&ctx).map_err(text)
+        module.finish::<()>().catch(&ctx).map_err(text)?;
+        finish.call::<_, ()>(()).catch(&ctx).map_err(text)
     });
     match result {
         _ if *over.borrow() => Ok(()),

@@ -8,12 +8,13 @@ use coc_script::{Answer, Place, Request, Village};
 use coc_vision::cards::Kind;
 use coc_vision::fighters::Finds;
 use coc_vision::motion::Before;
-use coc_vision::{Base, gray};
+use coc_vision::{Base, Loot, gray};
 use serde_json::{Map, Value, json};
 
 use crate::attack::on_screen;
 use crate::bar::{Bar, Slot};
 use crate::battle::BATTLE;
+use crate::facts::{self, AllFacts};
 use crate::farm::Farm;
 use crate::follow::{Field, Follow, Group, Unit};
 use crate::playing::Playing;
@@ -25,6 +26,8 @@ use crate::view::View;
 const FRESH: Duration = Duration::from_secs(1);
 /// A hero whose card shows no health for this long has fallen.
 const GONE: Duration = Duration::from_secs(3);
+/// How long a battle lasts from the first unit on.
+const LENGTH: Duration = Duration::from_secs(180);
 /// Taps of one group follow each other after about this long.
 const TAPS: Duration = Duration::from_millis(200);
 
@@ -46,8 +49,11 @@ struct Fight<'a> {
     over: bool,
     /// When it was last watched.
     looked: Instant,
-    /// Whether the script placed anything.
+    /// Whether the script placed anything, and when it did first.
     placed: bool,
+    first: Option<Instant>,
+    /// What's left to take.
+    loot: Loot,
 }
 
 /// A hero that's fighting, as its card shows it.
@@ -81,6 +87,7 @@ impl Farm {
             let kinds = known.fighters.kinds();
             Follow::new(base.grid, before, kinds, known.walks.clone())
         });
+        let loot = calm.last().and_then(|frame| self.loot(frame));
         let mut fight = Fight {
             since: Instant::now(),
             base,
@@ -95,6 +102,8 @@ impl Farm {
             over: false,
             looked: Instant::now(),
             placed: false,
+            first: None,
+            loot: loot.unwrap_or_default(),
         };
         let mut playing = Playing::start(script, Village::Home);
         loop {
@@ -125,6 +134,7 @@ impl Farm {
             | Request::Groups
             | Request::Fighting
             | Request::Heroes
+            | Request::Loot
             | Request::Damage
                 if fight.looked.elapsed() > FRESH =>
             {
@@ -142,7 +152,11 @@ impl Farm {
         }
         Ok(match request {
             Request::Army => Answer::Is(fight.army()),
-            Request::Buildings => Answer::Is(fight.standing.iter().map(building).collect()),
+            Request::Buildings => {
+                let facts = &self.screen.known.facts;
+                let standing = fight.standing.iter();
+                Answer::Is(standing.map(|b| building(b, facts)).collect())
+            }
             Request::Groups => Answer::Is(fight.field.groups.iter().map(group).collect()),
             Request::Fighting => {
                 let ours = fight.field.units.iter().filter(|unit| unit.ours);
@@ -155,7 +169,16 @@ impl Farm {
                 Answer::Is(edge.map(middle).collect())
             }
             Request::Time => Answer::Is(json!(fight.since.elapsed().as_secs_f64())),
+            Request::TimeLeft => {
+                let fought = fight.first.map_or(Duration::ZERO, |first| first.elapsed());
+                Answer::Is(json!(LENGTH.saturating_sub(fought).as_secs()))
+            }
             Request::Damage => Answer::Is(json!(fight.damage)),
+            Request::Loot => Answer::Is(json!({
+                "gold": fight.loot.gold,
+                "elixir": fight.loot.elixir,
+                "darkElixir": fight.loot.dark_elixir.unwrap_or(0),
+            })),
             Request::Deploy { unit, at } => {
                 if let Some(why) = fight.out_of_reach(&at) {
                     return Ok(Answer::Wrong(why));
@@ -257,10 +280,17 @@ impl Farm {
                     break;
                 }
             }
-            fight.placed |= fight.left[slot] < before;
+            if fight.left[slot] < before {
+                fight.placed = true;
+                fight.first.get_or_insert_with(Instant::now);
+            }
             return Ok(fight.left[slot] < before);
         }
         Ok(false)
+    }
+
+    fn loot(&self, frame: &Frame) -> Option<Loot> {
+        self.screen.known.lettering.loot(&gray(frame))
     }
 
     /// Looks what changed: the damage, where units are, and whether it's over.
@@ -273,6 +303,7 @@ impl Farm {
         }
         let read = self.screen.known.lettering.damage(&gray(&look.frame));
         fight.damage = read.unwrap_or(fight.damage);
+        fight.loot = self.loot(&look.frame).unwrap_or(fight.loot);
         let (frames, now) = self.see(fight, 3).await?;
         if let Some(track) = &mut fight.track {
             let scene = track.look(&frames, fight.base, now);
@@ -427,12 +458,9 @@ pub(crate) fn group(group: &Group) -> Value {
     json!({ "x": x, "y": y, "counts": counts })
 }
 
-fn building(building: &Building) -> Value {
+fn building(building: &Building, facts: &AllFacts) -> Value {
     let half = f64::from(building.size) / 2.0;
-    json!({
-        "name": building.name,
-        "size": building.size,
-        "x": f64::from(building.a) + half,
-        "y": f64::from(building.b) + half,
-    })
+    let middle = (f64::from(building.a) + half, f64::from(building.b) + half);
+    let known = facts.get(&building.name);
+    facts::building(&building.name, middle, f64::from(building.size), known)
 }

@@ -598,7 +598,7 @@ async fn try_script(
             town_hall,
             army,
         } = attempt;
-        let trial = runtime.block_on(trial::run(&data, &text, town_hall, &army));
+        let trial = runtime.block_on(trial::run(&data, &app.facts, &text, town_hall, &army));
         trial.map_err(|e| e.to_string())
     };
     let trial = tokio::task::spawn_blocking(play).await;
