@@ -14,6 +14,7 @@ use crate::known::{Folders, Known};
 use crate::report::{Doing, Report};
 use crate::rng::Rng;
 use crate::screen::Screen;
+use crate::upgrading::Memory;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -85,6 +86,7 @@ impl Player {
         self.farm.screen.wake().await?;
         // Each village has its own.
         self.farm.army = None;
+        self.farm.screen.upgrades = Memory::default();
         Ok(self.farm.screen.switch_to(account).await?)
     }
 

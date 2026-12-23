@@ -12,6 +12,7 @@ use humantouch::{Human, Point, Profile, Rect};
 use crate::home::GAME;
 use crate::known::Known;
 use crate::report::{Doing, Event, Report};
+use crate::upgrading::Memory;
 use crate::view::View;
 
 /// How often to look while waiting.
@@ -32,8 +33,7 @@ pub struct Screen {
     unknown: Option<(Instant, Instant)>,
     /// While the game is open.
     pub awake: Option<Awake>,
-    /// Upgrades the game refused: name, price and when.
-    pub refused: Vec<(String, u32, Instant)>,
+    pub upgrades: Memory,
 }
 
 /// One steady look at the screen.
@@ -61,7 +61,7 @@ impl Screen {
             size: (frame.width, frame.height),
             report,
             unknown: None,
-            refused: Vec::new(),
+            upgrades: Memory::default(),
             awake: None,
         })
     }

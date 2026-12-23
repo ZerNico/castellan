@@ -30,4 +30,5 @@ pub mod scripted;
 pub mod support;
 pub mod switch;
 pub mod track;
+mod upgrading;
 pub mod view;
