@@ -1,6 +1,6 @@
 //! Keeps super troops active, for dark elixir. Potions and gems are never used.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use coc_device::Error;
 use coc_game::Frame;
@@ -8,7 +8,7 @@ use coc_vision::{Lettering, supers};
 use humantouch::Point;
 
 use crate::config::SuperTroops;
-use crate::record;
+use crate::due::Chore;
 use crate::report::Doing;
 use crate::screen::Screen;
 
@@ -16,8 +16,6 @@ use crate::screen::Screen;
 const MOST: usize = 2;
 /// How long until it looks again whether one has run out.
 const AGAIN: Duration = Duration::from_secs(60 * 60);
-/// How long a window may take to open.
-const OPENS: Duration = Duration::from_secs(4);
 /// How often the list is dragged at most, and from where to where, in units.
 const PAGES: usize = 5;
 const DRAG: (f64, f64) = (540.0, 290.0);
@@ -33,8 +31,7 @@ pub struct Super {
 impl Screen {
     /// Activates those that are wanted and aren't yet, as far as the dark elixir goes.
     pub async fn activate_supers(&mut self, settings: &SuperTroops) -> Result<(), Error> {
-        let looked = self.upgrades.supers;
-        if settings.active.is_empty() || looked.is_some_and(|at| at.elapsed() < AGAIN) {
+        if settings.active.is_empty() || !self.due.is(Chore::SuperTroops) {
             return Ok(());
         }
         self.home().await?;
@@ -61,7 +58,7 @@ impl Screen {
                 self.log(format!("{name} wasn't activated, trying again in an hour"));
             }
         }
-        self.upgrades.supers = Some(Instant::now());
+        self.due.again(Chore::SuperTroops, AGAIN);
         Ok(())
     }
 
@@ -106,25 +103,5 @@ impl Screen {
         };
         let asks = |frame: &Frame, lettering: &Lettering| supers::confirm(frame, lettering, price);
         Ok(self.press_button(page).await? && self.press_button(asks).await?)
-    }
-
-    /// Taps a button once it shows up. `false` if it doesn't.
-    async fn press_button(
-        &mut self,
-        find: impl Fn(&Frame, &Lettering) -> Option<(f64, f64)>,
-    ) -> Result<bool, Error> {
-        let start = Instant::now();
-        while start.elapsed() < OPENS {
-            self.pause(0.4, 0.8).await;
-            let frame = self.device.frame().await?;
-            if let Some((x, y)) = find(&frame, &self.known.lettering) {
-                self.pause(0.4, 1.0).await;
-                self.tap(x, y, 0.08, 0.03).await?;
-                self.pause(1.0, 1.5).await;
-                return Ok(true);
-            }
-        }
-        record::keep("super", &self.device.frame().await?);
-        Ok(false)
     }
 }

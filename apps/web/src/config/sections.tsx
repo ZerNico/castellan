@@ -62,7 +62,12 @@ export const SECTIONS: Section[] = [
     Icon: VillageIcon,
     Page: Village,
     state: ({ collect, obstacles }) =>
-      list(collect.on && "Collect", collect.gifts && "Gifts", obstacles.on && "Obstacles"),
+      list(
+        collect.on && "Collect",
+        collect.gifts && "Gifts",
+        collect.treasury !== null && "Treasury",
+        obstacles.on && "Obstacles",
+      ),
   },
   {
     id: "upgrades",
@@ -70,7 +75,11 @@ export const SECTIONS: Section[] = [
     Icon: UpgradeIcon,
     Page: Upgrades,
     state: ({ upgrades }) =>
-      list(upgrades.buildings.on && "Builders", upgrades.research.on && "Lab"),
+      list(
+        upgrades.buildings.on && "Builders",
+        upgrades.research.on && "Lab",
+        upgrades.helpers && "Helpers",
+      ),
   },
   {
     id: "builder",

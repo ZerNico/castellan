@@ -10,6 +10,7 @@ use coc_vision::resize::preview;
 use coc_vision::{Seen, Word, Words};
 use humantouch::{Human, Point, Profile, Rect};
 
+use crate::due::Due;
 use crate::home::GAME;
 use crate::known::Known;
 use crate::recovery;
@@ -40,6 +41,7 @@ pub struct Screen {
     /// While the game is open.
     pub awake: Option<Awake>,
     pub upgrades: Memory,
+    pub due: Due,
     /// When the last picture was reported.
     shown: Option<Instant>,
 }
@@ -70,6 +72,7 @@ impl Screen {
             report,
             unknown: None,
             upgrades: Memory::default(),
+            due: Due::default(),
             shown: None,
             awake: None,
         })

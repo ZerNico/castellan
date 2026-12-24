@@ -34,6 +34,8 @@ pub struct Farming {
     /// `None` takes the one that's set.
     #[schema(minimum = 1)]
     pub army: Option<u32>,
+    /// Whether the clan is asked for troops while the castle has room.
+    pub request: bool,
     /// Units that are placed before all others, in this order.
     pub first: Vec<String>,
     /// Whether spells that help while farming are cast.
@@ -143,6 +145,9 @@ pub struct Collect {
     pub on: bool,
     /// What the shop gives away for free.
     pub gifts: bool,
+    /// From the treasury, once gold and elixir are both below this percent of what fits.
+    #[schema(minimum = 1, maximum = 100)]
+    pub treasury: Option<u32>,
 }
 
 /// Super troops that are kept active, for dark elixir. Each works for three days.
@@ -212,6 +217,8 @@ pub struct Upgrades {
     pub research: Choice,
     /// Not in the Builder Base, where storages aren't read.
     pub keep: Keep,
+    /// Whether the Lab Assistant and the Builder's Apprentice work every day, at home.
+    pub helpers: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -253,6 +260,7 @@ impl Default for Farming {
             on: true,
             rules: vec![Rule::default()],
             army: None,
+            request: false,
             first: Vec::new(),
             spells: true,
             find_units: true,
@@ -346,6 +354,12 @@ impl Config {
         let checks = [
             (farming.army != Some(0), "Saved armies count from 1"),
             (
+                self.collect
+                    .treasury
+                    .is_none_or(|below| (1..=100).contains(&below)),
+                "The treasury is emptied below 1 to 100 percent",
+            ),
+            (
                 farming
                     .rules
                     .iter()
@@ -398,6 +412,7 @@ impl Default for Collect {
         Self {
             on: true,
             gifts: true,
+            treasury: None,
         }
     }
 }
@@ -434,6 +449,7 @@ impl Default for Upgrades {
             town_hall: false,
             research: Choice::default(),
             keep: Keep::default(),
+            helpers: false,
         }
     }
 }

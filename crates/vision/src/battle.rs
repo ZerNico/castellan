@@ -26,6 +26,10 @@ const BARS: [((f64, f64), [u8; 3]); 3] = [
     ((238.0, 71.1), [217, 118, 217]),
     ((185.0, 113.8), [118, 101, 126]),
 ];
+/// Where bars are filled from, from the right, and how much further than those ends they
+/// go.
+const EMPTY: f64 = 29.6;
+const BEYOND: f64 = 7.7;
 /// How much a color can be off.
 const SHADE: u8 = 14;
 
@@ -117,6 +121,27 @@ pub fn full(frame: &Frame) -> bool {
         let color = pixel(frame, *right, *top);
         color.iter().zip(full).all(|(a, b)| a.abs_diff(*b) < SHADE)
     })
+}
+
+/// How full each storage is at home, from 0 to 1: gold, elixir, and dark elixir if there's
+/// some.
+pub fn fills(frame: &Frame) -> Vec<f64> {
+    let count = if has_dark_elixir(frame) { 3 } else { 2 };
+    let fill = |((left, top), full): &((f64, f64), [u8; 3])| {
+        let mut steps = (0..=(left - EMPTY) as usize).map(|step| left - step as f64);
+        // They're filled from the right. A number can be over the end, but not over all of
+        // the bar's color.
+        let end = steps.find(|right| {
+            let color = pixel(frame, *right, *top);
+            color.iter().zip(full).all(|(a, b)| a.abs_diff(*b) < SHADE)
+        });
+        match end {
+            Some(right) if right < *left => (right - EMPTY) / (left + BEYOND - EMPTY),
+            Some(_) => 1.0,
+            None => 0.0,
+        }
+    };
+    BARS[..count].iter().map(fill).collect()
 }
 
 /// Without dark elixir there are gems.

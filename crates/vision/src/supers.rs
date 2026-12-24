@@ -5,16 +5,12 @@ use coc_game::Frame;
 use crate::Resource;
 use crate::lettering::{Lettering, UNITS, gray};
 use crate::plane::Plane;
-use crate::upgrades::{pixel, resource, spaced, width};
+use crate::signs;
+use crate::upgrades::{pixel, resource, spaced};
 
-/// The sign's size, and where it can be: left, top, right and bottom, in units. The
-/// building stands in the same place in every village, but the map may have moved.
-const SIGN: f64 = 11.0;
+/// Where its sign can be: left, top, right and bottom, in units. The building stands in the
+/// same place in every village, but the map may have moved.
 const AROUND: [f64; 4] = [100.0, 20.0, 400.0, 260.0];
-/// How well it has to fit, from -1 to 1.
-const SEEN: f32 = 0.78;
-/// From the sign's start and line to where to tap.
-const BUILDING: (f64, f64) = (15.0, 17.0);
 /// Where the building usually is. With a super troop it has a timer and no sign.
 const USUAL: (f64, f64) = (238.0, 171.0);
 /// How well everything else has to fit.
@@ -45,13 +41,8 @@ const ASKED_DROP: (f64, f64) = (48.0, 480.0);
 
 /// Where to tap to open the list, if there's room for a super troop. `signs` is the font
 /// of signs over buildings.
-pub fn sign(frame: &Frame, signs: &Lettering) -> Option<(f64, f64)> {
-    let unit = frame.height as f64 / UNITS;
-    let text = signs.draw("Boost", 0.0, 0.0, SIGN * unit, unit);
-    let [left, top, right, bottom] = AROUND.map(|v| (v * unit) as i64);
-    let (fit, u, v) = text.best(&gray(frame), (left, top), (right, bottom));
-    let at = |start: i64, by: f64| start as f64 + by * unit;
-    (fit > SEEN).then(|| (at(u, BUILDING.0), at(v, BUILDING.1)))
+pub fn sign(frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
+    signs::find(frame, lettering, "Boost", AROUND)
 }
 
 /// Where to tap without a sign, with the village zoomed out.
@@ -82,12 +73,12 @@ pub fn card(frame: &Frame, lettering: &Lettering, name: &str) -> Option<(f64, f6
     let unit = frame.height as f64 / UNITS;
     // The first line tells enough.
     let mut line = name;
-    while width(lettering, line) * NAME > WIDEST {
+    while lettering.width(line) * NAME > WIDEST {
         line = line.rsplit_once(' ')?.0;
     }
     let text = lettering.draw(line, 0.0, 0.0, NAME * unit, unit);
     let middle = frame.width as f64 / 2.0;
-    let half = width(lettering, line) * NAME * unit / 2.0;
+    let half = lettering.width(line) * NAME * unit / 2.0;
     let [left, top, right, bottom] = LIST.map(|v| v * unit);
     let from = ((middle + left) as i64, top as i64);
     let to = ((middle + right - 2.0 * half) as i64, bottom as i64);
@@ -155,7 +146,7 @@ fn paid(
     let gray = gray(frame);
     let (_, line, size) = place;
     let start = starts(&gray, lettering, text, place)?;
-    let wide = width(lettering, text) * size;
+    let wide = lettering.width(text) * size;
     let fit = |text: &str| {
         let shape = lettering.draw(text, start, line * unit, size * unit, unit);
         shape.best(&gray, (-2, -2), (2, 2)).0

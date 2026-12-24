@@ -18,6 +18,11 @@ export function Upgrades({ config: { upgrades }, choices, save }: SectionProps) 
     <>
       <Builders hall="Town Hall" upgrades={upgrades} names={choices.buildings} save={set} />
       <Laboratory upgrades={upgrades} names={choices.army} save={set} />
+      <SwitchCard
+        title="Send the Lab Assistant and Builder's Apprentice to work"
+        on={upgrades.helpers}
+        onChange={(helpers) => set({ ...upgrades, helpers })}
+      />
       {(upgrades.buildings.on || upgrades.research.on) && (
         <Kept keep={upgrades.keep} onChange={(keep) => set({ ...upgrades, keep })} />
       )}

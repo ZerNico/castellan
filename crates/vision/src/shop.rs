@@ -4,7 +4,7 @@ use coc_game::Frame;
 
 use crate::lettering::{Lettering, UNITS, gray};
 use crate::numbers::Field;
-use crate::upgrades::{Offer, spaced, width};
+use crate::upgrades::{Offer, spaced};
 
 /// How well a text has to fit, from -1 to 1.
 const FIT: f32 = 0.8;
@@ -28,7 +28,7 @@ pub fn gift(frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
     let unit = frame.height as f64 / UNITS;
     let (right, line, size) = BUTTON;
     let middle = frame.width as f64 - right * unit;
-    let x = middle - width(lettering, "Free!") * size * unit / 2.0;
+    let x = middle - lettering.width("Free!") * size * unit / 2.0;
     let shape = lettering.draw("Free!", x, line * unit, size * unit, unit);
     let (fit, _, _) = shape.best(&gray(frame), (-3, -3), (3, 3));
     (fit > FIT).then_some((middle, (line - 28.0) * unit))
@@ -40,7 +40,7 @@ pub fn free(frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
     let unit = frame.height as f64 / UNITS;
     let gray = gray(frame);
     let found = SIZES.map(|size| {
-        let wide = width(lettering, "FREE") * size * unit;
+        let wide = lettering.width("FREE") * size * unit;
         let shape = lettering.draw("FREE", 0.0, 0.0, size * unit, unit);
         let (top, bottom) = ((PRICE.0 * unit) as i64, (PRICE.1 * unit) as i64);
         let right = (frame.width as f64 - wide) as i64;
@@ -58,7 +58,7 @@ pub fn building(frame: &Frame, lettering: &Lettering, offer: &Offer) -> Option<(
     let gray = gray(frame);
     let find = |text: &str, (line, size): (f64, f64), from: f64, to: f64| {
         let shape = lettering.draw(text, 0.0, line * unit, size * unit, unit);
-        let last = to - width(lettering, text) * size * unit;
+        let last = to - lettering.width(text) * size * unit;
         let (fit, x, _) = shape.best(&gray, (from as i64, -3), (last as i64, 3));
         (fit > FIT).then_some(x as f64)
     };
@@ -68,7 +68,7 @@ pub fn building(frame: &Frame, lettering: &Lettering, offer: &Offer) -> Option<(
     let x = find(&price, COST, left, right)?;
     // Read, not compared, because 300 looks a lot like 800.
     let field = Field {
-        x: x / unit + width(lettering, &price) * COST.1,
+        x: x / unit + lettering.width(&price) * COST.1,
         baseline: COST.0,
         size: COST.1,
         from_right: true,

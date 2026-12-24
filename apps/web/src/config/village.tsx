@@ -1,8 +1,11 @@
 // What's done in the village between attacks.
 
 import { Card } from "../ui/card";
-import { Row, Switch } from "../ui/controls";
+import { NumberField, Row, Switch } from "../ui/controls";
 import type { SectionProps } from "./sections";
+
+/** Below how much the treasury is emptied, if it's switched on again. */
+const HALF = 50;
 
 export function Village({ config: { collect, obstacles }, save }: SectionProps) {
   return (
@@ -17,6 +20,22 @@ export function Village({ config: { collect, obstacles }, save }: SectionProps) 
             onChange={(gifts) => save({ collect: { ...collect, gifts } })}
           />
         </Row>
+        <Row label="Treasury">
+          <Switch
+            checked={collect.treasury !== null}
+            onChange={(on) => save({ collect: { ...collect, treasury: on ? HALF : null } })}
+          />
+        </Row>
+        {collect.treasury !== null && (
+          <Row label="Once storages are below, in percent">
+            <NumberField
+              value={collect.treasury}
+              min={1}
+              max={100}
+              onChange={(treasury) => save({ collect: { ...collect, treasury } })}
+            />
+          </Row>
+        )}
       </Card>
       <Card title="Clean up">
         <Row label="Remove trees and stones, never event ones">

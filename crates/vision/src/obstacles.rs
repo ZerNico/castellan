@@ -7,7 +7,7 @@ use coc_game::Frame;
 use crate::bubbles::Resource;
 use crate::lab;
 use crate::lettering::{Lettering, UNITS, gray};
-use crate::upgrades::{pixel, resource, spaced, width};
+use crate::upgrades::{pixel, resource, spaced};
 
 /// How different from the ground something has to look.
 const DIFFERS: f32 = 40.0;
@@ -116,7 +116,7 @@ pub fn removal(
     let middle = frame.width as f64 / 2.0;
     let gray = gray(frame);
     let fits = |text: &str, (line, size): (f64, f64)| {
-        let x = middle - width(lettering, text) * size * unit / 2.0;
+        let x = middle - lettering.width(text) * size * unit / 2.0;
         let shape = lettering.draw(text, x, line * unit, size * unit, unit);
         shape.best(&gray, (-3, -3), (3, 3)).0 > FIT
     };
@@ -147,7 +147,7 @@ pub fn builders(frame: &Frame, lettering: &Lettering) -> Option<u32> {
     let middle = frame.width as f64 - right * unit;
     let all = (1..=7).flat_map(|all| (0..=all).map(move |free| (free, format!("{free}/{all}"))));
     let fits = all.map(|(free, text)| {
-        let x = middle - width(lettering, &text) * size * unit / 2.0;
+        let x = middle - lettering.width(&text) * size * unit / 2.0;
         let shape = lettering.draw(&text, x, line * unit, size * unit, unit);
         (shape.best(&gray, (-3, -3), (3, 3)).0, free)
     });
@@ -156,7 +156,7 @@ pub fn builders(frame: &Frame, lettering: &Lettering) -> Option<u32> {
 }
 
 /// Whether the game's buttons are there, with some room.
-fn covered((x, y): (f64, f64), w: f64, h: f64) -> bool {
+pub fn covered((x, y): (f64, f64), w: f64, h: f64) -> bool {
     // From the edges in screen heights, because buttons keep their size.
     let (left, right, top, bottom) = (x / h, (w - x) / h, y / h, (h - y) / h);
     bottom < 0.14

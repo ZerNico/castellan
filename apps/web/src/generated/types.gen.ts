@@ -187,6 +187,10 @@ export type Collect = {
      * From mines, collectors, drills and the loot cart.
      */
     on: boolean;
+    /**
+     * From the treasury, once gold and elixir are both below this percent of what fits.
+     */
+    treasury: number | null;
 };
 
 export type Config = {
@@ -309,6 +313,10 @@ export type Farming = {
      */
     first: Array<string>;
     on: boolean;
+    /**
+     * Whether the clan is asked for troops while the castle has room.
+     */
+    request: boolean;
     /**
      * Seconds to rest at home after an attack, at least and at most.
      */
@@ -843,6 +851,10 @@ export type Unit = {
  */
 export type Upgrades = {
     buildings: Choice;
+    /**
+     * Whether the Lab Assistant and the Builder's Apprentice work every day, at home.
+     */
+    helpers: boolean;
     /**
      * Not in the Builder Base, where storages aren't read.
      */

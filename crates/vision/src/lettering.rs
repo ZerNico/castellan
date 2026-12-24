@@ -41,6 +41,11 @@ impl Lettering {
         Ok(Self { font, units })
     }
 
+    /// How wide a text is at size 1.
+    pub fn width(&self, text: &str) -> f64 {
+        text.chars().map(|letter| self.advance(letter)).sum()
+    }
+
     /// How far a letter moves the next one, in font sizes.
     pub fn advance(&self, letter: char) -> f64 {
         let id = self.font.glyph_id(letter);

@@ -158,7 +158,7 @@ pub fn read(frame: &Frame, lettering: &Lettering, names: &[String]) -> Vec<Offer
         let end = w - PRICE * unit;
         let word = lettering.draw(
             "FREE",
-            end - width(lettering, "FREE") * TEXT * unit,
+            end - lettering.width("FREE") * TEXT * unit,
             line,
             TEXT * unit,
             unit,
@@ -202,7 +202,7 @@ pub fn free(frame: &Frame, lettering: &Lettering, list: List) -> Option<u32> {
     for all in 1..=7 {
         for free in 0..=all {
             let text = format!("{free}/{all}");
-            let x = middle - width(lettering, &text) * TEXT * unit / 2.0;
+            let x = middle - lettering.width(&text) * TEXT * unit / 2.0;
             let shape = lettering.draw(&text, x, FREE * unit, TEXT * unit, unit);
             let fit = shape.best(&gray, (-2, -2), (2, 2)).0;
             if fit > best.0 {
@@ -227,16 +227,16 @@ pub fn confirm(frame: &Frame, lettering: &Lettering, offer: &Offer) -> Option<(f
     // The title is centered, so where it starts depends on how long it is.
     let start = format!("Upgrade {} to ", offer.name);
     let title = [2, 10].iter().any(|level| {
-        let whole = width(lettering, &format!("{start}Level {level}?"));
+        let whole = lettering.width(&format!("{start}Level {level}?"));
         let x = middle - whole * size * unit / 2.0;
-        let name = x + width(lettering, "Upgrade ") * size * unit;
+        let name = x + lettering.width("Upgrade ") * size * unit;
         fits("Upgrade", x, line, size) && fits(&offer.name, name, line, size)
     });
     let (x, line, size) = COST;
     let price = spaced(offer.price);
     // Read, not compared, because 300 looks a lot like 800.
     let field = Field {
-        x: middle / unit + x - width(lettering, &price) * size / 2.0,
+        x: middle / unit + x - lettering.width(&price) * size / 2.0,
         baseline: line,
         size,
         from_right: false,
@@ -257,14 +257,14 @@ pub fn confirm_builder(frame: &Frame, lettering: &Lettering, offer: &Offer) -> O
         let (x, line, size) = window.title;
         let start = "Upgrade to level ";
         let title = [1, 2, 10].iter().any(|level| {
-            let whole = width(lettering, &format!("{start}{level}?"));
+            let whole = lettering.width(&format!("{start}{level}?"));
             let left = middle + (x - whole * size / 2.0) * unit;
             let shape = lettering.draw(start.trim(), left, line * unit, size * unit, unit);
             shape.best(&gray, (-5, -3), (5, 3)).0 > FIT
         });
         let (x, line, size) = window.price;
         let field = Field {
-            x: middle / unit + x - width(lettering, &spaced(offer.price)) * size / 2.0,
+            x: middle / unit + x - lettering.width(&spaced(offer.price)) * size / 2.0,
             baseline: line,
             size,
             from_right: false,
@@ -286,7 +286,7 @@ pub fn button(frame: &Frame, lettering: &Lettering, offer: &Offer) -> Option<(f6
     let unit = frame.height as f64 / UNITS;
     let gray = gray(frame);
     let text = lettering.draw("Upgrade", 0.0, 0.0, BUTTON * unit, unit);
-    let half = width(lettering, "Upgrade") * BUTTON * unit / 2.0;
+    let half = lettering.width("Upgrade") * BUTTON * unit / 2.0;
     // There can be one for gold and one for elixir, and one for more walls, so
     // the lower part of the village is searched bit by bit.
     let step = (40.0 * unit) as i64;
@@ -367,10 +367,6 @@ pub(crate) fn spaced(number: u32) -> String {
         out.push(digit);
     }
     out
-}
-
-pub(crate) fn width(lettering: &Lettering, text: &str) -> f64 {
-    text.chars().map(|letter| lettering.advance(letter)).sum()
 }
 
 pub(crate) fn pixel(frame: &Frame, x: usize, y: usize) -> [u8; 3] {

@@ -6,7 +6,7 @@ use coc_game::Frame;
 use crate::bubbles::fit;
 use crate::lettering::{Lettering, UNITS, gray};
 use crate::plane::Plane;
-use crate::upgrades::{pixel, width};
+use crate::upgrades::pixel;
 
 /// The elixir's picture next to the storage: from the right and the top, in
 /// units. It's pink at home and purple here.
@@ -233,7 +233,7 @@ pub fn damage(frame: &Frame, lettering: &Lettering) -> Option<u32> {
     let gray = gray(frame);
     let fits = (0..=200).map(|damage| {
         let text = format!("{damage}%");
-        let left = right + width(lettering, &text) * size;
+        let left = right + lettering.width(&text) * size;
         let x = frame.width as f64 - left * unit;
         let shape = lettering.draw(&text, x, line * unit, size * unit, unit);
         (shape.best(&gray, (-2, -2), (2, 2)).0, damage)
@@ -273,7 +273,7 @@ fn centered(
     let unit = gray.height as f64 / UNITS;
     let middle = gray.width as f64 / 2.0 + right * unit;
     let fits = texts.map(|(value, text)| {
-        let x = middle - width(lettering, &text) * size * unit / 2.0;
+        let x = middle - lettering.width(&text) * size * unit / 2.0;
         let shape = lettering.draw(&text, x, line * unit, size * unit, unit);
         (shape.best(gray, (-2, -2), (2, 2)).0, value)
     });
@@ -292,7 +292,7 @@ pub fn free_boost(frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
     let unit = frame.height as f64 / UNITS;
     let (line, size) = FREE;
     let text = lettering.draw("Free", 0.0, line * unit, size * unit, unit);
-    let half = width(lettering, "Free") * size * unit / 2.0;
+    let half = lettering.width("Free") * size * unit / 2.0;
     let (from, to) = (0.25 * frame.width as f64, 0.75 * frame.width as f64);
     let (fit, x, _) = text.best(&gray(frame), (from as i64, -2), (to as i64, 2));
     (fit > FIT).then_some((x as f64 + half, (line - 12.0) * unit))
@@ -303,7 +303,7 @@ pub fn confirm_boost(frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)>
     let unit = frame.height as f64 / UNITS;
     let gray = gray(frame);
     let fits = |text: &str, (right, line, size): (f64, f64, f64)| {
-        let left = right - width(lettering, text) * size / 2.0;
+        let left = right - lettering.width(text) * size / 2.0;
         let x = frame.width as f64 / 2.0 + left * unit;
         let shape = lettering.draw(text, x, line * unit, size * unit, unit);
         shape.best(&gray, (-3, -3), (3, 3)).0 > FIT

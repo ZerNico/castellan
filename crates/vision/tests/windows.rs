@@ -1,0 +1,101 @@
+//! Buildings' menus, windows, signs and storages on real screens. Skipped without `data/`.
+
+mod common;
+
+use coc_game::Frame;
+use coc_vision::windows::{APPRENTICE, LAB_ASSISTANT, REQUEST, SPEED_UP, TREASURY, Window};
+use coc_vision::{Lettering, battle, menu, signs};
+
+fn font(file: &str) -> Lettering {
+    let font = common::root().join("data/assets/font").join(file);
+    Lettering::new(std::fs::read(font).unwrap()).unwrap()
+}
+
+/// All pictures of a folder by their names, if it's there.
+fn pictures(folder: &str) -> Vec<(String, Frame)> {
+    let folder = common::root().join("data/screens").join(folder);
+    let files = std::fs::read_dir(folder).into_iter().flatten().flatten();
+    let mut all: Vec<_> = files
+        .filter_map(|file| {
+            let name = file.path().file_stem()?.to_str()?.to_string();
+            Some((name, common::read(&file.path())))
+        })
+        .collect();
+    all.sort_by(|a, b| a.0.cmp(&b.0));
+    all
+}
+
+#[test]
+fn only_the_right_window_has_a_button() {
+    let lettering = font("Supercell-Magic.ttf");
+    let windows: [(&str, &Window, (f64, f64)); 5] = [
+        ("treasury", &TREASURY, (651.0, 523.0)),
+        ("request", &REQUEST, (783.0, 498.0)),
+        ("lab-assistant", &LAB_ASSISTANT, (1078.0, 297.0)),
+        ("apprentice", &APPRENTICE, (1078.0, 297.0)),
+        ("speed-up", &SPEED_UP, (674.0, 569.0)),
+    ];
+    for (picture, frame) in pictures("menus") {
+        for (name, window, (x, y)) in windows {
+            let found = window.button(&frame, &lettering);
+            assert_eq!(found.is_some(), picture == name, "{name} on {picture}");
+            if let Some((a, b)) = found {
+                assert!(
+                    (a - x).abs() < 15.0 && (b - y).abs() < 15.0,
+                    "{name} {a} {b}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn knows_whats_selected_and_its_buttons() {
+    let lettering = font("Supercell-Magic.ttf");
+    let buildings = [
+        ("castle", "Clan Castle", "Request"),
+        ("helpers", "Helper Hut", "Apprentice"),
+        ("laboratory", "Laboratory", "Research"),
+        ("blacksmith", "Blacksmith", "Equipment"),
+    ];
+    for (picture, frame) in pictures("menus") {
+        for (own, name, button) in buildings {
+            let own = picture == own;
+            assert_eq!(
+                menu::is_selected(&frame, &lettering, name),
+                own,
+                "{name} on {picture}"
+            );
+            if own {
+                assert!(
+                    menu::button(&frame, &lettering, button).is_some(),
+                    "{button}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn reads_signs() {
+    let lettering = font("CCBackBeat-Light.ttf");
+    for (picture, frame) in pictures("menus") {
+        let shown = |text| signs::shown(&frame, &lettering, text);
+        if ["helpers", "laboratory"].contains(&&*picture) {
+            assert!(shown("Request") && !shown("Boost"), "{picture}");
+        }
+        if ["treasury", "castle", "equipment"].contains(&&*picture) {
+            assert!(!shown("Request"), "{picture}");
+        }
+    }
+}
+
+#[test]
+fn reads_how_full_storages_are() {
+    for (gold, frame) in pictures("stored") {
+        let fills = battle::fills(&frame);
+        let gold = gold.parse::<f64>().unwrap() / 250_000.0;
+        assert!((fills[0] - gold).abs() < 0.02, "{gold} {fills:?}");
+        assert!(fills[1] > 0.98 && fills.len() == 2, "{fills:?}");
+    }
+}

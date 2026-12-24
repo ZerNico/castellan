@@ -4,7 +4,6 @@
 use coc_game::Frame;
 
 use crate::lettering::{Lettering, UNITS, gray};
-use crate::upgrades::width;
 
 /// Where the sign's text starts, its line and size, in units, with the village
 /// zoomed out. And how far it can be off.
@@ -40,7 +39,7 @@ pub fn collect(frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
     let middle = frame.width as f64 / 2.0;
     let gray = gray(frame);
     let find = |text: &str, (line, size): (f64, f64), aside: f64| {
-        let x = middle - width(lettering, text) * size * unit / 2.0;
+        let x = middle - lettering.width(text) * size * unit / 2.0;
         let shape = lettering.draw(text, x, line * unit, size * unit, unit);
         let aside = (aside * unit) as i64;
         let (fit, u, _) = shape.best(&gray, (-aside, -3), (aside, 3));

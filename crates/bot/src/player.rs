@@ -8,6 +8,7 @@ use coc_game::Frame;
 use coc_vision::upgrades::List;
 
 use crate::config::{Config, Range};
+use crate::due::{Chore, Due};
 use crate::farm::Farm;
 use crate::home::GAME;
 use crate::known::{Folders, Known};
@@ -24,13 +25,11 @@ const BASES: usize = 15;
 /// How often to do the chores without attacking.
 const IDLE: Duration = Duration::from_secs(5 * 60);
 
-/// How often to do what hardly changes from one attack to the next, like collecting.
-const SLOW: Range = Range { from: 5, to: 9 };
+/// How many minutes until collecting again.
+const VILLAGE: Range = Range { from: 5, to: 9 };
 
 pub struct Player {
     farm: Farm,
-    /// When that's due again.
-    slow: Option<Instant>,
 }
 
 /// When each village was in the Builder Base last.
@@ -76,8 +75,12 @@ impl Player {
                 sight: None,
                 scripts: HashMap::new(),
             },
-            slow: None,
         })
+    }
+
+    /// For examples that only need the screen.
+    pub fn screen(&mut self) -> &mut Screen {
+        &mut self.farm.screen
     }
 
     /// Attack scripts by their ids, for rules that name one.
@@ -93,8 +96,9 @@ impl Player {
     pub async fn switch_to(&mut self, account: &Frame) -> Result<(), Error> {
         self.farm.screen.wake().await?;
         // Each village has its own.
-        (self.farm.army, self.slow) = (None, None);
+        self.farm.army = None;
         self.farm.screen.upgrades = Memory::default();
+        self.farm.screen.due = Due::default();
         Ok(self.farm.screen.switch_to(account).await?)
     }
 
@@ -112,16 +116,20 @@ impl Player {
 
     /// Collects, upgrades and researches, as far as the config says so.
     pub async fn chores(&mut self, config: &Config) -> Result<(), Error> {
-        let slow = self.slow.is_none_or(|due| due < Instant::now());
+        let again = self.minutes(VILLAGE);
         let screen = &mut self.farm.screen;
         screen.wake().await?;
         screen.home().await?;
         screen.stored().await?;
-        if slow && config.collect.on {
+        let village = screen.due.is(Chore::Village);
+        if village && config.collect.on {
             screen.collect().await?;
         }
-        if slow && config.collect.gifts {
+        if village && config.collect.gifts {
             screen.take_gifts().await?;
+        }
+        if let Some(below) = config.collect.treasury {
+            screen.collect_treasury(below).await?;
         }
         for (list, on) in [
             (List::Buildings, config.upgrades.buildings.on),
@@ -131,13 +139,20 @@ impl Player {
                 screen.upgrade(&config.upgrades, list).await?;
             }
         }
-        if slow {
-            screen.activate_supers(&config.super_troops).await?;
-            // After upgrades, which need builders more.
-            if config.obstacles.on {
-                screen.clear_obstacles().await?;
-            }
-            self.slow = Some(Instant::now() + self.minutes(SLOW));
+        // After upgrades, which they speed up.
+        if config.upgrades.helpers {
+            screen.send_helpers().await?;
+        }
+        screen.activate_supers(&config.super_troops).await?;
+        if config.farming.request {
+            screen.request_troops().await?;
+        }
+        // After upgrades, which need builders more.
+        if village && config.obstacles.on {
+            screen.clear_obstacles().await?;
+        }
+        if village {
+            screen.due.again(Chore::Village, again);
         }
         Ok(())
     }
