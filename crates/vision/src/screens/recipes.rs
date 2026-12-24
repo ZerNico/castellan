@@ -109,21 +109,26 @@ pub fn place(button: f64, scrolled: f64, layout: Layout) -> usize {
     rows.round().max(0.0) as usize
 }
 
-/// The trash can of the last army in view, if that came from a link and still has the name the
-/// game gave it.
-pub fn imported(frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
+/// An army that came from a link: its button to use it, and its trash can.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Imported {
+    pub button: (f64, f64),
+    pub trash: (f64, f64),
+}
+
+/// The last army in view, if it came from a link and still has the name the game gave it.
+pub fn imported(frame: &Frame, lettering: &Lettering) -> Option<Imported> {
     let scene = Scene::new(frame, lettering);
     let scale = scale(frame.layout());
     let button = *uses(frame, lettering).last()?;
     let at = scene.place(button);
     let (right, up) = TRASH;
-    let name = Text::at(
-        IMPORTED.0,
-        at.plus(IMPORTED.1 * scale, -IMPORTED.2 * scale),
-        SIZE * scale,
-    );
+    let (name, across, above) = IMPORTED;
+    let name = Text::at(name, at.plus(across * scale, -above * scale), SIZE * scale);
     let trash = at.plus(right * scale, -up * scale).on(frame);
-    scene.shows(&name.off(5.0, 5.0)).then_some(trash)
+    scene
+        .shows(&name.off(5.0, 5.0))
+        .then_some(Imported { button, trash })
 }
 
 /// How far the list was scrolled between two looks, in pixels, if it was about

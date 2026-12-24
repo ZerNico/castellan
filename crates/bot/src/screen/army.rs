@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
-use coc_vision::screens::recipes::{self, Saves};
+use coc_vision::screens::recipes::{self, Imported, Saves};
 use coc_vision::screens::windows::DELETE_RECIPE;
 use humantouch::Point;
 
@@ -12,15 +12,16 @@ use crate::known::Known;
 use crate::screen::Screen;
 use crate::screen::home::GAME;
 
-/// How far to scroll at once, in parts of the screen's height. The list rolls on a bit, and
-/// still moves by less than an army is high. All of them look the same, so more couldn't be told
-/// from not moving at all.
-const SCROLL: f64 = 0.15;
+/// How far to scroll at once, in parts of the screen's height. That's less than an army is high:
+/// all of them look the same, so more couldn't be told from not moving at all.
+const SCROLL: f64 = 0.25;
 /// The same on the way to an end, where nothing is counted. They're different, because one alone
 /// can go by exactly some armies.
 const SWIPES: [f64; 2] = [0.56, 0.37];
 /// How long the window and the list may take to show.
 const OPENS: Duration = Duration::from_secs(6);
+/// How long to look for something that's most likely there.
+const SHOWS: Duration = Duration::from_secs(2);
 /// More than anyone can save.
 const MOST: usize = 40;
 /// How often to scroll at most, a bit more than twice for each.
@@ -79,25 +80,32 @@ impl Screen {
 
     /// Uses the last recipe, which was just saved, and deletes it.
     async fn use_last(&mut self) -> Result<bool, Error> {
-        let Some((x, y)) = self.last_button().await? else {
+        let Some(Imported { button: (x, y), .. }) = self.imported().await? else {
             return Ok(false);
         };
         self.tap(x, y, 0.05, 0.03).await?;
-        self.pause(1.5, 2.0).await;
+        // Then it's on the tab with the army.
         let tab = |frame: &_, known: &Known| recipes::tab(frame, &known.lettering);
-        let Some((x, y)) = self.until_still(OPENS, tab).await? else {
-            return Ok(true);
-        };
-        self.tap(x, y, 0.1, 0.03).await?;
-        self.pause(0.8, 1.3).await;
-        self.last_button().await?;
-        // Never one of the user's.
-        let imported = |frame: &_, known: &Known| recipes::imported(frame, &known.lettering);
-        if let Some((x, y)) = self.until_still(OPENS, imported).await? {
-            self.tap(x, y, 0.02, 0.02).await?;
-            self.use_window(&DELETE_RECIPE).await?;
+        self.pause(0.8, 1.2).await;
+        if let Some((x, y)) = self.until_still(OPENS, tab).await? {
+            self.tap(x, y, 0.1, 0.03).await?;
+            if let Some(Imported { trash: (x, y), .. }) = self.imported().await? {
+                self.tap(x, y, 0.02, 0.02).await?;
+                self.use_window(&DELETE_RECIPE).await?;
+            }
         }
         Ok(true)
+    }
+
+    /// The army from a link, which is the last one. The list mostly shows it already. Nothing if
+    /// the last one is the user's own.
+    async fn imported(&mut self) -> Result<Option<Imported>, Error> {
+        let find = |frame: &_, known: &Known| recipes::imported(frame, &known.lettering);
+        if let Some(found) = self.until_still(SHOWS, find).await? {
+            return Ok(Some(found));
+        }
+        self.last_button().await?;
+        self.until_still(SHOWS, find).await
     }
 
     /// Loads the army at a place in the list, from 0. Has to be on the screen
@@ -157,16 +165,16 @@ impl Screen {
         Ok(())
     }
 
-    /// The button to use the last army, which is in view then, and no other below it.
-    async fn last_button(&mut self) -> Result<Option<(f64, f64)>, Error> {
+    /// Shows the last army, at the top if there are empty places below it.
+    async fn last_button(&mut self) -> Result<(), Error> {
         self.scroll_to_end(1.0).await?;
         for _ in 0..SCROLLS {
-            if let Some(button) = self.buttons().await?.pop() {
-                return Ok(Some(button));
+            if !self.buttons().await?.is_empty() {
+                break;
             }
             self.scroll(-SCROLL).await?;
         }
-        Ok(None)
+        Ok(())
     }
 
     /// Whether a list didn't move. At its end it springs back, but not always to the same pixel.

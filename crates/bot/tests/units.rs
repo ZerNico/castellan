@@ -247,7 +247,7 @@ fn finds_saved_armies() {
     assert_eq!(saves("recipes/saved"), None);
     // Only one from a link is ever deleted.
     let imported = |file: &str| recipes::imported(&open(file), &lettering);
-    let (x, y) = imported("recipes/list-end").unwrap();
+    let (x, y) = imported("recipes/list-end").unwrap().trash;
     assert!(
         (x - 1229.0).abs() < 6.0 && (y - 475.0).abs() < 6.0,
         "{x} {y}"
