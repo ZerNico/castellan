@@ -405,19 +405,21 @@ impl Wish<'_> {
         let Some(stored) = self.stored else {
             return offer.affordable;
         };
-        let has = match offer.resource {
-            Resource::Gold => stored.gold,
-            Resource::Elixir => stored.elixir,
-            Resource::DarkElixir => stored.dark_elixir.unwrap_or(0),
+        let keep = &self.settings.keep;
+        let (has, keep) = match offer.resource {
+            Resource::Gold => (stored.gold, keep.gold),
+            Resource::Elixir => (stored.elixir, keep.elixir),
+            Resource::DarkElixir => (stored.dark_elixir.unwrap_or(0), keep.dark_elixir),
             _ => return offer.affordable,
         };
-        offer.price <= has
+        offer.price.saturating_add(keep) <= has
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::Keep;
 
     fn offer(name: &str) -> Offer {
         Offer {
@@ -531,6 +533,37 @@ mod tests {
         let refused = ("Town Hall".into(), 9000, Instant::now());
         memory.refused.push(refused);
         assert_eq!(best(&memory, 9000).as_deref(), Some("Cannon"));
+    }
+
+    #[test]
+    fn leaves_what_should_be_kept() {
+        let settings = Upgrades {
+            keep: Keep {
+                gold: 100,
+                ..Keep::default()
+            },
+            ..Upgrades::default()
+        };
+        let choice = Choice::default();
+        let can = |gold, offer: Offer| {
+            let stored = Some(Stored {
+                gold,
+                elixir: 300,
+                dark_elixir: None,
+            });
+            let wish = Wish {
+                settings: &settings,
+                choice: &choice,
+                stored,
+            };
+            wish.affordable(&offer)
+        };
+        assert!(can(400, offer("Cannon")) && !can(399, offer("Cannon")));
+        let elixir = Offer {
+            resource: Resource::Elixir,
+            ..offer("Barracks")
+        };
+        assert!(can(0, elixir));
     }
 
     #[test]

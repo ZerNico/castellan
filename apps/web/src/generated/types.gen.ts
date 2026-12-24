@@ -13,6 +13,18 @@ export type Account = {
     on: boolean;
 };
 
+/**
+ * From the mildest to the strictest, which wins if several hold.
+ */
+export type Action = {
+    kind: 'dont_attack';
+} | {
+    kind: 'break';
+    minutes: number;
+} | {
+    kind: 'stop';
+};
+
 export type Address = {
     /**
      * Like `127.0.0.1:5555`.
@@ -69,6 +81,19 @@ export type Bot = {
     problem: string | null;
     state: State;
     stored: Loot | null;
+    /**
+     * When a rest is over, in milliseconds since 1970.
+     */
+    until: number | null;
+};
+
+/**
+ * How many minutes it plays until a break, and how long that is. Anything from the least to
+ * the most.
+ */
+export type Breaks = {
+    play: Range;
+    rest: Range;
 };
 
 /**
@@ -118,7 +143,7 @@ export type Checked = {
 
 export type Choice = {
     /**
-     * Go first, in this order. Then come new buildings, and the rest as the game
+     * Go first, in this order. Action come new buildings, and the rest as the game
      * lists it, which starts with what it suggests.
      */
     first: Array<string>;
@@ -165,9 +190,11 @@ export type Collect = {
 };
 
 export type Config = {
+    breaks: Breaks | null;
     builder: Builder;
     collect: Collect;
     farming: Farming;
+    limits: Array<Limit>;
     obstacles: Obstacles;
     /**
      * When it plays. Always if there are none.
@@ -283,10 +310,6 @@ export type Farming = {
     first: Array<string>;
     on: boolean;
     /**
-     * Whether to stop attacking while all storages are full.
-     */
-    pause_when_full: boolean;
-    /**
      * Seconds to rest at home after an attack, at least and at most.
      */
     rest: Range;
@@ -310,7 +333,46 @@ export type Hours = {
     to: number;
 };
 
+/**
+ * How much loot upgrades always leave.
+ */
+export type Keep = {
+    dark_elixir: number;
+    elixir: number;
+    gold: number;
+};
+
 export type Kind = 'discord' | 'telegram' | 'ntfy';
+
+/**
+ * Holds if everything that's set is reached. With nothing set it never does.
+ */
+export type Limit = {
+    action: Action;
+    /**
+     * Attacks since midnight, not those in the Builder Base.
+     */
+    attacks: number | null;
+    /**
+     * All builders are busy.
+     */
+    builders_busy: boolean;
+    dark_elixir: number | null;
+    elixir: number | null;
+    /**
+     * All storages are full.
+     */
+    full: boolean;
+    /**
+     * Gold and elixir from them.
+     */
+    gained: number | null;
+    /**
+     * The village has at least this.
+     */
+    gold: number | null;
+    on: boolean;
+};
 
 export type Line = {
     /**
@@ -781,6 +843,10 @@ export type Unit = {
  */
 export type Upgrades = {
     buildings: Choice;
+    /**
+     * Not in the Builder Base, where storages aren't read.
+     */
+    keep: Keep;
     /**
      * Whether buildings that aren't there yet are placed, too. The game picks
      * the place. New walls only if the Town Hall may be upgraded, which needs them.

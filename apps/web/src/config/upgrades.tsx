@@ -1,8 +1,8 @@
 // What builders and the laboratory do, in either village.
 
-import type { Upgrades as Settings } from "../generated";
-import { SwitchCard } from "../ui/card";
-import { Row, Switch } from "../ui/controls";
+import type { Keep, Upgrades as Settings } from "../generated";
+import { Card, SwitchCard } from "../ui/card";
+import { NumberField, Row, Switch } from "../ui/controls";
 import { Names } from "./names";
 import type { SectionProps } from "./sections";
 
@@ -18,6 +18,9 @@ export function Upgrades({ config: { upgrades }, choices, save }: SectionProps) 
     <>
       <Builders hall="Town Hall" upgrades={upgrades} names={choices.buildings} save={set} />
       <Laboratory upgrades={upgrades} names={choices.army} save={set} />
+      {(upgrades.buildings.on || upgrades.research.on) && (
+        <Kept keep={upgrades.keep} onChange={(keep) => set({ ...upgrades, keep })} />
+      )}
     </>
   );
 }
@@ -59,5 +62,28 @@ export function Laboratory({ upgrades, names, save }: Props) {
     >
       <Names choice={research} names={names} onChange={set} />
     </SwitchCard>
+  );
+}
+
+const LOOT: { key: keyof Keep; name: string; max: number }[] = [
+  { key: "gold", name: "Gold", max: 99_999_999 },
+  { key: "elixir", name: "Elixir", max: 99_999_999 },
+  { key: "dark_elixir", name: "Dark elixir", max: 999_999 },
+];
+
+function Kept({ keep, onChange }: { keep: Keep; onChange: (keep: Keep) => void }) {
+  return (
+    <Card title="Always keep">
+      {LOOT.map(({ key, name, max }) => (
+        <Row key={key} label={name}>
+          <NumberField
+            value={keep[key]}
+            min={0}
+            max={max}
+            onChange={(value) => onChange({ ...keep, [key]: value })}
+          />
+        </Row>
+      ))}
+    </Card>
   );
 }

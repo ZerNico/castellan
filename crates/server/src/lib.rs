@@ -12,8 +12,12 @@ mod guard;
 pub mod history;
 mod live;
 mod mp4;
+mod older;
+mod play;
+mod resume;
 mod revive;
 mod store;
+mod turns;
 mod ui;
 
 use std::collections::HashMap;
@@ -95,8 +99,8 @@ pub fn router(config: Config) -> Result<Router, Error> {
             store.clone(),
             history.clone(),
             events,
-            config.own.join("emulators.json"),
-        )),
+            &config.own,
+        )?),
         alerts,
         store,
         history,
@@ -106,6 +110,7 @@ pub fn router(config: Config) -> Result<Router, Error> {
         app.fleet.clone(),
         app.history.clone(),
     ));
+    app.fleet.resume();
     let (routes, _) = api::routes().split_for_parts();
     Ok(routes
         .with_state(app.clone())

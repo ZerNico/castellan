@@ -1,17 +1,18 @@
 // When the bot plays, and what interrupts it. Outside of the times the game is closed.
 
-import type { Hours, Recovery } from "../generated";
+import type { Breaks, Hours, Range, Recovery } from "../generated";
 import { Button } from "../ui/button";
 import { Card, SwitchCard } from "../ui/card";
-import { NumberField, RemoveButton, Row, TimeField } from "../ui/controls";
+import { NumberField, RangeField, RemoveButton, Row, TimeField } from "../ui/controls";
 import { clock } from "../ui/format";
 import type { SectionProps } from "./sections";
 
 /** What times start with, and hours between restarts. */
 const DAY: Hours = { from: 8 * 60, to: 23 * 60 };
 const RESTART = 6;
+const BREAKS: Breaks = { play: { from: 60, to: 120 }, rest: { from: 10, to: 30 } };
 
-export function Schedule({ config: { playing, recovery }, save }: SectionProps) {
+export function Schedule({ config: { playing, breaks, recovery }, save }: SectionProps) {
   const setTimes = (next: Hours[]) => save({ playing: next });
   const set = (change: Partial<Recovery>) => save({ recovery: { ...recovery, ...change } });
   return (
@@ -48,6 +49,28 @@ export function Schedule({ config: { playing, recovery }, save }: SectionProps) 
           <Button onClick={() => setTimes([...playing, DAY])}>Add times</Button>
         </div>
       </SwitchCard>
+      <SwitchCard
+        title="Take breaks"
+        on={breaks !== null}
+        onChange={(on) => save({ breaks: on ? BREAKS : null })}
+      >
+        {breaks && (
+          <>
+            <Row label="Minutes to play">
+              <Minutes
+                value={breaks.play}
+                onChange={(play) => save({ breaks: { ...breaks, play } })}
+              />
+            </Row>
+            <Row label="Minutes to rest">
+              <Minutes
+                value={breaks.rest}
+                onChange={(rest) => save({ breaks: { ...breaks, rest } })}
+              />
+            </Row>
+          </>
+        )}
+      </SwitchCard>
       <Card title="When you play on another device">
         <Row label="Minutes to wait">
           <NumberField
@@ -74,4 +97,8 @@ export function Schedule({ config: { playing, recovery }, save }: SectionProps) 
       </SwitchCard>
     </>
   );
+}
+
+function Minutes({ value, onChange }: { value: Range; onChange: (value: Range) => void }) {
+  return <RangeField value={value} min={1} max={1440} onChange={onChange} />;
 }

@@ -14,6 +14,7 @@ use tokio::sync::broadcast;
 use utoipa::ToSchema;
 
 use crate::api::Event;
+use crate::older;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -102,25 +103,12 @@ impl Settings {
 
     /// What's wrong, if it can't be used.
     fn problem(&self) -> Option<&'static str> {
+        let named = |name: &str| !name.trim().is_empty();
+        let configs = || self.configs.iter().map(|named| &named.config);
         let known = |id: &Option<String>| {
+            let mut configs = self.configs.iter();
             id.as_ref()
-                .is_none_or(|id| self.configs.iter().any(|named| named.id == *id))
-        };
-        let setup_ok = |setup: &Setup| {
-            known(&setup.config) && setup.accounts.iter().all(|account| known(&account.config))
-        };
-        let config_ok = |config: &Config| {
-            let rules = &config.farming.rules;
-            config.farming.army != Some(0)
-                && (1..=48).contains(&config.builder.every)
-                && config.builder.battles <= 20
-                && config.recovery.elsewhere <= 720
-                && config
-                    .recovery
-                    .restart
-                    .is_none_or(|h| (1..=48).contains(&h))
-                && rules.iter().all(|rule| (1..=4).contains(&rule.sides))
-                && config.playing.iter().all(|h| h.from < 1440 && h.to < 1440)
+                .is_none_or(|id| configs.any(|named| named.id == *id))
         };
         let script_known = |id: &Option<String>, village: Village| {
             let mut scripts = self.scripts.iter();
@@ -132,43 +120,38 @@ impl Settings {
             rules.all(|rule| script_known(&rule.script, Village::Home))
                 && script_known(&config.builder.script, Village::Builder)
         };
-        if !self
-            .configs
-            .iter()
-            .all(|named| scripts_known(&named.config))
-        {
-            return Some("This script is still used, or it isn't there");
-        }
-        if self
-            .scripts
-            .iter()
-            .any(|script| script.name.trim().is_empty())
-        {
-            return Some("A script needs a name");
-        }
-        if !self.configs.iter().all(|named| config_ok(&named.config)) {
-            Some(
-                "The Builder Base is visited every 1 to 48 hours for 20 battles at most, armies count from 1, troops come from 1 to 4 sides, and a day has 24 hours",
-            )
-        } else if self.configs.is_empty() {
-            Some("There has to be a config")
-        } else if self
-            .configs
-            .iter()
-            .any(|named| named.name.trim().is_empty())
-        {
-            Some("A config needs a name")
-        } else if !self.devices.values().all(setup_ok) {
-            Some("This config is still used")
-        } else if self
-            .devices
-            .values()
-            .any(|setup| !(5..=1440).contains(&setup.minutes))
-        {
-            Some("Accounts play for 5 minutes to a day")
-        } else {
-            None
-        }
+        let setup_ok = |setup: &Setup| {
+            known(&setup.config) && setup.accounts.iter().all(|account| known(&account.config))
+        };
+        let checks = [
+            (!self.configs.is_empty(), "There has to be a config"),
+            (
+                self.configs.iter().all(|config| named(&config.name)),
+                "A config needs a name",
+            ),
+            (
+                self.scripts.iter().all(|script| named(&script.name)),
+                "A script needs a name",
+            ),
+            (
+                configs().all(scripts_known),
+                "This script is still used, or it isn't there",
+            ),
+            (
+                self.devices.values().all(setup_ok),
+                "This config is still used",
+            ),
+            (
+                self.devices
+                    .values()
+                    .all(|setup| (5..=1440).contains(&setup.minutes)),
+                "Accounts play for 5 minutes to a day",
+            ),
+        ];
+        let wrong = checks.into_iter().find(|(fine, _)| !fine);
+        wrong
+            .map(|(_, problem)| problem)
+            .or_else(|| configs().find_map(Config::problem))
     }
 }
 
@@ -196,7 +179,7 @@ impl Store {
     pub fn open(folder: PathBuf, events: broadcast::Sender<Event>) -> io::Result<Self> {
         std::fs::create_dir_all(folder.join("accounts"))?;
         let settings = match std::fs::read(folder.join("settings.json")) {
-            Ok(text) => serde_json::from_slice(&text)?,
+            Ok(text) => serde_json::from_value(older::update(serde_json::from_slice(&text)?))?,
             Err(e) if e.kind() == io::ErrorKind::NotFound => Settings {
                 configs: vec![Named {
                     id: id(),
@@ -320,7 +303,7 @@ pub fn write_secret(file: &Path, data: &[u8]) -> io::Result<()> {
 }
 
 /// Never leaves half a file.
-fn write(file: &Path, data: &[u8]) -> io::Result<()> {
+pub fn write(file: &Path, data: &[u8]) -> io::Result<()> {
     let new = file.with_extension("new");
     std::fs::write(&new, data)?;
     std::fs::rename(&new, file)

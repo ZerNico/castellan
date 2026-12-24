@@ -6,7 +6,16 @@ import { clock } from "../ui/format";
 import { Army } from "./army";
 import { Attacks } from "./attacks";
 import { Builder } from "./builder";
-import { ArmyIcon, AttackIcon, BuilderIcon, ScheduleIcon, UpgradeIcon, VillageIcon } from "./icons";
+import {
+  ArmyIcon,
+  AttackIcon,
+  BuilderIcon,
+  LimitIcon,
+  ScheduleIcon,
+  UpgradeIcon,
+  VillageIcon,
+} from "./icons";
+import { Limits } from "./limits";
 import { Schedule } from "./schedule";
 import { Upgrades } from "./upgrades";
 import { Village } from "./village";
@@ -79,6 +88,17 @@ export const SECTIONS: Section[] = [
       const [first, ...more] = playing;
       if (!first) return "All day";
       return more.length ? `${playing.length} times` : `${clock(first.from)} to ${clock(first.to)}`;
+    },
+  },
+  {
+    id: "limits",
+    name: "Limits",
+    Icon: LimitIcon,
+    Page: Limits,
+    state: ({ limits }) => {
+      const on = limits.filter((limit) => limit.on).length;
+      if (!on) return null;
+      return on === 1 ? "1 limit" : `${on} limits`;
     },
   },
 ];

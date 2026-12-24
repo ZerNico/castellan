@@ -1,24 +1,14 @@
 // Which bases are attacked: rules, tried from top to bottom.
 
-import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { useState } from "react";
 import type { End, Farming, Goal, Rule } from "../generated";
 import { Button } from "../ui/button";
 import { SwitchCard } from "../ui/card";
-import { Add, NumberField, RemoveButton, Row, Segments, Switch, TextField } from "../ui/controls";
-import { number } from "../ui/format";
+import { RangeField, Row, Segments, TextField } from "../ui/controls";
+import { type Condition, Conditions, summary } from "./conditions";
+import { ListCard } from "./list-card";
 import { PlayedBy } from "./played-by";
 import type { SectionProps } from "./sections";
-
-/** A number that only counts if it's there. */
-type Condition<Key extends string> = {
-  key: Key;
-  name: string;
-  unit?: string;
-  /** What it starts with. */
-  start: number;
-  max: number;
-};
 
 const LOOT: Condition<
   | "gold_and_elixir"
@@ -99,29 +89,7 @@ export function Attacks({ config: { farming }, save }: SectionProps) {
     <>
       <SwitchCard title="Attack bases" on={farming.on} onChange={(on) => set({ on })}>
         <Row label="Seconds between attacks">
-          <span className="flex items-center gap-1.5">
-            <NumberField
-              label="At least"
-              value={rest.from}
-              min={0}
-              max={3600}
-              onChange={(from) => set({ rest: { from, to: Math.max(from, rest.to) } })}
-            />
-            –
-            <NumberField
-              label="At most"
-              value={rest.to}
-              min={0}
-              max={3600}
-              onChange={(to) => set({ rest: { from: Math.min(rest.from, to), to } })}
-            />
-          </span>
-        </Row>
-        <Row label="Pause while all storages are full">
-          <Switch
-            checked={farming.pause_when_full}
-            onChange={(pause_when_full) => set({ pause_when_full })}
-          />
+          <RangeField value={rest} min={0} max={3600} onChange={(next) => set({ rest: next })} />
         </Row>
       </SwitchCard>
       <h2 className="mt-2 font-semibold">Which bases, the first rule that fits counts</h2>
@@ -155,14 +123,6 @@ export function Attacks({ config: { farming }, save }: SectionProps) {
   );
 }
 
-function summary(rule: Rule): string {
-  const least = LOOT.flatMap(({ key, name }) => {
-    const value = rule[key];
-    return value === null ? [] : [`${name} ${number(value)}`];
-  });
-  return least.length ? least.join(", ") : "Any base";
-}
-
 function RuleCard({
   rule,
   open,
@@ -180,130 +140,57 @@ function RuleCard({
 }) {
   const set = (change: Partial<Rule>) => onChange({ ...rule, ...change });
   const setEnd = (change: Partial<End>) => set({ end: { ...rule.end, ...change } });
-  const small = "grid size-9 place-items-center rounded-lg text-muted hover:bg-page hover:text-fg";
   return (
-    <section className="rounded-xl border border-line bg-card">
-      <div className="flex items-center gap-3 p-3.5">
-        <Switch label={`Use ${rule.name}`} checked={rule.on} onChange={(on) => set({ on })} />
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={onOpen}
-          className="min-w-0 flex-1 rounded text-left"
-        >
-          <span className="block truncate font-semibold">{rule.name}</span>
-          <span className="block truncate text-muted">{summary(rule)}</span>
-        </button>
-        {onMove && (
-          <span className="flex">
-            <button type="button" aria-label="Move up" onClick={() => onMove(-1)} className={small}>
-              <ChevronUpIcon aria-hidden="true" className="size-4" />
-            </button>
-            <button
-              type="button"
-              aria-label="Move down"
-              onClick={() => onMove(1)}
-              className={small}
-            >
-              <ChevronDownIcon aria-hidden="true" className="size-4" />
-            </button>
-          </span>
-        )}
-      </div>
-      {open && (
-        <div className="grid gap-4 border-t border-line p-3.5">
-          <Row label="Name">
-            <span className="w-48">
-              <TextField value={rule.name} onChange={(name) => set({ name })} />
-            </span>
-          </Row>
-          <Conditions title="The base has all of this" all={LOOT} values={rule} onChange={set} />
-          <PlayedBy village="home" script={rule.script} onChange={(script) => set({ script })} />
-          {rule.script === null && (
-            <>
-              <div className="flex min-h-12 items-center justify-between gap-3">
-                Go for
-                <Segments
-                  label="Go for"
-                  value={rule.goal}
-                  options={GOALS}
-                  onChange={(goal) => {
-                    const { end } = GOALS.find(({ value }) => value === goal) ?? {};
-                    if (end) set({ goal: goal as Goal, end });
-                  }}
-                />
-              </div>
-              <div className="flex min-h-12 items-center justify-between gap-3">
-                Sides to attack from
-                <Segments
-                  label="Sides to attack from"
-                  value={String(rule.sides)}
-                  options={["1", "2", "3", "4"].map((n) => ({ value: n, label: n }))}
-                  onChange={(sides) => set({ sides: Number(sides) })}
-                />
-              </div>
-            </>
-          )}
-          <Conditions
-            title="End the battle at the first of these"
-            all={ENDS}
-            values={rule.end}
-            onChange={setEnd}
-          />
-          <div>
-            <Button onClick={onRemove}>Delete rule</Button>
-          </div>
-        </div>
-      )}
-    </section>
-  );
-}
-
-function Conditions<Key extends string>({
-  title,
-  all,
-  values,
-  onChange,
-}: {
-  title: string;
-  all: Condition<Key>[];
-  values: Record<Key, number | null>;
-  onChange: (change: Record<Key, number | null>) => void;
-}) {
-  const change = (key: Key, value: number | null) => onChange({ ...values, [key]: value });
-  const missing = all.filter(({ key }) => values[key] === null);
-  return (
-    <div>
-      <h3 className="text-muted">{title}</h3>
-      {all.map(({ key, name, unit, max }) => {
-        const value = values[key];
-        if (value === null) return null;
-        return (
-          <div
-            key={key}
-            className="flex min-h-12 items-center gap-2 border-b border-line last:border-0"
-          >
-            <span className="flex-1">{name}</span>
-            <NumberField
-              label={name}
-              value={value}
-              min={1}
-              max={max}
-              onChange={(next) => change(key, next)}
+    <ListCard
+      name={rule.name}
+      about={summary(LOOT, rule) || "Any base"}
+      on={rule.on}
+      onSwitch={(on) => set({ on })}
+      open={open}
+      onOpen={onOpen}
+      onMove={onMove}
+    >
+      <Row label="Name">
+        <span className="w-48">
+          <TextField value={rule.name} onChange={(name) => set({ name })} />
+        </span>
+      </Row>
+      <Conditions title="The base has all of this" all={LOOT} values={rule} onChange={set} />
+      <PlayedBy village="home" script={rule.script} onChange={(script) => set({ script })} />
+      {rule.script === null && (
+        <>
+          <div className="flex min-h-12 items-center justify-between gap-3">
+            Go for
+            <Segments
+              label="Go for"
+              value={rule.goal}
+              options={GOALS}
+              onChange={(goal) => {
+                const { end } = GOALS.find(({ value }) => value === goal) ?? {};
+                if (end) set({ goal: goal as Goal, end });
+              }}
             />
-            <span className="w-4 text-muted">{unit}</span>
-            <RemoveButton label={`Remove ${name}`} onClick={() => change(key, null)} />
           </div>
-        );
-      })}
-      <Add
-        label="Add condition"
-        options={missing.map(({ key, name }) => ({ value: key, label: name }))}
-        onAdd={(key) => {
-          const added = all.find((one) => one.key === key);
-          if (added) change(added.key, added.start);
-        }}
+          <div className="flex min-h-12 items-center justify-between gap-3">
+            Sides to attack from
+            <Segments
+              label="Sides to attack from"
+              value={String(rule.sides)}
+              options={["1", "2", "3", "4"].map((n) => ({ value: n, label: n }))}
+              onChange={(sides) => set({ sides: Number(sides) })}
+            />
+          </div>
+        </>
+      )}
+      <Conditions
+        title="End the battle at the first of these"
+        all={ENDS}
+        values={rule.end}
+        onChange={setEnd}
       />
-    </div>
+      <div>
+        <Button onClick={onRemove}>Delete rule</Button>
+      </div>
+    </ListCard>
   );
 }

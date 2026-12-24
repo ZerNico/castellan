@@ -89,6 +89,39 @@ export function NumberField({
   );
 }
 
+/** Anything between two numbers. Each one takes the other along. */
+export function RangeField({
+  value: { from, to },
+  min,
+  max,
+  onChange,
+}: {
+  value: { from: number; to: number };
+  min: number;
+  max: number;
+  onChange: (value: { from: number; to: number }) => void;
+}) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <NumberField
+        label="At least"
+        value={from}
+        min={min}
+        max={max}
+        onChange={(next) => onChange({ from: next, to: Math.max(next, to) })}
+      />
+      –
+      <NumberField
+        label="At most"
+        value={to}
+        min={min}
+        max={max}
+        onChange={(next) => onChange({ from: Math.min(from, next), to: next })}
+      />
+    </span>
+  );
+}
+
 /** Saved when it's left or Enter is pressed. Empty goes back to what it was. */
 export function TextField({
   label,

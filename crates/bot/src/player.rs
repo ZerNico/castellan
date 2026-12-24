@@ -7,10 +7,11 @@ use coc_device::{Device, Server};
 use coc_game::Frame;
 use coc_vision::upgrades::List;
 
-use crate::config::Config;
+use crate::config::{Config, Range};
 use crate::farm::Farm;
 use crate::home::GAME;
 use crate::known::{Folders, Known};
+use crate::limits::{Limit, Standing, Today, strictest};
 use crate::report::{Doing, Report};
 use crate::rng::Rng;
 use crate::screen::Screen;
@@ -20,7 +21,7 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 
 /// How many bases to look at before going home for the chores again.
 const BASES: usize = 15;
-/// How often to do the chores without farming.
+/// How often to do the chores without attacking.
 const IDLE: Duration = Duration::from_secs(5 * 60);
 
 pub struct Player {
@@ -165,19 +166,44 @@ impl Player {
         Ok(())
     }
 
-    /// One search and its attack, and a rest. Without farming it's a longer
-    /// one, until there's something to do again.
+    /// The strictest limit that's reached, and why.
+    pub async fn limit<'a>(
+        &mut self,
+        config: &'a Config,
+        today: Today,
+    ) -> Result<Option<(&'a Limit, String)>, Error> {
+        if !config.limits.iter().any(|limit| limit.on) {
+            return Ok(None);
+        }
+        let screen = &mut self.farm.screen;
+        let full = screen.is_full().await?;
+        let now = Standing {
+            full,
+            stored: screen.stored().await?,
+            free_builders: screen.free_builders().await?,
+            today,
+        };
+        Ok(strictest(&config.limits, &now))
+    }
+
+    /// Any time from the least to the most minutes.
+    pub fn minutes(&mut self, range: Range) -> Duration {
+        let minute = |minutes: u32| f64::from(minutes) * 60.0;
+        let (from, to) = (range.from, range.to.max(range.from));
+        Duration::from_secs_f64(self.farm.rng.range(minute(from), minute(to)))
+    }
+
+    /// Waits at home until it's time for the chores again.
+    pub async fn idle(&mut self) {
+        self.farm.screen.doing(Doing::Resting);
+        tokio::time::sleep(IDLE).await;
+    }
+
+    /// One search and its attack, and a rest.
     pub async fn attack(&mut self, config: &Config) -> Result<(), Error> {
         let farming = &config.farming;
         if !farming.on {
-            self.farm.screen.doing(Doing::Resting);
-            tokio::time::sleep(IDLE).await;
-            return Ok(());
-        }
-        if farming.pause_when_full && self.farm.screen.is_full().await? {
-            self.farm.screen.log("All storages are full");
-            self.farm.screen.doing(Doing::Resting);
-            tokio::time::sleep(IDLE).await;
+            self.idle().await;
             return Ok(());
         }
         if self.farm.once(farming, BASES).await?.is_none() {

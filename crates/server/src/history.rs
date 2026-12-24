@@ -6,6 +6,8 @@ use std::io::{self, BufRead, BufReader, Write};
 use std::path::Path;
 use std::sync::Mutex;
 
+use chrono::{Local, NaiveTime};
+use coc_bot::limits::Today;
 use coc_bot::report::Village;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -89,6 +91,28 @@ impl History {
         file.write_all(line.as_bytes())
     }
 
+    /// What a village did at home since midnight.
+    pub fn today(&self, serial: &str, account: Option<&str>) -> Today {
+        let midnight = Local::now().with_time(NaiveTime::MIN).earliest();
+        let midnight = midnight.map_or(0, |at| at.timestamp_millis() as u64);
+        self.since(midnight, serial, account)
+    }
+
+    fn since(&self, at: u64, serial: &str, account: Option<&str>) -> Today {
+        let kept = self.kept.lock().unwrap_or_else(|e| e.into_inner());
+        let mut today = Today::default();
+        for attack in kept.1.iter().rev().take_while(|attack| attack.at >= at) {
+            if attack.serial == serial
+                && attack.account.as_deref() == account
+                && attack.village == Village::Home
+            {
+                today.attacks += 1;
+                today.gained += attack.gained.gold + attack.gained.elixir;
+            }
+        }
+        today
+    }
+
     /// The last ones, the newest first.
     pub fn recent(&self) -> Vec<Attack> {
         let kept = self.kept.lock().unwrap_or_else(|e| e.into_inner());
@@ -129,6 +153,9 @@ mod tests {
         broken.write_all(b"\n{\"at\": 3, \"ser").unwrap();
         let history = History::open(&file).unwrap();
         history.add(attack(4)).unwrap();
+        let since = |at, serial, account| history.since(at, serial, account).attacks;
+        assert_eq!((since(2, "a", None), since(0, "b", None)), (2, 0));
+        assert_eq!(since(0, "a", Some("x")), 0);
         drop(history);
         let recent = History::open(&file).unwrap().recent();
         assert_eq!(recent, [attack(4), attack(2), attack(1)]);

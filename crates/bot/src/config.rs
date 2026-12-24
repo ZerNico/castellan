@@ -5,7 +5,9 @@ use coc_vision::Loot;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
+use crate::limits::{Action, Limit};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub farming: Farming,
@@ -16,6 +18,9 @@ pub struct Config {
     pub builder: Builder,
     /// When it plays. Always if there are none.
     pub playing: Vec<Hours>,
+    /// Breaks now and then, with the game closed.
+    pub breaks: Option<Breaks>,
+    pub limits: Vec<Limit>,
     pub recovery: Recovery,
 }
 
@@ -39,8 +44,6 @@ pub struct Farming {
     /// Heroes use their abilities below this health in percent. `None` never
     /// uses them.
     pub ability_health: Option<u32>,
-    /// Whether to stop attacking while all storages are full.
-    pub pause_when_full: bool,
     /// Seconds to rest at home after an attack, at least and at most.
     pub rest: Range,
 }
@@ -113,6 +116,24 @@ pub struct Hours {
     pub from: u32,
     #[schema(maximum = 1439)]
     pub to: u32,
+}
+
+/// How many minutes it plays until a break, and how long that is. Anything from the least to
+/// the most.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Breaks {
+    pub play: Range,
+    pub rest: Range,
+}
+
+/// How much loot upgrades always leave.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Keep {
+    pub gold: u32,
+    pub elixir: u32,
+    pub dark_elixir: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -189,17 +210,41 @@ pub struct Upgrades {
     pub town_hall: bool,
     /// Troops, spells and sieges.
     pub research: Choice,
+    /// Not in the Builder Base, where storages aren't read.
+    pub keep: Keep,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Choice {
     pub on: bool,
-    /// Go first, in this order. Then come new buildings, and the rest as the game
+    /// Go first, in this order. Action come new buildings, and the rest as the game
     /// lists it, which starts with what it suggests.
     pub first: Vec<String>,
     /// Are never upgraded.
     pub never: Vec<String>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            farming: Farming::default(),
+            collect: Collect::default(),
+            upgrades: Upgrades::default(),
+            super_troops: SuperTroops::default(),
+            obstacles: Obstacles::default(),
+            builder: Builder::default(),
+            playing: Vec::new(),
+            breaks: None,
+            limits: vec![Limit {
+                on: true,
+                full: true,
+                action: Action::DontAttack,
+                ..Limit::default()
+            }],
+            recovery: Recovery::default(),
+        }
+    }
 }
 
 impl Default for Farming {
@@ -212,7 +257,6 @@ impl Default for Farming {
             spells: true,
             find_units: true,
             ability_health: Some(50),
-            pause_when_full: true,
             rest: Range { from: 2, to: 8 },
         }
     }
@@ -286,13 +330,66 @@ impl Rule {
 }
 
 impl Config {
-    /// Whether it plays at a minute of the day.
-    pub fn plays_at(&self, minute: u32) -> bool {
-        let within = |hours: &Hours| match hours.from <= hours.to {
-            true => (hours.from..hours.to).contains(&minute),
-            false => minute >= hours.from || minute < hours.to,
+    /// What's wrong, if it can't be used.
+    pub fn problem(&self) -> Option<&'static str> {
+        let Self {
+            farming,
+            builder,
+            recovery,
+            ..
+        } = self;
+        let ordered = |range: Range| 0 < range.from && range.from <= range.to;
+        let minutes = |limit: &Limit| match limit.action {
+            Action::Break { minutes } => (5..=1440).contains(&minutes),
+            Action::DontAttack | Action::Stop => true,
         };
-        self.playing.is_empty() || self.playing.iter().any(within)
+        let checks = [
+            (farming.army != Some(0), "Saved armies count from 1"),
+            (
+                farming
+                    .rules
+                    .iter()
+                    .all(|rule| (1..=4).contains(&rule.sides)),
+                "Troops come from 1 to 4 sides",
+            ),
+            (
+                (1..=48).contains(&builder.every) && builder.battles <= 20,
+                "The Builder Base is visited every 1 to 48 hours, for 20 battles at most",
+            ),
+            (
+                recovery.elsewhere <= 720 && recovery.restart.is_none_or(|h| (1..=48).contains(&h)),
+                "It waits 12 hours at most, and restarts the game every 1 to 48 hours",
+            ),
+            (
+                self.playing.iter().all(|h| h.from < 1440 && h.to < 1440),
+                "A day has 24 hours",
+            ),
+            (
+                self.breaks
+                    .is_none_or(|b| ordered(b.play) && ordered(b.rest)),
+                "A break takes at least a minute, and there's a minute between two",
+            ),
+            (
+                self.limits.iter().all(minutes),
+                "A limit's break takes 5 minutes to a day",
+            ),
+        ];
+        let wrong = checks.into_iter().find(|(fine, _)| !fine);
+        wrong.map(|(_, problem)| problem)
+    }
+
+    /// How many seconds until it plays, at a second of the day. 0 is now.
+    pub fn starts_in(&self, second: u32) -> u32 {
+        const DAY: u32 = 24 * 60 * 60;
+        let until = |minute: u32| (minute * 60 + DAY - second) % DAY;
+        let starts = self.playing.iter().map(|hours| {
+            let within = match hours.from <= hours.to {
+                true => (hours.from * 60..hours.to * 60).contains(&second),
+                false => second >= hours.from * 60 || second < hours.to * 60,
+            };
+            if within { 0 } else { until(hours.from) }
+        });
+        starts.min().unwrap_or(0)
     }
 }
 
@@ -336,6 +433,7 @@ impl Default for Upgrades {
             new_buildings: true,
             town_hall: false,
             research: Choice::default(),
+            keep: Keep::default(),
         }
     }
 }
@@ -403,14 +501,10 @@ mod tests {
     #[test]
     fn hours_can_go_past_midnight() {
         let mut config = Config::default();
-        assert!(config.plays_at(0));
+        assert_eq!(config.starts_in(0), 0);
         config.playing = vec![Hours { from: 480, to: 720 }, Hours { from: 1320, to: 60 }];
-        let plays = [0, 59, 60, 479, 480, 719, 720, 1319, 1320, 1439].map(|m| config.plays_at(m));
-        assert_eq!(
-            plays,
-            [
-                true, true, false, false, true, true, false, false, true, true
-            ]
-        );
+        let minutes = [0, 59, 60, 479, 480, 719, 720, 1319, 1320, 1439];
+        let starts = minutes.map(|minute| config.starts_in(minute * 60) / 60);
+        assert_eq!(starts, [0, 0, 420, 1, 0, 0, 600, 1, 0, 0]);
     }
 }

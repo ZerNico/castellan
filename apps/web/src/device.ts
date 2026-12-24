@@ -48,6 +48,8 @@ export function useNames(): (serial: string) => string {
   return (serial) => nameOf(serial, data);
 }
 
+const time = new Intl.DateTimeFormat("en-GB", { timeStyle: "short" });
+
 const DOING: Record<Doing, string> = {
   collecting: "Collecting",
   upgrading: "Upgrading",
@@ -67,7 +69,7 @@ export function botStatus(bot: Bot): string {
     case "looking":
       return "Looking up accounts";
     case "resting":
-      return "Outside playing times";
+      return bot.until === null ? "Resting" : `Resting until ${time.format(bot.until)}`;
     case "waiting":
       return "Waiting";
     case "playing":

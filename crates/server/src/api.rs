@@ -115,6 +115,9 @@ pub struct Bot {
     /// What the village had when it was last looked at.
     #[schema(required)]
     pub stored: Option<Loot>,
+    /// When a rest is over, in milliseconds since 1970.
+    #[schema(required)]
+    pub until: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, ToSchema)]
@@ -128,7 +131,7 @@ pub enum State {
     Playing,
     /// Tries again soon.
     Waiting,
-    /// It's outside the playing times, and the game is closed.
+    /// Takes a break or it's outside the playing times, and the game is closed.
     Resting,
 }
 

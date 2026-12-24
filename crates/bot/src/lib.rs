@@ -18,6 +18,7 @@ pub mod follow;
 pub mod home;
 pub mod known;
 pub mod landing;
+pub mod limits;
 pub mod order;
 pub mod plan;
 pub mod player;
