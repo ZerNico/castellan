@@ -6,6 +6,7 @@ use coc_game::Frame;
 
 use crate::label::Label;
 use crate::lettering::{Lettering, UNITS, gray};
+use crate::patches::filled;
 use crate::plane::Plane;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -29,8 +30,8 @@ struct Places {
 
 /// What tells at home that there are some.
 enum News {
-    /// A red badge: left, top, right and bottom. With where to tap to open the window.
-    Badge([f64; 4], (f64, f64)),
+    /// A red badge: its middle, and where to tap to open the window.
+    Badge((f64, f64), (f64, f64)),
     /// A panel that comes for a while, with what it says and its button.
     Panel(Text, Text),
 }
@@ -39,13 +40,13 @@ enum News {
 type Text = (&'static str, f64, f64, f64);
 
 const ACHIEVEMENTS: Places = Places {
-    news: News::Badge([80.0, 27.0, 104.0, 51.0], (60.0, 72.0)),
+    news: News::Badge((92.0, 39.0), (60.0, 72.0)),
     tab: Label::at("My Profile", -376.0, 58.7, 13.5).off(7.0),
     claim: ("Claim Reward", &[12.25, 11.9, 12.6]),
     area: [345.0, 100.0, 350.0, 595.0],
 };
 const SEASON: Places = Places {
-    news: News::Badge([199.0, 560.0, 224.0, 585.0], (187.0, 598.0)),
+    news: News::Badge((211.5, 572.5), (187.0, 598.0)),
     tab: Label::at("Rewards", -52.7, 48.9, 17.75).off(7.0),
     claim: ("Claim", &[15.75]),
     area: [-440.0, 558.0, 425.0, 564.0],
@@ -59,6 +60,8 @@ const JOURNEY: Places = Places {
     claim: ("Claim!", &[13.25]),
     area: [-480.0, 175.0, 500.0, 260.0],
 };
+/// Half a badge's size.
+const BADGE: f64 = 12.0;
 /// How well a text has to fit, from -1 to 1.
 const FIT: f32 = 0.78;
 
@@ -75,12 +78,10 @@ impl Rewards {
     pub fn news(self, frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
         let unit = frame.height as f64 / UNITS;
         match &self.places().news {
-            News::Badge(badge, (x, y)) => {
-                let [left, top, right, bottom] = badge.map(|v| (v * unit) as usize);
+            News::Badge((u, v), (x, y)) => {
                 let red = |[r, g, b]: [u8; 3]| r > 190 && g < 60 && b < 80;
-                let all = (top..bottom).flat_map(|y| (left..right).map(move |x| (x, y)));
-                let count = all.filter(|(x, y)| red(frame.pixel(*x, *y))).count();
-                (count as f64 > 60.0 * unit * unit).then_some((x * unit, y * unit))
+                let there = filled(frame, (u * unit, v * unit), BADGE * unit, red) > 0.1;
+                there.then_some((x * unit, y * unit))
             }
             News::Panel(done, button) => {
                 let gray = gray(frame);

@@ -5,6 +5,7 @@ use coc_game::Frame;
 
 use crate::lettering::{Lettering, UNITS, gray};
 use crate::numbers::Field;
+use crate::patches::filled;
 use crate::plane::Plane;
 
 /// The name of what's selected: its middle from the screen's, its lines and size, in units.
@@ -94,15 +95,8 @@ pub fn more(frame: &Frame, lettering: &Lettering, more: More) -> Option<(f64, f6
         // It's also in the other one.
         More::One => find("+1", PLUS, ten()),
     };
-    plus.filter(|(x, y)| {
-        let half = PLUS / 2.0 * unit;
-        let rows = (y - half) as usize..(y + half) as usize;
-        let all =
-            rows.flat_map(|y| ((x - half) as usize..(x + half) as usize).map(move |x| (x, y)));
-        let green = |[r, g, b]: [u8; 3]| g > 170 && b < 70 && g > r.saturating_add(40);
-        let count = all.filter(|(x, y)| green(frame.pixel(*x, *y))).count();
-        count as f64 > 0.1 * PLUS * PLUS * unit * unit
-    })
+    let green = |[r, g, b]: [u8; 3]| g > 170 && b < 70 && g > r.saturating_add(40);
+    plus.filter(|at| filled(frame, *at, PLUS / 2.0 * unit, green) > 0.1)
 }
 
 /// From where to where to drag to add more walls to a new one, the longest way there is. It
@@ -111,18 +105,10 @@ pub fn extend(frame: &Frame, yes: (f64, f64), no: (f64, f64)) -> Option<((f64, f
     let (w, h) = (frame.width as f64, frame.height as f64);
     let apart = (yes.0 - no.0).abs();
     let wall = (f64::midpoint(yes.0, no.0), yes.1 + BELOW * apart);
-    let half = ARROW * apart / 2.0;
-    let is_arrow = |(x, y): (f64, f64)| {
-        let rows = (y - half).max(0.0) as usize..(y + half).min(h) as usize;
-        let all = rows.flat_map(|y| {
-            ((x - half).max(0.0) as usize..(x + half).min(w) as usize).map(move |x| (x, y))
-        });
-        let pale = |[r, g, b]: [u8; 3]| {
-            r > 150 && g > 235 && g - r.min(g) > 15 && g > b.saturating_add(60)
-        };
-        let count = all.filter(|(x, y)| pale(frame.pixel(*x, *y))).count();
-        count as f64 > 0.5 * half * half
+    let pale = |[r, g, b]: [u8; 3]| {
+        r > 150 && g > 235 && g > r.saturating_add(15) && g > b.saturating_add(60)
     };
+    let is_arrow = |at| filled(frame, at, ARROW / 2.0 * apart, pale) > 0.12;
     let [left, top, right, bottom] = [FREE[0] * w, FREE[1] * h, FREE[2] * w, FREE[3] * h];
     let ways = [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)];
     let ways = ways.into_iter().filter_map(|(right_or_left, down_or_up)| {

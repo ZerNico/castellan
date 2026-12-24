@@ -1,4 +1,16 @@
-//! Groups of marked pixels.
+//! Pixels of a kind: how much of a place they fill, and groups of them.
+
+use coc_game::Frame;
+
+/// How much of a square around a place, `half` to each side, has such a color, from 0 to 1.
+pub fn filled(frame: &Frame, (x, y): (f64, f64), half: f64, is: fn([u8; 3]) -> bool) -> f64 {
+    let range =
+        |at: f64, end: usize| (at - half).max(0.0) as usize..((at + half) as usize).min(end);
+    let rows = range(y, frame.height);
+    let all = rows.flat_map(|y| range(x, frame.width).map(move |x| (x, y)));
+    let count = all.filter(|(x, y)| is(frame.pixel(*x, *y))).count();
+    count as f64 / (2.0 * half).powi(2)
+}
 
 /// Marked pixels that belong together, and the box around them.
 pub struct Patch {
