@@ -1,5 +1,75 @@
 # Changelog
 
+## [0.2.0](https://github.com/byzeni/castellan/compare/v0.1.0...v0.2.0) (2026-12-24)
+
+
+### Features
+
+* a new wall is extended to a whole row ([fcd2977](https://github.com/byzeni/castellan/commit/fcd29776df8688e787af2e47dabd1181e43088c4))
+* a notice for new versions, saving the log, and a health check for Docker ([0e179bc](https://github.com/byzeni/castellan/commit/0e179bc79fb270b19f0810f13a2f4c9e8c3825fd))
+* a request for troops can have a text ([62cc63f](https://github.com/byzeni/castellan/commit/62cc63f8a907a912b9c711855cb641b2d0233304))
+* buildings nobody sees falling don't count in the comparison ([85b5acf](https://github.com/byzeni/castellan/commit/85b5acfcc0b68f104ce83d3cd639bbb057836f41))
+* claims the heroes' journey, answers introductions, and sells extras if wanted ([b24aef2](https://github.com/byzeni/castellan/commit/b24aef26962326ec1ef2106a4cf215057fd4b8c5))
+* Clan Games in the Builder Base, and battles until the star bonus ([65a2787](https://github.com/byzeni/castellan/commit/65a2787762505fd87eeaaa06ca77cb9b9bb0204d))
+* compare leaves out traps in the base ([f2c4f23](https://github.com/byzeni/castellan/commit/f2c4f230cd779179db9cccc0913cb964a28fc190))
+* defenses without ammunition never shoot, read from recordings ([d59c89b](https://github.com/byzeni/castellan/commit/d59c89bb44912e0ab3d1310aeb9987b579fad1cf))
+* donates what clan mates ask for ([94392e0](https://github.com/byzeni/castellan/commit/94392e002d4fffc0e5f182deada52847db9c55c9))
+* hero equipment, and walls up to a level for gold or elixir ([c02cf73](https://github.com/byzeni/castellan/commit/c02cf739e6ac5ccedf59e29f7dbe6327cfa9820d))
+* heroes who fight up close go in with the tanks ([248fbda](https://github.com/byzeni/castellan/commit/248fbda80b2f314e924a332cbff171b8d5b60a2a))
+* lightning hits help to read which building fell when ([55dc938](https://github.com/byzeni/castellan/commit/55dc9388fb57c5c30849d6b5db4762b514e9a033))
+* lightning keeps to an order between equally near buildings, read from recordings ([64f459a](https://github.com/byzeni/castellan/commit/64f459ac2710ccc34eb2c25c3af97b1c63dbb740))
+* limits, breaks and kept loot, and bots play on after a restart ([d7dd5b8](https://github.com/byzeni/castellan/commit/d7dd5b8b57604a21d6deff03fe999ea780c61088))
+* more ways to end a battle, loot by day and village, and alerts for limits ([96cc925](https://github.com/byzeni/castellan/commit/96cc925eb5a9f0ad5d2299d35bcf2f9dda90ffbb))
+* opens the game again before the device runs out of memory ([c012713](https://github.com/byzeni/castellan/commit/c012713236328c9f33b01b0b0b61b7470c0c7fb8))
+* pets, and a shorter summary in the config's menu ([2a0ca34](https://github.com/byzeni/castellan/commit/2a0ca342c22268ad4fb1154d7e635652e782d34f))
+* places what the village owns but has nowhere ([b481ebb](https://github.com/byzeni/castellan/commit/b481ebb4a3d45fad939c466b26db96159dcc1a85))
+* playing times for some days of the week ([1b226d9](https://github.com/byzeni/castellan/commit/1b226d98ad36815be5729f36cc586a8b6b0cde2f))
+* plays on tablets ([308ad73](https://github.com/byzeni/castellan/commit/308ad7392fdf47cbcd3d1a1d87037a30c86e19a5))
+* read Hidden Teslas, covered buildings and defending heroes from recorded attacks ([a467ead](https://github.com/byzeni/castellan/commit/a467eadebc37d9c077c3608420f8665b216411a1))
+* read weapon modes, sweeper directions and crafted defenses from the picture ([75cb36c](https://github.com/byzeni/castellan/commit/75cb36cd869401eca6e781d78f372002608dec8b))
+* recorded attacks can say the attacker's Town Hall and be cut off ([9964ea8](https://github.com/byzeni/castellan/commit/9964ea82368be8255ad7bfcbcd3cb79526124b88))
+* recorded attacks on large bases, with the buildings nobody sees counted ([bcc07e6](https://github.com/byzeni/castellan/commit/bcc07e63bb87cbfd36cd94f88e92180db229bf2c))
+* rewards for achievements are claimed ([ba68e2c](https://github.com/byzeni/castellan/commit/ba68e2cd0ca605c666946c35e7b23ad38fa4d2a6))
+* rewards of the season's challenges are claimed, too ([1d06e5b](https://github.com/byzeni/castellan/commit/1d06e5bb3a44d0e4dc7f562c946f1ba8ae2daba9))
+* several walls in one go, and the last minute of a battle at four times the speed ([412619f](https://github.com/byzeni/castellan/commit/412619fe1a35d2967c62376840a70b910031787a))
+* takes on Clan Games challenges that attacks fulfill anyway ([c65f9fd](https://github.com/byzeni/castellan/commit/c65f9fdee2e3944a27db3e1edc7f4b7b3a1a4672))
+* the treasury, troop requests, and helpers that speed up upgrades ([6a975d7](https://github.com/byzeni/castellan/commit/6a975d75042f7cc65f9bcba9203d0514c6bcd131))
+* walls hidden behind buildings are read from the end of a video ([158352f](https://github.com/byzeni/castellan/commit/158352f3de7c53e93a0e4ff51f093de67d139d50))
+
+
+### Bug Fixes
+
+* 51 walls aren't read as 91 ([9be5f29](https://github.com/byzeni/castellan/commit/9be5f290ca30a958645ca9a9257b8488f08b507a))
+* a turned Headhunter Tower isn't read as a candle, and fresh large bases as a check ([bfc80c2](https://github.com/byzeni/castellan/commit/bfc80c221125813c2ed23f05a3687533eaaf7b9f))
+* an example used the old variable ([b12188a](https://github.com/byzeni/castellan/commit/b12188a4c4067220ae46647a0c7db35613736649))
+* boulders roll straight on, chains that fan out do less, and crafted defenses shoot ([fa4b810](https://github.com/byzeni/castellan/commit/fa4b8107948b2911a3a8e5e9ebdcadbcff90b367))
+* flying troops shoot from the edge of their range and fly all the way to their spot ([4a9c2f9](https://github.com/byzeni/castellan/commit/4a9c2f96203b930961364ded3911293aeb26b9c4))
+* levels that look alike are told apart where they differ ([385ba1b](https://github.com/byzeni/castellan/commit/385ba1beb98eace000fcd1d79bfc6427070ac0c2))
+* lightning jumps to units before buildings ([a05ea84](https://github.com/byzeni/castellan/commit/a05ea84d3118ddc2269033a46c8f3276f8ff440e))
+* obstacles are found in every village, and Wall Breakers can be upgraded ([df11dfc](https://github.com/byzeni/castellan/commit/df11dfc60123e2ac2b3046b5f96cfa3381c62954))
+* recorded challenges can be read, and a dark picture or the last 10 s don't end a battle ([d9f2903](https://github.com/byzeni/castellan/commit/d9f290320d848357ea29673fc0cfeac1d701d88a))
+* saved armies are found on wide screens ([67abfe8](https://github.com/byzeni/castellan/commit/67abfe8de383509f84c56a200818629dcd8d8190))
+* says when a screen isn't wide enough ([be516b9](https://github.com/byzeni/castellan/commit/be516b9dca4bab61912fa76b7b9ce9329c84dcb7))
+* screens with a notch, and the season's rewards aren't scrolled past their start ([773a1ea](https://github.com/byzeni/castellan/commit/773a1ea1b85748edc0f895b932c1a45fdeece204))
+* starts the game again if the same screen keeps coming back ([d519ea9](https://github.com/byzeni/castellan/commit/d519ea91fb8879511c359cdc2f4ee19651e4c2ae))
+* the bot stops looking for rewards at the end of the list ([38623ba](https://github.com/byzeni/castellan/commit/38623baeaaf31f26256fff687a042c4bad580806))
+* the free gift is found behind other offers ([9dc2e7d](https://github.com/byzeni/castellan/commit/9dc2e7d2b8ccb7625fa92a344e07d7ffccec5494))
+* the question to rate the game is answered instead of starting the game again ([ce6d346](https://github.com/byzeni/castellan/commit/ce6d346deea3822f82cf37c3c2c239af5429cd76))
+* troops finish a strike before they turn to defenders ([f6307e1](https://github.com/byzeni/castellan/commit/f6307e1b0573444582b5817cac33df726094a2d7))
+* troops fit between a Laboratory and a wall next to it ([3c0850b](https://github.com/byzeni/castellan/commit/3c0850be2789a456064276dd3243185bfaee164b))
+* troops pick a spot from where they stand and walk all the way to it ([fc45682](https://github.com/byzeni/castellan/commit/fc45682d6dfb560b02a36449638d8ad07f029283))
+* two unused imports ([bf309bd](https://github.com/byzeni/castellan/commit/bf309bd7f86c3f59400d7bc1d39d4619e764223c))
+* units never land on the buttons that boost the army ([9601d87](https://github.com/byzeni/castellan/commit/9601d87c0da465e87a187bb4c9fc05901bd73371))
+* units that didn't land are placed again, and spells don't hit rubble ([392fb0d](https://github.com/byzeni/castellan/commit/392fb0dd1c7ac66550ef52ef98cd61d0b0e9a4c9))
+* villagers and towers aren't read as walls ([5b093a0](https://github.com/byzeni/castellan/commit/5b093a036ba4a23531de1b959914d582bd5c4ae7))
+* what's behind the clock falls when nothing else does ([af056e5](https://github.com/byzeni/castellan/commit/af056e50a7c42d04515d63564a466e3d75cae259))
+* which building fell when is read between how each looked and how it ended ([c976047](https://github.com/byzeni/castellan/commit/c976047497fc7c2e351384776c2b6c676289ba78))
+
+
+### Performance Improvements
+
+* slow chores only every few minutes, so there's less time between attacks ([52dc120](https://github.com/byzeni/castellan/commit/52dc12096bc0c3110a167945a28b2c1028203772))
+
 ## 0.1.0 (2026-12-23)
 
 
