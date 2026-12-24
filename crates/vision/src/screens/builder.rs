@@ -5,6 +5,7 @@ use coc_game::Frame;
 
 use crate::scene::{Area, Place, Scene, Text, color, left, middle, right};
 use crate::screens::bubbles::fit;
+use crate::screens::buttons::{Covered, NEAR_BOAT};
 use crate::text::lettering::{Lettering, UNITS};
 
 /// The elixir's picture next to the storage. It's pink at home and purple here, which has more
@@ -59,12 +60,6 @@ const FIT: f32 = 0.75;
 /// The boat's bubble: its size in units and how well it has to fit.
 const BOAT: (f64, f64) = (29.6, 32.0);
 const BOAT_FIT: f32 = 0.72;
-/// Where the game's buttons are, in parts of the screen's height: below a line,
-/// at both sides, and the large ones in the corners by width and top.
-const LOWEST: f64 = 0.865;
-const SIDES: f64 = 0.17;
-const BUTTONS: (f64, f64) = (0.24, 0.73);
-
 /// Whether there's a star bonus to battle for. Once it's collected nothing is counted until the
 /// next one.
 pub fn has_bonus(frame: &Frame, lettering: &Lettering) -> bool {
@@ -309,13 +304,11 @@ pub fn boat(frame: &Frame) -> Option<(f64, f64)> {
     // A few that are spread out are checked first.
     let few: Vec<_> = places.iter().copied().step_by(places.len() / 14).collect();
     let (w, h) = (frame.width as i32, frame.height as i32);
-    let inset = frame.inset as i32;
     let mut best = (BOAT_FIT, None);
-    // Not where the game's buttons are.
-    let part = |part: f64| (part * f64::from(h)) as i32;
-    for y in high / 2 + 1..part(LOWEST) {
-        for x in inset + part(SIDES)..w - inset - part(SIDES) {
-            if y > part(BUTTONS.1) && x.min(w - x) - inset < part(BUTTONS.0) {
+    let buttons = Covered::by(NEAR_BOAT, frame.layout());
+    for y in high / 2 + 1..h - high / 2 - 1 {
+        for x in wide..w - wide {
+            if buttons.has((f64::from(x), f64::from(y))) {
                 continue;
             }
             if fit(frame, &few, x, y) < BOAT_FIT - 0.25 {

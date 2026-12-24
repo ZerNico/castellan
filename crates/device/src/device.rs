@@ -30,7 +30,8 @@ pub struct Device {
     serial: String,
     /// The panel as it's built in, in pixels.
     panel: (u32, u32),
-    /// Every picture gets it, see `coc_game::Layout`.
+    /// How far the game moves its buttons in, once someone found out. Every picture gets it, see
+    /// `coc_game::Layout`.
     pub inset: usize,
 }
 

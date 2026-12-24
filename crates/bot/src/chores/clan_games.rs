@@ -6,7 +6,6 @@ use std::time::Duration;
 use coc_device::Error;
 use coc_vision::scene::{Place, left, middle};
 use coc_vision::screens::clan_games;
-use humantouch::Point;
 
 use super::{Chore, EVERY_ROUND};
 use crate::report::{Doing, Village};
@@ -14,6 +13,9 @@ use crate::screen::Screen;
 
 /// What opens the list of events at home.
 const EVENTS: Place = left(281.0, 594.0);
+/// From where to where to drag the lists.
+const LOW: Place = middle(113.8, 448.0);
+const HIGH: Place = middle(113.8, 140.8);
 /// Beside the challenges, which closes what one is about.
 const BESIDE: Place = middle(426.0, 293.0);
 /// How often to look whether one is done, and how long to wait if none is suitable, or if
@@ -50,9 +52,7 @@ impl Screen {
 
     /// Drags a list up by most of what's in view.
     async fn pull_up(&mut self) -> Result<(), Error> {
-        let at = |y: f64| Point::new(self.width() * 0.6, self.height() * y);
-        let (from, to) = (at(0.7), at(0.22));
-        self.pull(from, to).await?;
+        self.pull_places(LOW, HIGH).await?;
         self.pause(0.9, 1.3).await;
         Ok(())
     }

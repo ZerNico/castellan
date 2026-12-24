@@ -4,55 +4,18 @@
 use coc_game::{Frame, Grid, Layout};
 
 use crate::pixels::plane::Plane;
-use crate::scene::{Area, Place, left, middle, right};
+use crate::screens::buttons::{ATTACK, BOOSTS, Covered};
 
-/// Where numbers and buttons cover the village during an attack, from one corner to the other.
-const HUD: [Area; 6] = [TROOPS, LOOT, STORAGES, NEXT, END_BATTLE, TIMER];
-/// Beyond the screen's edge, also with a notch.
-const EDGE: f64 = 300.0;
-const TROOPS: Area = area(left(-EDGE, 512.0), right(-EDGE, 640.0));
-const LOOT: Area = area(left(0.0, 0.0), left(273.1, 217.6));
-const STORAGES: Area = area(right(284.4, 0.0), right(0.0, 147.2));
-const NEXT: Area = area(right(227.5, 403.2), right(0.0, 640.0));
-const END_BATTLE: Area = area(left(0.0, 448.0), left(170.7, 640.0));
-/// "Boost Army" and "Boost Heroes", which use up potions. Not everyone has them, so the ground
-/// is still read there, but no unit is placed.
-const BOOSTS: Area = area(left(155.0, 448.0), left(540.0, 512.0));
-const TIMER: Area = area(middle(-79.6, 0.0), middle(79.6, 70.4));
-
-const fn area(from: Place, to: Place) -> Area {
-    Area { from, to }
-}
-
-/// Pixels that don't show the ground: the HUD and the hint text.
+/// Pixels that don't show the ground: the game's buttons and the hint text.
 pub fn hidden(frame: &Frame) -> Vec<bool> {
-    let hud = covered(frame.layout(), &HUD);
+    let buttons = Covered::by(ATTACK, frame.layout()).pixels();
     let text = text(frame);
-    hud.iter()
-        .zip(text)
-        .map(|(hud, text)| *hud || text)
-        .collect()
+    buttons.iter().zip(text).map(|(a, b)| *a || b).collect()
 }
 
-/// Where a tap could hit a button instead of the village during an attack.
+/// Where a tap could hit a button instead of the village.
 pub fn hud(layout: Layout) -> Vec<bool> {
-    let mut out = covered(layout, &HUD);
-    let boosts = covered(layout, &[BOOSTS]);
-    out.iter_mut().zip(boosts).for_each(|(a, b)| *a |= b);
-    out
-}
-
-/// The pixels in some areas.
-fn covered(layout: Layout, areas: &[Area]) -> Vec<bool> {
-    let (w, h) = (layout.width, layout.height);
-    let mut out = vec![false; w * h];
-    for area in areas {
-        let ((x0, y0), (x1, y1)) = (area.from.within(layout), area.to.within(layout));
-        for y in y0 as usize..y1 as usize {
-            out[y * w + x0 as usize..y * w + (x1 as usize).min(w)].fill(true);
-        }
-    }
-    out
+    Covered::by(&[ATTACK, BOOSTS].concat(), layout).pixels()
 }
 
 /// The hint text in the lower middle, which is pure white with black edges.

@@ -2,12 +2,13 @@
 //! season, so whatever stands on open ground is found, and the game says what
 //! it is once it's tapped.
 
-use coc_game::{Frame, Layout};
+use coc_game::Frame;
 
 use crate::pixels::lab;
 use crate::pixels::patches::{Patch, patches};
 use crate::scene::{Place, Scene, Text, color, middle, right};
 use crate::screens::bubbles::Resource;
+use crate::screens::buttons::{Covered, HOME};
 use crate::text::lettering::Lettering;
 use crate::text::numbers::spaced;
 
@@ -54,6 +55,7 @@ pub struct Ordinary {
 /// Where something stands on open ground, in pixels.
 pub fn things(frame: &Frame) -> Vec<(f64, f64)> {
     let (w, h) = (frame.width, frame.height);
+    let buttons = Covered::by(HOME, frame.layout());
     let lab = lab::lab(frame);
     let ground = ground(&lab, w, h);
     let at = |x: usize, y: usize| ground[(y / COARSE) * w.div_ceil(COARSE) + x / COARSE];
@@ -93,7 +95,7 @@ pub fn things(frame: &Frame) -> Vec<(f64, f64)> {
         let crowded = near.sum::<usize>().saturating_sub(count) as f64 / around.max(1) as f64;
         // The lower part is what a tap hits best.
         let place = ((left + right) as f64 / 2.0, top as f64 + 0.6 * high as f64);
-        if full > FILLS && crowded < CROWDED && !covered(place, frame.layout()) {
+        if full > FILLS && crowded < CROWDED && !buttons.has(place) {
             found.push((place, at(place.0 as usize, place.1 as usize)));
         }
     }
@@ -146,20 +148,6 @@ pub fn builders(frame: &Frame, lettering: &Lettering) -> Option<u32> {
 /// How many can be free, and how the game writes it.
 pub(crate) fn free_of_all() -> impl Iterator<Item = (u32, String)> {
     (1..=7).flat_map(|all| (0..=all).map(move |free| (free, format!("{free}/{all}"))))
-}
-
-/// Whether the game's buttons are there, with some room.
-pub fn covered((x, y): (f64, f64), layout: Layout) -> bool {
-    let ((first, last), h) = (layout.sides(), layout.height as f64);
-    // From the edges in screen heights, because buttons keep their size.
-    let (left, right, top, bottom) = ((x - first) / h, (last - x) / h, y / h, (h - y) / h);
-    bottom < 0.14
-        || left < 0.2
-        || left < 0.42 && top < 0.2
-        || left < 0.25 && bottom < 0.28
-        || right < 0.42 && top < 0.36
-        || right < 0.2 && (0.4..0.6).contains(&top)
-        || right < 0.25 && bottom < 0.3
 }
 
 fn distance(a: [f32; 3], b: [f32; 3], light: f32, color: f32) -> f32 {

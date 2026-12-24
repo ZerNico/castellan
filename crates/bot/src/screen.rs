@@ -42,8 +42,7 @@ pub struct Screen {
     pub known: Known,
     words: Words,
     human: Human,
-    /// How large it is, and where the game's buttons are.
-    layout: Layout,
+    size: (usize, usize),
     report: Report,
     /// Since when nothing on the screen is known, and when it was last asked
     /// whether there's a message.
@@ -78,7 +77,7 @@ impl Screen {
             known,
             words,
             human: Human::new(profile, frame.height as f64, seed),
-            layout: frame.layout(),
+            size: (frame.width, frame.height),
             report,
             unknown: None,
             notes: Notes::default(),
@@ -101,15 +100,21 @@ impl Screen {
 
     /// The screen's height in pixels.
     pub fn height(&self) -> f64 {
-        self.layout.height as f64
+        self.size.1 as f64
     }
 
     pub fn width(&self) -> f64 {
-        self.layout.width as f64
+        self.size.0 as f64
     }
 
+    /// How large it is, and where the game's buttons are.
     pub fn layout(&self) -> Layout {
-        self.layout
+        let (width, height) = self.size;
+        Layout {
+            width,
+            height,
+            inset: self.device.inset,
+        }
     }
 
     /// How many pixels a unit of the game's screen has.
@@ -166,16 +171,13 @@ impl Screen {
         let start = Instant::now();
         let mut last = None;
         loop {
-            let frame = self.device.frame().await?;
+            let mut frame = self.device.frame().await?;
             let words = self.words.find(&frame);
-            // A notch is always there or never.
-            if let Some(inset) = words::inset(self.layout, &words)
-                && inset != self.layout.inset
-            {
-                self.layout.inset = inset;
+            // Every picture has it from then on.
+            if let Some(inset) = words::inset(frame.layout(), &words) {
                 self.device.inset = inset;
+                frame.inset = inset;
             }
-            let frame = frame.with_inset(self.layout.inset);
             let view = View::seen(&frame, &words);
             if last == Some(view) || start.elapsed() > Duration::from_secs(3) {
                 return Ok(Look { view, words, frame });
@@ -211,7 +213,7 @@ impl Screen {
 
     /// Taps where something always is.
     pub async fn tap_place(&mut self, place: Place, w: f64, h: f64) -> Result<(), Error> {
-        let (x, y) = place.within(self.layout);
+        let (x, y) = place.within(self.layout());
         self.tap(x, y, w, h).await
     }
 
@@ -242,7 +244,7 @@ impl Screen {
 
     /// The same between two places.
     pub async fn pull_places(&mut self, from: Place, to: Place) -> Result<(), Error> {
-        let layout = self.layout;
+        let layout = self.layout();
         let point = |place: Place| {
             let (x, y) = place.within(layout);
             Point::new(x, y)
@@ -252,7 +254,7 @@ impl Screen {
 
     /// Zooms out as far as the game goes.
     pub async fn zoom_out(&mut self) -> Result<(), Error> {
-        let center = Point::new(self.layout.width as f64 / 2.0, self.height() * 0.45);
+        let center = Point::new(self.size.0 as f64 / 2.0, self.height() * 0.45);
         let gesture = self.human.pinch(center, 0.4);
         self.device.play(&gesture).await?;
         tokio::time::sleep(Duration::from_millis(1200)).await;

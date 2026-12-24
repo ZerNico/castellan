@@ -16,19 +16,28 @@ const RIMS: [f64; 2] = [0.984, 0.987];
 /// Units from a card to the next, and its own width.
 pub const PITCH: f64 = 86.3;
 pub const WIDTH: f64 = 78.0;
-/// Where the count ends, from the card's left edge, the line it stands on and
-/// its size, in units: on a card, on the selected one, which is larger, on one
-/// that's growing, and on one that bounces because a troop was just placed.
-const COUNTS: [(f64, f64, f64); 4] = [
-    (72.3, 545.7, 15.0),
-    (74.7, 540.3, 16.35),
-    (73.6, 542.8, 15.7),
-    (77.4, 540.8, 17.15),
-];
+/// Something written on a card: how far it is from the card's left edge, the line it stands on
+/// and its size.
+struct Print {
+    x: f64,
+    line: f64,
+    size: f64,
+}
 
-/// The level on a card, in units: its middle from the card's left edge, the line it
-/// stands on, and its size. And the highest there could be.
-const LEVEL: (f64, f64, f64) = (14.6, 617.8, 15.1);
+const fn print(x: f64, line: f64, size: f64) -> Print {
+    Print { x, line, size }
+}
+
+/// Where the count ends: on a card, on the selected one, which is larger, on one that's growing,
+/// and on one that bounces because a troop was just placed.
+const COUNTS: [Print; 4] = [
+    print(72.3, 545.7, 15.0),
+    print(74.7, 540.3, 16.35),
+    print(73.6, 542.8, 15.7),
+    print(77.4, 540.8, 17.15),
+];
+/// The middle of the level, and the highest there could be.
+const LEVEL: Print = print(14.6, 617.8, 15.1);
 const HIGHEST: u32 = 130;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,11 +102,11 @@ pub fn read(frame: &Frame, lettering: &Lettering) -> Vec<Card> {
         if (right - left) as f64 <= 0.03 * h as f64 || out.last().is_some_and(same) {
             continue;
         }
-        let count = COUNTS.iter().find_map(|(end, baseline, size)| {
+        let count = COUNTS.iter().find_map(|count| {
             let field = Field {
-                x: left as f64 / unit + end,
-                baseline: *baseline,
-                size: *size,
+                x: left as f64 / unit + count.x,
+                baseline: count.line,
+                size: count.size,
                 from_right: true,
             };
             lettering.number(&gray, field)
@@ -127,11 +136,11 @@ pub fn read(frame: &Frame, lettering: &Lettering) -> Vec<Card> {
 /// The level on the card with its left edge at `left`. It's in the font of signs.
 pub fn level(gray: &Plane, signs: &Lettering, left: usize) -> Option<u32> {
     let unit = gray.height as f64 / UNITS;
-    let (middle, line, size) = LEVEL;
+    let Print { x, line, size } = LEVEL;
     let fit = |level: u32| {
         let text = level.to_string();
         let wide: f64 = text.chars().map(|c| signs.advance(c)).sum::<f64>() * size;
-        let x = left as f64 + (middle - wide / 2.0) * unit;
+        let x = left as f64 + (x - wide / 2.0) * unit;
         // Letters this small look different between two pixels.
         let ways = [0.0, 0.33, 0.66].into_iter().flat_map(|right| {
             [0.0, 0.5].map(|down| (x.floor() + right, (line * unit).floor() + down))
@@ -181,9 +190,11 @@ fn rim(frame: &Frame, x: usize) -> Option<Kind> {
     })
 }
 
-/// A hero's health bar while fighting, in units: its row on the screen, where it
-/// can start from the card's left edge, and how long it is if it's full.
-const HEALTH: (f64, std::ops::Range<f64>, f64) = (512.0, 0.0..14.0, 64.0);
+/// A hero's health bar while fighting: its line, where it can start from the card's left edge,
+/// and how long it is if it's full.
+const HEALTH: f64 = 512.0;
+const STARTS: std::ops::Range<f64> = 0.0..14.0;
+const FULL: f64 = 64.0;
 
 /// A hero that's fighting.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -198,10 +209,9 @@ pub struct Health {
 /// hero isn't fighting, or not any more.
 pub fn health(frame: &Frame, left: usize) -> Option<Health> {
     let unit = frame.height as f64 / UNITS;
-    let (row, start, full) = HEALTH;
-    let y = (row * unit) as usize;
+    let y = (HEALTH * unit) as usize;
     let at = |units: f64| left + (units * unit) as usize;
-    if at(start.end + full) >= frame.width {
+    if at(STARTS.end + FULL) >= frame.width {
         return None;
     }
     // Green, orange or red, and always strong.
@@ -209,11 +219,11 @@ pub fn health(frame: &Frame, left: usize) -> Option<Health> {
         let [r, g, b] = pixel(frame, *x, y);
         b < 50.0 && r.max(g) > 150.0
     };
-    let first = (at(start.start)..at(start.end)).find(filled)?;
+    let first = (at(STARTS.start)..at(STARTS.end)).find(filled)?;
     let length = (first..frame.width).take_while(filled).count();
     // The picture below it, without the level.
     let (mut color, mut n) = (0.0, 0.0);
-    for y in ((row + 12.0) * unit) as usize..((row + 60.0) * unit) as usize {
+    for y in ((HEALTH + 12.0) * unit) as usize..((HEALTH + 60.0) * unit) as usize {
         for x in (at(8.0)..at(66.0)).step_by(3) {
             let [r, g, b] = pixel(frame, x, y);
             color += r.max(g).max(b) - r.min(g).min(b);
@@ -221,7 +231,7 @@ pub fn health(frame: &Frame, left: usize) -> Option<Health> {
         }
     }
     Some(Health {
-        left: (length as f64 / (full * unit)).min(1.0),
+        left: (length as f64 / (FULL * unit)).min(1.0),
         ready: color / n > 40.0,
     })
 }

@@ -2,13 +2,18 @@
 
 use coc_game::Frame;
 
-use crate::text::lettering::{Lettering, UNITS, gray};
+use crate::scene::{Area, Found, Scene, Text, middle, right};
+use crate::text::lettering::{Lettering, UNITS};
 
 /// How well a text has to fit, from -1 to 1.
 const FIT: f32 = 0.75;
-/// The size of all texts here, in units.
+/// The size of all texts here.
 const SIZE: f64 = 12.75;
-/// From an army's button to use it down to the one to edit it, in units.
+/// What opens the list, and where it can be.
+const TAB: &str = "Saved Recipes";
+const TABS: Area = Area::new(middle(-227.6, 50.0), middle(227.6, 90.0));
+/// Where the buttons to use an army are, and how far below each is the one to edit it.
+const USES: Area = Area::new(middle(240.0, 110.0), right(47.0, 560.0));
 const EDIT: f64 = 51.5;
 /// From one army to the next, and where the first one's button is if the list
 /// isn't scrolled.
@@ -17,56 +22,23 @@ const FIRST: f64 = 164.6;
 
 /// Where to tap to open the list, on the screen with the army.
 pub fn tab(frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
-    let unit = frame.height as f64 / UNITS;
-    let (text, half) = drawn(lettering, "Saved Recipes", unit);
-    let from = (
-        (frame.width as f64 * 0.3 - half) as i64,
-        (50.0 * unit) as i64,
-    );
-    let to = (
-        (frame.width as f64 * 0.7 - half) as i64,
-        (90.0 * unit) as i64,
-    );
-    let (fit, x, y) = text.best(&gray(frame), from, to);
-    (fit > FIT).then_some((x as f64 + half, y as f64 - 0.36 * SIZE * unit))
+    let scene = Scene::new(frame, lettering);
+    scene.search(TAB, SIZE, TABS, FIT).map(|found| found.at)
 }
 
 /// The buttons to use an army, from top to bottom, as places to tap. Only those
 /// of armies that can also be edited, so not the ones in the cookbook.
 pub fn uses(frame: &Frame, lettering: &Lettering) -> Vec<(f64, f64)> {
-    let unit = frame.height as f64 / UNITS;
-    let gray = gray(frame);
-    let (text, half) = drawn(lettering, "Use", unit);
-    let (edit, edit_half) = drawn(lettering, "Edit", unit);
-    let (left, right) = (
-        (frame.width as f64 * 0.7) as i64,
-        frame.width as i64 - (60.0 * unit) as i64,
-    );
-    let mut out: Vec<(f64, f64)> = Vec::new();
-    // They're further apart than this, so there's one at most in each part.
-    let part = (40.0 * unit) as i64;
-    let (top, bottom) = ((110.0 * unit) as i64, (560.0 * unit) as i64);
-    for y in (top..bottom).step_by(part as usize) {
-        let (fit, x, y) = text.best(&gray, (left, y), (right, (y + part).min(bottom)));
-        if fit < FIT {
-            continue;
-        }
-        let middle = x as f64 + half;
-        let below = ((middle - edit_half) as i64, y + (EDIT * unit) as i64);
-        let near = (4.0 * unit) as i64;
-        let (from, to) = (
-            (below.0 - near, below.1 - near),
-            (below.0 + near, below.1 + near),
-        );
-        // At the end of a part the same one can be seen twice.
-        let new = out
-            .last()
-            .is_none_or(|(_, last)| y as f64 - last > 40.0 * unit);
-        if new && edit.best(&gray, from, to).0 > FIT {
-            out.push((middle, y as f64 - 0.36 * SIZE * unit));
-        }
-    }
-    out
+    let scene = Scene::new(frame, lettering);
+    let editable = |button: &Found| {
+        let below = scene.origin(&Text::at("Use", USES.from, SIZE), *button);
+        let half = scene.wide(&Text::at("Use", USES.from, SIZE)) / 2.0;
+        scene.shows(&Text::at("Edit", below.plus(half, EDIT), SIZE).off(4.0, 4.0))
+    };
+    let mut uses = scene.all("Use", SIZE, USES, FIT);
+    uses.retain(editable);
+    uses.sort_by(|a, b| a.at.1.total_cmp(&b.at.1));
+    uses.into_iter().map(|button| button.at).collect()
 }
 
 /// Which army a button belongs to, from 0, if the list was scrolled by some
@@ -89,15 +61,6 @@ pub fn scrolled(
     let by = before.first()?.1 - after.first()?.1;
     // All look the same, so it can be some rows more or less.
     Some(by + ((expected - by) / apart).round() * apart)
-}
-
-fn drawn(lettering: &Lettering, text: &str, unit: f64) -> (crate::text::lettering::Shape, f64) {
-    let wide: f64 = text.chars().map(|letter| lettering.advance(letter)).sum();
-    let size = SIZE * unit;
-    (
-        lettering.draw(text, 0.0, 0.0, size, unit),
-        wide * size / 2.0,
-    )
 }
 
 #[cfg(test)]

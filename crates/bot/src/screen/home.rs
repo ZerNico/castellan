@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use coc_device::Error;
 use coc_vision::Word;
+use coc_vision::scene::{Place, middle};
 use coc_vision::screens::{daily, speech};
 
 use crate::record;
@@ -15,6 +16,8 @@ pub const GAME: &str = "com.supercell.clashofclans";
 /// How long a screen may stay unknown before something is done about it.
 pub const PATIENCE: Duration = Duration::from_secs(6);
 
+/// Where a chest is that wants to be tapped open.
+const CHEST: Place = middle(-11.4, 320.0);
 /// How often the same screen may come back after it was closed. Introductions have several
 /// bubbles. After that its button isn't where the bot thinks.
 const STUCK: usize = 12;
@@ -60,10 +63,9 @@ impl Screen {
             }
             View::SkipChest => self.go(look, Word::Yes).await,
             View::Chest => {
-                let (w, h) = (look.frame.width as f64, look.frame.height as f64);
                 // It opens after four, sooner than waiting for a way to skip it.
                 for _ in 0..4 {
-                    self.tap(w * 0.49, h * 0.5, 0.1, 0.1).await?;
+                    self.tap_place(CHEST, 0.1, 0.1).await?;
                     self.pause(0.5, 0.9).await;
                 }
                 Ok(())

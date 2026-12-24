@@ -67,6 +67,11 @@ impl Place {
         Self { x, y, ..self }
     }
 
+    /// As far to the side, but at another height.
+    pub const fn on_line(self, y: f64) -> Self {
+        Self { y, ..self }
+    }
+
     /// Where that is on a picture, in pixels.
     pub fn on(self, frame: &Frame) -> (f64, f64) {
         self.within(frame.layout())
@@ -218,6 +223,15 @@ pub struct Area {
     pub to: Place,
 }
 
+/// So far beyond a side is the end of the screen, also with a notch.
+pub const BEYOND: f64 = 300.0;
+
+impl Area {
+    pub const fn new(from: Place, to: Place) -> Self {
+        Self { from, to }
+    }
+}
+
 /// What's written on a scene.
 #[derive(Clone, Copy, Debug)]
 pub struct Found {
@@ -323,14 +337,22 @@ impl<'a> Scene<'a> {
 
     /// The number in its place.
     pub fn number(&self, number: &Number) -> Option<u32> {
+        self.font.number(&self.gray, self.field(number))
+    }
+
+    /// The same if it has so many digits.
+    pub fn number_of(&self, number: &Number, digits: usize) -> Option<u32> {
+        self.font.number_of(&self.gray, self.field(number), digits)
+    }
+
+    fn field(&self, number: &Number) -> Field {
         let (x, line) = number.place.on(self.frame);
-        let field = Field {
+        Field {
             x: x / self.unit,
             baseline: line / self.unit,
             size: number.size,
             from_right: number.hold == Hold::End,
-        };
-        self.font.number(&self.gray, field)
+        }
     }
 
     /// The place of a pixel, to go on from there.
@@ -389,6 +411,15 @@ impl<'a> Scene<'a> {
         let all = rows.flat_map(|y| columns.clone().map(move |x| (x, y)));
         let white = all.filter(|(x, y)| self.frame.pixel(*x, *y).iter().all(|v| *v > 225));
         white.count() as f64 / (self.unit * self.unit)
+    }
+
+    /// How much of an area has such a color, in square units.
+    pub fn count(&self, area: Area, is: fn([u8; 3]) -> bool) -> f64 {
+        let ((x0, y0), (x1, y1)) = (area.from.on(self.frame), area.to.on(self.frame));
+        let columns = x0 as usize..x1 as usize;
+        let all = (y0 as usize..y1 as usize).flat_map(|y| columns.clone().map(move |x| (x, y)));
+        let count = all.filter(|(x, y)| is(self.frame.pixel(*x, *y))).count();
+        count as f64 / (self.unit * self.unit)
     }
 
     fn is_lit(&self, shape: &Shape, (u, v): (i64, i64)) -> bool {

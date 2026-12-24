@@ -3,48 +3,72 @@
 
 use coc_game::Frame;
 
-use crate::pixels::plane::Plane;
-use crate::scene::{Number, Place, Scene, Text, color, middle, right};
+use crate::scene::{Area, Number, Place, Scene, Text, color, left, middle, right};
 use crate::screens::bubbles::Resource;
 use crate::screens::obstacles::free_of_all;
-use crate::text::lettering::{Lettering, UNITS, gray};
-use crate::text::numbers::{Field, spaced};
+use crate::text::lettering::{Lettering, UNITS};
+use crate::text::numbers::spaced;
 
 /// How well a text has to fit, from -1 to 1.
 const FIT: f32 = 0.75;
-/// Everything here is in units. The list is at the screen's right edge, so its
-/// distances are from there: a column every row fills, where names start, where
-/// prices end, and the middles of the resource and of the row.
-const COLUMN: f64 = 255.0;
-const NAME: f64 = 252.9;
+/// Where things are in a row of the list. It's at the screen's right, so everything counts from
+/// there, and from the row's top down.
+struct Row {
+    /// A column that only has the row's color, and how high that is there. Cut off rows are
+    /// lower.
+    column: f64,
+    high: f64,
+    /// How much further up the row itself begins.
+    above: f64,
+    /// Where the name starts, and the line it stands on.
+    name: (f64, f64),
+    /// The line of the price.
+    price: f64,
+}
+
+const USUAL: Row = Row {
+    column: 255.0,
+    high: ROW,
+    above: 0.0,
+    name: (252.9, 16.2),
+    price: 31.6,
+};
+/// The Town Hall's is taller.
+const TOWN_HALL: Row = Row {
+    column: 7.1,
+    high: 60.0,
+    above: 2.7,
+    name: (227.6, 27.6),
+    price: 44.4,
+};
+const ROW: f64 = 43.5;
+const TEXT: f64 = 10.1;
+/// Where prices end, the middle of what they're paid with, and of the whole row.
 const PRICE: f64 = 25.1;
 const RESOURCE: f64 = 15.7;
 const MIDDLE: f64 = 150.0;
-/// A row's height. Cut off ones are lower.
-const ROW: f64 = 43.5;
-/// The lines a name and a price stand on, below the row's top.
-const LINES: (f64, f64) = (16.2, 31.6);
-const TEXT: f64 = 10.1;
-/// The same for rows of equipment: the column, where names start and their sizes, because long
-/// ones are smaller. Then the hero's picture: its left side and how wide it is.
+
+/// Equipment has rows of its own: the column, where names start and their sizes, because long
+/// ones are smaller.
 const WORN_COLUMN: f64 = 223.0;
+const WORN_NAME: (f64, f64) = (220.4, 16.2);
 const WORN_TEXT: [f64; 3] = [TEXT, 9.6, 9.1];
-const WORN_NAME: f64 = 220.4;
-/// Where the first price ends, its line and size, if there are three, two or one.
-const ORE: [(f64, f64, f64); 3] = [(30.0, 10.6, 8.6), (27.5, 15.2, 9.8), (27.0, 31.8, 10.0)];
-const HERO: (f64, f64) = (290.0, 22.0);
-/// The Town Hall's row is taller. A column that's free in it, how much lower it
-/// starts there than the row, its height there, where the name starts and the
-/// lines.
-const TALL_COLUMN: f64 = 7.1;
-const TALL: (f64, f64) = (2.7, 60.0);
-const TALL_NAME: f64 = 227.6;
-const TALL_LINES: (f64, f64) = (27.6, 44.4);
-/// The button to upgrade what's selected: its text's size, and from the text's
-/// middle to its resource and to the button's middle.
-const BUTTON: f64 = 12.8;
-const BUTTON_RESOURCE: (f64, f64) = (39.0, -68.4);
-const BUTTON_MIDDLE: f64 = -34.0;
+/// The first price if there are three, two or one: where it ends, its line and size.
+const ORE: [((f64, f64), f64); 3] = [
+    ((30.0, 10.6), 8.6),
+    ((27.5, 15.2), 9.8),
+    ((27.0, 31.8), 10.0),
+];
+/// All prices, and the hero who wears it: from where to where.
+const PRICES: (f64, f64) = (70.1, 25.1);
+const HERO: (f64, f64) = (290.0, 268.0);
+
+/// The button to upgrade what's selected, and where it can be left of the list. From its text
+/// to what it's paid with, and to its own middle.
+const BUTTON: (&str, f64) = ("Upgrade", 12.8);
+const BUTTONS: Area = Area::new(left(40.0, 400.0), right(370.0, 632.0));
+const BUTTON_RESOURCE: (f64, f64) = (39.0, -63.8);
+const BUTTON_MIDDLE: f64 = -29.4;
 /// The numbers under the tabs, like 1/2.
 const FREE: f64 = 618.0;
 /// The buttons over a new building: how far a square's middle is from where its
@@ -180,110 +204,72 @@ pub struct Offer {
 /// The complete rows, from top to bottom, whose names are known and that cost
 /// something. Upgrades that already run have no price.
 pub fn read(frame: &Frame, lettering: &Lettering, names: &[String]) -> Vec<Offer> {
-    let ((_, w), unit) = (frame.layout().sides(), frame.height as f64 / UNITS);
-    let gray = gray(frame);
-    let mut out = Vec::new();
-    for Row { top, new, tall } in rows(frame) {
-        let (start, lines) = if tall {
-            (TALL_NAME, TALL_LINES)
-        } else {
-            (NAME, LINES)
-        };
-        let (x, y) = (w - start * unit, top + lines.0 * unit);
-        let Some(name) = name(&gray, lettering, names, (x, y), TEXT) else {
-            continue;
-        };
-        let line = top + lines.1 * unit;
-        let field = Field {
-            x: w / unit - PRICE,
-            baseline: line / unit,
-            size: TEXT,
-            from_right: true,
-        };
-        // Walls that come with a Town Hall cost nothing, and have no picture there.
-        let end = w - PRICE * unit;
-        let word = lettering.draw(
-            "FREE",
-            end - lettering.width("FREE") * TEXT * unit,
-            line,
-            TEXT * unit,
-            unit,
-        );
-        let free = word.best(&gray, (-3, -2), (3, 2)).0 > FIT;
-        let middle = (line - 0.36 * TEXT * unit) as usize;
-        let paid = Resource::of(frame.pixel((w - RESOURCE * unit) as usize, middle));
-        let (price, resource) = if free {
-            (0, Resource::Gold)
-        } else if let (Some(price), Some(resource)) = (lettering.number(&gray, field), paid) {
-            (price, resource)
-        } else {
-            continue;
-        };
-        // The digits are white or red.
-        let left = (w - (PRICE + 20.0) * unit) as usize;
-        let right = (w - PRICE * unit) as usize;
-        let high = (0.8 * TEXT * unit) as usize;
-        let white = (line as usize - high..line as usize)
-            .flat_map(|y| (left..right).map(move |x| (x, y)))
-            .filter(|(x, y)| frame.pixel(*x, *y).iter().all(|v| *v > 225))
-            .count();
-        out.push(Offer {
-            name: name.clone(),
-            price,
-            resource,
-            new,
-            spare: false,
-            affordable: free || white as f64 > 10.0 * unit * unit,
-            at: (w - MIDDLE * unit, top + ROW / 2.0 * unit),
-        });
-    }
-    out
+    let scene = Scene::new(frame, lettering);
+    let rows = [USUAL, TOWN_HALL].into_iter().flat_map(|row| {
+        let offer = |(top, new): (f64, bool)| read_row(&scene, names, &row, top - row.above, new);
+        let tops = runs(frame, row.column, row.high).into_iter();
+        tops.filter_map(offer).collect::<Vec<_>>()
+    });
+    rows.collect()
+}
+
+fn read_row(scene: &Scene<'_>, names: &[String], row: &Row, top: f64, new: bool) -> Option<Offer> {
+    let (start, line) = row.name;
+    let name = name(scene, names, right(start, top + line), TEXT)?;
+    let end = right(PRICE, top + row.price);
+    // Walls that come with a Town Hall cost nothing, and have no picture there.
+    let free = scene.shows(&Text::at("FREE", end, TEXT).ends().off(3.0, 1.8));
+    let (price, resource) = if free {
+        (0, Resource::Gold)
+    } else {
+        let paid = right(RESOURCE, top + row.price - 0.36 * TEXT);
+        let price = scene.number(&Number::ending(end, TEXT))?;
+        (price, Resource::of(color(scene.frame, paid))?)
+    };
+    // The digits are white or red.
+    let digits = Text::at("", end.plus(-10.0, 0.0), TEXT);
+    Some(Offer {
+        name: name.clone(),
+        price,
+        resource,
+        new,
+        spare: false,
+        affordable: free || scene.count_white(&digits, 10.0) > 10.0,
+        at: right(MIDDLE, top + ROW / 2.0).on(scene.frame),
+    })
 }
 
 /// The same for equipment. Its price is its first kind of ore, and the others only count for
 /// whether there's enough.
 pub fn read_equipment(frame: &Frame, lettering: &Lettering, names: &[String]) -> Vec<Offer> {
-    let ((_, w), unit) = (frame.layout().sides(), frame.height as f64 / UNITS);
-    let gray = gray(frame);
+    let scene = Scene::new(frame, lettering);
     let offer = |(top, _): (f64, bool)| {
-        let line = top + LINES.0 * unit;
-        let x = w - WORN_NAME * unit;
+        let (start, line) = WORN_NAME;
         let mut sizes = WORN_TEXT.iter();
-        let name = sizes.find_map(|size| name(&gray, lettering, names, (x, line), *size))?;
-        let price = |(end, line, size): &(f64, f64, f64)| {
-            let field = Field {
-                x: w / unit - end,
-                baseline: top / unit + line,
-                size: *size,
-                from_right: true,
-            };
-            lettering.number(&gray, field)
+        let name = sizes.find_map(|size| name(&scene, names, right(start, top + line), *size))?;
+        let price = |((end, line), size): &((f64, f64), f64)| {
+            scene.number(&Number::ending(right(*end, top + line), *size))
         };
         let price = ORE.iter().find_map(price)?;
-        let area = |right: f64, wide: f64| {
-            let (left, wide) = ((w - right * unit) as usize, (wide * unit) as usize);
-            let (top, high) = (top as usize, (ROW * unit) as usize);
-            (top..top + high).flat_map(move |y| (left..left + wide).map(move |x| frame.pixel(x, y)))
+        let count = |(from, to): (f64, f64), is: fn([u8; 3]) -> bool| {
+            scene.count(Area::new(right(from, top), right(to, top + ROW)), is)
         };
-        let is_red = |[r, g, b]: &[u8; 3]| *r > 200 && *g < 130 && *b < 130;
-        let red = area(PRICE + 45.0, 45.0).filter(is_red).count();
-        // The hero beside it is gray.
-        let colored = |[r, g, b]: &[u8; 3]| r.max(g).max(b) - r.min(g).min(b) > 40;
-        let hero = area(HERO.0, HERO.1);
-        let (all, colored) = hero.fold((0, 0), |(all, some), color| {
-            (all + 1, some + usize::from(colored(&color)))
-        });
+        let is_red = |[r, g, b]: [u8; 3]| r > 200 && g < 130 && b < 130;
+        // The hero beside it is gray if nobody wears it.
+        let is_colored = |[r, g, b]: [u8; 3]| r.max(g).max(b) - r.min(g).min(b) > 40;
+        let all = (HERO.0 - HERO.1) * ROW;
         Some(Offer {
             name: name.clone(),
             price,
             resource: Resource::Ore,
             new: false,
-            spare: colored * 2 < all,
-            affordable: (red as f64) < 5.0 * unit * unit,
-            at: (w - MIDDLE * unit, top + ROW / 2.0 * unit),
+            spare: count(HERO, is_colored) * 2.0 < all,
+            affordable: count(PRICES, is_red) < 5.0,
+            at: right(MIDDLE, top + ROW / 2.0).on(frame),
         })
     };
-    runs(frame, WORN_COLUMN, ROW).filter_map(offer).collect()
+    let tops = runs(frame, WORN_COLUMN, ROW).into_iter();
+    tops.filter_map(offer).collect()
 }
 
 /// How many builders or laboratories are free, while the lists are open.
@@ -330,32 +316,16 @@ pub fn confirm_builder(frame: &Frame, lettering: &Lettering, offer: &Offer) -> O
 /// Where to tap to upgrade what's selected, while the list is open. Walls need
 /// it, for everything else the window comes by itself.
 pub fn button(frame: &Frame, lettering: &Lettering, paid: Resource) -> Option<(f64, f64)> {
-    let unit = frame.height as f64 / UNITS;
-    let gray = gray(frame);
-    let text = lettering.draw("Upgrade", 0.0, 0.0, BUTTON * unit, unit);
-    let half = lettering.width("Upgrade") * BUTTON * unit / 2.0;
-    // There can be one for gold and one for elixir, and one for more walls, so
-    // the lower part of the village is searched bit by bit.
-    let step = (40.0 * unit) as i64;
-    let right = (frame.layout().sides().1 - 340.0 * unit - 2.0 * half) as i64;
-    let (top, bottom) = ((400.0 * unit) as i64, (632.0 * unit) as i64);
-    let left = (10.0 * unit) as i64;
-    for y in (top..bottom).step_by(step as usize) {
-        for x in (left..right).step_by(step as usize) {
-            let to = ((x + step).min(right), (y + step).min(bottom));
-            let (fit, u, v) = text.best(&gray, (x, y), to);
-            if fit < FIT {
-                continue;
-            }
-            let (middle, line) = (u as f64 + half, v as f64);
-            let (x, y) = BUTTON_RESOURCE;
-            let color = frame.pixel((middle + x * unit) as usize, (line + y * unit) as usize);
-            if Resource::of(color) == Some(paid) {
-                return Some((middle, line + BUTTON_MIDDLE * unit));
-            }
-        }
-    }
-    None
+    let scene = Scene::new(frame, lettering);
+    let (text, size) = BUTTON;
+    // There can be one for gold and one for elixir, and one for more walls.
+    let mut all = scene.all(text, size, BUTTONS, FIT).into_iter();
+    all.find_map(|found| {
+        let text = scene.place(found.at);
+        let resource = color(frame, text.plus(BUTTON_RESOURCE.0, BUTTON_RESOURCE.1));
+        let same = Resource::of(resource) == Some(paid);
+        same.then(|| text.plus(0.0, BUTTON_MIDDLE).on(frame))
+    })
 }
 
 /// Where to tap to place a new building, or to give up on it. The game looks
@@ -401,36 +371,13 @@ fn place_at(frame: &Frame, zoom: f64) -> Option<(f64, Buttons)> {
     (n > 0.0).then_some((n / (scale * scale), place))
 }
 
-/// A complete row in the list.
-struct Row {
-    /// In pixels.
-    top: f64,
-    /// Whether it's blue, which is for new buildings.
-    new: bool,
-    /// The Town Hall's.
-    tall: bool,
-}
-
-fn rows(frame: &Frame) -> Vec<Row> {
-    let row = |tall, lower| {
-        move |(top, new)| Row {
-            top: top - lower,
-            new,
-            tall,
-        }
-    };
-    let lower = TALL.0 * frame.height as f64 / UNITS;
-    let mut out: Vec<Row> = runs(frame, COLUMN, ROW).map(row(false, 0.0)).collect();
-    out.extend(runs(frame, TALL_COLUMN, TALL.1).map(row(true, lower)));
-    out
-}
-
-/// Where a column has a row's color for a row's height, and whether it's blue.
-fn runs(frame: &Frame, column: f64, high: f64) -> impl Iterator<Item = (f64, bool)> {
+/// Where a column has a row's color for a row's height, and whether it's blue, which is for new
+/// buildings.
+fn runs(frame: &Frame, column: f64, high: f64) -> Vec<(f64, bool)> {
     let unit = frame.height as f64 / UNITS;
-    let x = (frame.layout().sides().1 - column * unit) as usize;
+    let (x, _) = right(column, 0.0).on(frame);
     let kind = |y: usize| {
-        let [r, g, b] = frame.pixel(x, y).map(i32::from);
+        let [r, g, b] = frame.pixel(x as usize, y).map(i32::from);
         if b > r + 60 && g > r {
             Some(true)
         } else if r > 95 && r > b + 25 {
@@ -446,9 +393,8 @@ fn runs(frame: &Frame, column: f64, high: f64) -> impl Iterator<Item = (f64, boo
         if let Some((top, new)) = run
             && now != Some(new)
         {
-            let height = (y - top) as f64 / unit;
-            if (height - high).abs() < 2.0 {
-                out.push((top as f64, new));
+            if ((y - top) as f64 / unit - high).abs() < 2.0 {
+                out.push((top as f64 / unit, new));
             }
             run = None;
         }
@@ -456,27 +402,18 @@ fn runs(frame: &Frame, column: f64, high: f64) -> impl Iterator<Item = (f64, boo
             run = now.map(|new| (y, new));
         }
     }
-    out.into_iter()
+    out
 }
 
 /// The longest name that fits, because "Wall" also fits a "Wall Breaker". Its last word has to
 /// fit by itself, because most of a "Wall Breaker Squad" is there, too.
-fn name<'a>(
-    gray: &Plane,
-    lettering: &Lettering,
-    names: &'a [String],
-    (x, y): (f64, f64),
-    size: f64,
-) -> Option<&'a String> {
-    let unit = gray.height as f64 / UNITS;
+fn name<'a>(scene: &Scene<'_>, names: &'a [String], start: Place, size: f64) -> Option<&'a String> {
+    let place = Text::at("", start, size).starts().off(1.8, 1.8);
     let fits = |name: &&String| {
-        let fits = |text: &str, x: f64| {
-            let shape = lettering.draw(text, x, y, size * unit, unit);
-            shape.best(gray, (-2, -2), (2, 2)).0 > FIT
-        };
         let last = name.rfind(' ').map_or(0, |space| space + 1);
-        let before = lettering.width(&name[..last]) * size * unit;
-        fits(name, x) && (last == 0 || fits(&name[last..], x + before))
+        let before = scene.wide(&place.says(&name[..last]));
+        let end = place.says(&name[last..]).plus(before, 0.0);
+        scene.shows(&place.says(name)) && (last == 0 || scene.shows(&end))
     };
     names.iter().filter(fits).max_by_key(|name| name.len())
 }

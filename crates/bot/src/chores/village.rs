@@ -3,9 +3,9 @@
 use std::time::Duration;
 
 use coc_device::Error;
+use coc_vision::scene::{Place, middle};
 use coc_vision::screens::battle::Stored;
 use coc_vision::screens::{battle, cart, obstacles, shop};
-use humantouch::Point;
 
 use crate::known::Known;
 use crate::report::{Doing, Event};
@@ -18,6 +18,9 @@ const THINGS: usize = 6;
 const NEAR: f64 = 0.02;
 /// How long the shop may take to open, and its offers to come to rest.
 const OPENS: Duration = Duration::from_millis(2500);
+/// From where to where to drag the shop.
+const FURTHER: Place = middle(364.1, 352.0);
+const NEARER: Place = middle(-341.3, 352.0);
 /// How far to the right it looks in the shop, in screens.
 const PAGES: usize = 6;
 /// How many free gifts to take in one go. There's rarely more than one.
@@ -127,9 +130,7 @@ impl Screen {
     async fn find_gift(&mut self) -> Result<Option<(f64, f64)>, Error> {
         for page in 0..PAGES {
             if page > 0 {
-                let at = |x: f64| Point::new(self.width() * x, self.height() * 0.55);
-                let (from, to) = (at(0.82), at(0.2));
-                self.pull(from, to).await?;
+                self.pull_places(FURTHER, NEARER).await?;
             }
             self.pause(0.5, 0.9).await;
             let free = |frame: &_, known: &Known| shop::free(frame, &known.lettering);

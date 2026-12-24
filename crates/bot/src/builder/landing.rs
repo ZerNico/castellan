@@ -4,6 +4,7 @@
 use std::f64::consts::TAU;
 
 use coc_game::Layout;
+use coc_vision::screens::buttons::{BUILDER_BATTLE, Covered};
 use coc_vision::{Found, Kind};
 
 /// How this village's buildings are called in the game's tables.
@@ -25,10 +26,8 @@ const AWAY: [f64; 3] = [2.5, 4.0, 5.5];
 const FAN: f64 = 0.3;
 /// How many directions are worth a try.
 const TRIES: usize = 4;
-/// Between the names and the cards, in parts of the screen's height.
-const FREE: (f64, f64) = (0.1, 0.76);
-/// How far the buttons that boost the army reach from the left, in the same.
-const POTIONS: f64 = 0.87;
+/// The middle between the names and the cards, in parts of the screen's height.
+const MIDDLE: f64 = 0.43;
 /// Defenses this many tiles away don't matter.
 const RANGE: f64 = 10.0;
 
@@ -51,7 +50,7 @@ pub type Landing = Vec<(f64, f64)>;
 
 /// A base on the ground, once it's in view.
 pub struct Ground {
-    screen: Layout,
+    covered: Covered,
     map: Map,
     places: Vec<Place>,
     /// The middle of all buildings.
@@ -90,7 +89,7 @@ impl Ground {
             .iter()
             .fold((0.0, 0.0), |s, p| (s.0 + p.at.0, s.1 + p.at.1));
         Some(Self {
-            screen,
+            covered: Covered::by(BUILDER_BATTLE, screen),
             map,
             places,
             center: (sum.0 / n, sum.1 / n),
@@ -107,7 +106,7 @@ impl Ground {
                 let landing = |away: &f64| -> Option<Landing> {
                     let spots =
                         [0.0, FAN, -FAN].map(|turn| self.on_screen(self.at(angle + turn, *away)));
-                    let mut free = spots.into_iter().filter(|at| reachable(*at, self.screen));
+                    let mut free = spots.into_iter().filter(|at| !self.covered.has(*at));
                     // The middle has to be free, the sides are a bonus.
                     let middle = free.next().filter(|at| *at == spots[0])?;
                     Some([middle].into_iter().chain(free).collect())
@@ -128,12 +127,12 @@ impl Ground {
     pub fn edge(&self) -> Vec<(f64, f64)> {
         let around = (0..EDGE).map(|i| self.at(i as f64 / EDGE as f64 * TAU, AWAY[0]));
         around
-            .filter(|at| reachable(self.on_screen(*at), self.screen))
+            .filter(|at| !self.covered.has(self.on_screen(*at)))
             .collect()
     }
 
     pub fn is_reachable(&self, at: (f64, f64)) -> bool {
-        reachable(self.on_screen(at), self.screen)
+        !self.covered.has(self.on_screen(at))
     }
 
     /// The same place, but some tiles further away from the base.
@@ -200,7 +199,7 @@ pub fn off(found: &[Found], kinds: &[Kind], screen: Layout) -> Option<(f64, f64)
     };
     let x = f64::midpoint(edge(0, f64::min), edge(2, f64::max));
     let y = f64::midpoint(edge(1, f64::min), edge(3, f64::max));
-    Some(((x - w / 2.0) / h, y / h - f64::midpoint(FREE.0, FREE.1)))
+    Some(((x - w / 2.0) / h, y / h - MIDDLE))
 }
 
 /// The first place in a direction that's `away` from every building further in.
@@ -231,17 +230,6 @@ fn danger(name: &str) -> f64 {
         "BB Guard Post" => 0.5,
         _ => 0.0,
     }
-}
-
-/// Whether a tap lands on the map: not on the cards, the names or the buttons and
-/// the damage above the cards. Two of those use up potions.
-fn reachable((x, y): (f64, f64), layout: Layout) -> bool {
-    let ((first, last), h) = (layout.sides(), layout.height as f64);
-    let side = (x - first).min(last - x);
-    let buttons = side < 0.3 * h || x - first < POTIONS * h;
-    let low = if buttons { 0.62 } else { FREE.1 };
-    let high = if side < 0.4 * h { 0.14 } else { FREE.0 };
-    side > 0.04 * h && y > high * h && y < low * h
 }
 
 impl Place {
@@ -334,7 +322,7 @@ mod tests {
         let (a, _) = MAP.tile(spots[0][0].0, spots[0][0].1);
         assert!(a < -5.0, "{spots:?}");
         for (x, y) in spots.concat() {
-            assert!(reachable((x, y), SCREEN));
+            assert!(!ground.covered.has((x, y)));
             let at = MAP.tile(x, y);
             for f in &base {
                 let [x0, y0, x1, y1] = f.area.map(f64::from);

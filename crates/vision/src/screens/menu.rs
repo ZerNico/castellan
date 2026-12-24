@@ -2,47 +2,33 @@
 
 use coc_game::Frame;
 
-use crate::text::lettering::{Lettering, UNITS, gray};
+use crate::scene::{Area, Scene, Text, left, middle, right};
+use crate::text::lettering::Lettering;
 
-/// The lines of the name and of what buttons say, in units, and how far they can be off.
-const NAME: f64 = 434.7;
-const BUTTON: f64 = 536.0;
-const OFF: (f64, f64) = (3.0, 7.0);
-/// The size of names, and those of buttons, where long words are smaller.
-const NAMED: f64 = 22.0;
+/// The name of what's selected.
+const NAME: Text<'static> = Text::at("", middle(0.0, 434.7), 22.0);
+/// Where buttons can say something, and in which sizes. Long words are smaller.
+const BUTTONS: Area = Area::new(left(0.0, 529.0), right(0.0, 543.0));
 const SIZES: [f64; 6] = [14.1, 13.2, 12.4, 11.6, 10.8, 10.0];
-/// From a button's words up to its middle.
-const MIDDLE: f64 = 34.0;
+/// The middle of the buttons themselves.
+const MIDDLE: f64 = 502.0;
 /// How well a text has to fit, from -1 to 1.
 const FIT: f32 = 0.75;
 
 /// Whether a building of this name is selected. Most say their level, too.
 pub fn is_selected(frame: &Frame, lettering: &Lettering, name: &str) -> bool {
-    let unit = frame.height as f64 / UNITS;
-    let gray = gray(frame);
-    // The level isn't known, so the name can start anywhere left of the middle.
-    let half = lettering.width(name) * NAMED * unit / 2.0;
-    let start = frame.width as f64 / 2.0 - half;
-    let level = lettering.width(" (Level 88)") * NAMED * unit / 2.0;
-    let off = (OFF.0 * unit) as i64;
-    let shape = lettering.draw(name, start, NAME * unit, NAMED * unit, unit);
-    shape
-        .best(&gray, (-(level as i64) - off, -off), (off, off))
-        .0
-        > FIT
+    let scene = Scene::new(frame, lettering);
+    // The level isn't known, so the name can be anywhere left of the middle.
+    let level = scene.wide(&NAME.says(" (Level 88)")) / 2.0;
+    let name = NAME.says(name).plus(-level / 2.0, 0.0);
+    scene.shows(&name.off(level / 2.0 + 3.0, 3.0))
 }
 
 /// Where to tap a button of the building that's selected, by what it says.
 pub fn button(frame: &Frame, lettering: &Lettering, text: &str) -> Option<(f64, f64)> {
-    let unit = frame.height as f64 / UNITS;
-    let gray = gray(frame);
-    let off = (OFF.1 * unit) as i64;
-    let fits = SIZES.iter().map(|size| {
-        let wide = lettering.width(text) * size * unit;
-        let shape = lettering.draw(text, 0.0, BUTTON * unit, size * unit, unit);
-        let (fit, u, _) = shape.best(&gray, (0, -off), ((frame.width as f64 - wide) as i64, off));
-        (fit, u as f64 + wide / 2.0)
-    });
-    let (fit, x) = fits.max_by(|a, b| a.0.total_cmp(&b.0))?;
-    (fit > FIT).then_some((x, (BUTTON - MIDDLE) * unit))
+    let scene = Scene::new(frame, lettering);
+    let sizes = SIZES.into_iter();
+    let found = sizes.filter_map(|size| scene.search(text, size, BUTTONS, FIT));
+    let best = found.max_by(|a, b| a.fit.total_cmp(&b.fit))?;
+    Some((best.at.0, MIDDLE * scene.unit))
 }

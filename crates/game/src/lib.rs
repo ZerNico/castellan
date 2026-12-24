@@ -40,7 +40,6 @@ impl Frame {
         }
     }
 
-    #[must_use]
     pub fn with_inset(self, inset: usize) -> Self {
         Self { inset, ..self }
     }

@@ -6,8 +6,9 @@ use coc_device::Error;
 use coc_game::Frame;
 use coc_vision::Lettering;
 use coc_vision::models::detector::Found;
+use coc_vision::scene::{Place, right};
+use coc_vision::screens::buttons::{Covered, HOME};
 use coc_vision::screens::menu;
-use coc_vision::screens::obstacles::covered;
 use coc_vision::screens::windows::Window;
 use humantouch::Point;
 
@@ -27,7 +28,7 @@ const MOST: f64 = 0.3;
 /// Closer than this to the upper edge it's moved, too.
 const TOP: f64 = 0.15;
 /// Where nothing can be tapped, neither in the village nor of the game's buttons.
-const BESIDE: (f64, f64) = (0.93, 0.64);
+const BESIDE: Place = right(79.6, 409.6);
 
 impl Screen {
     /// Selects a building by its name in the game. `class` is what the detector calls it.
@@ -41,8 +42,8 @@ impl Screen {
         self.zoom_out().await?;
         let (w, h) = (self.width(), self.height());
         // The game's buttons can be over it, and at the upper edge taps go past it.
-        let layout = self.layout();
-        let hard = |(x, y)| covered((x, y), layout) || y < h * TOP;
+        let buttons = Covered::by(HOME, self.layout());
+        let hard = |at: (f64, f64)| buttons.has(at) || at.1 < h * TOP;
         // The map can still move, and something else can stand in front.
         for attempt in 0..TRIES {
             let Some((x, y)) = self.find_building(class).await? else {
@@ -75,8 +76,7 @@ impl Screen {
 
     /// Lets go of whatever is selected.
     pub async fn let_go(&mut self) -> Result<(), Error> {
-        let (x, y) = (self.width() * BESIDE.0, self.height() * BESIDE.1);
-        self.tap(x, y, 0.02, 0.02).await?;
+        self.tap_place(BESIDE, 0.02, 0.02).await?;
         self.pause(0.6, 1.0).await;
         Ok(())
     }

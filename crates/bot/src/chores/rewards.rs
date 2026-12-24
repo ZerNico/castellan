@@ -6,9 +6,9 @@ use coc_device::Error;
 use coc_game::Frame;
 use coc_vision::Word;
 use coc_vision::pixels::resize::preview;
+use coc_vision::scene::{Place, middle};
 use coc_vision::screens::rewards::Rewards;
 use coc_vision::screens::windows::{ORE_FULL, STORAGE_FULL};
-use humantouch::Point;
 
 use super::EVERY_ROUND;
 use crate::report::Doing;
@@ -107,8 +107,8 @@ impl Screen {
             if claimed.count >= MOST {
                 break;
             }
-            let (from, to) = self.more_rewards(rewards);
-            self.pull(from, to).await?;
+            let (from, to) = more(rewards);
+            self.pull_places(from, to).await?;
             let view = self.at_rest().await?;
             // It doesn't move any further at the end.
             if same(&last, &view) {
@@ -220,14 +220,13 @@ impl Screen {
         }
         Ok(false)
     }
+}
 
-    /// From where to where to drag, to see more.
-    fn more_rewards(&self, rewards: Rewards) -> (Point, Point) {
-        let at = |x: f64, y: f64| Point::new(self.width() * x, self.height() * y);
-        match rewards {
-            Rewards::Achievements => (at(0.5, 0.78), at(0.5, 0.27)),
-            // They open at the newest one.
-            Rewards::Season | Rewards::Journey => (at(0.25, 0.6), at(0.75, 0.6)),
-        }
+/// From where to where to drag, to see more.
+fn more(rewards: Rewards) -> (Place, Place) {
+    match rewards {
+        Rewards::Achievements => (middle(0.0, 499.2), middle(0.0, 172.8)),
+        // They open at the newest one.
+        Rewards::Season | Rewards::Journey => (middle(-284.4, 384.0), middle(284.4, 384.0)),
     }
 }

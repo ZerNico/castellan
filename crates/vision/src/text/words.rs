@@ -3,6 +3,7 @@
 
 use coc_game::{Frame, Layout};
 
+use crate::scene::{Area, BEYOND, Place, left, middle, right};
 use crate::text::lettering::{Lettering, Shape, UNITS, gray};
 
 /// How well a word has to fit, from -1 to 1.
@@ -49,11 +50,11 @@ struct Look {
     text: &'static str,
     /// A button can be larger in one window than in another.
     sizes: &'static [f64],
-    /// Where on the screen its middle can be, as parts of it: left, top, right and bottom.
-    area: [f64; 4],
+    /// Where its middle can be.
+    area: Area,
 }
 
-const fn look(word: Word, text: &'static str, sizes: &'static [f64], area: [f64; 4]) -> Look {
+const fn look(word: Word, text: &'static str, sizes: &'static [f64], area: Area) -> Look {
     Look {
         word,
         text,
@@ -63,73 +64,138 @@ const fn look(word: Word, text: &'static str, sizes: &'static [f64], area: [f64;
 }
 
 const LOOKS: [Look; 22] = [
-    look(Word::Battle, "Battle", &[15.0], [0.0, 0.88, 0.2, 1.0]),
-    look(Word::Build, "Build", &[15.0], [0.8, 0.88, 1.0, 1.0]),
+    look(
+        Word::Battle,
+        "Battle",
+        &[15.0],
+        Area::new(left(-BEYOND, 563.2), left(227.6, 640.0)),
+    ),
+    look(
+        Word::Build,
+        "Build",
+        &[15.0],
+        Area::new(right(227.6, 563.2), right(-BEYOND, 640.0)),
+    ),
     look(
         Word::FindMatch,
         "Find a Match",
         &[17.0],
-        [0.0, 0.6, 0.5, 0.95],
+        Area::new(left(-BEYOND, 384.0), middle(0.0, 608.0)),
     ),
-    look(Word::Attack, "Attack!", &[18.0], [0.7, 0.8, 1.0, 1.0]),
-    look(Word::Next, "Next", &[20.5], [0.75, 0.6, 1.0, 0.8]),
+    look(
+        Word::Attack,
+        "Attack!",
+        &[18.0],
+        Area::new(right(341.3, 512.0), right(-BEYOND, 640.0)),
+    ),
+    look(
+        Word::Next,
+        "Next",
+        &[20.5],
+        Area::new(right(284.4, 384.0), right(-BEYOND, 512.0)),
+    ),
     look(
         Word::EndBattle,
         "End Battle",
         &[13.5],
-        [0.0, 0.68, 0.2, 0.8],
+        Area::new(left(-BEYOND, 435.2), left(227.6, 512.0)),
     ),
-    look(Word::Surrender, "Surrender", &[13.0], [0.0, 0.68, 0.2, 0.8]),
-    look(Word::Return, "Return", &[14.0], [0.35, 0.78, 0.65, 0.92]),
+    look(
+        Word::Surrender,
+        "Surrender",
+        &[13.0],
+        Area::new(left(-BEYOND, 435.2), left(227.6, 512.0)),
+    ),
+    look(
+        Word::Return,
+        "Return",
+        &[14.0],
+        Area::new(middle(-170.7, 499.2), middle(170.7, 588.8)),
+    ),
     // The same after someone attacked the own village.
-    look(Word::Return, "Return", &[17.0], [0.02, 0.85, 0.12, 0.97]),
-    look(Word::Settings, "Settings", &[13.5], [0.4, 0.0, 1.0, 0.15]),
+    look(
+        Word::Return,
+        "Return",
+        &[17.0],
+        Area::new(left(22.8, 544.0), left(136.5, 620.8)),
+    ),
+    look(
+        Word::Settings,
+        "Settings",
+        &[13.5],
+        Area::new(middle(-113.8, 0.0), right(-BEYOND, 96.0)),
+    ),
     look(
         Word::Close,
         "X",
         &[14.4, 17.0, 19.0, 21.0, 23.25],
-        [0.6, 0.0, 1.0, 0.25],
+        Area::new(middle(113.8, 0.0), right(-BEYOND, 160.0)),
     ),
-    look(Word::Claim, "Claim", &[15.5], [0.35, 0.65, 0.7, 0.95]),
-    look(Word::Yes, "Yes", &[22.0], [0.45, 0.5, 0.75, 0.8]),
-    look(Word::Skip, "Skip", &[14.0], [0.85, 0.82, 1.0, 0.97]),
-    look(Word::Tap, "Tap!", &[18.0], [0.4, 0.12, 0.6, 0.28]),
+    look(
+        Word::Claim,
+        "Claim",
+        &[15.5],
+        Area::new(middle(-170.7, 416.0), middle(227.6, 608.0)),
+    ),
+    look(
+        Word::Yes,
+        "Yes",
+        &[22.0],
+        Area::new(middle(-56.9, 320.0), middle(284.4, 512.0)),
+    ),
+    look(
+        Word::Skip,
+        "Skip",
+        &[14.0],
+        Area::new(right(170.7, 524.8), right(-BEYOND, 620.8)),
+    ),
+    look(
+        Word::Tap,
+        "Tap!",
+        &[18.0],
+        Area::new(middle(-113.8, 76.8), middle(113.8, 179.2)),
+    ),
     look(
         Word::Continue,
         "Continue",
         &[18.75, 18.0, 16.25],
-        [0.35, 0.8, 0.65, 0.92],
+        Area::new(middle(-170.7, 512.0), middle(170.7, 588.8)),
     ),
     look(
         Word::FindNow,
         "Find Now!",
         &[20.75],
-        [0.62, 0.55, 0.85, 0.75],
+        Area::new(middle(136.5, 352.0), middle(398.2, 480.0)),
     ),
     look(
         Word::LiveReplay,
         "Live Replay",
         &[20.5],
-        [0.8, 0.72, 1.0, 0.85],
+        Area::new(right(227.6, 460.8), right(-BEYOND, 544.0)),
     ),
     look(
         Word::ConfirmExit,
         "Confirm Exit",
         &[25.5],
-        [0.44, 0.28, 0.56, 0.36],
+        Area::new(middle(-68.3, 179.2), middle(68.3, 230.4)),
     ),
     look(
         Word::DailyReward,
         "Daily Reward!",
         &[21.25],
-        [0.44, 0.12, 0.54, 0.2],
+        Area::new(middle(-68.3, 76.8), middle(45.5, 128.0)),
     ),
-    look(Word::Collect, "Collect", &[15.5], [0.62, 0.78, 0.85, 0.9]),
+    look(
+        Word::Collect,
+        "Collect",
+        &[15.5],
+        Area::new(middle(136.5, 499.2), middle(398.2, 576.0)),
+    ),
     look(
         Word::Okay,
         "Okay",
         &[16.0, 18.0, 22.0],
-        [0.3, 0.6, 0.7, 1.0],
+        Area::new(middle(-227.6, 384.0), middle(227.6, 640.0)),
     ),
 ];
 
@@ -175,7 +241,7 @@ pub struct Seen {
 
 struct Drawn {
     word: Word,
-    area: [f64; 4],
+    area: Area,
     /// Drawn around (0, 0).
     shape: Shape,
 }
@@ -217,18 +283,12 @@ impl Words {
         let gray = gray(frame);
         let mut out: Vec<Seen> = Vec::new();
         for Drawn { word, area, shape } in &self.all {
-            let at = |x: f64, y: f64| {
-                let (w, h) = (frame.width as f64, frame.height as f64);
-                ((x * w) as i64, (y * h) as i64)
+            let corner = |place: Place| {
+                let (x, y) = place.on(frame);
+                let x = x.clamp(0.0, frame.width as f64);
+                (x as i64, y as i64)
             };
-            // Those at the sides are further in with a notch.
-            let inset = frame.inset as f64 / frame.width as f64;
-            let [x0, y0, x1, y1] = *area;
-            let (fit, x, y) = shape.best(
-                &gray,
-                at((x0 - inset).max(0.0), y0),
-                at((x1 + inset).min(1.0), y1),
-            );
+            let (fit, x, y) = shape.best(&gray, corner(area.from), corner(area.to));
             if fit < FIT {
                 continue;
             }
