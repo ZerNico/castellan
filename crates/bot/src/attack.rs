@@ -47,6 +47,8 @@ impl Farm {
     ) -> Result<Option<Attack>, Error> {
         self.screen.doing(Doing::Attacking);
         let start = Instant::now();
+        // An attack that was interrupted leaves what it saw.
+        self.sight = None;
         let mut bar = Bar::read(&mut self.screen).await?;
         let script = rule.script.as_ref();
         if let Some(script) = script.and_then(|id| self.scripts.get(id)).cloned() {
@@ -125,8 +127,8 @@ impl Farm {
         done.map(Some)
     }
 
-    /// Places every unit at its parts of the waves, and returns the heroes. Every card is only
-    /// picked once, for all sides.
+    /// Places every unit at its parts of the waves, and returns the heroes, also those that
+    /// didn't land yet. Every card is only picked once, for all sides.
     async fn place(
         &mut self,
         base: &Base,
@@ -137,6 +139,9 @@ impl Farm {
     ) -> Result<Vec<Slot>, Error> {
         let mut heroes: Vec<Slot> = Vec::new();
         for (slot, parts) in units.iter().zip(parts) {
+            if slot.kind == Kind::Hero {
+                heroes.push(slot.clone());
+            }
             if parts.is_empty() || !bar.pick(&mut self.screen, slot).await? {
                 continue;
             }
@@ -153,9 +158,6 @@ impl Farm {
             if !heroes.is_empty() {
                 let frame = self.screen.device.frame().await?;
                 self.abilities(bar, &mut heroes, limit, &frame).await?;
-            }
-            if slot.kind == Kind::Hero {
-                heroes.push(slot.clone());
             }
         }
         Ok(heroes)

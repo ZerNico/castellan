@@ -22,6 +22,8 @@ use crate::screen::view::View;
 
 /// A battle takes three minutes at most, and half a minute to start.
 pub(crate) const BATTLE: Duration = Duration::from_secs(215);
+/// How long its result may take after a script played until the end.
+const RESULT: Duration = Duration::from_secs(20);
 /// When the first spell is cast after the last unit was placed, and the time
 /// between two.
 pub(crate) const FIRST_SPELL: Duration = Duration::from_secs(4);
@@ -85,7 +87,8 @@ impl Farm {
         let (mut watch, mut left, mut damage) = (Watch::default(), offered, 0);
         // When it was last told to end.
         let mut ended: Option<Instant> = None;
-        while start.elapsed() < BATTLE {
+        let end = (start + BATTLE).max(Instant::now() + RESULT);
+        while Instant::now() < end {
             let look = self.screen.look().await?;
             match look.view {
                 View::Result | View::Home => {
