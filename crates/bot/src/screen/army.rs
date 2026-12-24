@@ -24,9 +24,9 @@ impl Screen {
     /// with the army, and is there again afterwards. `false` if there's no such
     /// army.
     pub async fn load_army(&mut self, place: usize) -> Result<bool, Error> {
-        // The window may still be opening.
+        // The window slides in, and doesn't take taps until it stands still.
         let tab = |frame: &_, known: &Known| recipes::tab(frame, &known.lettering);
-        let Some((x, y)) = self.until(OPENS, tab).await? else {
+        let Some((x, y)) = self.until_still(OPENS, tab).await? else {
             return Ok(false);
         };
         self.tap(x, y, 0.1, 0.03).await?;
@@ -39,10 +39,10 @@ impl Screen {
         }
         let mut scrolled = 0.0;
         for _ in 0..MOST {
-            let height = self.height() as usize;
+            let layout = self.layout();
             let found = buttons
                 .iter()
-                .find(|(_, y)| recipes::place(*y, scrolled, height) == place);
+                .find(|(_, y)| recipes::place(*y, scrolled, layout) == place);
             if let Some((x, y)) = found {
                 self.tap(*x, *y, 0.05, 0.03).await?;
                 self.pause(1.2, 1.8).await;
@@ -51,7 +51,7 @@ impl Screen {
             self.scroll(SCROLL).await?;
             let next = self.buttons().await?;
             let expected = SCROLL * self.height();
-            let by = recipes::scrolled(&buttons, &next, expected, height);
+            let by = recipes::scrolled(&buttons, &next, expected, layout);
             // Nothing but empty places, or the end.
             let Some(by) = by.filter(|by| *by > 0.03 * self.height()) else {
                 break;

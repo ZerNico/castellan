@@ -209,11 +209,22 @@ fn finds_saved_armies() {
     let lettering = Lettering::new(font).unwrap();
     let open = |file: &str| common::read(&data.join(format!("screens/{file}.png")));
     let uses = |file: &str| recipes::uses(&open(file), &lettering);
+    let layout = open("recipes/list-two").layout();
     let list = uses("recipes/list-two");
     assert_eq!(list.len(), 2, "{list:?}");
     for (i, (x, y)) in list.iter().enumerate() {
         assert!((x - 1178.0).abs() < 4.0, "{x}");
-        assert_eq!(recipes::place(*y, 0.0, 720), i);
+        assert_eq!(recipes::place(*y, 0.0, layout), i);
+    }
+    // The window is a bit larger on a wide screen.
+    if data.join("screens/notch").exists() {
+        let wide = |file: &str| open(file).with_inset(53);
+        let frame = wide("notch/recipes");
+        let places = recipes::uses(&frame, &lettering).into_iter();
+        let places = places.map(|(_, y)| recipes::place(y, 0.0, frame.layout()));
+        assert_eq!(places.collect::<Vec<_>>(), [0, 1]);
+        let (x, y) = recipes::tab(&wide("notch/army"), &lettering).unwrap();
+        assert!((x - 799.0).abs() < 5.0 && (y - 65.0).abs() < 5.0, "{x} {y}");
     }
     // Empty places, the army itself and the game's own suggestions.
     for other in [
