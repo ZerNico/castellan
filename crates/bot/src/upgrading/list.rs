@@ -19,11 +19,11 @@ use crate::screen::{Look, Screen};
 const REFUSED: Duration = Duration::from_secs(60 * 60);
 /// How long a list is remembered. Upgrades that finish change it.
 const REMEMBERED: Duration = Duration::from_secs(30 * 60);
-/// Where to drag the list, in units from the right and from the top. A row and a half
-/// less than what's in view, so none is missed.
-const DRAG: (f64, f64, f64) = (150.0, 525.0, 100.0);
+/// Where to drag the list, in units from the right and from the top. It can roll on by two
+/// rows, and still none may be missed.
+const DRAG: (f64, f64, f64) = (150.0, 495.0, 165.0);
 /// The longest list has about this many pages.
-const PAGES: i32 = 12;
+const PAGES: i32 = 16;
 
 /// What's known from the last time.
 #[derive(Default)]

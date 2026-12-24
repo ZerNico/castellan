@@ -158,12 +158,15 @@ impl Screen {
                 (chosen, start) = (true, Instant::now());
                 continue;
             }
-            if let Some(((x, y), _)) = found
+            if let Some((yes, no)) = found
                 && found == last
             {
                 self.pause(0.3, 0.9).await;
-                self.tap(x, y, 0.02, 0.02).await?;
+                self.tap(yes.0, yes.1, 0.02, 0.02).await?;
                 self.pause(1.0, 1.5).await;
+                if offer.name == WALL {
+                    self.extend_wall(yes, no).await?;
+                }
                 // If there can be more of it, the next one follows. It's taken
                 // from the list again, to see what it costs.
                 if let Some((_, (x, y))) = upgrades::place(&self.device.frame().await?) {

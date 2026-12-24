@@ -3,7 +3,10 @@
 
 mod common;
 
-use coc_vision::{Lettering, Resource, upgrades, walls};
+use coc_vision::{
+    Lettering, Resource, upgrades,
+    walls::{self, More},
+};
 
 #[test]
 fn reads_how_many_and_what_they_cost() {
@@ -25,4 +28,35 @@ fn reads_how_many_and_what_they_cost() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:?}");
+
+    // Without a button for ten more, the others fit into one row.
+    let five = common::read(&screens.join("walls-five-in-a-row.png"));
+    assert_eq!(walls::count(&five, &lettering, 1), Some(5));
+    assert_eq!(walls::count(&five, &lettering, 2), None);
+
+    let four = common::read(&screens.join("walls-four-no-more.png"));
+    assert_eq!(walls::count(&four, &lettering, 1), Some(4));
+    let button = upgrades::button(&four, &lettering, Resource::Gold).unwrap();
+    assert!(walls::costs(&four, &lettering, button, 4000));
+    let one = |file| walls::more(&common::read(&screens.join(file)), &lettering, More::One);
+    assert!(one("walls-three-of-four.png").is_some());
+    assert_eq!(one("walls-four-no-more.png"), None);
+}
+
+#[test]
+fn more_walls_go_where_an_arrow_is() {
+    let screens = common::root().join("data/screens/upgrades");
+    if !screens.join("place-wall-close.png").exists() {
+        return;
+    }
+    let read = |file| common::read(&screens.join(file));
+    let (yes, no) = upgrades::place(&read("place-wall-close.png")).unwrap();
+    let (from, to) = walls::extend(&read("wall-ghosts-close.png"), yes, no).unwrap();
+    // To the upper right, because the menu is below.
+    assert!(
+        (from.0 - 655.0).abs() < 8.0 && (from.1 - 347.0).abs() < 8.0,
+        "{from:?}"
+    );
+    assert!(to.0 > 850.0 && to.1 < 200.0, "{to:?}");
+    assert_eq!(walls::extend(&read("list-top.png"), yes, no), None);
 }
