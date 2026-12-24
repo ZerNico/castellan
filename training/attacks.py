@@ -295,11 +295,13 @@ def read(folder: Path) -> str:
         shift.append(OFFSET[axis] - min(low, 0) - max(high - MAP, 0))
     to_map = lambda a, b: (round(a + shift[0], 2), round(b + shift[1], 2))
     placed = [{"type": k, "level": max(1, level or 1), **dict(zip("xy", to_map(*t)))} for t, (k, level, _) in buildings.items()]
-    if "crafted" in fix:
-        # What stands on the Crafting Station, by eye: [name, level].
-        for p in placed:
-            if p["type"] == "Crafting Station":
-                p["type"], p["level"] = fix["crafted"]
+    exact = image.astype(np.float32)
+    hall = next((p["level"] for p in placed if p["type"] == "Town Hall"), 1)
+    for p, (at, (k, level, _)) in zip(placed, buildings.items()):
+        p |= verify.settings(exact, grid, k, level, *at)
+        if k == "Crafting Station" and p["type"] != k:
+            # Its modules' levels can't be seen. Each Town Hall from 11 on allows one more.
+            p["level"] = min(10, max(1, hall - 10))
     inside = lambda t: all(0 <= v < MAP for v in to_map(*t))
     placed += [{"type": "Wall", "level": level, **dict(zip("xy", to_map(*t)))} for t, (level, _) in walls.items() if inside(t)]
     for p in placed:

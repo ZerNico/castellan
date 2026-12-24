@@ -28,6 +28,7 @@ class Match:
     # Left over difference: 0 is a perfect match, 1 is no better than one flat color.
     rest: float
     sprite: str
+    frame: int = 0
 
 
 @functools.lru_cache(maxsize=64)
@@ -119,8 +120,30 @@ def best_match(image: np.ndarray, grid, kinds, a: int, b: int, reach: int = 1, m
                 continue
             m = _compare(image, grid, scale, name, index, spots if index == 0 and ":" not in name else [(a, b)])
             if m and (best is None or m[0] < best.rest):
-                best = Match(kind, level, *m[1], building.size, m[0], name)
+                best = Match(kind, level, *m[1], building.size, m[0], name, index)
     return best
+
+
+def settings(image: np.ndarray, grid, kind: str, level: int, a: int, b: int) -> dict:
+    """What a building is set to, for the simulator's base: whether X-Bows shoot at
+    air and Inferno Towers at many, where an Air Sweeper points, and what stands
+    on a Crafting Station. Only what differs from the default."""
+    if kind not in ("X-Bow", "Inferno Tower", "Air Sweeper", "Crafting Station"):
+        return {}
+    match = best_match(image, grid, [kind], a, b, 0)
+    if match is None or match.rest > 1.3:
+        return {}
+    if kind == "Crafting Station":
+        # The same order as in the table of archetypes, by the sprites' names.
+        names = {"cake_thrower": "Cake Thrower", "headhunter_tower": "Headhunter Tower", "inferno_candle": "Inferno Candle"}
+        return next(({"type": n} for k, n in names.items() if match.sprite.startswith(k)), {})
+    if kind == "Air Sweeper":
+        # Eight ways clockwise, from the one down to the right, which is along x.
+        # The name says it for some, the picture's number for the others.
+        aimed = match.sprite.split(":")[0]
+        way = int(aimed[3:]) // 2 if aimed.startswith("aim") else match.frame
+        return {"facing": 45 * way}
+    return {"alt": True} if match.sprite.endswith(("_air", "_multi")) else {}
 
 
 def levels(image: np.ndarray, grid, buildings) -> list[Match | None]:
