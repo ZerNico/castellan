@@ -22,7 +22,11 @@ export function UsedBy({ settings, id }: { settings: Settings; id: string }) {
         <span key={serial} className="flex items-center gap-1.5 text-fg">
           {nameOf(serial, settings)}
           {here.map((account) => (
-            <AccountName key={account.id} id={account.id} />
+            <AccountName
+              key={account.id}
+              id={account.id}
+              place={(settings.devices[serial]?.accounts.indexOf(account) ?? 0) + 1}
+            />
           ))}
         </span>
       ))}

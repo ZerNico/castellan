@@ -27,6 +27,7 @@ export function importConfig(): Promise<NewConfig | null> {
           const { name, config } = JSON.parse(text) as NewConfig;
           // Scripts aren't in the file.
           for (const rule of config?.farming?.rules ?? []) rule.script = null;
+          if (config?.builder) config.builder.script = null;
           resolve({ name: name || file.name.replace(/\.json$/, ""), config });
         })
         .catch(() => reject(new Error("This isn't a config")));

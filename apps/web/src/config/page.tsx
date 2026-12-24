@@ -6,6 +6,7 @@ import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import type { Named } from "../generated";
 import { choicesOptions } from "../generated/@tanstack/react-query.gen";
 import { useSettings } from "../settings";
+import { Problem } from "../ui/problem";
 import { Waiting } from "../ui/waiting";
 import { Header } from "./header";
 import { SECTIONS } from "./sections";
@@ -13,10 +14,10 @@ import { UsedBy } from "./used-by";
 
 export function ConfigPage() {
   const { id, section: open } = useParams({ strict: false });
-  const { settings, problem, saveConfig, removeConfig } = useSettings();
-  const { data: choices } = useQuery(choicesOptions());
+  const { settings, error, problem, saving, saveConfig, removeConfig } = useSettings();
+  const { data: choices, error: missing } = useQuery(choicesOptions());
   const named = settings?.configs.find((c) => c.id === id) ?? settings?.configs[0];
-  if (!settings || !named || !choices) return <Waiting />;
+  if (!settings || !named || !choices) return <Waiting error={error ?? missing} />;
 
   const section = SECTIONS.find((s) => s.id === open) ?? SECTIONS[0]!;
   // A phone shows either the menu or a section, a wide screen both.
@@ -33,11 +34,7 @@ export function ConfigPage() {
         />
         <UsedBy settings={settings} id={named.id} />
       </div>
-      {problem && (
-        <p role="alert" className="text-danger">
-          {problem}
-        </p>
-      )}
+      <Problem error={problem} />
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 md:grid-cols-[13rem_minmax(0,42rem)]">
         <Menu named={named} section={section.id} chosen={chosen} />
         <div
@@ -52,7 +49,11 @@ export function ConfigPage() {
             >
               <ChevronLeftIcon aria-hidden="true" className="size-5" />
             </Link>
-            <h1 className="text-lg font-semibold">{section.name}</h1>
+            <h2 className="text-lg font-semibold">{section.name}</h2>
+            <span className="ml-auto truncate text-muted">
+              <span className="md:hidden">{named.name}, </span>
+              <span role="status">{saving ? "Saving" : problem ? "Not saved" : "Saved"}</span>
+            </span>
           </div>
           <section.Page
             key={`${named.id}-${section.id}`}

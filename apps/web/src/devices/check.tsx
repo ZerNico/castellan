@@ -4,8 +4,8 @@ import { useMutation } from "@tanstack/react-query";
 import { CheckIcon, XIcon } from "lucide-react";
 import type { Step } from "../generated";
 import { checkMutation } from "../generated/@tanstack/react-query.gen";
-import { message } from "../settings";
 import { Button } from "../ui/button";
+import { Problem } from "../ui/problem";
 
 const STEPS: Record<Step, string> = {
   game: "Game",
@@ -39,11 +39,9 @@ export function Check({ serial, disabled }: { serial: string; disabled: boolean 
       >
         {check.isPending ? "Checking" : "Check device"}
       </Button>
-      {check.error && (
-        <p role="alert" className="mt-2 text-danger">
-          {message(check.error)}
-        </p>
-      )}
+      <div className="mt-2">
+        <Problem error={check.error} />
+      </div>
     </div>
   );
 }

@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { addConfig, addScript, alerts, attacks, check, checkScript, choices, connect, devices, findAccounts, findDevices, listEmulators, log, login, type Options, removeConfig, removeScript, removeTarget, saveConfig, saveScript, saveSetup, saveTarget, saveWhen, scriptTypes, session, settings, setUpEmulator, start, startEmulator, stop, stopEmulator, trials, tryScript } from '../sdk.gen';
-import type { AddConfigData, AddConfigError, AddConfigResponse, AddScriptData, AddScriptError, AddScriptResponse, AlertsData, AlertsResponse, AttacksData, AttacksResponse, CheckData, CheckError, CheckResponse, CheckScriptData, CheckScriptResponse, ChoicesData, ChoicesResponse, ConnectData, ConnectError, ConnectResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, FindDevicesData, FindDevicesError, FindDevicesResponse, ListEmulatorsData, ListEmulatorsError, ListEmulatorsResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, RemoveScriptData, RemoveScriptError, RemoveScriptResponse, RemoveTargetData, RemoveTargetResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveScriptData, SaveScriptError, SaveScriptResponse, SaveSetupData, SaveSetupError, SaveSetupResponse, SaveTargetData, SaveTargetError, SaveTargetResponse, SaveWhenData, SaveWhenError, SaveWhenResponse, ScriptTypesData, ScriptTypesResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, SetUpEmulatorData, SetUpEmulatorError, SetUpEmulatorResponse, StartData, StartEmulatorData, StartEmulatorError, StartEmulatorResponse, StartError, StartResponse, StopData, StopEmulatorData, StopEmulatorError, StopEmulatorResponse, StopResponse, TrialsData, TrialsResponse, TryScriptData, TryScriptError, TryScriptResponse } from '../types.gen';
+import { addConfig, addScript, alerts, attacks, check, checkScript, choices, connect, devices, findAccounts, findDevices, forgetDevice, listEmulators, log, login, type Options, removeConfig, removeScript, removeTarget, saveConfig, saveScript, saveSetup, saveTarget, saveWhen, scriptTypes, session, settings, setUpEmulator, start, startEmulator, stop, stopEmulator, trials, tryScript } from '../sdk.gen';
+import type { AddConfigData, AddConfigError, AddConfigResponse, AddScriptData, AddScriptError, AddScriptResponse, AlertsData, AlertsResponse, AttacksData, AttacksResponse, CheckData, CheckError, CheckResponse, CheckScriptData, CheckScriptResponse, ChoicesData, ChoicesResponse, ConnectData, ConnectError, ConnectResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, FindDevicesData, FindDevicesError, FindDevicesResponse, ForgetDeviceData, ForgetDeviceError, ForgetDeviceResponse, ListEmulatorsData, ListEmulatorsError, ListEmulatorsResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, RemoveScriptData, RemoveScriptError, RemoveScriptResponse, RemoveTargetData, RemoveTargetResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveScriptData, SaveScriptError, SaveScriptResponse, SaveSetupData, SaveSetupError, SaveSetupResponse, SaveTargetData, SaveTargetError, SaveTargetResponse, SaveWhenData, SaveWhenError, SaveWhenResponse, ScriptTypesData, ScriptTypesResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, SetUpEmulatorData, SetUpEmulatorError, SetUpEmulatorResponse, StartData, StartEmulatorData, StartEmulatorError, StartEmulatorResponse, StartError, StartResponse, StopData, StopEmulatorData, StopEmulatorError, StopEmulatorResponse, StopResponse, TrialsData, TrialsResponse, TryScriptData, TryScriptError, TryScriptResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -291,6 +291,23 @@ export const logOptions = (options: Options<LogData>) => queryOptions<LogRespons
     },
     queryKey: logQueryKey(options)
 });
+
+/**
+ * Forgets a device's setup with its accounts.
+ */
+export const forgetDeviceMutation = (options?: Partial<Options<ForgetDeviceData>>): UseMutationOptions<ForgetDeviceResponse, ForgetDeviceError, Options<ForgetDeviceData>> => {
+    const mutationOptions: UseMutationOptions<ForgetDeviceResponse, ForgetDeviceError, Options<ForgetDeviceData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await forgetDevice({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
 
 /**
  * Replaces a device's setup. Accounts can be moved and left out, but not added.

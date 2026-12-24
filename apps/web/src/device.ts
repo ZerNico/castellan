@@ -2,29 +2,42 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
-import { useEffect } from "react";
-import type { Bot, Doing, Settings } from "./generated";
+import { useEffect, useSyncExternalStore } from "react";
+import type { Bot, Device, Doing, Settings } from "./generated";
 import { devicesOptions, settingsOptions } from "./generated/@tanstack/react-query.gen";
 
-/** Also after a reload. Without storage it's only known until then. */
+/** The one that was open last, also after a reload. Without storage it's only known until
+ * then. */
 const LAST = "device";
-let lastOpen: string | undefined;
+let last: string | undefined;
 try {
-  lastOpen = localStorage.getItem(LAST) ?? undefined;
+  last = localStorage.getItem(LAST) ?? undefined;
 } catch {}
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+/** Makes a device the one that all pages are about. */
+export function chooseDevice(serial: string) {
+  if (serial === last) return;
+  last = serial;
+  try {
+    localStorage.setItem(LAST, serial);
+  } catch {}
+  for (const listener of listeners) listener();
+}
 
 /** The one in the address, otherwise the one that plays or the only one. With more, the user has
  * to choose, so the bot never starts on a phone that just happens to be connected. */
 export function useDevice() {
   const params = useParams({ strict: false });
-  const serial = params.serial ?? lastOpen;
+  const known = useSyncExternalStore(subscribe, () => last);
+  const serial = params.serial ?? known;
   // Other pages keep the one that was open last.
   useEffect(() => {
-    if (!params.serial) return;
-    lastOpen = params.serial;
-    try {
-      localStorage.setItem(LAST, params.serial);
-    } catch {}
+    if (params.serial) chooseDevice(params.serial);
   }, [params.serial]);
   // Devices come and go without the server noticing.
   const query = useQuery({ ...devicesOptions(), refetchInterval: 10_000 });
@@ -75,4 +88,16 @@ export function botStatus(bot: Bot): string {
     case "playing":
       return bot.doing ? DOING[bot.doing] : "Playing";
   }
+}
+
+/** adb's words for devices that can't be used. */
+const STATUS: Record<string, string> = {
+  offline: "Doesn't answer",
+  unauthorized: "Not allowed yet, look at the device",
+  gone: "Not connected",
+};
+
+/** What its bot does, or why it can't be played. */
+export function deviceStatus({ ready, status, bot }: Pick<Device, "ready" | "status" | "bot">) {
+  return ready || bot.state !== "stopped" ? botStatus(bot) : (STATUS[status] ?? status);
 }

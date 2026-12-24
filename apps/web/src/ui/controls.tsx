@@ -39,6 +39,16 @@ export function Row({ label, children }: { label: string; children: ReactNode })
   );
 }
 
+/** The same for a control that names itself, like `Segments`. */
+export function GroupRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-h-12 items-center justify-between gap-3 border-t border-line first:border-0">
+      <span aria-hidden="true">{label}</span>
+      {children}
+    </div>
+  );
+}
+
 export function Switch({
   label,
   checked,
@@ -82,8 +92,9 @@ export function NumberField({
       value={number(value)}
       numeric
       onChange={(text) => {
-        const next = Number(text.replaceAll(/\D/g, ""));
-        if (text.trim()) onChange(Math.min(max, Math.max(min, next)));
+        // With or without gaps between thousands. Anything else goes back to what it was.
+        const next = Number(text.replaceAll(/\s/g, ""));
+        if (Number.isInteger(next)) onChange(Math.min(max, Math.max(min, next)));
       }}
     />
   );
@@ -91,11 +102,13 @@ export function NumberField({
 
 /** Anything between two numbers. Each one takes the other along. */
 export function RangeField({
+  label,
   value: { from, to },
   min,
   max,
   onChange,
 }: {
+  label: string;
   value: { from: number; to: number };
   min: number;
   max: number;
@@ -104,7 +117,7 @@ export function RangeField({
   return (
     <span className="flex items-center gap-1.5">
       <NumberField
-        label="At least"
+        label={`${label}, at least`}
         value={from}
         min={min}
         max={max}
@@ -112,7 +125,7 @@ export function RangeField({
       />
       –
       <NumberField
-        label="At most"
+        label={`${label}, at most`}
         value={to}
         min={min}
         max={max}
@@ -196,7 +209,7 @@ export function Add({
   );
 }
 
-/** A time of the day, in minutes after midnight. */
+/** A time of the day, in minutes after midnight. Saved when it's left or Enter is pressed. */
 export function TimeField({
   label,
   value,
@@ -206,15 +219,22 @@ export function TimeField({
   value: number;
   onChange: (value: number) => void;
 }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const commit = () => {
+    const [hour, minute] = (typed ?? "").split(":").map(Number);
+    // It's empty while it isn't complete.
+    if (hour !== undefined && minute !== undefined) onChange(hour * 60 + minute);
+    setTyped(null);
+  };
   return (
     <input
       type="time"
       aria-label={label}
-      value={clock(value)}
-      onChange={(event) => {
-        const [hour, minute] = event.target.value.split(":").map(Number);
-        // It's empty while it's being typed.
-        if (hour !== undefined && minute !== undefined) onChange(hour * 60 + minute);
+      value={typed ?? clock(value)}
+      onChange={(event) => setTyped(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
       }}
       className={field}
     />
@@ -305,15 +325,14 @@ export function AddName({
   options: Option[];
   onAdd: (value: string) => void;
 }) {
-  // A new one each time, because it would keep the name that was chosen.
-  const [round, setRound] = useState(0);
   return (
     <Combobox
-      key={round}
-      onValueChange={(value) => {
-        if (typeof value !== "string") return;
-        onAdd(value);
-        setRound(round + 1);
+      autoHighlight
+      // It empties after each choice, and nothing stays chosen: it only adds.
+      multiple
+      value={[]}
+      onValueChange={([value]) => {
+        if (typeof value === "string") onAdd(value);
       }}
     >
       <ComboboxInput aria-label={label} placeholder={label} className={`${field} mt-2 w-full`} />

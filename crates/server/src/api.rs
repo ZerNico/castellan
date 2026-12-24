@@ -60,7 +60,7 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(find_devices))
         .routes(routes!(connect))
         .routes(routes!(check))
-        .routes(routes!(save_setup))
+        .routes(routes!(save_setup, forget_device))
         .routes(routes!(settings))
         .routes(routes!(add_config))
         .routes(routes!(save_config, remove_config))
@@ -483,6 +483,21 @@ async fn save_setup(
             return Err(Refused::Wrong("There's an account that isn't known".into()));
         }
         settings.devices.insert(serial, setup);
+        Ok(())
+    })?;
+    Ok(Json(app.store.settings()))
+}
+
+/// Forgets a device's setup with its accounts.
+#[utoipa::path(delete, path = "/api/devices/{serial}/setup",
+    params(("serial" = String, Path)), responses(
+    (status = 200, body = Settings), (status = 422, body = Problem)))]
+async fn forget_device(
+    Shared(app): Shared<Arc<App>>,
+    Path(serial): Path<String>,
+) -> Result<Json<Settings>, Failure> {
+    app.store.change(|settings| {
+        settings.devices.remove(&serial);
         Ok(())
     })?;
     Ok(Json(app.store.settings()))

@@ -9,7 +9,8 @@ import { Amount } from "../ui/amount";
 import { Card } from "../ui/card";
 import { number } from "../ui/format";
 import { Waiting } from "../ui/waiting";
-import { isToday, perHour, sum } from "./today";
+import { isToday } from "./today";
+import { Today } from "./today-card";
 
 /** How many the bars and the list show. */
 const BARS = 24;
@@ -21,42 +22,16 @@ const when = (at: number) =>
   isToday(at) ? time.format(at) : `${day.format(at)} ${time.format(at)}`;
 
 export function AttacksPage() {
-  const { data: attacks } = useQuery(attacksOptions());
+  const { data: attacks, error } = useQuery(attacksOptions());
   const { devices } = useDevice();
   const nameOf = useNames();
-  if (!attacks) return <Waiting />;
+  if (!attacks) return <Waiting error={error} />;
   if (!attacks.length) return <p className="py-16 text-center text-muted">No attacks yet</p>;
-  // The Builder Base has gold of its own, so it's only counted.
   const home = attacks.filter(({ village }) => village === "home");
-  const today = home.filter(({ at }) => isToday(at));
-  const builder = attacks.filter(({ at, village }) => village === "builder" && isToday(at));
-  const { gold, elixir, dark_elixir } = sum(today);
-  const hourly = perHour(today);
-  const damage = today.reduce((all, attack) => all + attack.damage, 0) / today.length;
   return (
     <div className="grid gap-3">
       <div className="grid gap-3 lg:grid-cols-[18rem_1fr]">
-        <Card title="Today">
-          <div className="grid gap-1 text-lg font-semibold">
-            <Amount of="gold" value={gold} />
-            <Amount of="elixir" value={elixir} />
-            {dark_elixir !== null && <Amount of="dark_elixir" value={dark_elixir} />}
-          </div>
-          <dl className="mt-3 grid grid-cols-[1fr_auto] gap-y-1.5 *:even:text-right *:even:font-semibold">
-            <dt className="text-muted">Attacks</dt>
-            <dd>{today.length}</dd>
-            <dt className="text-muted">Gold and elixir per hour</dt>
-            <dd>{hourly === null ? "–" : number(hourly)}</dd>
-            <dt className="text-muted">Damage on average</dt>
-            <dd>{today.length ? `${Math.round(damage)}%` : "–"}</dd>
-            {builder.length > 0 && (
-              <>
-                <dt className="text-muted">Builder Base</dt>
-                <dd>{builder.length}</dd>
-              </>
-            )}
-          </dl>
-        </Card>
+        <Today attacks={attacks} />
         <Card title="Loot per attack">
           <Bars attacks={home.slice(0, BARS).toReversed()} />
         </Card>

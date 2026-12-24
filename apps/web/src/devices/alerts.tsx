@@ -9,10 +9,10 @@ import {
   saveTargetMutation,
   saveWhenMutation,
 } from "../generated/@tanstack/react-query.gen";
-import { message } from "../settings";
 import { Button, buttonClass } from "../ui/button";
 import { Card } from "../ui/card";
 import { Choice, Row, Switch, TimeField, field } from "../ui/controls";
+import { Problem } from "../ui/problem";
 
 const KINDS: Record<Kind, { name: string; fields: { key: string; label: string }[] }> = {
   discord: { name: "Discord", fields: [{ key: "webhook", label: "Webhook URL" }] },
@@ -49,7 +49,7 @@ export function Alerts() {
     <Card title="Alerts">
       <div className="flex min-h-11 items-center justify-between gap-3">
         {KINDS[target].name}
-        <Button onClick={() => remove.mutateAsync({})}>Disconnect</Button>
+        <Button onClick={() => remove.mutateAsync({}).catch(() => {})}>Disconnect</Button>
       </div>
       <Row label="Bot is stuck or crashed">
         <Switch checked={when.problems} onChange={(problems) => set({ problems })} />
@@ -65,11 +65,7 @@ export function Alerts() {
           <TimeField label="At" value={when.summary} onChange={(summary) => set({ summary })} />
         </Row>
       )}
-      {saveWhen.error && (
-        <p role="alert" className="text-danger">
-          {message(saveWhen.error)}
-        </p>
-      )}
+      <Problem error={saveWhen.error ?? remove.error} />
     </Card>
   );
 }
@@ -112,11 +108,7 @@ function TargetForm({ onSaved }: { onSaved: (shown: Shown) => void }) {
       >
         {save.isPending ? "Sending a test" : "Connect"}
       </button>
-      {save.error && (
-        <p role="alert" className="text-danger">
-          {message(save.error)}
-        </p>
-      )}
+      <Problem error={save.error} />
     </form>
   );
 }

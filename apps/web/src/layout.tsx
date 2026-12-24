@@ -1,7 +1,15 @@
 // The header with the device, what its bot does, and Start or Stop.
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link, type LinkProps, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import {
+  Link,
+  type LinkProps,
+  Outlet,
+  useLocation,
+  useMatches,
+  useNavigate,
+  useParams,
+} from "@tanstack/react-router";
 import {
   Select,
   SelectContent,
@@ -10,16 +18,22 @@ import {
   SelectValue,
 } from "@ui-sdk/react/select";
 import { ChevronDownIcon } from "lucide-react";
-import { botStatus, useDevice, useNames } from "./device";
+import { useEffect } from "react";
+import { chooseDevice, deviceStatus, useDevice, useNames } from "./device";
 import { onlineKey } from "./events";
 import type { Device } from "./generated";
 import { startMutation, stopMutation } from "./generated/@tanstack/react-query.gen";
 import { AccountName } from "./ui/account";
 import { Amount } from "./ui/amount";
 import { Button } from "./ui/button";
+import { Problem } from "./ui/problem";
 
 export function Layout() {
   const { device, devices } = useDevice();
+  const title = useMatches({ select: (matches) => matches.at(-1)?.staticData.title });
+  useEffect(() => {
+    document.title = title ? `${title} – Castellan` : "Castellan";
+  }, [title]);
   const pathname = useLocation({ select: (location) => location.pathname });
   return (
     <div className="flex min-h-dvh flex-col">
@@ -29,8 +43,8 @@ export function Layout() {
           <div className="min-w-0 flex-1">
             {devices.length > 0 && <DevicePicker device={device} devices={devices} />}
             {device && (
-              <p className="flex items-center gap-2 text-head-muted">
-                {botStatus(device.bot)}
+              <p className="flex min-w-0 items-center gap-2 text-head-muted">
+                <span className="truncate">{deviceStatus(device)}</span>
                 {device.bot.account && <AccountName id={device.bot.account} />}
               </p>
             )}
@@ -63,6 +77,7 @@ export function Layout() {
       </header>
       <Lost />
       <main className="mx-auto w-full max-w-6xl flex-1 p-4">
+        <h1 className="sr-only">{title}</h1>
         <Outlet />
       </main>
     </div>
@@ -78,7 +93,10 @@ function Lost() {
   });
   if (online !== false) return null;
   return (
-    <p role="status" className="animate-late bg-danger px-4 py-1.5 text-center text-white">
+    <p
+      role="status"
+      className="fixed inset-x-0 bottom-0 z-30 animate-late bg-danger px-4 py-2 text-center font-semibold text-field"
+    >
       Connection lost, trying again
     </p>
   );
@@ -96,6 +114,8 @@ function Tab({ exact = false, ...props }: LinkProps & { exact?: boolean }) {
 
 function DevicePicker({ device, devices }: { device: Device | undefined; devices: Device[] }) {
   const navigate = useNavigate();
+  const isLive = useParams({ strict: false }).serial !== undefined;
+  const pathname = useLocation({ select: (location) => location.pathname });
   const nameOf = useNames();
   if (device && devices.length < 2) {
     return <p className="truncate text-base font-semibold">{nameOf(device.serial)}</p>;
@@ -106,7 +126,12 @@ function DevicePicker({ device, devices }: { device: Device | undefined; devices
       placeholder="Choose a device"
       items={devices.map(({ serial }) => ({ value: serial, label: nameOf(serial) }))}
       onValueChange={(serial) => {
-        if (serial) void navigate({ to: "/devices/$serial", params: { serial } });
+        if (!serial) return;
+        chooseDevice(serial);
+        // Other pages stay open.
+        if (isLive || pathname === "/") {
+          void navigate({ to: "/devices/$serial", params: { serial } });
+        }
       }}
     >
       <SelectTrigger
@@ -117,7 +142,7 @@ function DevicePicker({ device, devices }: { device: Device | undefined; devices
         <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-head-muted" />
       </SelectTrigger>
       <SelectContent className="z-10 min-w-60 rounded-xl border border-line bg-card p-1 text-fg shadow-lg">
-        {devices.map(({ serial, bot, ready, status }) => (
+        {devices.map(({ serial, ...state }) => (
           <SelectItem
             key={serial}
             value={serial}
@@ -125,7 +150,7 @@ function DevicePicker({ device, devices }: { device: Device | undefined; devices
             className="flex cursor-default items-center justify-between gap-6 rounded-lg px-2.5 py-2 data-highlighted:bg-tint"
           >
             <span className="truncate">{nameOf(serial)}</span>
-            <span className="text-muted">{ready ? botStatus(bot) : status}</span>
+            <span className="text-muted">{deviceStatus(state)}</span>
           </SelectItem>
         ))}
       </SelectContent>
@@ -136,17 +161,25 @@ function DevicePicker({ device, devices }: { device: Device | undefined; devices
 function PlayButton({ device: { serial, ready, bot } }: { device: Device }) {
   const start = useMutation(startMutation());
   const stop = useMutation(stopMutation());
-  const path = { serial };
-  if (bot.state === "stopped") {
-    return (
-      <Button variant="primary" disabled={!ready} onClick={() => start.mutateAsync({ path })}>
-        Start
-      </Button>
-    );
-  }
+  const act = (what: typeof start | typeof stop) =>
+    what.mutateAsync({ path: { serial } }).catch(() => {});
+  const error = start.error ?? stop.error;
   return (
-    <Button variant="stop" onClick={() => stop.mutateAsync({ path })}>
-      Stop
-    </Button>
+    <div className="relative shrink-0">
+      {bot.state === "stopped" ? (
+        <Button variant="primary" disabled={!ready} onClick={() => act(start)}>
+          Start
+        </Button>
+      ) : (
+        <Button variant="stop" onClick={() => act(stop)}>
+          Stop
+        </Button>
+      )}
+      {error && (
+        <div className="absolute top-full right-0 z-20 mt-2 w-60 rounded-lg border border-line bg-card p-3 shadow-lg">
+          <Problem error={error} />
+        </div>
+      )}
+    </div>
   );
 }

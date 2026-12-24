@@ -3,6 +3,7 @@
 import type { Farming } from "../generated";
 import { Card, SwitchCard } from "../ui/card";
 import { NumberField, Row, Switch } from "../ui/controls";
+import { useLast } from "../ui/remember";
 import { FirstUnits } from "./first-units";
 import type { SectionProps } from "./sections";
 
@@ -14,20 +15,17 @@ const SUPERS = 2;
 
 export function Army({ config: { farming, super_troops: supers }, choices, save }: SectionProps) {
   const set = (change: Partial<Farming>) => save({ farming: { ...farming, ...change } });
+  const army = useLast(farming.army, 1);
+  const health = useLast(farming.ability_health, HEALTH);
   return (
     <>
       <SwitchCard
         title="Load a recipe saved in the game"
         on={farming.army !== null}
-        onChange={(on) => set({ army: on ? 1 : null })}
+        onChange={(on) => set({ army: on ? army : null })}
       >
         <Row label="Which one, from the top">
-          <NumberField
-            value={farming.army ?? 1}
-            min={1}
-            max={40}
-            onChange={(army) => set({ army })}
-          />
+          <NumberField value={army} min={1} max={40} onChange={(next) => set({ army: next })} />
         </Row>
       </SwitchCard>
       <Card title="Keep super troops active">
@@ -76,7 +74,7 @@ export function Army({ config: { farming, super_troops: supers }, choices, save 
         <Row label="Use hero abilities">
           <Switch
             checked={farming.ability_health !== null}
-            onChange={(on) => set({ ability_health: on ? HEALTH : null })}
+            onChange={(on) => set({ ability_health: on ? health : null })}
           />
         </Row>
         {farming.ability_health !== null && (

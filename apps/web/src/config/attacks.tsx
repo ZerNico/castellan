@@ -4,7 +4,10 @@ import { useState } from "react";
 import type { End, Farming, Goal, Rule } from "../generated";
 import { Button } from "../ui/button";
 import { SwitchCard } from "../ui/card";
-import { RangeField, Row, Segments, TextField } from "../ui/controls";
+import { DeleteButton } from "../ui/confirm";
+import { GroupRow, RangeField, Row, Segments, TextField } from "../ui/controls";
+import { newKey, useKeys } from "../ui/remember";
+import { Sortable } from "../ui/sortable";
 import { type Condition, Conditions, summary } from "./conditions";
 import { ListCard } from "./list-card";
 import { PlayedBy } from "./played-by";
@@ -76,44 +79,59 @@ const NEW: Rule = {
 
 export function Attacks({ config: { farming }, save }: SectionProps) {
   const { rules, rest } = farming;
-  const [open, setOpen] = useState<number | null>(rules.length === 1 ? 0 : null);
+  const [keys, setKeys] = useKeys(rules.length);
+  const [open, setOpen] = useState<string | null>(rules.length === 1 ? (keys[0] ?? null) : null);
   const set = (change: Partial<Farming>) => save({ farming: { ...farming, ...change } });
   const setRules = (next: Rule[]) => set({ rules: next });
-  const move = (from: number, to: number) => {
-    const moved = rules[from];
-    if (!moved || to < 0 || to >= rules.length) return;
-    setRules(rules.toSpliced(from, 1).toSpliced(to, 0, moved));
-    setOpen(open === from ? to : open === to ? from : open);
-  };
   return (
     <>
       <SwitchCard title="Attack bases" on={farming.on} onChange={(on) => set({ on })}>
         <Row label="Seconds between attacks">
-          <RangeField value={rest} min={0} max={3600} onChange={(next) => set({ rest: next })} />
+          <RangeField
+            label="Seconds between attacks"
+            value={rest}
+            min={0}
+            max={3600}
+            onChange={(next) => set({ rest: next })}
+          />
         </Row>
       </SwitchCard>
-      <h2 className="mt-2 font-semibold">Which bases, the first rule that fits counts</h2>
-      {rules.map((rule, i) => (
-        <RuleCard
-          // Rules have no name of their own that stays, only their place.
-          key={i}
-          rule={rule}
-          open={open === i}
-          onOpen={() => setOpen(open === i ? null : i)}
-          onChange={(next) => setRules(rules.with(i, next))}
-          onMove={rules.length > 1 ? (by) => move(i, i + by) : undefined}
-          onRemove={() => {
-            setRules(rules.toSpliced(i, 1));
-            setOpen(null);
-          }}
-        />
-      ))}
+      <h3 className="mt-2 font-semibold">Which bases, the first rule that fits counts</h3>
+      <Sortable
+        label="Rules"
+        cards
+        value={keys}
+        name={(key) => rules[keys.indexOf(key)]?.name ?? ""}
+        onChange={(next) => {
+          setKeys(next);
+          setRules(next.flatMap((key) => rules[keys.indexOf(key)] ?? []));
+        }}
+        render={(key) => {
+          const i = keys.indexOf(key);
+          const rule = rules[i];
+          if (!rule) return null;
+          return (
+            <RuleCard
+              rule={rule}
+              open={open === key}
+              onOpen={() => setOpen(open === key ? null : key)}
+              onChange={(next) => setRules(rules.with(i, next))}
+              onRemove={() => {
+                setKeys(keys.toSpliced(i, 1));
+                setRules(rules.toSpliced(i, 1));
+              }}
+            />
+          );
+        }}
+      />
       {!rules.length && <p className="text-muted">Without a rule nothing is attacked</p>}
       <div>
         <Button
           onClick={() => {
+            const key = newKey();
+            setKeys([...keys, key]);
             setRules([...rules, NEW]);
-            setOpen(rules.length);
+            setOpen(key);
           }}
         >
           Add rule
@@ -128,14 +146,12 @@ function RuleCard({
   open,
   onOpen,
   onChange,
-  onMove,
   onRemove,
 }: {
   rule: Rule;
   open: boolean;
   onOpen: () => void;
   onChange: (rule: Rule) => void;
-  onMove?: (by: -1 | 1) => void;
   onRemove: () => void;
 }) {
   const set = (change: Partial<Rule>) => onChange({ ...rule, ...change });
@@ -148,7 +164,6 @@ function RuleCard({
       onSwitch={(on) => set({ on })}
       open={open}
       onOpen={onOpen}
-      onMove={onMove}
     >
       <Row label="Name">
         <span className="w-48">
@@ -159,27 +174,29 @@ function RuleCard({
       <PlayedBy village="home" script={rule.script} onChange={(script) => set({ script })} />
       {rule.script === null && (
         <>
-          <div className="flex min-h-12 items-center justify-between gap-3">
-            Go for
+          <GroupRow label="Go for">
             <Segments
               label="Go for"
               value={rule.goal}
               options={GOALS}
-              onChange={(goal) => {
-                const { end } = GOALS.find(({ value }) => value === goal) ?? {};
-                if (end) set({ goal: goal as Goal, end });
+              onChange={(value) => {
+                const next = GOALS.find((goal) => goal.value === value);
+                if (!next) return;
+                // Its usual end comes along, unless the user has one of their own.
+                const usual = GOALS.find((goal) => goal.value === rule.goal)?.end;
+                const own = ENDS.some(({ key }) => rule.end[key] !== usual?.[key]);
+                set({ goal: next.value, end: own ? rule.end : next.end });
               }}
             />
-          </div>
-          <div className="flex min-h-12 items-center justify-between gap-3">
-            Sides to attack from
+          </GroupRow>
+          <GroupRow label="Sides to attack from">
             <Segments
               label="Sides to attack from"
               value={String(rule.sides)}
               options={["1", "2", "3", "4"].map((n) => ({ value: n, label: n }))}
               onChange={(sides) => set({ sides: Number(sides) })}
             />
-          </div>
+          </GroupRow>
         </>
       )}
       <Conditions
@@ -189,7 +206,7 @@ function RuleCard({
         onChange={setEnd}
       />
       <div>
-        <Button onClick={onRemove}>Delete rule</Button>
+        <DeleteButton name={rule.name} label="Delete rule" onDelete={onRemove} />
       </div>
     </ListCard>
   );

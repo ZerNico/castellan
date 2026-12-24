@@ -2,21 +2,20 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import type { Script, Settings, Types, Village } from "../generated";
+import { lazy, Suspense, useEffect, useState } from "react";
+import type { Script, Types, Village } from "../generated";
 import {
   addScriptMutation,
   checkScriptMutation,
-  removeScriptMutation,
-  saveScriptMutation,
   scriptTypesOptions,
   settingsOptions,
 } from "../generated/@tanstack/react-query.gen";
-import { message, SAVING } from "../settings";
+import { useScriptDraft, useSettings } from "../settings";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
-import { ConfirmDelete } from "../ui/confirm";
+import { DeleteButton } from "../ui/confirm";
 import { Add, Choice, TextField } from "../ui/controls";
+import { Problem } from "../ui/problem";
 import { Waiting } from "../ui/waiting";
 import { Trial } from "./trial";
 
@@ -28,22 +27,26 @@ const VILLAGES: { village: Village; title: string }[] = [
   { village: "builder", title: "Builder Base" },
 ];
 
-/** How long after typing the script is saved and checked. */
+/** How long after typing the script is checked, in ms. */
 const REST = 600;
 
 export function ScriptsPage() {
   const { id } = useParams({ strict: false });
-  const { data: settings } = useQuery(settingsOptions());
+  const { settings, error } = useSettings();
   const queries = useQueryClient();
   const navigate = useNavigate();
   const add = useMutation(addScriptMutation());
-  if (!settings) return <Waiting />;
+  if (!settings) return <Waiting error={error} />;
   const { scripts } = settings;
   const script = scripts.find((one) => one.id === id) ?? scripts[0];
   const create = async (village: Village) => {
-    const made = await add.mutateAsync({ body: { name: "New script", village } });
-    await queries.invalidateQueries({ queryKey: settingsOptions().queryKey });
-    await navigate({ to: "/scripts/$id", params: { id: made.id } });
+    try {
+      const made = await add.mutateAsync({ body: { name: "New script", village } });
+      await queries.invalidateQueries({ queryKey: settingsOptions().queryKey });
+      await navigate({ to: "/scripts/$id", params: { id: made.id } });
+    } catch {
+      // It's shown below.
+    }
   };
   return (
     <div className="grid items-start gap-5 md:grid-cols-[13rem_minmax(0,1fr)]">
@@ -95,107 +98,67 @@ export function ScriptsPage() {
           </section>
         ))}
       </nav>
-      {script ? (
-        <Open key={script.id} script={script} />
-      ) : (
-        <p className="text-muted">A script plays an attack instead of the bot</p>
-      )}
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
+        <Problem error={add.error} />
+        {script ? (
+          <Open key={script.id} script={script} />
+        ) : (
+          <p className="text-muted">A script plays an attack instead of the bot</p>
+        )}
+      </div>
     </div>
   );
 }
 
 function Open({ script }: { script: Script }) {
-  const { id, name } = script;
-  const queries = useQueryClient();
+  const { id, village } = script;
   const navigate = useNavigate();
-  const onSuccess = (settings: Settings) =>
-    queries.setQueryData(settingsOptions().queryKey, settings);
-  const save = useMutation({ ...saveScriptMutation(), mutationKey: SAVING, onSuccess });
-  const remove = useMutation({ ...removeScriptMutation(), mutationKey: SAVING, onSuccess });
+  const { removeScript, problem: refused } = useSettings();
+  const { name, text, saved, problem, change, retry } = useScriptDraft(script);
   const check = useMutation(checkScriptMutation());
-  const { data: types } = useQuery(scriptTypesOptions({ path: { village: script.village } }));
-  const [asking, setAsking] = useState(false);
+  const { data: types } = useQuery(scriptTypesOptions({ path: { village } }));
   const [wrong, setWrong] = useState<string | null>(null);
-  // Only what was typed here and isn't saved yet. Otherwise it's the server's.
-  const [typed, setTyped] = useState<string | null>(null);
-  const text = typed ?? script.text;
 
   const { mutate: look } = check;
-  const { mutateAsync } = save;
-  const store = useCallback(
-    async (next: string) => {
-      await mutateAsync({ path: { id }, body: { name, text: next } }).catch(() => {});
-      setTyped((now) => (now === next ? null : now));
-    },
-    [mutateAsync, id, name],
-  );
   useEffect(() => {
     const timer = setTimeout(() => look({ body: { text } }), REST);
     return () => clearTimeout(timer);
   }, [text, look]);
-  useEffect(() => {
-    if (typed === null) return;
-    const timer = setTimeout(() => void store(typed), REST);
-    return () => clearTimeout(timer);
-  }, [typed, store]);
-  // Also what was typed right before leaving.
-  const last = useRef({ typed, store });
-  useEffect(() => {
-    last.current = { typed, store };
-  }, [typed, store]);
-  useEffect(
-    () => () => {
-      const { typed: rest, store: now } = last.current;
-      if (rest !== null) void now(rest);
-    },
-    [],
-  );
 
-  const problem = save.error ?? remove.error;
+  const remove = async () => {
+    await removeScript(id);
+    await navigate({ to: "/scripts" });
+  };
   const mistake = wrong ?? check.data?.mistake;
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
+    <>
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-40 flex-1 sm:max-w-64">
-          <TextField
-            label="Name"
-            value={name}
-            onChange={(next) => save.mutate({ path: { id }, body: { name: next, text } })}
-          />
+          <TextField label="Name" value={name} onChange={(next) => change({ name: next })} />
         </div>
-        <Button onClick={() => setAsking(true)}>Delete</Button>
-        <ConfirmDelete
-          name={name}
-          open={asking}
-          onClose={() => setAsking(false)}
-          onDelete={() => {
-            // If it's still used, it stays and says so.
-            remove
-              .mutateAsync({ path: { id } })
-              .then(() => navigate({ to: "/scripts" }))
-              .catch(() => {});
-          }}
-        />
-        <span role="status" className={mistake ? "text-danger" : "text-muted"}>
-          {mistake ?? (typed === null ? "Saved" : "")}
+        {/* If it's still used, it stays and says so. */}
+        <DeleteButton name={name} onDelete={() => void remove().catch(() => {})} />
+        <span role="status" className="text-muted">
+          {saved ? "Saved" : problem ? "Not saved" : "Saving"}
         </span>
+        {problem !== null && <Button onClick={retry}>Try again</Button>}
       </div>
-      {problem && (
-        <p role="alert" className="text-danger">
-          {message(problem)}
-        </p>
-      )}
+      <Problem error={problem ?? refused} />
       <Suspense fallback={<Waiting />}>
         {types && (
           <Editor
             label="Script"
             text={text}
-            onChange={setTyped}
+            onChange={(next) => change({ text: next })}
             types={named(types)}
             onProblem={setWrong}
           />
         )}
-        {types && script.village === "home" && (
+        {/* Always as high, so the page doesn't jump while typing. */}
+        <p role="status" className="h-5 truncate text-danger" title={mistake ?? undefined}>
+          {mistake}
+        </p>
+        {types && village === "home" && (
           <Trial
             text={text}
             names={[...(types.names["UnitName"] ?? []), ...(types.names["SpellName"] ?? [])]}
@@ -209,7 +172,7 @@ function Open({ script }: { script: Script }) {
           </Card>
         )}
       </Suspense>
-    </div>
+    </>
   );
 }
 

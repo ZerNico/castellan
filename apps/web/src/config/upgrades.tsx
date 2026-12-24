@@ -2,7 +2,8 @@
 
 import type { Choice, Keep, Upgrades as Settings, Walls } from "../generated";
 import { Card, SwitchCard } from "../ui/card";
-import { NumberField, Row, Segments, Switch } from "../ui/controls";
+import { GroupRow, NumberField, Row, Segments, Switch } from "../ui/controls";
+import { useLast } from "../ui/remember";
 import { Names } from "./names";
 import type { SectionProps } from "./sections";
 
@@ -79,6 +80,7 @@ const PAID = [
 
 function WallRows({ walls, onChange }: { walls: Walls; onChange: (walls: Walls) => void }) {
   const set = (change: Partial<Walls>) => onChange({ ...walls, ...change });
+  const level = useLast(walls.level, LEVEL);
   const paid = PAID.find(({ gold, elixir }) => gold === walls.gold && elixir === walls.elixir);
   return (
     <>
@@ -87,8 +89,7 @@ function WallRows({ walls, onChange }: { walls: Walls; onChange: (walls: Walls) 
       </Row>
       {walls.on && (
         <>
-          <div className="flex min-h-12 items-center justify-between gap-3 border-t border-line">
-            Pay walls with
+          <GroupRow label="Pay walls with">
             <Segments
               label="Pay walls with"
               value={paid?.value ?? "both"}
@@ -98,11 +99,11 @@ function WallRows({ walls, onChange }: { walls: Walls; onChange: (walls: Walls) 
                 if (next) set({ gold: next.gold, elixir: next.elixir });
               }}
             />
-          </div>
+          </GroupRow>
           <Row label="Only up to a level">
             <Switch
               checked={walls.level !== null}
-              onChange={(on) => set({ level: on ? LEVEL : null })}
+              onChange={(on) => set({ level: on ? level : null })}
             />
           </Row>
           {walls.level !== null && (
@@ -111,7 +112,7 @@ function WallRows({ walls, onChange }: { walls: Walls; onChange: (walls: Walls) 
                 value={walls.level}
                 min={2}
                 max={30}
-                onChange={(level) => set({ level })}
+                onChange={(next) => set({ level: next })}
               />
             </Row>
           )}

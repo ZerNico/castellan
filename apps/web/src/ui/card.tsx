@@ -24,10 +24,27 @@ export function SwitchCard({
   );
 }
 
-export function Card({ title, children }: { title?: string; children: ReactNode }) {
+export function Card({
+  title,
+  about,
+  flush = false,
+  children,
+}: {
+  title?: string;
+  /** Without room around what's in it. */
+  flush?: boolean;
+  /** In a few words, beside the title. */
+  about?: string;
+  children: ReactNode;
+}) {
   return (
-    <section className="min-w-0 rounded-xl border border-line bg-card p-3.5">
-      {title && <h2 className="mb-2 font-semibold">{title}</h2>}
+    <section className={`min-w-0 rounded-xl border border-line bg-card ${flush ? "" : "p-3.5"}`}>
+      {title && (
+        <div className="mb-2 flex items-baseline justify-between gap-3">
+          <h2 className="min-w-0 truncate font-semibold">{title}</h2>
+          {about && <span className="shrink-0 text-muted">{about}</span>}
+        </div>
+      )}
       {children}
     </section>
   );

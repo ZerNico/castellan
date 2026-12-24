@@ -1,32 +1,32 @@
 // The devices: which config each uses, and which of its accounts take turns.
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 import { AddDevice } from "./add";
 import { Alerts } from "./alerts";
 import { Check } from "./check";
 import { Emulators, useEmulators } from "./emulators";
-import { nameOf, useDevice } from "../device";
+import { deviceStatus, nameOf, useDevice } from "../device";
 import type { Device, Named, Setup } from "../generated";
 import { findAccountsMutation, settingsOptions } from "../generated/@tanstack/react-query.gen";
-import { message, useSettings } from "../settings";
+import { useSettings } from "../settings";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
+import { DeleteButton } from "../ui/confirm";
 import { Choice, NumberField, RemoveButton, Row, Switch, TextField } from "../ui/controls";
+import { Problem } from "../ui/problem";
 import { Sortable } from "../ui/sortable";
 import { Waiting } from "../ui/waiting";
 
 export function DevicesPage() {
-  const { devices, loading } = useDevice();
-  const { settings, problem, setupOf, saveSetup } = useSettings();
-  if (!settings || loading) return <Waiting />;
+  const { devices, loading, error: missing } = useDevice();
+  const { settings, error, problem, setupOf, saveSetup, forgetDevice } = useSettings();
+  if (!settings || loading) return <Waiting error={error} />;
+  const away = Object.keys(settings.devices).filter(
+    (serial) => !devices.some((device) => device.serial === serial),
+  );
   return (
     <div className="grid gap-3">
-      {problem && (
-        <p role="alert" className="text-danger">
-          {problem}
-        </p>
-      )}
+      <Problem error={problem ?? missing} />
       <div className="grid items-start gap-3 lg:grid-cols-2">
         {devices.map((device) => (
           <DeviceCard
@@ -37,6 +37,18 @@ export function DevicesPage() {
             onChange={(setup) => saveSetup(device.serial, setup)}
           />
         ))}
+        {away.map((serial) => (
+          <Card key={serial} title={nameOf(serial, settings)}>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-muted">Not connected</p>
+              <DeleteButton
+                name={nameOf(serial, settings)}
+                label="Forget"
+                onDelete={() => forgetDevice(serial)}
+              />
+            </div>
+          </Card>
+        ))}
         <Emulators />
         <AddDevice />
         <Alerts />
@@ -46,7 +58,7 @@ export function DevicesPage() {
 }
 
 function DeviceCard({
-  device: { serial, ready, bot },
+  device,
   configs,
   setup,
   onChange,
@@ -56,13 +68,14 @@ function DeviceCard({
   setup: Setup;
   onChange: (setup: Setup) => void;
 }) {
+  const { serial, ready, bot } = device;
   const { accounts, minutes } = setup;
   const emulator = useEmulators().find((one) => one.device === serial);
   const busy = !ready || bot.state !== "stopped";
   const options = configs.map(({ id, name }) => ({ value: id, label: name }));
   const fallback = options.find(({ value }) => value === setup.config) ?? options[0];
   return (
-    <Card title={nameOf(serial, undefined)}>
+    <Card title={setup.name ?? nameOf(serial, undefined)} about={deviceStatus(device)}>
       <Row label="Name">
         <TextField
           value={setup.name ?? nameOf(serial, undefined)}
@@ -138,12 +151,14 @@ function DeviceCard({
                   checked={account.on}
                   onChange={(on) => set({ on })}
                 />
-                <RemoveButton
-                  label={`Forget account ${place}`}
-                  onClick={() =>
+                <DeleteButton
+                  name={`account ${place}`}
+                  onDelete={() =>
                     onChange({ ...setup, accounts: accounts.filter((other) => other !== account) })
                   }
-                />
+                >
+                  {(ask) => <RemoveButton label={`Forget account ${place}`} onClick={ask} />}
+                </DeleteButton>
               </div>
             </div>
           );
@@ -158,26 +173,16 @@ function DeviceCard({
 function FindAccounts({ serial, disabled }: { serial: string; disabled: boolean }) {
   const queries = useQueryClient();
   const find = useMutation(findAccountsMutation());
-  const [problem, setProblem] = useState<string | null>(null);
   const look = async () => {
-    setProblem(null);
-    try {
-      await find.mutateAsync({ path: { serial } });
-      await queries.invalidateQueries({ queryKey: settingsOptions().queryKey });
-    } catch (error) {
-      setProblem(message(error));
-    }
+    await find.mutateAsync({ path: { serial } });
+    await queries.invalidateQueries({ queryKey: settingsOptions().queryKey });
   };
   return (
     <div className="mt-2 flex flex-wrap items-center gap-3">
-      <Button disabled={disabled && !find.isPending} onClick={look}>
+      <Button disabled={disabled && !find.isPending} onClick={() => look().catch(() => {})}>
         {find.isPending ? "Looking" : "Find accounts"}
       </Button>
-      {problem && (
-        <p role="alert" className="text-danger">
-          {problem}
-        </p>
-      )}
+      <Problem error={find.error} />
     </div>
   );
 }

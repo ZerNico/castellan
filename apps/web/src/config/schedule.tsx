@@ -5,6 +5,7 @@ import { Button } from "../ui/button";
 import { Card, SwitchCard } from "../ui/card";
 import { NumberField, RangeField, RemoveButton, Row, TimeField } from "../ui/controls";
 import { clock } from "../ui/format";
+import { useLast } from "../ui/remember";
 import type { SectionProps } from "./sections";
 
 /** What times start with, and hours between restarts. */
@@ -14,13 +15,16 @@ const BREAKS: Breaks = { play: { from: 60, to: 120 }, rest: { from: 10, to: 30 }
 
 export function Schedule({ config: { playing, breaks, recovery }, save }: SectionProps) {
   const setTimes = (next: Hours[]) => save({ playing: next });
+  const lastTimes = useLast(playing.length ? playing : null, [DAY]);
+  const lastBreaks = useLast(breaks, BREAKS);
+  const lastRestart = useLast(recovery.restart, RESTART);
   const set = (change: Partial<Recovery>) => save({ recovery: { ...recovery, ...change } });
   return (
     <>
       <SwitchCard
         title="Only play at certain times"
         on={playing.length > 0}
-        onChange={(on) => setTimes(on ? [DAY] : [])}
+        onChange={(on) => setTimes(on ? lastTimes : [])}
       >
         {playing.map((hours, i) => (
           // They have no name, only their place.
@@ -52,18 +56,20 @@ export function Schedule({ config: { playing, breaks, recovery }, save }: Sectio
       <SwitchCard
         title="Take breaks"
         on={breaks !== null}
-        onChange={(on) => save({ breaks: on ? BREAKS : null })}
+        onChange={(on) => save({ breaks: on ? lastBreaks : null })}
       >
         {breaks && (
           <>
             <Row label="Minutes to play">
               <Minutes
+                label="Minutes to play"
                 value={breaks.play}
                 onChange={(play) => save({ breaks: { ...breaks, play } })}
               />
             </Row>
             <Row label="Minutes to rest">
               <Minutes
+                label="Minutes to rest"
                 value={breaks.rest}
                 onChange={(rest) => save({ breaks: { ...breaks, rest } })}
               />
@@ -84,11 +90,11 @@ export function Schedule({ config: { playing, breaks, recovery }, save }: Sectio
       <SwitchCard
         title="Restart the game regularly"
         on={recovery.restart !== null}
-        onChange={(on) => set({ restart: on ? RESTART : null })}
+        onChange={(on) => set({ restart: on ? lastRestart : null })}
       >
         <Row label="Hours between restarts">
           <NumberField
-            value={recovery.restart ?? RESTART}
+            value={recovery.restart ?? lastRestart}
             min={1}
             max={48}
             onChange={(restart) => set({ restart })}
@@ -99,6 +105,6 @@ export function Schedule({ config: { playing, breaks, recovery }, save }: Sectio
   );
 }
 
-function Minutes({ value, onChange }: { value: Range; onChange: (value: Range) => void }) {
-  return <RangeField value={value} min={1} max={1440} onChange={onChange} />;
+function Minutes(props: { label: string; value: Range; onChange: (value: Range) => void }) {
+  return <RangeField min={1} max={1440} {...props} />;
 }

@@ -7,7 +7,8 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from "@ui-sdk/react/alert-dialog";
-import { buttonClass } from "./button";
+import { type ReactElement, useState } from "react";
+import { Button, buttonClass } from "./button";
 
 /** Where windows are and what they look like. */
 export const windowClass =
@@ -39,5 +40,32 @@ export function ConfirmDelete({
         </div>
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+/** A button that asks first. `children` gives one of its own by what opens the question. */
+export function DeleteButton({
+  name,
+  label = "Delete",
+  onDelete,
+  children,
+}: {
+  name: string;
+  label?: string;
+  onDelete: () => void;
+  children?: (ask: () => void) => ReactElement;
+}) {
+  const [asking, setAsking] = useState(false);
+  const ask = () => setAsking(true);
+  return (
+    <>
+      {children ? children(ask) : <Button onClick={ask}>{label}</Button>}
+      <ConfirmDelete
+        name={name}
+        open={asking}
+        onClose={() => setAsking(false)}
+        onDelete={onDelete}
+      />
+    </>
   );
 }

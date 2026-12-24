@@ -7,10 +7,10 @@ import {
   devicesOptions,
   findDevicesMutation,
 } from "../generated/@tanstack/react-query.gen";
-import { message } from "../settings";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { field } from "../ui/controls";
+import { Problem } from "../ui/problem";
 
 export function AddDevice() {
   const queries = useQueryClient();
@@ -51,11 +51,9 @@ export function AddDevice() {
       {find.data !== undefined && (
         <p className="mt-2 text-muted">{find.data ? `Found ${find.data}` : "No new ones found"}</p>
       )}
-      {error && (
-        <p role="alert" className="mt-2 text-danger">
-          {message(error)}
-        </p>
-      )}
+      <div className="mt-2">
+        <Problem error={error} />
+      </div>
     </Card>
   );
 }

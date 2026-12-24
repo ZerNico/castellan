@@ -61,27 +61,35 @@ export function Sortable({
   name,
   render,
   onChange,
+  cards = false,
 }: {
   label: string;
   value: string[];
   name: (key: string) => string;
   render: (key: string) => ReactNode;
   onChange: (value: string[]) => void;
+  /** Whether each item is a card of its own, instead of a row. */
+  cards?: boolean;
 }) {
   return (
-    <Parts.Root aria-label={label} value={value} onValueChange={onChange}>
+    <Parts.Root
+      aria-label={label}
+      value={value}
+      onValueChange={onChange}
+      className={cards ? "grid gap-3" : ""}
+    >
       {({ order }) =>
         order.map((key) => (
           <Parts.Item
             key={key}
             value={key}
             label={name(key)}
-            className="flex min-h-11 items-center gap-2 border-t border-line bg-card first:border-0 data-grabbed:relative data-grabbed:z-10 data-grabbed:translate-y-(--drag-y,0) data-grabbed:rounded-lg data-grabbed:border-transparent data-grabbed:shadow-lg"
+            className={`flex gap-2 border-line bg-card data-grabbed:relative data-grabbed:z-10 data-grabbed:translate-y-(--drag-y,0) data-grabbed:shadow-lg ${cards ? "items-start rounded-xl border pl-3" : "min-h-11 items-center border-t first:border-0 data-grabbed:rounded-lg data-grabbed:border-transparent"}`}
           >
             <Parts.Handle
               value={key}
               aria-label={`Move ${name(key)}`}
-              className="-ml-1.5 grid h-11 w-8 shrink-0 cursor-grab touch-none place-items-center rounded text-muted hover:text-fg"
+              className={`-ml-1.5 grid w-8 shrink-0 cursor-grab touch-none place-items-center rounded text-muted hover:text-fg ${cards ? "h-16" : "h-11"}`}
             >
               <GripVerticalIcon aria-hidden="true" className="size-4" />
             </Parts.Handle>

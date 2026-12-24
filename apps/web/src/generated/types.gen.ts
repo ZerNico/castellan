@@ -1195,6 +1195,27 @@ export type LogResponses = {
 
 export type LogResponse = LogResponses[keyof LogResponses];
 
+export type ForgetDeviceData = {
+    body?: never;
+    path: {
+        serial: string;
+    };
+    query?: never;
+    url: '/api/devices/{serial}/setup';
+};
+
+export type ForgetDeviceErrors = {
+    422: Problem;
+};
+
+export type ForgetDeviceError = ForgetDeviceErrors[keyof ForgetDeviceErrors];
+
+export type ForgetDeviceResponses = {
+    200: Settings;
+};
+
+export type ForgetDeviceResponse = ForgetDeviceResponses[keyof ForgetDeviceResponses];
+
 export type SaveSetupData = {
     body: Setup;
     path: {

@@ -9,9 +9,9 @@ import {
   startEmulatorMutation,
   stopEmulatorMutation,
 } from "../generated/@tanstack/react-query.gen";
-import { message } from "../settings";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
+import { Problem } from "../ui/problem";
 
 /** Asking them runs a program of each, so it isn't done all the time. */
 const AGAIN = 30_000;
@@ -73,11 +73,9 @@ function Emulator({
           <Button onClick={() => start.mutateAsync({ path }).catch(() => {})}>Start</Button>
         )}
       </div>
-      {error && (
-        <p role="alert" className="mt-1 text-danger">
-          {message(error)}
-        </p>
-      )}
+      <div className="mt-2">
+        <Problem error={error} />
+      </div>
     </li>
   );
 }

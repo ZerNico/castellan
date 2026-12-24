@@ -8,10 +8,10 @@ import { EllipsisIcon } from "lucide-react";
 import { useState } from "react";
 import type { Named, NewConfig } from "../generated";
 import { addConfigMutation, settingsOptions } from "../generated/@tanstack/react-query.gen";
-import { message } from "../settings";
 import { Button } from "../ui/button";
 import { ConfirmDelete, windowClass } from "../ui/confirm";
 import { Choice, field, option, popup } from "../ui/controls";
+import { Problem } from "../ui/problem";
 import { exportConfig, importConfig } from "./share";
 
 export function Header({
@@ -31,7 +31,7 @@ export function Header({
   const queries = useQueryClient();
   const add = useMutation(addConfigMutation());
   const [asking, setAsking] = useState<"name" | "delete" | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<unknown>(null);
   const open = (id: string) => navigate({ to: "/config/$id/$section", params: { id, section } });
   const create = async (body: NewConfig | null) => {
     if (!body) return;
@@ -49,7 +49,7 @@ export function Header({
       if (what === "import") await create(await importConfig());
       if (what === "delete") setAsking("delete");
     } catch (error) {
-      setProblem(message(error));
+      setProblem(error);
     }
   };
   return (
@@ -86,11 +86,7 @@ export function Header({
           ))}
         </MenuContent>
       </Menu>
-      {problem && (
-        <p role="alert" className="text-danger">
-          {problem}
-        </p>
-      )}
+      <Problem error={problem} />
       <Dialog open={asking === "name"} onOpenChange={(next) => !next && setAsking(null)}>
         <DialogContent className={windowClass}>
           <DialogTitle className="font-semibold">Name of the config</DialogTitle>

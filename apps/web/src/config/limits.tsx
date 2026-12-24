@@ -3,7 +3,10 @@
 import { useState } from "react";
 import type { Action, Limit } from "../generated";
 import { Button } from "../ui/button";
-import { NumberField, Row, Segments } from "../ui/controls";
+import { Card } from "../ui/card";
+import { DeleteButton } from "../ui/confirm";
+import { GroupRow, NumberField, Row, Segments } from "../ui/controls";
+import { newKey, useKeys, useLast } from "../ui/remember";
 import { type Condition, Conditions, summary } from "./conditions";
 import { ListCard } from "./list-card";
 import type { SectionProps } from "./sections";
@@ -20,14 +23,15 @@ const REACHED: Condition<
   { key: "gained", name: "Gold and elixir won today", start: 5_000_000, max: 999_999_999 },
 ];
 
+const BREAK: Extract<Action, { kind: "break" }> = { kind: "break", minutes: 60 };
 const ACTIONS: { value: Action["kind"]; label: string; action: Action }[] = [
   { value: "dont_attack", label: "Don't attack", action: { kind: "dont_attack" } },
-  { value: "break", label: "Break", action: { kind: "break", minutes: 60 } },
+  { value: "break", label: "Break", action: BREAK },
   { value: "stop", label: "Stop", action: { kind: "stop" } },
 ];
 
 const NEW: Limit = {
-  on: true,
+  on: false,
   full: false,
   gold: null,
   elixir: null,
@@ -35,7 +39,7 @@ const NEW: Limit = {
   builders_busy: false,
   attacks: 100,
   gained: null,
-  action: { kind: "break", minutes: 60 },
+  action: BREAK,
 };
 
 function name(action: Action): string {
@@ -44,30 +48,36 @@ function name(action: Action): string {
 }
 
 export function Limits({ config: { limits }, save }: SectionProps) {
-  const [open, setOpen] = useState<number | null>(null);
+  const [keys, setKeys] = useKeys(limits.length);
+  const [open, setOpen] = useState<string | null>(null);
   const set = (next: Limit[]) => save({ limits: next });
   return (
     <>
-      {limits.map((limit, i) => (
-        // They have no name of their own, only their place.
-        <LimitCard
-          key={i}
-          limit={limit}
-          open={open === i}
-          onOpen={() => setOpen(open === i ? null : i)}
-          onChange={(next) => set(limits.with(i, next))}
-          onRemove={() => {
-            set(limits.toSpliced(i, 1));
-            setOpen(null);
-          }}
-        />
-      ))}
+      {limits.map((limit, i) => {
+        const key = keys[i] ?? "";
+        return (
+          <Card key={key} flush>
+            <LimitCard
+              limit={limit}
+              open={open === key}
+              onOpen={() => setOpen(open === key ? null : key)}
+              onChange={(next) => set(limits.with(i, next))}
+              onRemove={() => {
+                setKeys(keys.toSpliced(i, 1));
+                set(limits.toSpliced(i, 1));
+              }}
+            />
+          </Card>
+        );
+      })}
       {!limits.length && <p className="text-muted">It plays for as long as it may</p>}
       <div>
         <Button
           onClick={() => {
+            const key = newKey();
+            setKeys([...keys, key]);
             set([...limits, NEW]);
-            setOpen(limits.length);
+            setOpen(key);
           }}
         >
           Add limit
@@ -91,6 +101,7 @@ function LimitCard({
   onRemove: () => void;
 }) {
   const { action } = limit;
+  const lastBreak = useLast(action.kind === "break" ? action : null, BREAK);
   return (
     <ListCard
       name={name(action)}
@@ -107,18 +118,17 @@ function LimitCard({
         onChange={onChange}
       />
       <div>
-        <div className="flex min-h-12 items-center justify-between gap-3">
-          Then
+        <GroupRow label="Then">
           <Segments
             label="Then"
             value={action.kind}
             options={ACTIONS}
             onChange={(kind) => {
-              const next = ACTIONS.find(({ value }) => value === kind);
-              if (next) onChange({ ...limit, action: next.action });
+              const next = ACTIONS.find(({ value }) => value === kind)?.action;
+              if (next) onChange({ ...limit, action: next.kind === "break" ? lastBreak : next });
             }}
           />
-        </div>
+        </GroupRow>
         {action.kind === "break" && (
           <Row label="Minutes, while other accounts play">
             <NumberField
@@ -131,7 +141,7 @@ function LimitCard({
         )}
       </div>
       <div>
-        <Button onClick={onRemove}>Delete limit</Button>
+        <DeleteButton name="this limit" label="Delete limit" onDelete={onRemove} />
       </div>
     </ListCard>
   );
