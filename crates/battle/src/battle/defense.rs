@@ -1,6 +1,7 @@
 //! Defending buildings, the Clan Castle and traps.
 
 use super::*;
+use crate::stats::Since;
 
 impl Battle<'_> {
     pub(super) fn step_sites(&mut self) {
@@ -64,7 +65,15 @@ impl Battle<'_> {
     }
 
     fn step_defense(&mut self, id: usize) {
-        let Some(attack) = self.sites[id].attack.clone() else {
+        let (now, down) = (self.now, self.destroyed);
+        let stats = &self.sites[id].stats;
+        let due = |since: &Since| match *since {
+            Since::Destroyed(n) => down >= n,
+            Since::Time(t) => now >= t,
+        };
+        let tier = stats.tiers.iter().rfind(|t| due(&t.0));
+        let attack = tier.map_or(self.sites[id].attack.clone(), |t| t.1.clone());
+        let Some(attack) = attack else {
             return;
         };
         let heals = attack.damage[0] < 0.0;
@@ -175,9 +184,14 @@ impl Battle<'_> {
             return;
         }
         while targets.len() < attack.targets && !found.is_empty() {
+            let hero = |i: usize| self.bodies[i].stats.kind == Kind::Hero;
+            let rank = |(d, i): (f32, usize)| {
+                let first = attack.heroes_first && hero(i);
+                d - if first { 1000.0 } else { 0.0 }
+            };
             let mut best = 0;
             for n in 1..found.len() {
-                if found[n].0 < found[best].0 {
+                if rank(found[n]) < rank(found[best]) {
                     best = n;
                 }
             }

@@ -49,6 +49,8 @@ fn data() -> GameData {
                 "Name=Mine BuildingClass=Resource Width=3 BuildingW=2 Hitpoints=100 ProducesResource=Gold ResourceMax=1000",
                 "Name=Clan_Castle BuildingClass=Army Width=3 BuildingW=2 Hitpoints=1000",
                 "Name=Wall BuildingClass=Wall Width=1 Hitpoints=300",
+                "Name=Bouncer BuildingClass=Defense Width=3 BuildingW=2 Hitpoints=4000 AttackRange=900 AttackSpeed=1000 DPS=10 ProjectileBounces=1 Projectile=Ricochet GroundTargets=TRUE",
+                "Name=Spiky BuildingClass=Defense Width=3 BuildingW=2 Hitpoints=4000 ReflectsDamage=TRUE SpikeCooldownMS=600 SpikeDamagePermilHp=100 AirTargets=TRUE GroundTargets=TRUE",
                 "Name=Oddity BuildingClass=Army Width=3 BuildingW=2 Hitpoints=100 GravityWell=5",
             ]),
             "characters" => table(&[
@@ -62,6 +64,8 @@ fn data() -> GameData {
                 "Name=Healer HousingSpace=14 Speed=200 Hitpoints=500 AttackRange=450 AttackSpeed=500 DPS=-40 DamageRadius=150 IsFlying=TRUE GroundTargets=TRUE",
                 "Name=Hopper HousingSpace=5 Speed=300 Hitpoints=300 AttackRange=60 AttackSpeed=1000 DPS=60 PreferedTargetBuildingClass=Defense GroundTargets=TRUE IsJumper=TRUE",
                 "Name=Spark HousingSpace=30 Speed=160 Hitpoints=4700 AttackRange=250 AttackSpeed=3500 DPS=100 IsFlying=TRUE GroundTargets=TRUE ChainAttackDistance=300 ChainAttackDepth=5 ChainAttackFactor=1 ChainAttackDelay=128 ChainAttackDamageReductionPercent=20",
+                "Name=Roller HousingSpace=6 Speed=175 Hitpoints=500 AttackRange=300 AttackSpeed=2000 DPS=50 DamageRadius=30 ProjectileBounces=2 ChainShootingDistance=400 Projectile=Boulder GroundTargets=TRUE",
+                "Name=Forker HousingSpace=10 Speed=200 Hitpoints=500 AttackRange=300 AttackSpeed=2000 DPS=50 ChainAttackDistance=300 ChainAttackDepth=1 ChainAttackFactor=10 ChainAttackDamageReductionPercent=60 GroundTargets=TRUE",
                 "Name=Slammer HousingSpace=1 Speed=200 Hitpoints=6500 AttackRange=0 AttackSpeed=2500 CoolDownOverride=550 NewTargetAttackDelay=2250 DPS=160 DamageRadius=100 PreferedTargetBuildingClass=Defense IsFlying=TRUE GroundTargets=TRUE Damage2=400 Damage2Radius=300 Damage2Min=200 Damage2FalloffStart=200 Damage2FalloffEnd=300 DamageMultiplierTarget=Wall DamageMultiplierPercent=2500",
                 "Name=Golem HousingSpace=30 Speed=150 Hitpoints=60 AttackRange=100 AttackSpeed=2000 DPS=30 GroundTargets=TRUE SecondaryTroop=Fighter SecondaryTroopCnt=2 DieDamage=300 DieDamageRadius=200 TriggersTraps=TRUE",
             ]),
@@ -81,7 +85,11 @@ fn data() -> GameData {
                 "Name=Quake HousingSpace=1 HitTimeMS=400 BuildingDamagePermil=40 Radius=350 NumberOfHits=5 TimeBetweenHitsMS=400 PreferredTarget=Wall PreferredTargetDamageMod=5",
                 "Name=Jump HousingSpace=2 HitTimeMS=400 JumpBoostMS=400 Radius=350 NumberOfHits=80 TimeBetweenHitsMS=250",
             ]),
-            "projectiles" => table(&["Name=Shell Speed=500 DontTrackTarget=TRUE"]),
+            "projectiles" => table(&[
+                "Name=Shell Speed=500 DontTrackTarget=TRUE",
+                "Name=Boulder Speed=500",
+                "Name=Ricochet Speed=1000 MaxBounceDistance=350 BounceDamageReductionPercent=30",
+            ]),
             "townhall_levels" => table(&[
                 "Name=3 ResourceStorageLootPercentage=20 ResourceStorageLootCap=200000",
                 "Name=10 ResourceStorageLootPercentage=14 ResourceStorageLootCap=595000",
@@ -932,6 +940,86 @@ fn summoned_troops_get_the_heros_gift_for_a_while() {
     let (early, late) = (lost(4_000, 7_000), lost(10_000, 13_000));
     assert!((280.0..440.0).contains(&early), "{early}");
     assert!((80.0..160.0).contains(&late), "{late}");
+}
+
+/// What each building lost until the first one lost anything and a bit longer.
+fn first_blow(buildings: Vec<Placed>, unit: &str, x: f32, y: f32) -> Vec<f32> {
+    let data = data();
+    let mut battle = Battle::new(&data, &base(buildings), &troops(&[(unit, 1)]), 1).unwrap();
+    battle.act(&deploy(unit, x, y)).unwrap();
+    let hurt = |b: &Battle| b.state().buildings.iter().any(|b| b.health < 1.0);
+    let first = until(&mut battle, 20_000, hurt).unwrap();
+    until(&mut battle, first + 1_500, |_| false);
+    let state = battle.state();
+    state
+        .buildings
+        .iter()
+        .map(|b| (1.0 - b.health) * 1000.0)
+        .collect()
+}
+
+#[test]
+fn boulders_roll_straight_on() {
+    // One right behind the first, 4 tiles further, and one just as near beside it.
+    let list = vec![
+        at("Storage", 20, 20),
+        at("Storage", 24, 20),
+        at("Storage", 20, 23),
+    ];
+    let lost = first_blow(list, "Roller", 15.0, 21.5);
+    assert_eq!(lost.map_round(), [100, 100, 0]);
+}
+
+#[test]
+fn chains_that_fan_out_do_less_to_all_others() {
+    let list = vec![
+        at("Storage", 20, 20),
+        at("Storage", 23, 20),
+        at("Storage", 20, 23),
+    ];
+    let lost = first_blow(list, "Forker", 15.0, 21.5);
+    assert_eq!(lost.map_round(), [100, 40, 40]);
+}
+
+#[test]
+fn defenses_bounce_and_hit_back() {
+    let data = data();
+    let far = at("Storage", 38, 38);
+    let army = troops(&[("Tank", 2)]);
+    let mut battle = Battle::new(
+        &data,
+        &base(vec![at("Bouncer", 20, 20), far.clone()]),
+        &army,
+        1,
+    )
+    .unwrap();
+    battle.act(&deploy("Tank", 13.0, 21.0)).unwrap();
+    battle.act(&deploy("Tank", 13.0, 22.0)).unwrap();
+    let hurt = |b: &Battle| b.state().units.iter().all(|u| u.health < 1.0);
+    assert!(until(&mut battle, 20_000, hurt).is_some());
+    let mut lost: Vec<f32> = battle
+        .state()
+        .units
+        .iter()
+        .map(|u| (1.0 - u.health) * 400.0)
+        .collect();
+    lost.sort_by(f32::total_cmp);
+    assert_eq!(lost.map_round(), [7, 10]);
+    // Spikes take a tenth of the attacker's health with every hit.
+    let mut battle = Battle::new(&data, &base(vec![at("Spiky", 20, 20), far]), &army, 1).unwrap();
+    battle.act(&deploy("Tank", 17.0, 21.5)).unwrap();
+    assert!(until(&mut battle, 20_000, hurt).is_some());
+    assert!((battle.state().units[0].health - 0.9).abs() < 0.001);
+}
+
+trait Rounded {
+    fn map_round(self) -> Vec<i32>;
+}
+
+impl Rounded for Vec<f32> {
+    fn map_round(self) -> Vec<i32> {
+        self.iter().map(|v| v.round() as i32).collect()
+    }
 }
 
 #[test]

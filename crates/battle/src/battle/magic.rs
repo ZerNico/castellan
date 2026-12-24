@@ -162,6 +162,7 @@ impl Battle<'_> {
                 || !inside
                 || Self::immune_body(&spell.immune, b.stats.kind)
                 || (own && spell.not_owner)
+                || (spell.ground_only && b.stats.flying)
             {
                 continue;
             }

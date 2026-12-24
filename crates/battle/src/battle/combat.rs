@@ -163,6 +163,7 @@ impl Battle<'_> {
             self.hit(&attack, shot.damage, shot.team, shot.target, shot.from);
         }
         self.jump_on(&shot);
+        self.spike(&shot);
         if let Some(spell) = attack.projectile.as_ref().and_then(|p| p.hit_spell.clone()) {
             self.cast_from(spell, shot.team, point, shot.from, 0);
         }
@@ -175,6 +176,9 @@ impl Battle<'_> {
         if attack.jumps == 0 || shot.jumped {
             return;
         }
+        if attack.rolls > 0.0 {
+            return self.roll_on(shot);
+        }
         let middle = |battle: &Self, target| match target {
             Target::None => None,
             Target::Building(i) => Some(battle.sites[i].center),
@@ -186,18 +190,23 @@ impl Battle<'_> {
         };
         let mut damage = shot.damage;
         for n in 1..=attack.jumps as i32 {
-            damage *= attack.jump_keep;
+            if !attack.fans || n == 1 {
+                damage *= attack.jump_keep;
+            }
             let Some(next) = self.nearest_enemy(shot.team, attack, at, attack.jump_range, &done)
             else {
                 break;
             };
             let from = at;
-            at = middle(self, next).unwrap_or(at);
+            let to = middle(self, next).unwrap_or(at);
             done.push(next);
+            if !attack.fans {
+                at = to;
+            }
             let jump = Shot {
                 due: self.now + n * attack.jump_ms,
                 from,
-                point: at,
+                point: to,
                 target: next,
                 team: shot.team,
                 attack: attack.clone(),
@@ -208,11 +217,61 @@ impl Battle<'_> {
             if attack.jump_ms > 0 {
                 self.shots.push(jump);
             } else if attack.splash > 0.0 {
-                self.area(attack, damage, shot.team, at, next);
+                self.area(attack, damage, shot.team, to, next);
             } else {
                 self.hit(attack, damage, shot.team, next, from);
             }
         }
+    }
+
+    /// A boulder lands again further along the same line, and hits what's there.
+    fn roll_on(&mut self, shot: &Shot) {
+        let length = dist(shot.from, shot.point);
+        if length < 0.01 {
+            return;
+        }
+        let way = [0, 1].map(|a| (shot.point[a] - shot.from[a]) / length);
+        let speed = shot.attack.projectile.as_ref().map_or(0.0, |p| p.speed);
+        let mut from = shot.point;
+        for n in 1..=shot.attack.jumps {
+            let far = shot.attack.rolls * n as f32;
+            let point = [0, 1].map(|a| shot.point[a] + way[a] * far);
+            let time = if speed > 0.0 {
+                far / speed * 1000.0
+            } else {
+                0.0
+            };
+            self.shots.push(Shot {
+                due: self.now + time as i32,
+                from,
+                point,
+                target: Target::None,
+                team: shot.team,
+                attack: shot.attack.clone(),
+                damage: shot.damage,
+                shooter: shot.shooter,
+                jumped: true,
+            });
+            from = point;
+        }
+    }
+
+    /// The Spiky Tower throws spikes at who hits it.
+    fn spike(&mut self, shot: &Shot) {
+        let (Target::Building(i), Some(by)) = (shot.target, shot.shooter) else {
+            return;
+        };
+        let site = &self.sites[i];
+        let Some((attack, pause)) = site.stats.spikes.clone() else {
+            return;
+        };
+        let frozen = site.effects.freeze > self.now;
+        if !site.alive || frozen || site.spell_ready > self.now || shot.team == Team::Defend {
+            return;
+        }
+        let center = site.center;
+        self.sites[i].spell_ready = self.now + pause;
+        self.shoot(&attack, 0.0, Team::Defend, None, center, Target::Body(by));
     }
 
     fn nearest_enemy(
@@ -481,6 +540,12 @@ impl Battle<'_> {
             return;
         }
         self.destroyed += 1;
+        // Its weapon wakes up at 51% too, not only when it's hit.
+        if self.destroyed * 100 > 50 * self.count {
+            for site in self.sites.iter_mut().filter(|s| s.stats.wake_damaged) {
+                site.awake = true;
+            }
+        }
         self.town_hall_down |= stats.class == Class::TownHall;
         if stats.name == "Clan Castle" {
             self.guards.clear();

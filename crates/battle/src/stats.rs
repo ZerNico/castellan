@@ -35,6 +35,9 @@ pub(crate) struct Projectile {
     pub delay_ms: i32,
     /// Follows its target. Otherwise it lands where the target was.
     pub homing: bool,
+    /// Bounces to the next target within so many tiles, and what's left of the damage.
+    pub bounce: f32,
+    pub bounce_keep: f32,
     pub hit_spell: Option<Arc<Spell>>,
 }
 
@@ -82,6 +85,10 @@ pub(crate) struct Attack {
     pub jump_keep: f32,
     /// How long lightning takes from one to the next.
     pub jump_ms: i32,
+    /// All jumps start at the first target and do the same damage.
+    pub fans: bool,
+    /// Lands again so many tiles further along the same line, like a boulder.
+    pub rolls: f32,
     pub pierce: Option<(f32, f32)>,
     pub pushback: f32,
     pub push_housing: f32,
@@ -97,6 +104,8 @@ pub(crate) struct Attack {
     pub shockwave: Option<(f32, f32)>,
     pub groups: f32,
     pub random: bool,
+    /// A defense that shoots at heroes first.
+    pub heroes_first: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -273,8 +282,19 @@ pub(crate) struct Spell {
     pub spawn_ms: i32,
     pub spawn_first: u32,
     pub not_owner: bool,
+    /// Flying troops aren't hit, like by the earthquake of a Spell Tower.
+    pub ground_only: bool,
     pub immune: Immune,
     pub warnings: BTreeSet<String>,
+}
+
+/// From when on something counts.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Since {
+    /// So many destroyed buildings.
+    Destroyed(u32),
+    /// So many ms of battle.
+    Time(i32),
 }
 
 #[derive(Clone, Debug)]
@@ -307,6 +327,10 @@ pub(crate) struct Building {
     pub dark: f32,
     pub collects: Option<(String, f32)>,
     pub loot_when_destroyed: bool,
+    /// Shoots back at whoever hits it, at most once in so many ms.
+    pub spikes: Option<(Arc<Attack>, i32)>,
+    /// Other attacks later in the battle. None is none at all.
+    pub tiers: Vec<(Since, Option<Arc<Attack>>)>,
     pub warnings: BTreeSet<String>,
 }
 
@@ -432,7 +456,11 @@ impl GameData {
         if let Some(building) = self.cache.buildings.lock().unwrap().get(&key) {
             return Ok(building.clone());
         }
-        let building = Arc::new(self.read_building(name, level)?);
+        let building = Arc::new(if self.has("seasonal_defense_archetypes", name) {
+            self.read_crafted(name, level)?
+        } else {
+            self.read_building(name, level)?
+        });
         self.cache
             .buildings
             .lock()
@@ -472,6 +500,8 @@ impl GameData {
             fixed_ms: row.ms("FixedTravelTime"),
             delay_ms: row.ms("DamageDelay"),
             homing: !row.flag("DontTrackTarget"),
+            bounce: row.tiles("MaxBounceDistance"),
+            bounce_keep: 1.0 - row.num("BounceDamageReductionPercent") / 100.0,
             hit_spell,
         }))
     }
@@ -527,6 +557,12 @@ impl GameData {
         } else {
             row.flag("MultiTargets")
         };
+        let shot = self.projectile(if alt {
+            row.text("AltProjectile")
+        } else {
+            row.text("Projectile")
+        })?;
+        let rolls = row.tiles("ChainShootingDistance");
         let (jumps, jump_range, jump_keep) = if row.num("ChainAttackDepth") > 0.0 {
             let cut = row.num("ChainAttackDamageReductionPercent");
             let factor = row.num("ChainAttackFactor").max(1.0);
@@ -537,24 +573,26 @@ impl GameData {
             };
             // Factors over 1 fan out to that many targets at once.
             let depth = row.num("ChainAttackDepth");
-            let fan = factor > 1.0;
-            let jumps = if fan { factor * depth } else { depth - 1.0 };
+            let jumps = if factor > 1.0 {
+                factor * depth
+            } else {
+                depth - 1.0
+            };
+            (jumps as usize, row.tiles("ChainAttackDistance"), keep)
+        } else if rolls > 0.0 {
+            // Here the table counts every time it lands.
             (
-                jumps as usize,
-                row.tiles("ChainAttackDistance"),
-                if fan { 1.0 } else { keep },
-            )
-        } else {
-            (
-                row.num("ProjectileBounces") as usize,
-                row.tiles("ChainShootingDistance").max(3.0),
+                row.num("ProjectileBounces").max(1.0) as usize - 1,
+                rolls,
                 1.0,
             )
-        };
-        let shot = if alt {
-            row.text("AltProjectile")
         } else {
-            row.text("Projectile")
+            let shot = shot.as_ref();
+            (
+                row.num("ProjectileBounces") as usize,
+                shot.map_or(0.0, |p| p.bounce).max(3.0),
+                shot.map_or(1.0, |p| p.bounce_keep),
+            )
         };
         let cone = row.num("TargetingConeAngle");
         let half = |degrees: f32| (degrees / 2.0).to_radians().cos();
@@ -586,7 +624,7 @@ impl GameData {
             ground: flag("GroundTargets"),
             burst: burst as i32,
             burst_ms,
-            projectile: self.projectile(shot)?,
+            projectile: shot,
             targets: if multi {
                 pick("NumMultiTargets").max(1.0) as usize
             } else {
@@ -610,6 +648,8 @@ impl GameData {
             } else {
                 row.ms("ChainAttackDelay")
             },
+            fans: row.num("ChainAttackFactor") > 1.0,
+            rolls,
             pierce: row.flag("PenetratingProjectile").then(|| {
                 (
                     row.tiles("PenetratingRadius"),
@@ -635,6 +675,7 @@ impl GameData {
                 0.0
             },
             random: row.flag("RandomizeTarget"),
+            heroes_first: row.flag("PreferHeroes"),
         })
     }
 
@@ -1019,6 +1060,7 @@ impl GameData {
             spawns,
             spawn_ms: row.ms("SpawnDuration"),
             spawn_first: row.num("SpawnFirstGroupSize").max(1.0) as u32,
+            ground_only: false,
             not_owner: row.flag("DoesNotAffectOwner"),
             immune: Immune {
                 siege: row.flag("ImmunitySiegeMachines"),
@@ -1043,11 +1085,6 @@ impl GameData {
          AlternatePickNewTargetDelay DefenceTroopLevel SpikeCooldownMS SpikeDamagePermilHp ReflectsDamage";
         let row = self.row("buildings", name, level)?;
         let mut warnings = notes(name, row, &format!("{ATTACK} {KNOWN}"));
-        if row.flag("ReflectsDamage") {
-            warnings.insert(format!(
-                "{name}: its spikes aren't simulated, it never attacks"
-            ));
-        }
         let can_shoot = |r: &Row| {
             r.num("DPS") != 0.0 || r.num("Damage") != 0.0 || r.num("ShockwavePushStrength") > 0.0
         };
@@ -1080,7 +1117,16 @@ impl GameData {
             }
         }
         let mut spell_mode = Vec::new();
-        for mode in row.list("UnlockWeaponMode") {
+        // Each level's row only names the mode it adds.
+        let mut modes: Vec<String> = Vec::new();
+        for level in 1..=level {
+            for mode in self.row("buildings", name, level)?.list("UnlockWeaponMode") {
+                if !modes.iter().any(|m| m == mode) {
+                    modes.push(mode.into());
+                }
+            }
+        }
+        for mode in &modes {
             let gun = self.row("weapons", mode, 1)?;
             let shot = self.row("projectiles", gun.text("Projectile"), 1)?;
             let spell = shot.text("HitSpell");
@@ -1090,10 +1136,42 @@ impl GameData {
             }
             let level = level.min(self.levels("spells", spell));
             spell_mode.push((
-                mode.to_string(),
-                self.spell(spell, level)?,
+                mode.clone(),
+                if gun.flag("AirTargets") {
+                    self.spell(spell, level)?
+                } else {
+                    let mut spell = (*self.spell(spell, level)?).clone();
+                    spell.ground_only = true;
+                    Arc::new(spell)
+                },
                 gun.ms("AttackSpeed"),
                 gun.tiles("AttackRange"),
+            ));
+        }
+        let spikes = if row.flag("ReflectsDamage") {
+            let mut spike = self.attack(row, false)?;
+            spike.share = row.num("SpikeDamagePermilHp") / 1000.0;
+            Some((Arc::new(spike), row.ms("SpikeCooldownMS")))
+        } else {
+            None
+        };
+        // The Revenge Tower gets stronger the more is destroyed.
+        let mut tiers = Vec::new();
+        let levels = row.list("SpecialAbilitiesLevel");
+        for (i, tier) in row.list("SpecialAbilities").into_iter().enumerate() {
+            let level = levels.get(i).and_then(|l| l.parse().ok()).unwrap_or(1);
+            let change = self.row("special_abilities", tier, level)?;
+            if change.num("DeactivateAfterNumBuildingsDestroyed") == 0.0 {
+                continue;
+            }
+            let mut full = row.clone();
+            full.extend(change.iter().map(|(k, v)| (k.clone(), v.clone())));
+            let shoots = !change.flag("DisableAttacking");
+            tiers.push((
+                Since::Destroyed(change.num("ActiveAfterNumBuildingsDestroyed") as u32),
+                shoots
+                    .then(|| self.attack(&full, false).map(Arc::new))
+                    .transpose()?,
             ));
         }
         let size = row.num("Width");
@@ -1141,8 +1219,74 @@ impl GameData {
                 r => Some((r.to_string(), row.num("ResourceMax"))),
             },
             loot_when_destroyed: row.flag("LootOnDestruction"),
+            spikes,
+            tiers,
             warnings,
         })
+    }
+
+    /// What stands on a Crafting Station, by the names in the table of archetypes,
+    /// like "Cake Thrower". All three of its modules have the same level.
+    fn read_crafted(&self, name: &str, level: u32) -> Result<Building, Error> {
+        let archetype = self.row("seasonal_defense_archetypes", name, 1)?;
+        let step = |part: &str| -> Result<Row, Error> {
+            let modules = archetype.list("Modules");
+            let module = modules
+                .iter()
+                .find(|m| m.ends_with(&format!("{part}Module")));
+            let module = module.ok_or_else(|| Error(format!("{name} has no {part} module")))?;
+            let row = self.row("seasonal_defense_modules", module, level)?;
+            let ability = row.text("SpecialAbility");
+            Ok(self.row("special_abilities", ability, level)?.clone())
+        };
+        // Its look and main row change with the sum of the modules' levels.
+        let steps = archetype.list("TotalModuleLevelThresholds");
+        let total = 3.0 * level as f32;
+        let stage = steps
+            .iter()
+            .filter(|s| s.parse().is_ok_and(|s: f32| total > s))
+            .count() as u32;
+        let main = archetype.text("SpecialAbility");
+        let stage = (stage + 1).min(self.levels("special_abilities", main));
+        let mut row = self.row("special_abilities", main, stage)?.clone();
+        let (health, attack, effect) = (step("HP")?, step("Attack")?, step("Effect")?);
+        // The effect of a Minion Hive has a damage of 1 that isn't meant.
+        row.extend(effect.iter().map(|(k, v)| (k.clone(), v.clone())));
+        row.extend(attack.iter().map(|(k, v)| (k.clone(), v.clone())));
+        let mut gun = self.attack(&row, false)?;
+        if !row.text("PoisonOnHitSpell").is_empty() {
+            let poison = self.spell(
+                row.text("PoisonOnHitSpell"),
+                row.num("PoisonOnHitSpellLevel").max(1.0) as u32,
+            )?;
+            gun.poison = Some((poison, row.ms("PoisonOnHitDuration")));
+        }
+        let over = row.num("HitSpellLevelOverride");
+        if let Some(shot) = &mut gun.projectile
+            && let Some(spell) = &shot.hit_spell
+            && over > 0.0
+        {
+            shot.hit_spell = Some(self.spell(&spell.name.clone(), over as u32)?);
+        }
+        let mut out = self.read_building("Crafting Station", 1)?;
+        out.warnings.clear();
+        if row.contains_key("AmmoCount") {
+            out.warnings
+                .insert(format!("{name}: AmmoCount isn't simulated"));
+        }
+        // The Hot Candle melts and reaches fewer at once.
+        let levels = row.list("ExtraAbilityLevels");
+        for (i, later) in row.list("ExtraAbilities").into_iter().enumerate() {
+            let level = levels.get(i).and_then(|l| l.parse().ok()).unwrap_or(1);
+            let change = self.row("special_abilities", later, level)?;
+            let mut gun = gun.clone();
+            gun.targets = change.num("NumMultiTargets").max(1.0) as usize;
+            let from = change.num("ActiveAfterBattleBegin") as i32;
+            out.tiers.push((Since::Time(from), Some(Arc::new(gun))));
+        }
+        (out.name, out.level) = (name.into(), level);
+        (out.hp, out.attack) = (health.num("HealthOverride"), Some(Arc::new(gun)));
+        Ok(out)
     }
 
     fn read_trap(&self, name: &str, level: u32) -> Result<Trap, Error> {

@@ -62,7 +62,7 @@ impl Cells for Row {
 
 impl GameData {
     /// Files under `tables/logic/`.
-    pub const FILES: [&'static str; 12] = [
+    pub const FILES: [&'static str; 14] = [
         "buildings",
         "characters",
         "heroes",
@@ -73,6 +73,8 @@ impl GameData {
         "weapons",
         "special_abilities",
         "character_items",
+        "seasonal_defense_archetypes",
+        "seasonal_defense_modules",
         "townhall_levels",
         "globals",
     ];
@@ -143,12 +145,12 @@ impl GameData {
         Self::new(|name| std::fs::read(dir.join(format!("{name}.csv"))))
     }
 
-    /// Levels count from 1.
     /// Where a building comes in the game's table.
     pub(crate) fn place(&self, building: &str) -> usize {
         self.places.get(building).copied().unwrap_or(usize::MAX)
     }
 
+    /// Levels count from 1.
     pub(crate) fn row(&self, table: &str, name: &str, level: u32) -> Result<&Row, Error> {
         let rows = self.tables[table].get(name);
         let rows = rows.ok_or_else(|| Error(format!("{table} has no \"{name}\"")))?;
@@ -192,7 +194,6 @@ impl GameData {
         names
     }
 
-    /// How many levels something has.
     /// What a hero wears at first.
     pub fn default_items(&self, hero: &str) -> Vec<&str> {
         let rows = self.tables["heroes"].get(hero);
@@ -204,6 +205,7 @@ impl GameData {
         rows.is_some_and(|rows| rows[0].text("ProductionBuilding").contains("Workshop"))
     }
 
+    /// How many levels something has.
     pub fn levels(&self, table: &str, name: &str) -> u32 {
         self.tables[table]
             .get(name)
