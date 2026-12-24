@@ -294,7 +294,9 @@ impl Battle<'_> {
                 }
             }
         }
-        if team == Team::Attack && attack.ground {
+        // The one recorded bolt that had the choice went to a hero, though a
+        // building was nearer.
+        if team == Team::Attack && attack.ground && best.1.is_none() {
             for (i, s) in self.sites.iter().enumerate() {
                 if self.targetable(s)
                     && s.stats.class != Class::Wall
