@@ -26,6 +26,7 @@ import { startMutation, stopMutation } from "./generated/@tanstack/react-query.g
 import { AccountName } from "./ui/account";
 import { Amount } from "./ui/amount";
 import { Button } from "./ui/button";
+import { floating } from "./ui/controls";
 import { Problem } from "./ui/problem";
 
 export function Layout() {
@@ -141,13 +142,13 @@ function DevicePicker({ device, devices }: { device: Device | undefined; devices
         <SelectValue className="truncate" />
         <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-head-muted" />
       </SelectTrigger>
-      <SelectContent className="z-10 min-w-60 rounded-xl border border-line bg-card p-1 text-fg shadow-lg">
+      <SelectContent className={`z-10 min-w-60 ${floating}`}>
         {devices.map(({ serial, ...state }) => (
           <SelectItem
             key={serial}
             value={serial}
             label={nameOf(serial)}
-            className="flex cursor-default items-center justify-between gap-6 rounded-lg px-2.5 py-2 data-highlighted:bg-tint"
+            className="flex items-center justify-between gap-6 rounded-lg px-2.5 py-2 data-highlighted:bg-tint"
           >
             <span className="truncate">{nameOf(serial)}</span>
             <span className="text-muted">{deviceStatus(state)}</span>

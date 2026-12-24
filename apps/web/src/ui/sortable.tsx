@@ -28,6 +28,16 @@ const sortable = definePrimitive({
     root: slot({
       attrs: () => ({ role: "list" }),
       state: (state, { api }) => ({ order: api.reorder.order(state) }),
+      // What was picked up with a key would stay up after a click elsewhere, and nothing else
+      // could be moved.
+      bind: (el, { api, store }) => {
+        const release = () => {
+          const { moving } = store.get();
+          if (moving && !moving.pointer) api.reorder.cancel();
+        };
+        el.ownerDocument.addEventListener("pointerdown", release, true);
+        return () => el.ownerDocument.removeEventListener("pointerdown", release, true);
+      },
     }),
     item: slot<{ value: string; label: string }>({
       props: { value: "string", label: "string" },

@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 import { Switch } from "./controls";
 
+/** Rows have room of their own, so there's less below the last one. */
+const snug = "has-[>[data-row]:last-child]:pb-1";
+
 /** A card with a switch. What's in it only shows while it's on. */
 export function SwitchCard({
   title,
@@ -14,7 +17,7 @@ export function SwitchCard({
   children?: ReactNode;
 }) {
   return (
-    <section className="min-w-0 rounded-xl border border-line bg-card p-3.5">
+    <section className="min-w-0 rounded-xl border border-line bg-card p-3.5 has-[>div>[data-row]:last-child]:pb-1">
       <label className="flex items-center justify-between gap-3 font-semibold">
         <h2>{title}</h2>
         <Switch checked={on} onChange={onChange} />
@@ -38,7 +41,9 @@ export function Card({
   children: ReactNode;
 }) {
   return (
-    <section className={`min-w-0 rounded-xl border border-line bg-card ${flush ? "" : "p-3.5"}`}>
+    <section
+      className={`min-w-0 rounded-xl border border-line bg-card ${flush ? "" : `p-3.5 ${snug}`}`}
+    >
       {title && (
         <div className="mb-2 flex items-baseline justify-between gap-3">
           <h2 className="min-w-0 truncate font-semibold">{title}</h2>
