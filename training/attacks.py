@@ -85,6 +85,28 @@ def on_top(first, other) -> tuple[float, float, float]:
     return float(m[0, 0]), float(m[0, 2]), float(m[1, 2])
 
 
+def settled(image, grid, found):
+    """The grid, moved if it clearly doesn't fit the picture. In a challenge the
+    bot's is up to 12 pixels too low, and then no level can be read."""
+    towers = [f for f in found if f[0] in ("Archer Tower", "Cannon", "Air Defense") and 60 < grid.screen(*f[1:])[1] < 470][:9]
+    image, middle = image.astype(np.float32), grid.tile(640, 300)
+
+    def off(t, up, aside=0):
+        there = zone.Grid(0, 0, t).screen(*middle)
+        moved = zone.Grid(640 - there[0] + aside, 300 - there[1] - up, t)
+        matches = [verify.best_match(image, moved, [k], a, b, 0) for k, a, b in towers]
+        return float(np.median([m.rest if m else 9.0 for m in matches])), moved
+
+    best = off(grid.t, 0) if towers else (0, grid)
+    if best[0] < 0.6:
+        return grid
+    for size, ups in ((1, range(-16, 17, 4)), (0.99, range(-16, 17, 4)), (1.01, range(-16, 17, 4))):
+        best = min([best, *(off(grid.t * size, up) for up in ups)], key=lambda o: o[0])
+    size, height = best[1].t, 300 - best[1].screen(*middle)[1]
+    around = ((size * s, height + up, aside) for s in (0.995, 1, 1.005) for up in (-2, 0, 2) for aside in (-2, 0, 2))
+    return min([best, *(off(*one) for one in around)], key=lambda o: o[0])[1]
+
+
 def base_of(folder: Path, fix: dict):
     """(grid, {(a, b): (type, level, leftover)}, {(a, b): (level, leftover)}, notes),
     kept in base.json because it takes seconds."""
@@ -96,6 +118,7 @@ def base_of(folder: Path, fix: dict):
     grid = zone.Grid(*base["grid"])
     image = pictures(folder, {CALM})[CALM]
     found = [(k, a, b) for k, a, b, _ in base["buildings"]]
+    grid = settled(image, grid, found)
     state, origin, _ = zone.zone_map(image, grid, [(a, b, n) for _, a, b, n in base["buildings"]])
     matches = verify.levels(image, grid, found)
     hall = next((m.level for m in matches if m and m.type == "Town Hall" and m.rest < 0.6), 99)
@@ -127,12 +150,13 @@ def watch(folder: Path, cards, places, grid) -> dict:
         if i % 2 == 0:
             seen["percent"].append((t, numbers.number(gray, PERCENT, 1.72, 0.72)))
         if i % LOOT == 0:
-            seen["loot"].append((t, numbers.read(frame)[0]))
+            # Challenges have no loot.
+            seen["loot"].append((t, numbers.read(frame)[0] if numbers.layout else []))
             seen["running"].append((t, frame[40:72, 575:710].copy()))
         if i % PATCHES == 0:
             seen["at"].append(t)
             seen["looks"].append([patch(frame, grid, a, b, n) for a, b, n in places])
-    seen["rows"] = list(numbers.layout.rows)
+    seen["rows"] = list(numbers.layout.rows) if numbers.layout else []
     return seen
 
 
@@ -291,7 +315,9 @@ def read(folder: Path) -> str:
 
     # The end: the clock jumps to 0, or everything is destroyed.
     since = lambda t: (t - zero) / 1000
-    stops = [t for t, clock in seen["running"] if since(t) > 2 and not clock_runs(clock, since(t))]
+    still = [(t, since(t) > 2 and not clock_runs(clock, since(t))) for t, clock in seen["running"]]
+    # Lightning darkens the picture for a moment, so it has to last 2 s.
+    stops = [t for i, (t, stopped) in enumerate(still) if stopped and all(s for _, s in still[i : i + 4])]
     # Goblin maps have no clock. There it's over when the percentage is gone.
     timed = len(stops) < 0.7 * len(seen["running"]) and fix.get("clock", True)
     end = stops[0] if stops and timed else max(t for t, p in seen["percent"] if p is not None)
@@ -438,7 +464,9 @@ def read(folder: Path) -> str:
             actions.append({"at": ms, "do": "spell", "spell": unit, **dict(zip("xy", to_map(a, b)))})
         else:
             a, b = outside((a, b), solid)
-            actions.append({"at": ms, "do": "deploy", "unit": unit, **dict(zip("xy", to_map(a, b)))})
+            # Who's put outside of the map lands at its rim.
+            at = [min(max(v, -2.9), MAP + 2.9) for v in to_map(a, b)]
+            actions.append({"at": ms, "do": "deploy", "unit": unit, **dict(zip("xy", at))})
     used = lambda name: sum(name == a.get("unit", a.get("spell")) and a["do"] != "ability" for a in actions)
     army = {"troops": [], "spells": [], "heroes": [], "siege": []}
     if "attacker" in fix:
