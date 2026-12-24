@@ -302,6 +302,15 @@ def read(folder: Path) -> str:
     for n, mark in enumerate(marks):
         after, near = times >= mark - 60, abs(times - mark) < 1500
         cost[n, :count] = (sight * np.where(after, 2, 0)).mean(1) + (sight * np.where(after, 1, -1) * near).sum(1) / max(1, near.sum())
+    # Who gets hit by lightning still stands, and often falls from it.
+    bolts = json.loads((out / "bolts.json").read_text()) if (out / "bolts.json").exists() else {"order": [], "hits": []}
+    ids = list(buildings)
+    if bolts["hits"]:
+        a0, b0 = bolts["shift"]
+        for at, x, y in bolts["hits"]:
+            if (x - a0, y - b0) in buildings:
+                late = np.array(marks) - zero - at
+                cost[:, ids.index((x - a0, y - b0))] += np.where(late < -200, 1.5, np.where(late < 350, -0.7, 0))
     # Nothing falls where nobody can be yet. Spells and abilities change that.
     first = next((t for t, what, *_ in plan if what in ("spell", "ability")), end)
     landed = [(t, grid.tile(*mine.screen(*spot)), paces.get(unit, 4)) for t, what, unit, spot in plan if what not in ("spell", "ability")]
@@ -317,7 +326,6 @@ def read(folder: Path) -> str:
     cost[:, unseen] = 0
     rows, columns = linear_sum_assignment(cost)
     destroyed = [(marks[i], int(j)) for i, j in zip(rows, columns) if j < count and j not in unseen]
-    ids = list(buildings)
     for i, j in zip(rows, columns):
         if j < count and j not in unseen and cost[i, j] > 0:
             notes.append(f"unsure: {buildings[ids[j]][0]} {ids[j]} at {since(marks[i]):.1f}")
@@ -357,7 +365,7 @@ def read(folder: Path) -> str:
         table = list(kinds)
         ranks = {(p["x"], p["y"]): (table.index(p["type"]) + p["x"] / 100) / len(table) for p in placed[:count] if p["type"] in kinds}
     else:
-        saw = json.loads((out / "order.json").read_text()) if (out / "order.json").exists() else []
+        saw = bolts["order"]
         ranks = {tuple(at): (n + 0.5) / len(saw) for n, at in enumerate(saw)}
     for p in placed[:count]:
         if (p["x"], p["y"]) in ranks:

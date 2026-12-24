@@ -1,13 +1,14 @@
-"""Finds the order in which lightning takes equally near buildings. In every base
-it's always the same, but nothing shows it before the attack. For `attacks.py`,
-which adds it to the base if this ran before:
+"""Finds what lightning hit and when, and so the order in which it takes equally
+near buildings. In every base that's always the same, but nothing shows it before
+the attack. For `attacks.py`, which uses both if this ran before:
 
     python training/attacks.py ../data/loop/attack-*
-    python training/bolts.py ../data/loop/attack-*       # writes data/sim/attack-*/order.json
+    python training/bolts.py ../data/loop/attack-*       # writes data/sim/attack-*/bolts.json
     python training/attacks.py ../data/loop/attack-*
 
-A building that's hit glows blue, and 0.13 s later the next one does. order.json
-has the tiles of all buildings that were chosen or passed over, first ones first.
+A building that's hit glows blue, and 0.13 s later the next one does. bolts.json
+has under "order" the tiles of all buildings that were chosen or passed over, first
+ones first, and under "hits" [ms, x, y] like in sim.json, "shift" away from base.json.
 Attacks without an Electro Dragon get none.
 """
 
@@ -57,7 +58,7 @@ def hits(folder: Path, sim: dict, places) -> list[tuple[float, int]]:
     return out
 
 
-def order(folder: Path) -> list[list[int]]:
+def read(folder: Path) -> dict:
     file = OUT / folder.name / "sim.json"
     sim = json.loads(file.read_text())
     kinds = building_types()
@@ -70,7 +71,7 @@ def order(folder: Path) -> list[list[int]]:
         (x, y), (a, b, n) = middle(i), places[j]
         return hypot(max(a - x, 0, x - a - n), max(b - y, 0, y - b - n))
 
-    found, used, wins = hits(folder, sim, places), set(), {}
+    found, used, wins, sure = hits(folder, sim, places), set(), {}, []
     for n, (at, first) in enumerate(found):
         if n in used:
             continue
@@ -84,7 +85,10 @@ def order(folder: Path) -> list[list[int]]:
             used.add(nexts[0])
             chain.append(found[nexts[0]])
         # Two could be by chance.
-        for k in range(1, len(chain) if len(chain) > 2 else 0):
+        if len(chain) < 3:
+            continue
+        sure += [[round(t * 1000), *places[i][:2]] for t, i in chain]
+        for k in range(1, len(chain)):
             (_, last), (t, took) = chain[k - 1], chain[k]
             past = {c[1] for c in chain[:k]}
             open_ = [i for i in range(len(places)) if i not in past and fell.get(i, 1e9) > t - 0.05]
@@ -100,7 +104,7 @@ def order(folder: Path) -> list[list[int]]:
         best = min(left, key=lambda i: sum((j, i) in before for j in left))
         left.remove(best)
         out.append(list(places[best][:2]))
-    return out
+    return {"order": out, "hits": sorted(sure), "shift": sim["shift"]}
 
 
 if __name__ == "__main__":
@@ -109,6 +113,6 @@ if __name__ == "__main__":
         sim = OUT / folder.name / "sim.json"
         if not sim.exists() or '"Electro Dragon"' not in sim.read_text():
             continue
-        found = order(folder)
-        (OUT / folder.name / "order.json").write_text(json.dumps(found))
-        print(folder.name, len(found), "buildings in order", flush=True)
+        found = read(folder)
+        (OUT / folder.name / "bolts.json").write_text(json.dumps(found))
+        print(folder.name, len(found["hits"]), "hits,", len(found["order"]), "buildings in order", flush=True)
