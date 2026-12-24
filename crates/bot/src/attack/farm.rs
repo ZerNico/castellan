@@ -77,10 +77,10 @@ impl Farm {
                     .filter(|_| settings.army != self.screen.notes.army)
                 {
                     Some(army) => {
-                        // Also if it isn't there, so it isn't looked for again.
-                        self.screen.notes.army = Some(army);
                         let place = army.saturating_sub(1) as usize;
                         let found = self.screen.load_army(place).await?;
+                        // Also if it isn't there, so it isn't looked for again.
+                        self.screen.notes.army = Some(army);
                         self.screen.log(if found {
                             format!("Loaded saved army {army}")
                         } else {
