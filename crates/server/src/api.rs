@@ -69,6 +69,7 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(add_device, save_device, forget_device))
         .routes(routes!(save_account, remove_account))
         .routes(routes!(use_config))
+        .routes(routes!(take_over))
         .routes(routes!(settings))
         .routes(routes!(save_config, replace_config, remove_config))
         .routes(routes!(list_emulators))
@@ -267,9 +268,10 @@ async fn start(
         return Err(Refused::Wrong("Add this device first".into()).into());
     }
     // Whoever starts it means the village that's open now.
-    app.store
-        .forget_name(&store::open_id(&serial))
-        .map_err(Refused::from)?;
+    let accounts = app.store.settings().setup(&serial).accounts;
+    for account in accounts.iter().filter(|account| account.open) {
+        app.store.forget_name(&account.id).map_err(Refused::from)?;
+    }
     app.fleet.start(&serial);
     Ok(StatusCode::NO_CONTENT)
 }
@@ -722,6 +724,26 @@ async fn use_config(
         .store
         .change(|settings| Ok(settings.use_config(&id, which)))?;
     found(there)?;
+    Ok(Json(app.store.settings()))
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, ToSchema)]
+pub struct Origin {
+    /// The id of the account on the other device.
+    pub from: String,
+}
+
+/// Says that an account is the one from another device. It gets everything that one has, and that
+/// one is gone.
+#[utoipa::path(post, path = "/api/accounts/{id}/move", params(("id" = String, Path)),
+    request_body = Origin, responses((status = 200, body = Settings),
+    (status = 404, body = Problem), (status = 422, body = Problem)))]
+async fn take_over(
+    Shared(app): Shared<Arc<App>>,
+    Path(id): Path<String>,
+    Json(Origin { from }): Json<Origin>,
+) -> Result<Json<Settings>, Failure> {
+    found(app.store.take_over(&id, &from)?)?;
     Ok(Json(app.store.settings()))
 }
 

@@ -27,7 +27,7 @@ const live = { component: LivePage, staticData: { title: "Live" } };
 const account = { component: AccountPage, staticData: { title: "Settings" } };
 const alerts = { component: AlertsPage, staticData: { title: "Alerts" } };
 const scripts = { component: ScriptsPage, staticData: { title: "Scripts" } };
-const attacks = { component: AttacksPage, staticData: { title: "Attacks" } };
+const stats = { component: AttacksPage, staticData: { title: "Stats" } };
 const accounts = {
   component: AccountsPage,
   staticData: { title: "Accounts" },
@@ -43,7 +43,7 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute, path: "/accounts/$id/$section", ...account }),
   createRoute({ getParentRoute, path: "/scripts", ...scripts }),
   createRoute({ getParentRoute, path: "/scripts/$id", ...scripts }),
-  createRoute({ getParentRoute, path: "/attacks", ...attacks }),
+  createRoute({ getParentRoute, path: "/stats", ...stats }),
   createRoute({ getParentRoute, path: "/alerts", ...alerts }),
 ]);
 

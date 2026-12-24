@@ -25,7 +25,7 @@ export function Upgrades({ config, choices, save }: SectionProps) {
       <Builders hall="Town Hall" upgrades={upgrades} names={choices.buildings} save={set} />
       <Laboratory upgrades={upgrades} names={choices.army} save={set} />
       <Chosen
-        title="Upgrade what heroes wear"
+        title="Upgrade hero equipment"
         choice={equipment}
         names={choices.equipment}
         onChange={(next) => save({ equipment: next })}
@@ -37,7 +37,7 @@ export function Upgrades({ config, choices, save }: SectionProps) {
         onChange={(next) => save({ pets: next })}
       />
       <SwitchCard
-        title="Send the Lab Assistant and Builder's Apprentice to work"
+        title="Use the Lab Assistant and Builder's Apprentice"
         on={helpers}
         onChange={(on) => save({ helpers: on })}
       />
@@ -101,14 +101,14 @@ function WallRows({ walls, onChange }: { walls: Walls; onChange: (walls: Walls) 
               }}
             />
           </GroupRow>
-          <Row label="Only up to a level">
+          <Row label="Stop walls at a level">
             <Switch
               checked={walls.level !== null}
               onChange={(on) => set({ level: on ? level : null })}
             />
           </Row>
           {walls.level !== null && (
-            <Row label="Highest level">
+            <Row label="Highest wall level">
               <NumberField
                 value={walls.level}
                 min={2}
@@ -161,7 +161,7 @@ const LOOT: { key: keyof Keep; name: string; max: number }[] = [
 
 function Kept({ keep, onChange }: { keep: Keep; onChange: (keep: Keep) => void }) {
   return (
-    <Card title="Always keep">
+    <Card title="Keep at least, when upgrading">
       {LOOT.map(({ key, name, max }) => (
         <Row key={key} label={name} icon={RESOURCES[key]}>
           <NumberField

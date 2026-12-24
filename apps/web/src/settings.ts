@@ -14,6 +14,7 @@ import {
   saveConfigMutation,
   saveDeviceMutation,
   saveScriptMutation,
+  takeOverMutation,
   settingsOptions,
   useConfigMutation as chooseConfigMutation,
 } from "./generated/@tanstack/react-query.gen";
@@ -64,6 +65,7 @@ export function useSettings() {
   const choice = useMutation({ ...chooseConfigMutation(), ...outcome });
   const account = useMutation({ ...saveAccountMutation(), ...outcome });
   const accountRemoval = useMutation({ ...removeAccountMutation(), ...outcome });
+  const move = useMutation({ ...takeOverMutation(), ...outcome });
   const adding = useMutation({ ...addDeviceMutation(), ...outcome });
   const device = useMutation({ ...saveDeviceMutation(), ...outcome });
   const forgetting = useMutation({ ...forgetDeviceMutation(), ...outcome });
@@ -114,6 +116,9 @@ export function useSettings() {
       account.mutate({ path: { id }, body: { name, on, minutes, ...change } });
     },
     removeAccount: (id: string) => accountRemoval.mutate({ path: { id } }),
+    /** Makes an account go on where another one was found, with all it has. */
+    moveAccount: (found: string, from: string) =>
+      move.mutateAsync({ path: { id: found }, body: { from } }),
     /** With the village that's open there. */
     addDevice: (serial: string) => adding.mutate({ path: { serial } }),
     saveDevice: (serial: string, change: Partial<Options & { name: string | null }>) => {

@@ -110,6 +110,10 @@ pub struct Account {
     #[schema(required, minimum = 5, maximum = 1440)]
     pub minutes: Option<u32>,
     pub config: String,
+    /// The id of one on another device that looks the same. Only one of them can play.
+    #[serde(default)]
+    #[schema(required)]
+    pub twin: Option<String>,
 }
 
 impl Default for Options {
@@ -178,13 +182,16 @@ impl Settings {
         if !self.setup(serial).accounts.is_empty() {
             return;
         }
+        // The one from here can be on another device by now.
+        let id = Some(open_id(serial)).filter(|id| self.account_mut(id).is_none());
         let account = Account {
-            id: open_id(serial),
+            id: id.unwrap_or_else(self::id),
             name: None,
             on: true,
             open: true,
             minutes: None,
             config: self.own(Config::default()),
+            twin: None,
         };
         let setup = self.devices.entry(serial.into()).or_default();
         setup.accounts.push(account);
@@ -227,8 +234,47 @@ impl Settings {
         true
     }
 
+    /// Makes an account go on where another one was found, with its id, name and settings. `false`
+    /// if one isn't there, or both are on the same device.
+    pub fn take_over(&mut self, found: &str, from: &str) -> bool {
+        let place = |id: &str| {
+            self.devices.iter().find_map(|(serial, setup)| {
+                let at = setup.accounts.iter().position(|one| one.id == id)?;
+                Some((serial.clone(), at))
+            })
+        };
+        let (Some((here, at)), Some((there, old))) = (place(found), place(from)) else {
+            return false;
+        };
+        if here == there {
+            return false;
+        }
+        let Some(before) = self.devices.get_mut(&there) else {
+            return false;
+        };
+        let old = before.accounts.remove(old);
+        if let Some(setup) = self.devices.get_mut(&here) {
+            let found = &mut setup.accounts[at];
+            *found = Account {
+                name: old.name.or(found.name.take()),
+                on: old.on || found.on,
+                // How it's opened depends on the device.
+                open: found.open,
+                twin: None,
+                ..old
+            };
+        }
+        self.tidy();
+        true
+    }
+
     /// Drops those of someone's own that nobody has any more.
     pub fn tidy(&mut self) {
+        let there: Vec<String> = self.accounts().map(|one| one.id.clone()).collect();
+        let all = self.devices.values_mut();
+        for account in all.flat_map(|setup| &mut setup.accounts) {
+            account.twin.take_if(|twin| !there.contains(twin));
+        }
         let used: Vec<String> = self.accounts().map(|one| one.config.clone()).collect();
         self.configs
             .retain(|named| named.name.is_some() || used.contains(&named.id));
@@ -458,6 +504,43 @@ impl Store {
         }
     }
 
+    /// Notices accounts that are on another device, too.
+    fn find_twins(&self, settings: &Settings, serial: &str, accounts: &mut [Account]) {
+        let picture = |account: &Account| read_picture(&self.picture_file(&account.id)).ok();
+        let others = settings
+            .devices
+            .iter()
+            .filter(|(other, _)| *other != serial);
+        let others = others.flat_map(|(_, setup)| &setup.accounts);
+        let others = others.filter_map(|other| Some((&other.id, picture(other)?)));
+        let others: Vec<_> = others.collect();
+        for account in accounts {
+            let own = picture(account);
+            let same = |other: &&(&String, Frame)| {
+                let own = own.as_ref();
+                own.is_some_and(|own| coc_vision::screens::accounts::similar(own, &other.1))
+            };
+            account.twin = others.iter().find(same).map(|(id, _)| (*id).clone());
+        }
+    }
+
+    /// See `Settings::take_over`. The history belongs to the id, so it comes along.
+    pub fn take_over(&self, found: &str, from: &str) -> Result<bool, Refused> {
+        self.change(|settings| {
+            if !settings.take_over(found, from) {
+                return Ok(false);
+            }
+            // How it looks here counts from now on.
+            self.forget_name(from)?;
+            self.forget_name(found)?;
+            let (here, there) = (self.picture_file(found), self.picture_file(from));
+            match std::fs::rename(here, there) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e.into()),
+                _ => Ok(true),
+            }
+        })
+    }
+
     /// Adds the accounts that aren't known yet, switched off and with default settings.
     pub fn add_accounts(&self, serial: &str, pictures: &[Frame]) -> Result<(), Refused> {
         self.change(|settings| {
@@ -497,10 +580,12 @@ impl Store {
                     open: false,
                     minutes: None,
                     config: settings.own(Config::default()),
+                    twin: None,
                 };
                 write(&self.picture_file(&account.id), &png(picture)?)?;
                 accounts.push(account);
             }
+            self.find_twins(settings, serial, &mut accounts);
             settings.devices.entry(serial.into()).or_default().accounts = accounts;
             settings.tidy();
             Ok(())
@@ -728,6 +813,66 @@ mod tests {
         );
         assert_eq!(settings.who_plays_with("s"), ["Farm"]);
         assert!(settings.who_plays_with("x").is_empty());
+    }
+
+    #[test]
+    fn an_account_moves_to_another_device() {
+        let folder = folder("moves");
+        let store = Store::open(folder.clone(), broadcast::Sender::new(8)).unwrap();
+        let card = |size: usize| {
+            let pixel = |i: usize| {
+                if (20..60).contains(&(i % 200)) {
+                    0
+                } else {
+                    255
+                }
+            };
+            let pixels = (0..200 * 93).flat_map(|i| [pixel(i); 3]).collect();
+            let small = Frame::new(200, 93, pixels);
+            let to = (200 * size, 93 * size);
+            let large = coc_vision::pixels::resize::shrink(&small, (200, 93), to);
+            Frame::new(to.0, to.1, large)
+        };
+        let add = |serial: &str| {
+            let done = store.change(|settings| {
+                settings.add_open(serial);
+                Ok(())
+            });
+            done.unwrap();
+        };
+        let only = |serial: &str| store.settings().setup(serial).accounts.remove(0);
+        add("a");
+        store.add_accounts("a", &[card(1)]).unwrap();
+        let old = only("a");
+        store
+            .change(|settings| {
+                settings.account_mut(&old.id).unwrap().name = Some("Main".into());
+                settings.configs[0].config.farming.on = false;
+                Ok(())
+            })
+            .unwrap();
+        // The other screen is twice as large.
+        add("b");
+        store.add_accounts("b", &[card(2)]).unwrap();
+        let found = only("b");
+        assert_eq!(found.twin.as_ref(), Some(&old.id));
+        assert!(!store.take_over(&found.id, &found.id).unwrap());
+        assert!(!store.take_over(&found.id, "x").unwrap());
+        assert!(store.take_over(&found.id, &old.id).unwrap());
+        let moved = only("b");
+        assert_eq!((&moved.id, &moved.config), (&old.id, &old.config));
+        assert_eq!((moved.name.as_deref(), &moved.twin), (Some("Main"), &None));
+        let settings = store.settings();
+        assert!(settings.setup("a").accounts.is_empty());
+        assert_eq!(settings.configs.len(), 1);
+        assert!(!settings.configs[0].config.farming.on);
+        let picture = read_picture(&store.picture_file(&moved.id)).unwrap();
+        assert_eq!(picture.width, 400);
+        assert!(!store.picture_file(&found.id).exists());
+        // Whatever is open on the first one now is someone else.
+        add("a");
+        assert_ne!(only("a").id, moved.id);
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

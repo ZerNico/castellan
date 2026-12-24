@@ -26,6 +26,7 @@ import type { Device } from "./generated";
 import { AccountName, useAccounts } from "./ui/account";
 import { Amount } from "./ui/amount";
 import { floating } from "./ui/controls";
+import { Version } from "./ui/version";
 
 export function Layout() {
   const { device, devices } = useDevice();
@@ -66,8 +67,8 @@ export function Layout() {
           >
             Live
           </Tab>
-          <Tab to="/attacks">Attacks</Tab>
           <Tab to="/accounts">Accounts</Tab>
+          <Tab to="/stats">Stats</Tab>
           <Tab to="/scripts">Scripts</Tab>
           <Tab to="/alerts">Alerts</Tab>
         </nav>
@@ -77,6 +78,9 @@ export function Layout() {
         <h1 className="sr-only">{title}</h1>
         <Outlet />
       </main>
+      <footer className="mx-auto w-full max-w-6xl px-4 pb-4">
+        <Version />
+      </footer>
     </div>
   );
 }
@@ -85,7 +89,7 @@ export function Layout() {
 function Played({ device }: { device: Device }) {
   const known = useAccounts().find(({ account }) => account.id === device.bot.account);
   if (!known || (known.account.open && !known.account.name)) return null;
-  return <AccountName id={known.account.id} />;
+  return <AccountName id={known.account.id} onHead />;
 }
 
 /** Says that what's shown may be old. */

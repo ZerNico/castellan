@@ -4,6 +4,7 @@
 
 use coc_game::Frame;
 
+use crate::pixels::resize::shrink;
 use crate::text::lettering::UNITS;
 
 /// Everything here is in units, and from the screen's right edge if it goes
@@ -91,6 +92,15 @@ pub fn find(cards: &[Card], picture: &Frame) -> Option<usize> {
 /// Whether two pictures are of the same account.
 pub fn same(a: &Frame, b: &Frame) -> bool {
     differ(a, b) < SAME
+}
+
+/// Whether they're probably of the same account, also if the screens have different sizes.
+pub fn similar(a: &Frame, b: &Frame) -> bool {
+    // The smaller one has less to compare.
+    let (small, large) = if a.width <= b.width { (a, b) } else { (b, a) };
+    let size = (small.width, small.height);
+    let resized = shrink(large, (large.width, large.height), size);
+    same(small, &Frame::new(size.0, size.1, resized))
 }
 
 /// How much two pictures differ where either has something on its card: 0 is

@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { ChevronRightIcon, SettingsIcon } from "lucide-react";
+import { ChevronRightIcon, EllipsisIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { deviceStatus, useDevice, useNames } from "../device";
 import { PlayButton } from "../devices/play-button";
@@ -19,6 +19,7 @@ import { DeleteButton } from "../ui/confirm";
 import { Switch } from "../ui/controls";
 import { Problem } from "../ui/problem";
 import { Waiting } from "../ui/waiting";
+import { Twin } from "./twin";
 import { accountStatus, lootToday } from "./status";
 
 const route = getRouteApi("/accounts");
@@ -99,15 +100,20 @@ function DeviceCard({
         )}
         <button
           type="button"
-          aria-label={`Settings of ${name}`}
+          aria-label={`Device ${name}`}
           onClick={onOpen}
           className="grid size-9 shrink-0 place-items-center rounded-lg text-muted hover:bg-page hover:text-fg"
         >
-          <SettingsIcon aria-hidden="true" className="size-4.5" />
+          <EllipsisIcon aria-hidden="true" className="size-4.5" />
         </button>
         <PlayButton device={device} />
       </div>
       {bot.problem && <p className="px-3 pb-3 break-words text-danger">{bot.problem}</p>}
+      {single?.twin && (
+        <div className="border-t border-line p-3">
+          <Twin account={single} />
+        </div>
+      )}
       {!single && (
         <ul>
           {accounts.map((account) => (
@@ -130,13 +136,16 @@ function AccountRow({ account, device }: { account: Account; device: Device }) {
   const { saveAccount } = useSettings();
   const label = useAccountLabel()(account.id);
   return (
-    <li className="flex items-center gap-3 border-t border-line px-3 py-2.5">
-      <AccountLink account={account} device={device} />
-      <Switch
-        label={`Play ${label}`}
-        checked={account.on}
-        onChange={(on) => saveAccount(account, { on })}
-      />
+    <li className="grid gap-2 border-t border-line px-3 py-2.5">
+      <div className="flex items-center gap-3">
+        <AccountLink account={account} device={device} />
+        <Switch
+          label={`Play ${label}`}
+          checked={account.on}
+          onChange={(on) => saveAccount(account, { on })}
+        />
+      </div>
+      <Twin account={account} />
     </li>
   );
 }
@@ -165,10 +174,11 @@ function AccountLink({
       params={{ id: account.id }}
       className="group flex min-w-0 flex-1 items-center gap-3 rounded-lg"
     >
-      <span className={`min-w-0 flex-1 ${account.on ? "" : "opacity-60"}`}>
+      <span className={`min-w-0 flex-1 ${account.on ? "" : "text-muted"}`}>
         <span className="flex min-w-0 items-center gap-2">
           {name && <span className="truncate font-semibold">{name}</span>}
-          {!account.open && (title || !account.name) && <AccountPicture id={account.id} />}
+          {title && account.name && <span className="truncate">{account.name}</span>}
+          {!account.open && !account.name && <AccountPicture id={account.id} />}
         </span>
         <span className="block truncate text-muted">{about}</span>
         {loot && (
@@ -182,10 +192,10 @@ function AccountLink({
           <Won loot={loot} />
         </span>
       )}
-      <ChevronRightIcon
-        aria-hidden="true"
-        className="size-5 shrink-0 text-muted group-hover:text-fg"
-      />
+      <span className="flex shrink-0 items-center gap-1 text-muted group-hover:text-fg">
+        <span className="max-sm:sr-only">Settings</span>
+        <ChevronRightIcon aria-hidden="true" className="size-5" />
+      </span>
     </Link>
   );
 }

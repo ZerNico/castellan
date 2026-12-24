@@ -113,7 +113,11 @@ export function ScriptsPage() {
 function Open({ script }: { script: Script }) {
   const { id, village } = script;
   const navigate = useNavigate();
-  const { removeScript, problem: refused } = useSettings();
+  const { settings, removeScript, problem: refused } = useSettings();
+  const used = settings?.configs.some(
+    ({ config: { farming, builder } }) =>
+      builder.script === id || farming.rules.some((rule) => rule.script === id),
+  );
   const { name, text, saved, problem, change, retry } = useScriptDraft(script);
   const check = useMutation(checkScriptMutation());
   const { data: types } = useQuery(scriptTypesOptions({ path: { village } }));
@@ -144,6 +148,15 @@ function Open({ script }: { script: Script }) {
         {problem !== null && <Button onClick={retry}>Try again</Button>}
       </div>
       <Problem error={problem ?? refused} />
+      {!used && (
+        <p className="text-muted">
+          Not used yet, choose it under{" "}
+          <Link to="/accounts" className="text-accent-deep underline">
+            Accounts
+          </Link>
+          , {village === "home" ? "in a rule in Attacks" : "in Builder Base"}
+        </p>
+      )}
       <Suspense fallback={<Waiting />}>
         {types && (
           <Editor

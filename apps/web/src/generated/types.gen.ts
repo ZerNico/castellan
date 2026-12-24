@@ -24,6 +24,10 @@ export type Account = {
      * Supercell ID.
      */
     open: boolean;
+    /**
+     * The id of one on another device that looks the same. Only one of them can play.
+     */
+    twin: string | null;
 };
 
 export type AccountChange = {
@@ -637,6 +641,13 @@ export type Options = {
     start_emulator: boolean;
 };
 
+export type Origin = {
+    /**
+     * The id of the account on the other device.
+     */
+    from: string;
+};
+
 /**
  * How a battle ended.
  */
@@ -1224,6 +1235,28 @@ export type UseConfigResponses = {
 };
 
 export type UseConfigResponse = UseConfigResponses[keyof UseConfigResponses];
+
+export type TakeOverData = {
+    body: Origin;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/accounts/{id}/move';
+};
+
+export type TakeOverErrors = {
+    404: Problem;
+    422: Problem;
+};
+
+export type TakeOverError = TakeOverErrors[keyof TakeOverErrors];
+
+export type TakeOverResponses = {
+    200: Settings;
+};
+
+export type TakeOverResponse = TakeOverResponses[keyof TakeOverResponses];
 
 export type AlertsData = {
     body?: never;

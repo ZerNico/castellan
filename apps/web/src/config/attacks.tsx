@@ -27,16 +27,16 @@ const LOOT: Condition<
     key: "gold_and_elixir",
     name: "Gold and elixir at least",
     icons: ["Gold", "Elixir"],
-    start: 6000,
+    start: 200_000,
     max: 99_999_999,
   },
-  { key: "gold", name: "Gold at least", icons: ["Gold"], start: 5000, max: 99_999_999 },
-  { key: "elixir", name: "Elixir at least", icons: ["Elixir"], start: 5000, max: 99_999_999 },
+  { key: "gold", name: "Gold at least", icons: ["Gold"], start: 100_000, max: 99_999_999 },
+  { key: "elixir", name: "Elixir at least", icons: ["Elixir"], start: 100_000, max: 99_999_999 },
   {
     key: "dark_elixir",
     name: "Dark elixir at least",
     icons: ["DarkElixir"],
-    start: 500,
+    start: 1000,
     max: 999_999,
   },
   {
@@ -95,10 +95,10 @@ const GOALS: { value: Goal; label: string; end: End }[] = [
 const NEW: Rule = {
   script: null,
   name: "New rule",
-  on: false,
+  on: true,
   gold: null,
   elixir: null,
-  gold_and_elixir: 10_000,
+  gold_and_elixir: 200_000,
   dark_elixir: null,
   full_collectors: null,
   half_full_collectors: null,
@@ -134,7 +134,7 @@ export function Attacks({ config: { farming }, save }: SectionProps) {
           />
         </Row>
       </SwitchCard>
-      <h3 className="mt-2 font-semibold">Which bases, the first rule that fits counts</h3>
+      <h3 className="mt-2 font-semibold">Which bases to attack, the first rule that fits counts</h3>
       <Sortable
         label="Rules"
         cards
@@ -208,7 +208,7 @@ function RuleCard({
           <TextField value={rule.name} onChange={(name) => set({ name })} />
         </span>
       </Row>
-      <Conditions title="The base has all of this" all={LOOT} values={rule} onChange={set} />
+      <Conditions title="The base needs all of this" all={LOOT} values={rule} onChange={set} />
       <PlayedBy village="home" script={rule.script} onChange={(script) => set({ script })} />
       {rule.script === null && (
         <>

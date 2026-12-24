@@ -1,8 +1,8 @@
 // The army: which one, and how it's used.
 
-import type { Army as ArmyChoice, Farming, Give } from "../generated";
+import type { Army as ArmyChoice, Farming } from "../generated";
 import { Card } from "../ui/card";
-import { Choice, NumberField, Row, Switch, TextField } from "../ui/controls";
+import { Choice, NumberField, Row, Switch } from "../ui/controls";
 import { useLast } from "../ui/remember";
 import { ArmyEditor } from "./army-editor";
 import { FirstUnits } from "./first-units";
@@ -24,16 +24,8 @@ const ARMIES: { value: ArmyChoice["kind"]; label: string }[] = [
 /** Some Barbarians and Archers, which everyone has. */
 const START = "u10x0-10x1";
 
-const GIVE: { value: Give; label: string }[] = [
-  { value: "nothing", label: "Off" },
-  { value: "everything", label: "Everything asked for" },
-  { value: "only", label: "Only these" },
-  { value: "except", label: "All except these" },
-];
-
 export function Army({ config: { farming, super_troops: supers }, choices, save }: SectionProps) {
   const set = (change: Partial<Farming>) => save({ farming: { ...farming, ...change } });
-  const { donate } = farming;
   const { army } = farming;
   const recipe = useLast<Of<"recipe">>(army.kind === "recipe" ? army : null, {
     kind: "recipe",
@@ -46,7 +38,7 @@ export function Army({ config: { farming, super_troops: supers }, choices, save 
   const health = useLast(farming.ability_health, HEALTH);
   return (
     <>
-      <Card title="Army">
+      <Card>
         <Row label="Attack with">
           <Choice
             value={army.kind}
@@ -79,6 +71,7 @@ export function Army({ config: { farming, super_troops: supers }, choices, save 
       <Card title="Keep super troops active">
         <FirstUnits
           label="Super troops"
+          add="Add a super troop"
           first={supers.active}
           units={
             supers.active.length < SUPERS
@@ -98,40 +91,7 @@ export function Army({ config: { farming, super_troops: supers }, choices, save 
           </Row>
         )}
       </Card>
-      <Card title="Clan">
-        <Row label="Ask the clan for troops">
-          <Switch checked={farming.request} onChange={(request) => set({ request })} />
-        </Row>
-        {farming.request && (
-          <Row label="Text">
-            <TextField
-              value={farming.request_text}
-              ifEmpty="As in the game"
-              maxLength={100}
-              onChange={(request_text) => set({ request_text })}
-            />
-          </Row>
-        )}
-        <Row label="Take on Clan Games challenges">
-          <Switch checked={farming.clan_games} onChange={(clan_games) => set({ clan_games })} />
-        </Row>
-        <Row label="Donate">
-          <Choice
-            value={donate.give}
-            options={GIVE}
-            onChange={(give) => set({ donate: { ...donate, give: give as Give } })}
-          />
-        </Row>
-        {(donate.give === "only" || donate.give === "except") && (
-          <FirstUnits
-            label={donate.give === "only" ? "Only donate" : "Never donate"}
-            first={donate.units}
-            units={choices.units}
-            onChange={(units) => set({ donate: { ...donate, units } })}
-          />
-        )}
-      </Card>
-      <Card title="Place first">
+      <Card title="Deploy first, in this order">
         <FirstUnits
           first={farming.first}
           units={choices.units}
@@ -143,7 +103,7 @@ export function Army({ config: { farming, super_troops: supers }, choices, save 
           <Switch checked={farming.spells} onChange={(spells) => set({ spells })} />
         </Row>
         {farming.spells && (
-          <Row label="Find every unit for them">
+          <Row label="Aim spells with the unit detection, uses more CPU">
             <Switch checked={farming.find_units} onChange={(find_units) => set({ find_units })} />
           </Row>
         )}
@@ -154,7 +114,7 @@ export function Army({ config: { farming, super_troops: supers }, choices, save 
           />
         </Row>
         {farming.ability_health !== null && (
-          <Row label="Below this health, in percent">
+          <Row label="Once their health is below, in percent">
             <NumberField
               value={farming.ability_health}
               min={1}

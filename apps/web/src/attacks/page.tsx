@@ -6,6 +6,7 @@ import type { Attack, Day } from "../generated";
 import { attacksOptions, daysOptions } from "../generated/@tanstack/react-query.gen";
 import { AccountName, useAccountLabel } from "../ui/account";
 import { Amount } from "../ui/amount";
+import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { Choice, Segments } from "../ui/controls";
 import { Waiting } from "../ui/waiting";
@@ -16,7 +17,7 @@ import { Today } from "./today-card";
 /** How many the bars and the list show. */
 const DAYS = 14;
 const BARS = 24;
-const ROWS = 100;
+const ROWS = 20;
 
 const time = new Intl.DateTimeFormat("en-GB", { timeStyle: "short" });
 const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
@@ -30,6 +31,7 @@ export function AttacksPage() {
   const { data: days } = useQuery(daysOptions());
   const labelOf = useAccountLabel();
   const [chosen, setChosen] = useState(ALL);
+  const [rows, setRows] = useState(ROWS);
   if (!attacks || !days) return <Waiting error={error} />;
   if (!attacks.length) return <p className="py-16 text-center text-muted">No attacks yet</p>;
 
@@ -56,10 +58,15 @@ export function AttacksPage() {
         <Loot attacks={shown} days={days.filter(wanted)} />
       </div>
       <ol className="overflow-hidden rounded-xl border border-line bg-card">
-        {shown.slice(0, ROWS).map((attack) => (
+        {shown.slice(0, rows).map((attack) => (
           <Row key={`${attack.serial}-${attack.at}`} attack={attack} named={villages.length > 1} />
         ))}
       </ol>
+      {shown.length > rows && (
+        <div>
+          <Button onClick={() => setRows(rows + 5 * ROWS)}>Show more</Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -115,7 +122,11 @@ function Row({ attack, named }: { attack: Attack; named: boolean }) {
         )}
         {gained.dark_elixir !== null && <Amount of="dark_elixir" value={gained.dark_elixir} />}
       </span>
-      {named && account && <AccountName id={account} />}
+      {named && account && (
+        <span className="flex min-w-0 max-sm:flex-1">
+          <AccountName id={account} />
+        </span>
+      )}
       <span className="ml-auto text-right sm:w-24">
         <span className="font-semibold">{damage}%</span>
         <span className="text-muted"> {seconds} s</span>

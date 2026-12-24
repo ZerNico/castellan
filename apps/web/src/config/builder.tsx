@@ -11,7 +11,7 @@ export function Builder({ config: { builder }, choices, save }: SectionProps) {
   const set = (change: Partial<Settings>) => save({ builder: { ...builder, ...change } });
   return (
     <>
-      <SwitchCard title="Visit the Builder Base" on={builder.on} onChange={(on) => set({ on })}>
+      <SwitchCard title="Play the Builder Base" on={builder.on} onChange={(on) => set({ on })}>
         <Row label="Hours between visits">
           <NumberField
             value={builder.every}
@@ -38,7 +38,7 @@ export function Builder({ config: { builder }, choices, save }: SectionProps) {
           script={builder.script}
           onChange={(script) => set({ script })}
         />
-        <Row label="Collect, also from the elixir cart">
+        <Row label="Collect, also the elixir cart">
           <Switch checked={builder.collect} onChange={(collect) => set({ collect })} />
         </Row>
         <Row label="Start the clock tower's boost">

@@ -1,10 +1,15 @@
 // When the bot plays the account. While nobody plays the game is closed.
 
+import { useParams } from "@tanstack/react-router";
+import { useState } from "react";
 import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
 import type { Hours, Weekday } from "../generated";
+import { useDevice } from "../device";
+import { DeviceWindow } from "../devices/window";
+import { useAccounts } from "../ui/account";
 import { Button } from "../ui/button";
 import { Card, SwitchCard } from "../ui/card";
-import { NumberField, RemoveButton, Row, TimeField } from "../ui/controls";
+import { GroupRow, NumberField, RemoveButton, Row, TimeField } from "../ui/controls";
 import { clock } from "../ui/format";
 import { useLast } from "../ui/remember";
 import type { SectionProps } from "./sections";
@@ -73,7 +78,26 @@ export function Schedule({ config: { playing, recovery }, save }: SectionProps) 
           />
         </Row>
       </Card>
+      <ForDevice />
     </>
+  );
+}
+
+/** Breaks and the like close the game for every account, so they're set for the device. */
+function ForDevice() {
+  const { id } = useParams({ strict: false });
+  const { devices } = useDevice();
+  const [open, setOpen] = useState(false);
+  const known = useAccounts().find(({ account }) => account.id === id);
+  const device = devices.find(({ serial }) => serial === known?.serial);
+  if (!device) return null;
+  return (
+    <Card title="For the whole device">
+      <GroupRow label="Breaks, restarts and minutes per account">
+        <Button onClick={() => setOpen(true)}>Open</Button>
+      </GroupRow>
+      {open && <DeviceWindow device={device} onClose={() => setOpen(false)} />}
+    </Card>
   );
 }
 

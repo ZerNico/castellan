@@ -6,10 +6,12 @@ import { clock } from "../ui/format";
 import { Army } from "./army";
 import { Attacks } from "./attacks";
 import { Builder } from "./builder";
+import { Clan } from "./clan";
 import {
   ArmyIcon,
   AttackIcon,
   BuilderIcon,
+  ClanIcon,
   LimitIcon,
   ScheduleIcon,
   UpgradeIcon,
@@ -60,7 +62,19 @@ export const SECTIONS: Section[] = [
     Icon: ArmyIcon,
     Page: Army,
     state: ({ farming: { army } }) =>
-      army.kind === "recipe" ? `Recipe ${army.place}` : army.kind === "link" ? "Own" : "Current",
+      army.kind === "recipe"
+        ? `Recipe ${army.place}`
+        : army.kind === "link"
+          ? "Put together here"
+          : "Current",
+  },
+  {
+    id: "clan",
+    name: "Clan",
+    Icon: ClanIcon,
+    Page: Clan,
+    state: ({ farming: { request, donate, clan_games } }) =>
+      list(request && "Request", donate.give !== "nothing" && "Donate", clan_games && "Games"),
   },
   {
     id: "village",

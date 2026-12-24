@@ -181,6 +181,7 @@ mod tests {
             open: false,
             minutes: None,
             config: "own".into(),
+            twin: None,
         }
     }
 

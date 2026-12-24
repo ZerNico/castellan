@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddDeviceData, AddDeviceErrors, AddDeviceResponses, AddScriptData, AddScriptErrors, AddScriptResponses, AlertsData, AlertsResponses, AttacksData, AttacksResponses, CheckData, CheckErrors, CheckResponses, CheckScriptData, CheckScriptResponses, ChoicesData, ChoicesResponses, ConnectData, ConnectErrors, ConnectResponses, DaysData, DaysResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, FindDevicesData, FindDevicesErrors, FindDevicesResponses, ForgetDeviceData, ForgetDeviceErrors, ForgetDeviceResponses, GameData, GameErrors, GameResponses, InstallGameData, InstallGameErrors, InstallGameResponses, ListEmulatorsData, ListEmulatorsErrors, ListEmulatorsResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, OpenStoreData, OpenStoreErrors, OpenStoreResponses, RemoveAccountData, RemoveAccountErrors, RemoveAccountResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, RemoveScriptData, RemoveScriptErrors, RemoveScriptResponses, RemoveTargetData, RemoveTargetResponses, ReplaceConfigData, ReplaceConfigErrors, ReplaceConfigResponses, SaveAccountData, SaveAccountErrors, SaveAccountResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveDeviceData, SaveDeviceErrors, SaveDeviceResponses, SaveScriptData, SaveScriptErrors, SaveScriptResponses, SaveTargetData, SaveTargetErrors, SaveTargetResponses, SaveWhenData, SaveWhenErrors, SaveWhenResponses, ScriptTypesData, ScriptTypesResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, SetUpEmulatorData, SetUpEmulatorErrors, SetUpEmulatorResponses, StartData, StartEmulatorData, StartEmulatorErrors, StartEmulatorResponses, StartErrors, StartResponses, StopData, StopEmulatorData, StopEmulatorErrors, StopEmulatorResponses, StopResponses, TrialsData, TrialsResponses, TryScriptData, TryScriptErrors, TryScriptResponses, UseConfigData, UseConfigErrors, UseConfigResponses, VersionData, VersionResponses } from './types.gen';
+import type { AddDeviceData, AddDeviceErrors, AddDeviceResponses, AddScriptData, AddScriptErrors, AddScriptResponses, AlertsData, AlertsResponses, AttacksData, AttacksResponses, CheckData, CheckErrors, CheckResponses, CheckScriptData, CheckScriptResponses, ChoicesData, ChoicesResponses, ConnectData, ConnectErrors, ConnectResponses, DaysData, DaysResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, FindDevicesData, FindDevicesErrors, FindDevicesResponses, ForgetDeviceData, ForgetDeviceErrors, ForgetDeviceResponses, GameData, GameErrors, GameResponses, InstallGameData, InstallGameErrors, InstallGameResponses, ListEmulatorsData, ListEmulatorsErrors, ListEmulatorsResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, OpenStoreData, OpenStoreErrors, OpenStoreResponses, RemoveAccountData, RemoveAccountErrors, RemoveAccountResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, RemoveScriptData, RemoveScriptErrors, RemoveScriptResponses, RemoveTargetData, RemoveTargetResponses, ReplaceConfigData, ReplaceConfigErrors, ReplaceConfigResponses, SaveAccountData, SaveAccountErrors, SaveAccountResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveDeviceData, SaveDeviceErrors, SaveDeviceResponses, SaveScriptData, SaveScriptErrors, SaveScriptResponses, SaveTargetData, SaveTargetErrors, SaveTargetResponses, SaveWhenData, SaveWhenErrors, SaveWhenResponses, ScriptTypesData, ScriptTypesResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, SetUpEmulatorData, SetUpEmulatorErrors, SetUpEmulatorResponses, StartData, StartEmulatorData, StartEmulatorErrors, StartEmulatorResponses, StartErrors, StartResponses, StopData, StopEmulatorData, StopEmulatorErrors, StopEmulatorResponses, StopResponses, TakeOverData, TakeOverErrors, TakeOverResponses, TrialsData, TrialsResponses, TryScriptData, TryScriptErrors, TryScriptResponses, UseConfigData, UseConfigErrors, UseConfigResponses, VersionData, VersionResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -37,6 +37,19 @@ export const saveAccount = <ThrowOnError extends boolean = false>(options: Optio
  */
 export const useConfig = <ThrowOnError extends boolean = false>(options: Options<UseConfigData, ThrowOnError>): RequestResult<UseConfigResponses, UseConfigErrors, ThrowOnError> => (options.client ?? client).put<UseConfigResponses, UseConfigErrors, ThrowOnError>({
     url: '/api/accounts/{id}/config',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Says that an account is the one from another device. It gets everything that one has, and that
+ * one is gone.
+ */
+export const takeOver = <ThrowOnError extends boolean = false>(options: Options<TakeOverData, ThrowOnError>): RequestResult<TakeOverResponses, TakeOverErrors, ThrowOnError> => (options.client ?? client).post<TakeOverResponses, TakeOverErrors, ThrowOnError>({
+    url: '/api/accounts/{id}/move',
     ...options,
     headers: {
         'Content-Type': 'application/json',

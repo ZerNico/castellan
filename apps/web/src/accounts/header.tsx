@@ -16,17 +16,19 @@ import { Choice, field, option, popup } from "../ui/controls";
 import { Problem } from "../ui/problem";
 import { AccountWindow } from "./account-window";
 import { CopyWindow } from "./copy-window";
+import { MoveWindow } from "./move-window";
+import { Twin } from "./twin";
 
 const OWN = "own";
 const SHARE = "share";
 
 type Asking =
-  | { what: "share" | "rename" | "defaults" | "delete" | "copy" | "account" }
+  | { what: "share" | "rename" | "defaults" | "delete" | "copy" | "account" | "move" }
   | { what: "use"; id: string }
   | { what: "import"; config: Config };
 
 export function Header({
-  known: { account, alone },
+  known: { account, serial, alone },
   named,
   settings: { configs },
   section,
@@ -109,6 +111,9 @@ export function Header({
             {[
               ["account", alone ? "Name" : "Name and time"],
               ...(configs.length > 1 ? [["copy", "Copy from another account"]] : []),
+              ...(accounts.some((one) => one.serial !== serial)
+                ? [["move", "Move here from another device"]]
+                : []),
               ["export", "Export to a file"],
               ["import", "Import from a file"],
               ["defaults", "Back to defaults"],
@@ -139,8 +144,14 @@ export function Header({
           {others.length > 3 && `and ${others.length - 3} more`}
         </p>
       )}
+      {account.twin && (
+        <div className="max-w-xl">
+          <Twin account={account} />
+        </div>
+      )}
       <Problem error={problem} />
       {asking?.what === "account" && <AccountWindow id={account.id} onClose={close} />}
+      {asking?.what === "move" && <MoveWindow id={account.id} serial={serial} onClose={close} />}
       {asking?.what === "copy" && (
         <CopyWindow
           to={named}

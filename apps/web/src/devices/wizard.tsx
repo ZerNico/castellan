@@ -6,6 +6,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Dialog, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { MonitorIcon, SmartphoneIcon, WifiIcon } from "lucide-react";
 import { type ComponentType, type FormEvent, type ReactNode, useState } from "react";
+import { Twin } from "../accounts/twin";
 import { useDevice, useNames } from "../device";
 import type { EmulatorInfo } from "../generated";
 import {
@@ -352,6 +353,12 @@ function WhoStep({ serial, onClose }: { serial: string; onClose: () => void }) {
   const { accounts } = setupOf(serial);
   const several = accounts.some(({ open }) => !open);
   const nobody = !accounts.some((account) => account.on);
+  // Someone new wants to see what it will do.
+  const only = accounts.length === 1 ? accounts[0] : undefined;
+  const look = async () => {
+    onClose();
+    if (only) await navigate({ to: "/accounts/$id", params: { id: only.id } });
+  };
   const play = async () => {
     await start.mutateAsync({ path: { serial } });
     await navigate({ to: "/devices/$serial", params: { serial } });
@@ -369,16 +376,16 @@ function WhoStep({ serial, onClose }: { serial: string; onClose: () => void }) {
         {several ? (
           <ul>
             {accounts.map((account) => (
-              <li
-                key={account.id}
-                className="flex min-h-12 items-center justify-between gap-3 border-t border-line first:border-0"
-              >
-                <AccountName id={account.id} />
-                <Switch
-                  label={`Play ${labelOf(account.id)}`}
-                  checked={account.on}
-                  onChange={(on) => saveAccount(account, { on })}
-                />
+              <li key={account.id} className="grid gap-2 border-t border-line py-3 first:border-0">
+                <div className="flex items-center justify-between gap-3">
+                  <AccountName id={account.id} />
+                  <Switch
+                    label={`Play ${labelOf(account.id)}`}
+                    checked={account.on}
+                    onChange={(on) => saveAccount(account, { on })}
+                  />
+                </div>
+                <Twin account={account} />
               </li>
             ))}
           </ul>
@@ -397,7 +404,7 @@ function WhoStep({ serial, onClose }: { serial: string; onClose: () => void }) {
         </div>
       </div>
       <Foot>
-        <Button onClick={onClose}>Done</Button>
+        <Button onClick={() => void look()}>{only ? "Settings first" : "Done"}</Button>
         <Button
           variant="primary"
           disabled={nobody || find.isPending}

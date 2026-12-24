@@ -23,7 +23,7 @@ export function Names({
     .map((name) => ({ value: name, label: name, icon: name }));
   return (
     <>
-      <Part title="First, in this order">
+      <Part title="Upgrade first, in this order">
         <Sortable
           label="First"
           value={first}
@@ -37,12 +37,12 @@ export function Names({
           )}
         />
         <AddName
-          label="Add to first"
+          label="Add what comes first"
           options={free}
           onAdd={(name) => onChange({ ...choice, first: [...first, name] })}
         />
       </Part>
-      <Part title="Never">
+      <Part title="Never upgrade">
         <ul>
           {never.map((name) => (
             <li
@@ -57,7 +57,7 @@ export function Names({
           ))}
         </ul>
         <AddName
-          label="Add to never"
+          label="Add what to leave out"
           options={free}
           onAdd={(name) => onChange({ ...choice, never: [...never, name] })}
         />

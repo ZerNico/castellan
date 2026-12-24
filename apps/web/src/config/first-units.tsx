@@ -6,12 +6,14 @@ import { Icon } from "../ui/icon";
 import { Sortable } from "../ui/sortable";
 
 export function FirstUnits({
-  label: title = "Place first",
+  label: title = "Deploy first",
+  add = "Add a unit",
   first,
   units,
   onChange,
 }: {
   label?: string;
+  add?: string;
   first: string[];
   units: Unit[];
   onChange: (first: string[]) => void;
@@ -37,7 +39,7 @@ export function FirstUnits({
       />
       {units.length > 0 && (
         <AddName
-          label="Add a unit"
+          label={add}
           options={units
             .filter(({ name }) => !first.includes(name))
             .map(({ name, label: text }) => ({ value: name, label: text, icon: name }))}

@@ -6,4 +6,5 @@ export {
   ShieldIcon as ArmyIcon,
   ShipIcon as BuilderIcon,
   SwordsIcon as AttackIcon,
+  UsersIcon as ClanIcon,
 } from "lucide-react";

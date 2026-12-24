@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { Switch } from "./controls";
 
-/** Rows have room of their own, so there's less below the last one. */
-const snug = "has-[>[data-row]:last-child]:pb-1";
+/** Rows have room of their own, so there's less above the first and below the last one. */
+const snug = "has-[>[data-row]:last-child]:pb-1 has-[>[data-row]:first-child]:pt-1";
 
 /** A card with a switch. What's in it only shows while it's on. */
 export function SwitchCard({

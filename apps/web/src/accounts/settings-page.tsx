@@ -9,7 +9,7 @@ import { chooseDevice } from "../device";
 import type { Config } from "../generated";
 import { choicesOptions } from "../generated/@tanstack/react-query.gen";
 import { useSettings } from "../settings";
-import { useAccounts } from "../ui/account";
+import { AccountName, useAccounts } from "../ui/account";
 import { buttonClass } from "../ui/button";
 import { Problem } from "../ui/problem";
 import { Waiting } from "../ui/waiting";
@@ -63,9 +63,13 @@ export function AccountPage() {
               <ChevronLeftIcon aria-hidden="true" className="size-5" />
             </Link>
             <h2 className="text-lg font-semibold">{section.name}</h2>
-            <span className="ml-auto truncate text-muted">
-              {named.name && <span className="md:hidden">{named.name}, </span>}
-              <span role="status">{saving ? "Saving" : problem ? "Not saved" : "Saved"}</span>
+            <span className="ml-auto flex min-w-0 items-center gap-3 text-muted">
+              <span className="flex min-w-0 md:hidden">
+                {named.name ?? <AccountName id={account.id} />}
+              </span>
+              <span role="status" className="shrink-0">
+                {saving ? "Saving" : problem ? "Not saved" : "Saved"}
+              </span>
             </span>
           </div>
           <section.Page

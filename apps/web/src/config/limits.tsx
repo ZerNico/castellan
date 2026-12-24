@@ -50,7 +50,7 @@ const ACTIONS: { value: Action["kind"]; label: string; action: Action }[] = [
 ];
 
 const NEW: Limit = {
-  on: false,
+  on: true,
   full: false,
   gold: null,
   elixir: null,
@@ -61,6 +61,7 @@ const NEW: Limit = {
   action: BREAK,
 };
 
+/** What happens then. */
 function name(action: Action): string {
   if (action.kind === "break") return `Pause for ${action.minutes} min`;
   return ACTIONS.find(({ value }) => value === action.kind)?.label ?? "";
@@ -123,8 +124,8 @@ function LimitCard({
   const lastBreak = useLast(action.kind === "break" ? action : null, BREAK);
   return (
     <ListCard
-      name={name(action)}
-      about={summary(REACHED, limit) || "No condition yet"}
+      name={summary(REACHED, limit) || "No condition yet"}
+      about={name(action)}
       on={limit.on}
       onSwitch={(on) => onChange({ ...limit, on })}
       open={open}

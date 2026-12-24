@@ -156,6 +156,7 @@ One task per device:
 - Breaks now and then close the game, so they're for the whole device, after a random time and for a random time. So are regular restarts.
 - Which devices play is kept in `playing.json`, so they go on after a restart of the server or the computer.
 - Accounts are recognized by the picture of their card in the game's list. Names can be in any language and aren't in the game's font, so they aren't read. A card has to be alike and clearly more so than any other, otherwise nothing is tapped. Lists longer than the screen aren't scrolled yet.
+- An account that's found on another device, too, is recognized by the same picture, also on a screen of another size. It can move there with its id, so its settings, name and past attacks come along. The user can also say which one it is.
 - Accounts that were found are switched off at first. If a device has no account that's on, the bot refuses to play, instead of playing whichever village is open. A single one takes over from the open village, with its settings.
 - The bot never enters an age, places a building to get past an introduction, or signs in by itself.
 - A village that isn't connected to a Supercell ID can be lost by switching, so connect it first.
