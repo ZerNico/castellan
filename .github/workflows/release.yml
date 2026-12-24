@@ -21,6 +21,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
+      actions: write
       contents: write
       issues: write
       pull-requests: write
@@ -30,75 +31,27 @@ jobs:
     steps:
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5
         id: please
-  image:
-    needs: prepare
-    if: needs.prepare.outputs.tag != ''
-    strategy:
-      matrix:
-        include:
-          - { runner: ubuntu-24.04, processor: amd64 }
-          - { runner: ubuntu-24.04-arm, processor: arm64 }
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      packages: write
-    env:
-      IMAGE: ghcr.io/zernico/castellan:${{ needs.prepare.outputs.version }}-${{ matrix.processor }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ needs.prepare.outputs.tag }}
-          persist-credentials: false
-      - run: docker build --label org.opencontainers.image.source=https://github.com/${{ github.repository }} --tag "$IMAGE" .
-      - run: tools/try-image.sh "$IMAGE"
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - run: docker push "$IMAGE"
-  desktop:
-    needs: prepare
-    if: needs.prepare.outputs.tag != ''
-    strategy:
-      matrix:
-        include:
-          - { runner: macos-15, bundles: dmg }
-          - { runner: windows-2025, bundles: nsis }
-          - { runner: ubuntu-24.04, bundles: "appimage,deb" }
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
-    permissions:
-      contents: write
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ needs.prepare.outputs.tag }}
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libayatana-appindicator3-dev
-      - run: npm install --global pnpm@10.33.2
-      - run: pnpm install --frozen-lockfile
-      - run: tools/touchd.sh
-      - run: pnpm -C apps/desktop build --bundles ${{ matrix.bundles }}
-      - name: Add them to the draft
+      # What a workflow opens or changes doesn't start other ones, except when asked to.
+      - name: Check and build its pull request
+        if: steps.please.outputs.pr != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.prepare.outputs.tag }}
+          BRANCH: ${{ fromJSON(steps.please.outputs.pr || '{}').headBranchName }}
         run: |
-          shopt -s nullglob
-          files=(target/release/bundle/*/*.{dmg,exe,AppImage,deb})
-          (( ${#files[@]} ))
-          gh release upload "$TAG" "${files[@]}" --clobber
+          gh workflow run ci.yml --ref "$BRANCH" -R "$GITHUB_REPOSITORY"
+          gh workflow run builds.yml --ref "$BRANCH" -R "$GITHUB_REPOSITORY"
+  builds:
+    needs: prepare
+    if: needs.prepare.outputs.tag != ''
+    permissions:
+      contents: write
+      packages: write
+    uses: ./.github/workflows/builds.yml
+    with:
+      tag: ${{ needs.prepare.outputs.tag }}
+      version: ${{ needs.prepare.outputs.version }}
   publish:
-    needs: [prepare, image, desktop]
+    needs: [prepare, builds]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

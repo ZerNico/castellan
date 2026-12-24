@@ -1,0 +1,85 @@
+name: Builds
+# Without a tag it only tries whether everything can be built.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+  workflow_dispatch:
+# Only the newest version of a pull request matters.
+concurrency:
+  group: builds-${{ inputs.tag || github.ref }}
+  cancel-in-progress: ${{ inputs.tag == '' }}
+permissions:
+  contents: read
+jobs:
+  image:
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, processor: amd64 }
+          - { runner: ubuntu-24.04-arm, processor: arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/zernico/castellan:${{ inputs.version || 'try' }}-${{ matrix.processor }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+      - run: docker build --label org.opencontainers.image.source=https://github.com/${{ github.repository }} --tag "$IMAGE" .
+      - run: tools/try-image.sh "$IMAGE"
+      - if: inputs.tag != ''
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - if: inputs.tag != ''
+        run: docker push "$IMAGE"
+  desktop:
+    strategy:
+      matrix:
+        include:
+          - { runner: macos-15, bundles: dmg }
+          - { runner: windows-2025, bundles: nsis }
+          - { runner: ubuntu-24.04, bundles: "appimage,deb" }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libayatana-appindicator3-dev
+      - run: npm install --global pnpm@10.33.2
+      - run: pnpm install --frozen-lockfile
+      - run: tools/touchd.sh
+      - run: pnpm -C apps/desktop build --bundles ${{ matrix.bundles }}
+      - name: Look whether they're there, and add them to the draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          shopt -s nullglob
+          files=(target/release/bundle/*/*.{dmg,exe,AppImage,deb})
+          (( ${#files[@]} ))
+          ls -l "${files[@]}"
+          [[ -z $TAG ]] || gh release upload "$TAG" "${files[@]}" --clobber

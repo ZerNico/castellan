@@ -1,6 +1,8 @@
 # Releasing
 
-Commits on `main` follow [Conventional Commits](https://www.conventionalcommits.org). From them [Release Please](https://github.com/googleapis/release-please) keeps a pull request with the next version and its changelog. Merging it makes a draft release. The workflow then builds the Docker images and desktop apps, starts each image once, and publishes the release at the very end. If something fails, the draft stays: run the failed jobs again.
+Commits on `main` follow [Conventional Commits](https://www.conventionalcommits.org). From them [Release Please](https://github.com/googleapis/release-please) keeps a pull request with the next version and its changelog. Each time it changes, the checks run on it and everything is built once, so merge it when they're green. Merging it makes a draft release. The workflow then builds the Docker images and desktop apps, starts each image once, and publishes the release at the very end. If something fails, the draft stays: run the failed jobs again.
+
+Then write a few sentences for users at the top of the release: what's new and what they have to do.
 
 Before the first release, on GitHub:
 
