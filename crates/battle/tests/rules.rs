@@ -1257,3 +1257,19 @@ fn a_strike_is_finished_before_turning_to_a_defender() {
     let before = target(&battle);
     assert!(until(&mut battle, 8_000, |b| target(b) != before).is_some());
 }
+
+#[test]
+fn a_defense_without_ammunition_never_shoots() {
+    let data = data();
+    for empty in [false, true] {
+        let tower = Placed {
+            empty,
+            ..at("Inferno", 20, 20)
+        };
+        let b = base(vec![tower]);
+        let mut battle = Battle::new(&data, &b, &troops(&[("Tank", 1)]), 1).unwrap();
+        battle.act(&deploy("Tank", 16.0, 21.0)).unwrap();
+        let hurt = |b: &Battle| b.state().units.iter().all(|u| u.health < 1.0);
+        assert_eq!(until(&mut battle, 8_000, hurt).is_none(), empty);
+    }
+}

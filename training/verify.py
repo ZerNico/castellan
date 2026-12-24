@@ -126,8 +126,8 @@ def best_match(image: np.ndarray, grid, kinds, a: int, b: int, reach: int = 1, m
 
 def settings(image: np.ndarray, grid, kind: str, level: int, a: int, b: int) -> dict:
     """What a building is set to, for the simulator's base: whether X-Bows shoot at
-    air and Inferno Towers at many, where an Air Sweeper points, and what stands
-    on a Crafting Station. Only what differs from the default."""
+    air and Inferno Towers at many, whether those are empty, where an Air Sweeper
+    points, and what stands on a Crafting Station. Only what differs from the default."""
     if kind not in ("X-Bow", "Inferno Tower", "Air Sweeper", "Crafting Station"):
         return {}
     match = best_match(image, grid, [kind], a, b, 0)
@@ -143,7 +143,9 @@ def settings(image: np.ndarray, grid, kind: str, level: int, a: int, b: int) -> 
         aimed = match.sprite.split(":")[0]
         way = int(aimed[3:]) // 2 if aimed.startswith("aim") else match.frame
         return {"facing": 45 * way}
-    return {"alt": True} if match.sprite.endswith(("_air", "_multi")) else {}
+    out = {"alt": True} if match.sprite.endswith(("_air", "_multi")) else {}
+    # An X-Bow looks nearly the same without ammunition.
+    return out | ({"empty": True} if kind == "Inferno Tower" and match.sprite.startswith("empty:") else {})
 
 
 def levels(image: np.ndarray, grid, buildings) -> list[Match | None]:

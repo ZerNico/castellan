@@ -62,6 +62,10 @@ pub struct Placed {
     /// Where an Air Sweeper looks, in degrees from the x axis towards y.
     #[serde(default)]
     pub facing: f32,
+    /// Out of ammunition, like X-Bows, Inferno Towers and Eagle Artilleries of
+    /// players who don't play anymore. It never shoots.
+    #[serde(default)]
+    pub empty: bool,
     /// What a Spell Tower casts, by its name in the weapons table.
     #[serde(default)]
     pub mode: Option<String>,

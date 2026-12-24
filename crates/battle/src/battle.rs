@@ -569,7 +569,9 @@ impl<'a> Battle<'a> {
             alive: true,
             hidden: stats.hidden,
             awake: stats.wake_housing == 0.0 && !stats.wake_damaged && stats.wake_ms == 0,
-            attack: if placed.alt && stats.alt.is_some() {
+            attack: if placed.empty {
+                None
+            } else if placed.alt && stats.alt.is_some() {
                 stats.alt.clone()
             } else {
                 stats.attack.clone()

@@ -11,7 +11,7 @@ how long a button glows says its level. `data/sim/<recording>/fix.json` corrects
 [[a, b]], "add": [[type, level, a, b]]}, walls have the type "Wall". "left": true
 says that the bot ended the battle while its army still fought, "skip": [unit] that
 a unit never landed, and "clock": false that the base covers the clock. "crafted"
-names the crafted defense and "hall" the Town Hall's level if they're out of sight.
+names the crafted defense, "empty": [[a, b]] defenses without ammunition and "hall" the Town Hall's level if they're out of sight.
 
 Several recordings of one base can share it: "base" in `fix.json` names the one
 it's read from, and the pictures are laid over each other.
@@ -46,6 +46,9 @@ CALM = 3
 LOOT, PATCHES = 8, 2
 # Buttons and hints cover the base from here down until this long after landing.
 BUTTONS, GONE = 495, 5000
+# X-Bows and Eagle Artilleries turn all the time. Without ammunition they don't,
+# and look this much like at the start for most of the time until they fall.
+STILL = 0.98
 # On large bases some have their middle behind the cards, the heroes' abilities
 # above them or the clock, and are never seen falling.
 CARDS, CLOCK = 545, (575, 40, 710, 90)
@@ -331,6 +334,12 @@ def read(folder: Path) -> str:
             notes.append(f"unsure: {buildings[ids[j]][0]} {ids[j]} at {since(marks[i]):.1f}")
     if "fell" in fix:
         destroyed = [(t, ids.index(tuple(k))) for t, k in zip(marks, fix["fell"])]
+    fell, still = {j: t for t, j in destroyed}, {}
+    for k, i in enumerate(watched):
+        if i < count and buildings[ids[i]][0] in ("X-Bow", "Eagle Artillery") and looks[1][k].size:
+            until = max(30, int(np.searchsorted(times, fell.get(i, end))))
+            first = np.median([row[k] for row in looks[1:7]], 0)
+            still[ids[i]] = float(np.median([likeness(row[k], first) for row in looks[:until]]))
     broken = [(changes[i][1], i) for i in range(count, len(places)) if i in changes and changes[i][0] < 0.5]
 
     solid = [(*t, kinds[v[0]].size) for t, v in buildings.items()] + [(*t, 1) for t in walls]
@@ -350,6 +359,8 @@ def read(folder: Path) -> str:
     hall = fix.get("hall") or next((p["level"] for p in placed if p["type"] == "Town Hall"), 1)
     for p, (at, (k, level, _)) in zip(placed, buildings.items()):
         p |= verify.settings(exact, grid, k, level, *at)
+        if list(at) in fix.get("empty", []) or still.get(at, 0) > STILL:
+            p["empty"] = True
         if k == "Crafting Station":
             p["type"] = fix.get("crafted", p["type"])
         if k == "Crafting Station" and p["type"] != k:
