@@ -339,6 +339,9 @@ def read(folder: Path) -> str:
     clock = lambda x, y: CLOCK[0] < x < CLOCK[2] and CLOCK[1] < y < CLOCK[3]
     unseen = [j for j, at in enumerate(middles) if at[1] > CARDS or clock(*at)] if total > count else []
     cost[:, unseen] = 0
+    # If all others are in sight, what's behind the clock gets what's left over.
+    if timed and total == count:
+        cost[:, [j for j, at in enumerate(middles) if clock(*at)]] = 0
     rows, columns = linear_sum_assignment(cost)
     destroyed = [(marks[i], int(j)) for i, j in zip(rows, columns) if j < count and j not in unseen]
     for i, j in zip(rows, columns):
