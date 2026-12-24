@@ -28,4 +28,5 @@ COPY --from=server /src/target/release/castellan-server /usr/local/bin/
 ENV CASTELLAN_BIND=0.0.0.0:7450 CASTELLAN_DATA=/data
 VOLUME /data
 EXPOSE 7450
+HEALTHCHECK --start-period=5m CMD ["castellan-server", "health"]
 CMD ["castellan-server"]

@@ -30,6 +30,7 @@ use crate::alerts::{self, Shown, Target, When};
 use crate::history::{Attack, Day, Loot};
 use crate::older;
 use crate::store::{self, Named, Refused, Script, Settings, Setup};
+use crate::updates::Version;
 use crate::{App, live, revive};
 
 /// How long an emulator may take until adb reaches it, and how often to try.
@@ -72,6 +73,7 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(trials, try_script))
         .routes(routes!(choices))
         .routes(routes!(session, login))
+        .routes(routes!(version))
         .route("/api/events", axum::routing::get(events))
         .route("/api/devices/{serial}/live", axum::routing::get(watch))
         .route("/api/accounts/{id}/picture", axum::routing::get(picture))
@@ -513,6 +515,12 @@ async fn forget_device(
         Ok(())
     })?;
     Ok(Json(app.store.settings()))
+}
+
+/// Which version this is, and whether there's a newer one.
+#[utoipa::path(get, path = "/api/version", responses((status = 200, body = Version)))]
+async fn version(Shared(app): Shared<Arc<App>>) -> Json<Version> {
+    Json(app.updates.version())
 }
 
 /// All configs and how devices use them.

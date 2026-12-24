@@ -6,8 +6,9 @@ import { deviceStatus, useDevice, useNames } from "../device";
 import type { Device } from "../generated";
 import { attacksOptions, logOptions } from "../generated/@tanstack/react-query.gen";
 import { Today } from "../attacks/today-card";
-import { buttonClass } from "../ui/button";
+import { Button, buttonClass } from "../ui/button";
 import { Card } from "../ui/card";
+import { saveFile } from "../ui/file";
 import { Waiting } from "../ui/waiting";
 import { Video } from "./video";
 
@@ -77,8 +78,15 @@ const clock = new Intl.DateTimeFormat("en-GB", { timeStyle: "medium" });
 
 function Log({ serial }: { serial: string }) {
   const { data } = useQuery(logOptions({ path: { serial } }));
+  const text = () => data?.map(({ at, text: what }) => `${clock.format(at)} ${what}`).join("\n");
   return (
-    <Card title="Log">
+    <Card>
+      <div className="mb-2 flex min-h-9 items-center justify-between gap-3">
+        <h2 className="font-semibold">Log</h2>
+        {!!data?.length && (
+          <Button onClick={() => saveFile("castellan-log.txt", text() ?? "")}>Save</Button>
+        )}
+      </div>
       {data?.length ? (
         <ol className="max-h-96 overflow-y-auto">
           {data.toReversed().map((line, i) => (

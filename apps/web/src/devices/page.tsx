@@ -15,6 +15,7 @@ import { DeleteButton } from "../ui/confirm";
 import { Choice, NumberField, RemoveButton, Row, Switch, TextField } from "../ui/controls";
 import { Problem } from "../ui/problem";
 import { Sortable } from "../ui/sortable";
+import { Version } from "../ui/version";
 import { Waiting } from "../ui/waiting";
 
 export function DevicesPage() {
@@ -53,6 +54,7 @@ export function DevicesPage() {
         <AddDevice />
         <Alerts />
       </div>
+      <Version />
     </div>
   );
 }

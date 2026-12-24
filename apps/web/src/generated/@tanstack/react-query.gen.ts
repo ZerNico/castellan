@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { addConfig, addScript, alerts, attacks, check, checkScript, choices, connect, days, devices, findAccounts, findDevices, forgetDevice, listEmulators, log, login, type Options, removeConfig, removeScript, removeTarget, saveConfig, saveScript, saveSetup, saveTarget, saveWhen, scriptTypes, session, settings, setUpEmulator, start, startEmulator, stop, stopEmulator, trials, tryScript } from '../sdk.gen';
-import type { AddConfigData, AddConfigError, AddConfigResponse, AddScriptData, AddScriptError, AddScriptResponse, AlertsData, AlertsResponse, AttacksData, AttacksResponse, CheckData, CheckError, CheckResponse, CheckScriptData, CheckScriptResponse, ChoicesData, ChoicesResponse, ConnectData, ConnectError, ConnectResponse, DaysData, DaysResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, FindDevicesData, FindDevicesError, FindDevicesResponse, ForgetDeviceData, ForgetDeviceError, ForgetDeviceResponse, ListEmulatorsData, ListEmulatorsError, ListEmulatorsResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, RemoveScriptData, RemoveScriptError, RemoveScriptResponse, RemoveTargetData, RemoveTargetResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveScriptData, SaveScriptError, SaveScriptResponse, SaveSetupData, SaveSetupError, SaveSetupResponse, SaveTargetData, SaveTargetError, SaveTargetResponse, SaveWhenData, SaveWhenError, SaveWhenResponse, ScriptTypesData, ScriptTypesResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, SetUpEmulatorData, SetUpEmulatorError, SetUpEmulatorResponse, StartData, StartEmulatorData, StartEmulatorError, StartEmulatorResponse, StartError, StartResponse, StopData, StopEmulatorData, StopEmulatorError, StopEmulatorResponse, StopResponse, TrialsData, TrialsResponse, TryScriptData, TryScriptError, TryScriptResponse } from '../types.gen';
+import { addConfig, addScript, alerts, attacks, check, checkScript, choices, connect, days, devices, findAccounts, findDevices, forgetDevice, listEmulators, log, login, type Options, removeConfig, removeScript, removeTarget, saveConfig, saveScript, saveSetup, saveTarget, saveWhen, scriptTypes, session, settings, setUpEmulator, start, startEmulator, stop, stopEmulator, trials, tryScript, version } from '../sdk.gen';
+import type { AddConfigData, AddConfigError, AddConfigResponse, AddScriptData, AddScriptError, AddScriptResponse, AlertsData, AlertsResponse, AttacksData, AttacksResponse, CheckData, CheckError, CheckResponse, CheckScriptData, CheckScriptResponse, ChoicesData, ChoicesResponse, ConnectData, ConnectError, ConnectResponse, DaysData, DaysResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, FindDevicesData, FindDevicesError, FindDevicesResponse, ForgetDeviceData, ForgetDeviceError, ForgetDeviceResponse, ListEmulatorsData, ListEmulatorsError, ListEmulatorsResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, RemoveScriptData, RemoveScriptError, RemoveScriptResponse, RemoveTargetData, RemoveTargetResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveScriptData, SaveScriptError, SaveScriptResponse, SaveSetupData, SaveSetupError, SaveSetupResponse, SaveTargetData, SaveTargetError, SaveTargetResponse, SaveWhenData, SaveWhenError, SaveWhenResponse, ScriptTypesData, ScriptTypesResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, SetUpEmulatorData, SetUpEmulatorError, SetUpEmulatorResponse, StartData, StartEmulatorData, StartEmulatorError, StartEmulatorResponse, StartError, StartResponse, StopData, StopEmulatorData, StopEmulatorError, StopEmulatorResponse, StopResponse, TrialsData, TrialsResponse, TryScriptData, TryScriptError, TryScriptResponse, VersionData, VersionResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -616,4 +616,22 @@ export const settingsOptions = (options?: Options<SettingsData>) => queryOptions
         return data;
     },
     queryKey: settingsQueryKey(options)
+});
+
+export const versionQueryKey = (options?: Options<VersionData>) => createQueryKey('version', options);
+
+/**
+ * Which version this is, and whether there's a newer one.
+ */
+export const versionOptions = (options?: Options<VersionData>) => queryOptions<VersionResponse, DefaultError, VersionResponse, ReturnType<typeof versionQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await version({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: versionQueryKey(options)
 });

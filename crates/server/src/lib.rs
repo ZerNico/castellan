@@ -19,6 +19,7 @@ mod revive;
 mod store;
 mod turns;
 mod ui;
+mod updates;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -37,6 +38,7 @@ use crate::auth::Auth;
 use crate::fleet::Fleet;
 use crate::history::History;
 use crate::store::Store;
+use crate::updates::Updates;
 
 pub struct App {
     pub(crate) fleet: Arc<Fleet>,
@@ -44,6 +46,7 @@ pub struct App {
     pub(crate) store: Arc<Store>,
     pub(crate) history: Arc<History>,
     pub(crate) auth: Auth,
+    pub(crate) updates: Arc<Updates>,
     pub(crate) choices: Choices,
     /// What scripts can name, at home and in the Builder Base.
     pub(crate) names: [Names; 2],
@@ -82,7 +85,9 @@ pub fn router(config: Config) -> Result<Router, Error> {
     let history = Arc::new(History::open(&config.own.join("attacks.jsonl"))?);
     let alerts = Arc::new(Alerts::open(config.own.join("alerts.json"))?);
     let assets = config.folders.assets.clone();
+    let updates = Arc::new(Updates::default());
     let app = Arc::new(App {
+        updates: updates.clone(),
         auth: Auth::new(store.key()?, config.password),
         choices: known::choices(&assets)?,
         names: [
@@ -111,6 +116,7 @@ pub fn router(config: Config) -> Result<Router, Error> {
         app.history.clone(),
         app.store.clone(),
     ));
+    tokio::spawn(async move { updates.follow().await });
     app.fleet.resume();
     let (routes, _) = api::routes().split_for_parts();
     Ok(routes

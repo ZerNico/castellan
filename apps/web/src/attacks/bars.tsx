@@ -14,7 +14,7 @@ export function Bars({ bars }: { bars: Bar[] }) {
             <li
               key={key}
               title={about}
-              className="flex h-full max-w-8 flex-1 flex-col justify-end gap-0.5 hover:opacity-75"
+              className="flex h-full max-w-14 flex-1 flex-col justify-end gap-0.5 hover:opacity-75"
             >
               <span className="sr-only">{about}</span>
               <span

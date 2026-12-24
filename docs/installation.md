@@ -47,6 +47,7 @@ target/release/castellan-server
 | `CASTELLAN_PASSWORD` | To log in. Has to be set if others can reach it |
 | `CASTELLAN_DATA` | Downloaded files, `data` by default |
 | `CASTELLAN_SETTINGS` | Configs, scripts, past attacks and which devices play, `app` in `CASTELLAN_DATA` by default |
+| `CASTELLAN_UPDATES` | `off` never asks GitHub whether there's a newer version |
 | `CASTELLAN_RECORD` | A folder to save every attack in, about 30 MB each |
 
 It speaks plain HTTP. To reach it from outside your network, use a VPN or a proxy with HTTPS.

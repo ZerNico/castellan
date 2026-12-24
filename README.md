@@ -17,7 +17,7 @@ A castellan keeps the castle while its lord is away. This one is a Clash of Clan
 
 ![The script editor](docs/screenshots/scripts.png)
 
-It runs on your own computer. There's no account, no telemetry and no license server.
+It runs on your own computer. There's no account, no telemetry and no license server. Once a day it asks GitHub for the latest version, which can be [switched off](docs/installation.md#settings-of-the-server).
 
 ## Quick start
 

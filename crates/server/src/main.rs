@@ -5,14 +5,18 @@
 //! - `CASTELLAN_PASSWORD`: to log in with. Has to be there if others can reach it.
 //! - `CASTELLAN_DATA`: the game's files and the models, downloaded on the first start, `data` by default.
 //! - `CASTELLAN_SETTINGS`: where settings are saved, `app` in `CASTELLAN_DATA` by default.
+//! - `CASTELLAN_UPDATES`: `off` never looks for a newer version.
 //!
-//! `castellan-server openapi` prints the API's description instead.
+//! `castellan-server openapi` prints the API's description instead, and `castellan-server
+//! health` says whether one runs, for Docker.
 
 use std::path::PathBuf;
 
 use coc_device::Server as Adb;
 use coc_server::{Config, folders};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
+
+const BIND: &str = "127.0.0.1:7450";
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -21,8 +25,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         return Ok(());
     }
     let env = |name, or: &str| std::env::var(name).unwrap_or(or.into());
+    if std::env::args().nth(1).as_deref() == Some("health") {
+        let bind = env("CASTELLAN_BIND", BIND);
+        let port = bind.rsplit(':').next().unwrap_or_default();
+        TcpStream::connect(format!("127.0.0.1:{port}")).await?;
+        return Ok(());
+    }
     let data = PathBuf::from(env("CASTELLAN_DATA", "data"));
-    let listener = TcpListener::bind(env("CASTELLAN_BIND", "127.0.0.1:7450")).await?;
+    let listener = TcpListener::bind(env("CASTELLAN_BIND", BIND)).await?;
     let address = listener.local_addr()?;
     let password = std::env::var("CASTELLAN_PASSWORD")
         .ok()

@@ -555,6 +555,14 @@ export type Recovery = {
     restart: number | null;
 };
 
+export type Release = {
+    /**
+     * Where it's described and can be downloaded.
+     */
+    url: string;
+    version: string;
+};
+
 export type Replay = {
     border: number;
     buildings: Array<ReplayBuilding>;
@@ -928,6 +936,14 @@ export type Upgrades = {
      * Upgraded once nothing else can be.
      */
     walls: Walls;
+};
+
+export type Version = {
+    newer: Release | null;
+    /**
+     * This one, like `0.2.0`.
+     */
+    own: string;
 };
 
 /**
@@ -1579,3 +1595,16 @@ export type SettingsResponses = {
 };
 
 export type SettingsResponse = SettingsResponses[keyof SettingsResponses];
+
+export type VersionData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/version';
+};
+
+export type VersionResponses = {
+    200: Version;
+};
+
+export type VersionResponse = VersionResponses[keyof VersionResponses];
