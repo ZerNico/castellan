@@ -53,6 +53,9 @@ struct Errors {
     curve: f32,
     end: f32,
     times: f32,
+    /// The same between two simulated battles. If the real one isn't further off
+    /// than this, the rest is chance.
+    chance: f32,
     set: f32,
     order: f32,
     /// How much later half and all of the really destroyed number of buildings
@@ -179,7 +182,7 @@ fn recording(data: &GameData, folder: &str, runs: u64, brief: bool) -> Result<Er
         .collect();
     let mut order: Vec<usize> = ids.clone();
     order.sort_by_key(|&id| real_at(id).map_or(i32::MAX, |t| (t * 1000.0) as i32));
-    let mut off = Vec::new();
+    let (mut off, mut among) = (Vec::new(), Vec::new());
     for id in order {
         let b = &scenario.base.buildings[id];
         let times: Vec<f32> = played.iter().filter_map(|r| r.fell[id]).collect();
@@ -187,6 +190,9 @@ fn recording(data: &GameData, folder: &str, runs: u64, brief: bool) -> Result<Er
         let real = real_at(id);
         if let Some(real) = real {
             off.extend(times.iter().map(|t| (t - real).abs()));
+            for (n, a) in times.iter().enumerate() {
+                among.extend(times[n + 1..].iter().map(|b| (a - b).abs()));
+            }
         }
         if !brief && (real.is_some() || share >= 0.1) {
             println!(
@@ -254,6 +260,7 @@ fn recording(data: &GameData, folder: &str, runs: u64, brief: bool) -> Result<Er
         curve: mean(played.iter().map(gap)),
         end: mean(played.iter().map(|r| (r.end - real_end).abs())),
         times: mean(off.into_iter()),
+        chance: mean(among.into_iter()),
         set: mean(played.iter().map(differs)),
         order: mean(pairs.into_iter()) * 100.0,
     };
@@ -267,12 +274,12 @@ pub fn compare(data: &GameData, folders: &[&str], runs: u64, brief: bool) -> Res
         all.push((*folder, recording(data, folder, runs, brief)?));
     }
     println!(
-        "\nmean errors           percent  loot %  loot over time %  length s  fall s  wrong buildings  wrong order %  half s  last s"
+        "\nmean errors           percent  loot %  loot over time %  length s  fall s  by chance  wrong buildings  wrong order %  half s  last s"
     );
     let line = |name: &str, e: &Errors| {
         println!(
-            "{name:20} {:8.1} {:7.1} {:17.1} {:9.1} {:7.1} {:16.1} {:14.0} {:+7.1} {:+7.1}",
-            e.percent, e.loot, e.curve, e.end, e.times, e.set, e.order, e.half, e.last
+            "{name:20} {:8.1} {:7.1} {:17.1} {:9.1} {:7.1} {:10.1} {:16.1} {:14.0} {:+7.1} {:+7.1}",
+            e.percent, e.loot, e.curve, e.end, e.times, e.chance, e.set, e.order, e.half, e.last
         );
     };
     for (folder, e) in &all {
@@ -286,6 +293,7 @@ pub fn compare(data: &GameData, folders: &[&str], runs: u64, brief: bool) -> Res
         curve: of(|e| e.curve),
         end: of(|e| e.end),
         times: of(|e| e.times),
+        chance: of(|e| e.chance),
         set: of(|e| e.set),
         order: of(|e| e.order),
         half: of(|e| e.half.abs()),

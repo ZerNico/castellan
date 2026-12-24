@@ -134,12 +134,16 @@ def changed(looks, at, k) -> tuple[float, int]:
     return likeness(first, last), at[min(int(score.argmax()), len(at) - 1)]
 
 
-def stands(looks, at, k) -> np.ndarray:
+def stands(looks, at, k, shows=0) -> np.ndarray:
     """How much place `k` looks like it still stands in each picture, from -2 to
     2: like at the start, and not like the ruins at the end. Dragons and spells
-    cover things for a while, so one look alone says little."""
-    if not looks[1][k].size:
+    cover things for a while, so one look alone says little. What only `shows`
+    later stands until then."""
+    later = int(np.searchsorted(at, shows))
+    if not looks[1][k].size or later > len(looks) - 30:
         return np.full(len(looks), 1.5)
+    if later > 1:
+        return np.concatenate([np.full(later, 1.5), stands(looks[later:], at[later:], k)])
     first, last = (np.median([row[k] for row in rows], 0) for rows in (looks[1:13], looks[-12:]))
     before, after = (np.array([likeness(row[k], look) for row in looks]) for look in (first, last))
     seen = np.clip((before - 0.5) * 4, -1, 1) + np.clip((before - after) * 3, -1, 1)
@@ -174,7 +178,11 @@ def read(folder: Path) -> str:
     # A Clan Castle in ruins isn't a target and doesn't count.
     buildings = {t: v for t, v in buildings.items() if t not in removed and not (v[1] == 0 and v[2] < 0.6)}
     buildings |= {t: (*v, 0.0) for t, v in added.items() if v[0] != "Wall"}
-    walls = {t: v for t, v in walls.items() if t not in removed} | {t: (v[1], 0.0) for t, v in added.items() if v[0] == "Wall"}
+    # What `hidden.py` saw later on, like Teslas.
+    late_ones = json.loads((out / "hidden.json").read_text()) if (out / "hidden.json").exists() else []
+    shows = {(a, b): t for _, _, a, b, t in late_ones}
+    buildings |= {(a, b): (k, level, 0.0) for k, level, a, b, _ in late_ones if (a, b) not in removed}
+    walls = {t: v for t, v in walls.items() if t not in removed and t not in shows} | {t: (v[1], 0.0) for t, v in added.items() if v[0] == "Wall"}
     kinds = building_types()
     places = [(a, b, kinds[v[0]].size) for (a, b), v in buildings.items()] + [(a, b, 1) for a, b in walls]
     # Places at the rim of the picture can't be watched.
@@ -258,7 +266,7 @@ def read(folder: Path) -> str:
     sight = np.full((count, upto), 1.5)
     for k, i in enumerate(watched):
         if i < count:
-            sight[i] = stands(looks, times, k)
+            sight[i] = stands(looks, times, k, shows.get(list(buildings)[i], 0))
     # A hidden one takes a moment when nothing in sight falls.
     cost = np.zeros((len(marks), total))
     for n, mark in enumerate(marks):
@@ -324,6 +332,11 @@ def read(folder: Path) -> str:
         "walls": sorted([t - zero, i] for t, i in broken),
     }
     result = {"base": {"buildings": placed, "loot": {k: first(s) for k, s in zip(seen["rows"], amounts)}}, "army": army, "plan": actions, "truth": truth}
+    if "heroes" in fix:
+        # Read by eye: name, level and the tile in base.json's numbers.
+        result["base"]["heroes"] = [{"name": n, "level": level, **dict(zip("xy", to_map(a, b)))} for n, level, a, b in fix["heroes"]]
+    if "castle" in fix:
+        result["base"]["castle"] = [{"name": n, "level": level, "count": c} for n, level, c in fix["castle"]]
     # Where things are in the video, to compare it by eye.
     result |= {"zero": zero, "grid": [float(v) for v in (grid.x, grid.y, grid.t)], "shift": shift}
     (out / "sim.json").write_text(json.dumps(result))
