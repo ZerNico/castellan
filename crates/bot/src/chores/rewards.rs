@@ -1,24 +1,31 @@
-//! Claims what achievements and the season's challenges give.
+//! Claims what achievements, the season's challenges and the heroes' journey give.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use coc_device::Error;
 use coc_game::Frame;
+use coc_vision::Word;
 use coc_vision::resize::preview;
 use coc_vision::rewards::Rewards;
+use coc_vision::windows::{ORE_FULL, STORAGE_FULL};
 use humantouch::Point;
 
 use super::EVERY_ROUND;
+use crate::home::PATIENCE;
 use crate::report::Doing;
 use crate::screen::Screen;
+use crate::view::View;
 
 /// How long until it looks again if there was nothing to claim.
 const AGAIN: Duration = Duration::from_secs(2 * 60 * 60);
-/// How often the list is dragged at most, and how many are claimed in one go.
-const PAGES: usize = 12;
+/// How often to look for new rewards of the journey. They wait for days.
+const JOURNEY: Duration = Duration::from_secs(12 * 60 * 60);
+/// How many are claimed in one go at most.
 const MOST: usize = 60;
-/// How many taps may change nothing.
+/// How many taps may bring nothing.
 const MISSES: usize = 3;
+/// How long the chests of one reward may take to open.
+const OPENS: Duration = Duration::from_secs(90);
 
 /// How wide pictures are to see whether a list moved.
 const SMALL: usize = 160;
@@ -30,25 +37,60 @@ fn same(a: &Frame, b: &Frame) -> bool {
     changed * 50 < a.pixels.len()
 }
 
+/// How often a list is dragged at most.
+fn pages(rewards: Rewards) -> usize {
+    match rewards {
+        Rewards::Achievements | Rewards::Season => 12,
+        // It opens at the newest ones, and there are four in view.
+        Rewards::Journey => 3,
+    }
+}
+
 impl Screen {
-    /// Claims all there are, if there's a badge at home.
-    pub(super) async fn claim(&mut self, rewards: Rewards) -> Result<Duration, Error> {
+    /// Claims all there are, if something at home says so.
+    pub(super) async fn claim_news(
+        &mut self,
+        rewards: Rewards,
+        sell: bool,
+    ) -> Result<Duration, Error> {
         self.home().await?;
         let frame = self.device.frame().await?;
-        if !rewards.has_news(&frame) {
+        let Some((x, y)) = rewards.news(&frame, &self.known.lettering) else {
             return Ok(EVERY_ROUND);
-        }
-        self.doing(Doing::Collecting);
-        let (x, y) = rewards.opens(&frame);
+        };
         self.tap(x, y, 0.05, 0.05).await?;
         self.pause(1.0, 1.6).await;
+        self.receive(sell).await?;
+        let claimed = self.claim_all(rewards, sell).await?;
+        // The next round takes what was behind the game's messages. If there was nothing,
+        // the badge is there for something else.
+        Ok(if claimed > 0 { EVERY_ROUND } else { AGAIN })
+    }
+
+    /// Claims what the Hero Hall has.
+    pub(super) async fn claim_journey(&mut self, sell: bool) -> Result<Duration, Error> {
+        let hall = "Hero Hall";
+        if self.select(hall, hall).await? && self.choose_button(hall).await? {
+            self.claim_all(Rewards::Journey, sell).await?;
+        }
+        Ok(JOURNEY)
+    }
+
+    /// Claims all in the window that's open, and tells how many.
+    async fn claim_all(&mut self, rewards: Rewards, sell: bool) -> Result<usize, Error> {
+        self.doing(Doing::Collecting);
         let (mut claimed, mut page) = (0, 0);
         // How many were in view before the last tap, which can have hit a message instead.
         let (mut before, mut missed) = (0, 0);
+        // Those in view that don't fit into the storages.
+        let mut full: Vec<(f64, f64)> = Vec::new();
+        let mut waits = false;
         let mut last = None;
-        while page < PAGES && claimed < MOST && missed < MISSES {
+        while page < pages(rewards) && claimed < MOST && missed < MISSES {
             let frame = self.device.frame().await?;
-            let claims = rewards.claims(&frame, &self.known.lettering);
+            let mut claims = rewards.claims(&frame, &self.known.lettering);
+            let near = 0.03 * self.height();
+            claims.retain(|(x, y)| !full.iter().any(|(a, b)| (x - a).hypot(y - b) < near));
             if before > 0 {
                 if claims.len() < before {
                     claimed += 1;
@@ -60,14 +102,21 @@ impl Screen {
             if let Some(&(x, y)) = claims.first() {
                 self.tap(x, y, 0.05, 0.02).await?;
                 self.pause(0.8, 1.4).await;
+                if !self.receive(sell).await? {
+                    full.push((x, y));
+                    waits = true;
+                    before = 0;
+                }
                 continue;
             }
             // The game often goes to the rewards by itself.
-            if page == 0 && claimed == 0 {
+            if page == 0 && claimed == 0 && !waits {
                 let tab = |frame: &_, lettering: &_| rewards.tab(frame, lettering);
                 if !self.press_button(tab).await? {
                     break;
                 }
+                // Something new can be explained first.
+                self.receive(sell).await?;
             } else {
                 // It doesn't move any further at the end.
                 let view = preview(&frame, SMALL);
@@ -77,19 +126,60 @@ impl Screen {
                 last = Some(view);
                 let (from, to) = self.more_rewards(rewards);
                 self.pull(from, to).await?;
-                self.pause(0.4, 0.8).await;
+                // At the end it springs back.
+                self.pause(0.9, 1.3).await;
+                full.clear();
             }
             page += 1;
         }
         self.home().await?;
-        if claimed == 0 {
-            // The badge is there for something else.
-            return Ok(AGAIN);
+        if claimed > 0 {
+            let what = if claimed == 1 { "reward" } else { "rewards" };
+            self.log(format!("Claimed {claimed} {what}"));
         }
-        let what = if claimed == 1 { "reward" } else { "rewards" };
-        self.log(format!("Claimed {claimed} {what}"));
-        // The next round takes what was behind the game's messages.
-        Ok(EVERY_ROUND)
+        if waits {
+            self.log("A reward waits for room in the storages");
+        }
+        Ok(claimed)
+    }
+
+    /// Opens chests and closes what else comes with a reward, until its window is back.
+    /// `false` if it was left because it doesn't fit, or something unknown came.
+    async fn receive(&mut self, sell: bool) -> Result<bool, Error> {
+        let start = Instant::now();
+        let mut known = start;
+        while start.elapsed() < OPENS && known.elapsed() < PATIENCE {
+            let look = self.look().await?;
+            let lettering = &self.known.lettering;
+            if let Some((x, y)) = ORE_FULL.button(&look.frame, lettering) {
+                self.tap(x, y, 0.06, 0.03).await?;
+                self.pause(0.4, 1.0).await;
+                return Ok(false);
+            }
+            if let Some((x, y)) = STORAGE_FULL.button(&look.frame, lettering) {
+                if !sell {
+                    self.go(&look, Word::Close).await?;
+                    return Ok(false);
+                }
+                self.log("Selling what doesn't fit");
+                self.tap(x, y, 0.06, 0.03).await?;
+                self.pause(1.0, 1.5).await;
+                continue;
+            }
+            match look.view {
+                View::Chest | View::Reward | View::SkipChest | View::Introduction => {
+                    self.clear(&look).await?;
+                }
+                // The next chest falls down.
+                View::Unknown => {
+                    self.pause(0.3, 0.5).await;
+                    continue;
+                }
+                _ => return Ok(true),
+            }
+            known = Instant::now();
+        }
+        Ok(false)
     }
 
     /// From where to where to drag, to see more.
@@ -97,8 +187,8 @@ impl Screen {
         let at = |x: f64, y: f64| Point::new(self.width() * x, self.height() * y);
         match rewards {
             Rewards::Achievements => (at(0.5, 0.78), at(0.5, 0.27)),
-            // It opens at the newest one.
-            Rewards::Season => (at(0.25, 0.6), at(0.75, 0.6)),
+            // They open at the newest one.
+            Rewards::Season | Rewards::Journey => (at(0.25, 0.6), at(0.75, 0.6)),
         }
     }
 }

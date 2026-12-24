@@ -1,22 +1,24 @@
-//! Rewards that wait to be claimed: those for achievements in the player's profile, and those
-//! of the season's challenges. A badge at home says that there are some.
+//! Rewards that wait to be claimed: those for achievements in the player's profile, those of
+//! the season's challenges, and those of the heroes' journey. Something at home says that
+//! there are some.
 
 use coc_game::Frame;
 
 use crate::label::Label;
 use crate::lettering::{Lettering, UNITS, gray};
+use crate::plane::Plane;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Rewards {
     Achievements,
     Season,
+    /// For heroes' levels and challenges, in the Hero Hall.
+    Journey,
 }
 
 /// Where everything is, in units. In the windows it's from the screen's middle.
 struct Places {
-    /// What opens the window, and its red badge: left, top, right and bottom.
-    opens: (f64, f64),
-    badge: [f64; 4],
+    news: News,
     /// The tab with the rewards.
     tab: Label,
     /// What the buttons say, and their sizes, because some grow and shrink a bit.
@@ -25,19 +27,37 @@ struct Places {
     area: [f64; 4],
 }
 
+/// What tells at home that there are some.
+enum News {
+    /// A red badge: left, top, right and bottom. With where to tap to open the window.
+    Badge([f64; 4], (f64, f64)),
+    /// A panel that comes for a while, with what it says and its button.
+    Panel(Text, Text),
+}
+
+/// A text at the right edge: what it says, from the edge to its middle, its line and size.
+type Text = (&'static str, f64, f64, f64);
+
 const ACHIEVEMENTS: Places = Places {
-    opens: (60.0, 72.0),
-    badge: [80.0, 27.0, 104.0, 51.0],
+    news: News::Badge([80.0, 27.0, 104.0, 51.0], (60.0, 72.0)),
     tab: Label::at("My Profile", -376.0, 58.7, 13.5).off(7.0),
     claim: ("Claim Reward", &[12.25, 11.9, 12.6]),
     area: [345.0, 100.0, 350.0, 595.0],
 };
 const SEASON: Places = Places {
-    opens: (187.0, 598.0),
-    badge: [199.0, 560.0, 224.0, 585.0],
+    news: News::Badge([199.0, 560.0, 224.0, 585.0], (187.0, 598.0)),
     tab: Label::at("Rewards", -52.7, 48.9, 17.75).off(7.0),
     claim: ("Claim", &[15.75]),
     area: [-440.0, 558.0, 425.0, 564.0],
+};
+const JOURNEY: Places = Places {
+    news: News::Panel(
+        ("Completed!", 179.0, 408.9, 12.5),
+        ("Claim!", 179.1, 462.2, 15.25),
+    ),
+    tab: Label::at("Journey", 162.1, 98.7, 13.25),
+    claim: ("Claim!", &[13.25]),
+    area: [-480.0, 175.0, 500.0, 260.0],
 };
 /// How well a text has to fit, from -1 to 1.
 const FIT: f32 = 0.78;
@@ -47,24 +67,27 @@ impl Rewards {
         match self {
             Self::Achievements => &ACHIEVEMENTS,
             Self::Season => &SEASON,
+            Self::Journey => &JOURNEY,
         }
     }
 
-    /// Whether it has a badge, at home.
-    pub fn has_news(self, frame: &Frame) -> bool {
+    /// Where to tap at home if there's something to claim.
+    pub fn news(self, frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
         let unit = frame.height as f64 / UNITS;
-        let [left, top, right, bottom] = self.places().badge.map(|v| (v * unit) as usize);
-        let red = |[r, g, b]: [u8; 3]| r > 190 && g < 60 && b < 80;
-        let all = (top..bottom).flat_map(|y| (left..right).map(move |x| (x, y)));
-        let count = all.filter(|(x, y)| red(frame.pixel(*x, *y))).count();
-        count as f64 > 60.0 * unit * unit
-    }
-
-    /// Where to tap to open the window, at home.
-    pub fn opens(self, frame: &Frame) -> (f64, f64) {
-        let unit = frame.height as f64 / UNITS;
-        let (x, y) = self.places().opens;
-        (x * unit, y * unit)
+        match &self.places().news {
+            News::Badge(badge, (x, y)) => {
+                let [left, top, right, bottom] = badge.map(|v| (v * unit) as usize);
+                let red = |[r, g, b]: [u8; 3]| r > 190 && g < 60 && b < 80;
+                let all = (top..bottom).flat_map(|y| (left..right).map(move |x| (x, y)));
+                let count = all.filter(|(x, y)| red(frame.pixel(*x, *y))).count();
+                (count as f64 > 60.0 * unit * unit).then_some((x * unit, y * unit))
+            }
+            News::Panel(done, button) => {
+                let gray = gray(frame);
+                at_the_right(&gray, lettering, *done)?;
+                at_the_right(&gray, lettering, *button)
+            }
+        }
     }
 
     /// Where to tap the tab with the rewards, if the window is open.
@@ -103,4 +126,16 @@ impl Rewards {
         });
         out
     }
+}
+
+/// Where a text's middle is, unless it's behind a window.
+fn at_the_right(gray: &Plane, lettering: &Lettering, text: Text) -> Option<(f64, f64)> {
+    let (text, right, line, size) = text;
+    let unit = gray.height as f64 / UNITS;
+    let middle = gray.width as f64 - right * unit;
+    let start = middle - lettering.width(text) * size * unit / 2.0;
+    let shape = lettering.draw(text, start, line * unit, size * unit, unit);
+    let (fit, u, v) = shape.best(gray, (-4, -4), (4, 4));
+    let lit = shape.brightness(gray, u, v) > 170.0;
+    (fit > FIT && lit).then_some((middle, (line - size / 3.0) * unit))
 }

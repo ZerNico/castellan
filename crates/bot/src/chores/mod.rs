@@ -33,6 +33,8 @@ pub enum Chore {
     Collect,
     Gifts,
     Rewards(Rewards),
+    /// Looks into the Hero Hall, because levels' rewards don't show at home.
+    Journey,
     Treasury,
     Buildings,
     Research,
@@ -48,11 +50,13 @@ pub enum Chore {
 impl Chore {
     /// In the order they're done: what brings loot, what spends it, and what speeds that up.
     /// Obstacles come after upgrades, which need builders more.
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 16] = [
         Self::Collect,
         Self::Gifts,
         Self::Rewards(Rewards::Achievements),
         Self::Rewards(Rewards::Season),
+        Self::Rewards(Rewards::Journey),
+        Self::Journey,
         Self::Treasury,
         Self::Buildings,
         Self::Research,
@@ -69,7 +73,7 @@ impl Chore {
         match self {
             Self::Collect => config.collect.on,
             Self::Gifts => config.collect.gifts,
-            Self::Rewards(_) => config.collect.rewards,
+            Self::Rewards(_) | Self::Journey => config.collect.rewards,
             Self::Treasury => config.collect.treasury.is_some(),
             Self::Buildings => config.upgrades.buildings.on,
             Self::Research => config.upgrades.research.on,
@@ -119,7 +123,14 @@ impl Player {
         match chore {
             Chore::Collect => self.screen().collect().await?,
             Chore::Gifts => self.screen().take_gifts().await?,
-            Chore::Rewards(rewards) => return self.screen().claim(rewards).await,
+            Chore::Rewards(rewards) => {
+                let sell = config.collect.sell_extras;
+                return self.screen().claim_news(rewards, sell).await;
+            }
+            Chore::Journey => {
+                let sell = config.collect.sell_extras;
+                return self.screen().claim_journey(sell).await;
+            }
             Chore::Treasury => {
                 let below = config.collect.treasury.unwrap_or(0);
                 return self.screen().collect_treasury(below).await;
@@ -179,6 +190,8 @@ mod tests {
             Chore::Gifts,
             Chore::Rewards(Rewards::Achievements),
             Chore::Rewards(Rewards::Season),
+            Chore::Rewards(Rewards::Journey),
+            Chore::Journey,
         ];
         assert_eq!(wanted, expected);
     }

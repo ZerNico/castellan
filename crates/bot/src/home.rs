@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
-use coc_vision::{Word, daily};
+use coc_vision::{Word, daily, speech};
 
 use crate::record;
 use crate::screen::{Look, Screen};
@@ -12,7 +12,7 @@ use crate::view::View;
 /// The game's package.
 pub const GAME: &str = "com.supercell.clashofclans";
 /// How long a screen may stay unknown before something is done about it.
-const PATIENCE: Duration = Duration::from_secs(6);
+pub const PATIENCE: Duration = Duration::from_secs(6);
 
 impl Screen {
     /// Taps a word and gives the game a moment.
@@ -38,6 +38,13 @@ impl Screen {
                     self.device.back().await?;
                 }
                 self.pause(1.0, 2.0).await;
+                Ok(())
+            }
+            View::Introduction => {
+                if let Some((x, y)) = speech::answer(&look.frame) {
+                    self.tap(x, y, 0.06, 0.02).await?;
+                }
+                self.pause(1.0, 1.6).await;
                 Ok(())
             }
             View::Reward => self.go(look, Word::Continue).await,

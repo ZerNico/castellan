@@ -1,7 +1,7 @@
 //! Which screen the game shows, told from the words on it.
 
 use coc_game::Frame;
-use coc_vision::{Seen, Word, builder};
+use coc_vision::{Seen, Word, builder, speech};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum View {
@@ -23,6 +23,7 @@ pub enum View {
     Battle,
     /// A battle's result, with Return Home.
     Result,
+    /// The star bonus, which only closes once it's claimed.
     StarBonus,
     /// The daily rewards, which only close once today's is claimed.
     DailyReward,
@@ -32,6 +33,8 @@ pub enum View {
     Reward,
     /// Asks whether to skip a chest's opening. It still gives what's in it.
     SkipChest,
+    /// Someone from the game explains something.
+    Introduction,
     /// Asks whether to quit the game.
     Quit,
     /// Someone attacks the own village. It only takes waiting.
@@ -52,6 +55,7 @@ impl View {
         match Self::of(words) {
             Self::Home if builder::shown(frame) => Self::BuilderHome,
             Self::Unknown if words.iter().any(okay) => Self::Notice,
+            Self::Unknown if speech::answer(frame).is_some() => Self::Introduction,
             view => view,
         }
     }
@@ -85,7 +89,8 @@ impl View {
             (Word::Close, Self::Popup),
         ];
         if let Some((_, view)) = telling.into_iter().find(|(word, _)| lit(*word)) {
-            // The season's rewards say Claim, too, but can be closed.
+            // Others say Claim, too, but can be closed. Those the bot knows are claimed where
+            // it opens them.
             return match view {
                 Self::StarBonus if lit(Word::Close) => Self::Popup,
                 view => view,

@@ -193,9 +193,13 @@ export type Collect = {
      */
     on: boolean;
     /**
-     * What achievements and the season's challenges give.
+     * What achievements, the season's challenges and the heroes' journey give.
      */
     rewards: boolean;
+    /**
+     * Sells what doesn't fit for gems. Otherwise such a reward waits until there's room.
+     */
+    sell_extras: boolean;
     /**
      * From the treasury, once gold and elixir are both below this percent of what fits.
      */

@@ -3,7 +3,7 @@
 mod common;
 
 use coc_vision::Lettering;
-use coc_vision::rewards::Rewards::{self, Achievements, Season};
+use coc_vision::rewards::Rewards::{self, Achievements, Journey, Season};
 
 #[test]
 fn finds_rewards_to_claim() {
@@ -14,9 +14,12 @@ fn finds_rewards_to_claim() {
     let font = common::root().join("data/assets/font/Supercell-Magic.ttf");
     let lettering = Lettering::new(std::fs::read(font).unwrap()).unwrap();
     let read = |file: &str| common::read(&screens.join(format!("{file}.png")));
-    let news = |file: &str| [Achievements, Season].map(|one| one.has_news(&read(file)));
-    assert_eq!(news("profile/home"), [true, true]);
-    assert_eq!(news("profile/home-season"), [false, true]);
+    let news = |file: &str| {
+        [Achievements, Season, Journey].map(|one| one.news(&read(file), &lettering).is_some())
+    };
+    assert_eq!(news("profile/home"), [true, true, false]);
+    assert_eq!(news("profile/home-season"), [false, true, false]);
+    assert!(!news("home/storages-full")[2]);
 
     // In steps of 20 pixels.
     let claims = |one: Rewards, file: &str| {
@@ -54,4 +57,25 @@ fn finds_rewards_to_claim() {
             .is_none()
     );
     assert!(Season.tab(&read("profile/top"), &lettering).is_none());
+
+    near(Journey, "home/heroes", 822.0, 104.0);
+
+    let (x, y) = Journey
+        .news(&read("home/hero-challenge"), &lettering)
+        .unwrap();
+    assert!(
+        (x - 1078.0).abs() < 8.0 && (y - 514.0).abs() < 8.0,
+        "{x} {y}"
+    );
+    let journey = [(25, 12), (56, 12), (13, 14), (44, 14)];
+    assert_eq!(claims(Journey, "home/journey"), journey);
+    // A skin's is higher.
+    assert_eq!(claims(Journey, "home/journey-skin"), [(51, 10)]);
+    for none in [
+        "home/heroes",
+        "home/storage-full",
+        "introductions/claim-rewards",
+    ] {
+        assert!(claims(Journey, none).is_empty(), "{none}");
+    }
 }

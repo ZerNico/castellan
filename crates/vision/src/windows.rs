@@ -36,6 +36,18 @@ pub const SPEED_UP: Window = Window {
     button: Label::at("Confirm", 29.9, 513.8, 21.25),
 };
 
+/// Asks whether to take a reward although not all of it fits, and to sell the rest.
+pub const STORAGE_FULL: Window = Window {
+    title: Label::at("Storage Full", 0.6, 116.4, 24.75),
+    button: Label::at("Sell for", -0.6, 481.8, 14.0).aside(12.0),
+};
+
+/// The same for ore, but what doesn't fit would be lost, so its button is Cancel.
+pub const ORE_FULL: Window = Window {
+    title: Label::at("Ore Storage Full", 0.9, 208.0, 25.5),
+    button: Label::at("Cancel", -126.1, 418.7, 22.0),
+};
+
 /// Asks whether to upgrade all walls that are selected.
 pub const UPGRADE_WALLS: Window = Window {
     title: Label::at("Upgrade Walls", 0.8, 208.0, 25.5),

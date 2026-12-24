@@ -8,6 +8,7 @@ use crate::bubbles::Resource;
 use crate::lab;
 use crate::lettering::{Lettering, UNITS, gray};
 use crate::numbers::spaced;
+use crate::patches::{Patch, patches};
 
 /// How different from the ground something has to look.
 const DIFFERS: f32 = 40.0;
@@ -205,53 +206,4 @@ fn ground(lab: &[[f32; 3]], w: usize, h: usize) -> Vec<[f32; 3]> {
     (0..cw * ch)
         .map(|i| [0, 1, 2].map(|channel| median(i, channel)))
         .collect()
-}
-
-/// Marked pixels that belong together, and the box around them.
-struct Patch {
-    left: usize,
-    top: usize,
-    right: usize,
-    bottom: usize,
-    count: usize,
-}
-
-fn patches(marked: &[bool], w: usize, h: usize) -> Vec<Patch> {
-    let mut seen = vec![false; w * h];
-    let (mut out, mut open) = (Vec::new(), Vec::new());
-    for start in 0..w * h {
-        if !marked[start] || seen[start] {
-            continue;
-        }
-        let (x, y) = (start % w, start / w);
-        let mut patch = Patch {
-            left: x,
-            top: y,
-            right: x + 1,
-            bottom: y + 1,
-            count: 0,
-        };
-        seen[start] = true;
-        open.push(start);
-        while let Some(i) = open.pop() {
-            let (x, y) = (i % w, i / w);
-            patch.count += 1;
-            patch.left = patch.left.min(x);
-            patch.right = patch.right.max(x + 1);
-            patch.bottom = patch.bottom.max(y + 1);
-            patch.top = patch.top.min(y);
-            // Small gaps don't matter.
-            for ny in y.saturating_sub(2)..(y + 3).min(h) {
-                for nx in x.saturating_sub(2)..(x + 3).min(w) {
-                    let next = ny * w + nx;
-                    if marked[next] && !seen[next] {
-                        seen[next] = true;
-                        open.push(next);
-                    }
-                }
-            }
-        }
-        out.push(patch);
-    }
-    out
 }

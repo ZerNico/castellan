@@ -72,7 +72,7 @@ const LOOKS: [Look; 22] = [
     (
         Word::Close,
         "X",
-        &[14.4, 17.0, 19.0, 21.0],
+        &[14.4, 17.0, 19.0, 21.0, 23.25],
         [0.6, 0.0, 1.0, 0.25],
     ),
     (Word::Claim, "Claim", &[15.5], [0.35, 0.65, 0.7, 0.95]),
@@ -82,7 +82,7 @@ const LOOKS: [Look; 22] = [
     (
         Word::Continue,
         "Continue",
-        &[18.75],
+        &[18.75, 18.0, 16.25],
         [0.35, 0.8, 0.65, 0.92],
     ),
     (
@@ -182,9 +182,10 @@ impl Words {
                 fit,
                 lit: shape.brightness(&gray, x, y) > LIT,
             };
-            // Some words come in several sizes. The best one counts.
+            // Some words come in several sizes, and can also be on a window behind. The best
+            // one in front counts.
             match out.iter_mut().find(|o| o.word == *word) {
-                Some(other) if other.fit >= fit => {}
+                Some(other) if (other.lit, other.fit) >= (seen.lit, fit) => {}
                 Some(other) => *other = seen,
                 None => out.push(seen),
             }

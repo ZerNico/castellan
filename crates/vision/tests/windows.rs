@@ -3,7 +3,9 @@
 mod common;
 
 use coc_game::Frame;
-use coc_vision::windows::{APPRENTICE, LAB_ASSISTANT, REQUEST, SPEED_UP, TREASURY, Window};
+use coc_vision::windows::{
+    APPRENTICE, LAB_ASSISTANT, ORE_FULL, REQUEST, SPEED_UP, STORAGE_FULL, TREASURY, Window,
+};
 use coc_vision::{Lettering, battle, menu, signs};
 
 /// `None` without `data/`.
@@ -31,21 +33,21 @@ fn only_the_right_window_has_a_button() {
     let Some(lettering) = font("Supercell-Magic.ttf") else {
         return;
     };
-    let windows: [(&str, &Window, (f64, f64)); 5] = [
+    let windows: [(&str, &Window, (f64, f64)); 7] = [
         ("treasury", &TREASURY, (651.0, 523.0)),
         ("request", &REQUEST, (783.0, 498.0)),
         ("lab-assistant", &LAB_ASSISTANT, (1078.0, 297.0)),
         ("apprentice", &APPRENTICE, (1078.0, 297.0)),
         ("speed-up", &SPEED_UP, (674.0, 569.0)),
+        ("storage-full", &STORAGE_FULL, (640.0, 537.0)),
+        ("ore-full", &ORE_FULL, (498.0, 462.0)),
     ];
-    let pictures = pictures("menus");
+    let mut all = pictures("menus");
+    all.extend(pictures("home"));
     for (name, _, _) in windows {
-        assert!(
-            pictures.iter().any(|(picture, _)| picture == name),
-            "no {name}"
-        );
+        assert!(all.iter().any(|(picture, _)| picture == name), "no {name}");
     }
-    for (picture, frame) in pictures {
+    for (picture, frame) in all {
         for (name, window, (x, y)) in windows {
             let found = window.button(&frame, &lettering);
             assert_eq!(found.is_some(), picture == name, "{name} on {picture}");
