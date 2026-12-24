@@ -197,6 +197,11 @@ fn reads_a_heros_health() {
             (found, truth) => assert!(found.is_none() && truth.is_none(), "{name}"),
         }
     }
+    // The ground above cards that aren't placed yet looks a bit like a health bar.
+    let frame = common::read(&folder.join("unplaced.png"));
+    for left in [406, 503, 600] {
+        assert_eq!(cards::health(&frame, left), None, "{left}");
+    }
 }
 
 #[test]

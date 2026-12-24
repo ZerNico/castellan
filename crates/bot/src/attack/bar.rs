@@ -112,6 +112,28 @@ impl Bar {
         cards::health(frame, left)
     }
 
+    /// Whether a hero surely isn't placed yet: its card is in view and can be used, but shows no
+    /// health. Looks twice, because that can be missing for a moment.
+    pub async fn is_waiting(&mut self, screen: &mut Screen, hero: &Slot) -> Result<bool, Error> {
+        for _ in 0..2 {
+            if self
+                .count(screen, hero)
+                .await?
+                .is_some_and(|count| count == 0)
+            {
+                return Ok(false);
+            }
+            let left = hero.left - self.pushed;
+            let card = (cards::WIDTH * screen.unit()) as i32;
+            let in_view = left >= 0 && left + card <= self.frame.width as i32;
+            if !in_view || self.health(&self.frame, hero).is_some() {
+                return Ok(false);
+            }
+            screen.pause(0.4, 0.6).await;
+        }
+        Ok(true)
+    }
+
     /// Uses the ability of a hero that's fighting.
     pub async fn use_ability(&mut self, screen: &mut Screen, slot: &Slot) -> Result<(), Error> {
         let start = Instant::now();

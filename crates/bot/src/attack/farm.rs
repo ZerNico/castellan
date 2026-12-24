@@ -4,12 +4,15 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
+use coc_game::Frame;
+use coc_vision::scene::{Place, middle};
 use coc_vision::screens::battle;
 use coc_vision::{Base, Loot, Word, base};
 
+use crate::attack::plan;
 use crate::attack::sight::Sight;
 use crate::config::{Farming, Full, Rule, Scouted};
-use crate::record::Recording;
+use crate::record::{self, Recording};
 use crate::report::{Attack, Doing, Event};
 use crate::screen::Screen;
 use crate::screen::view::View;
@@ -20,6 +23,16 @@ use humantouch::math::Rng;
 pub const SIDE: f64 = 0.6;
 /// How sure the detector has to be to count at all.
 pub const LEAST: f32 = 0.5;
+
+/// From where to where to move a base to see its lower side, which starts so far down, in parts
+/// of the screen's height. It has to be this much better to attack it there.
+const DOWN: Place = middle(0.0, 370.0);
+const UP: Place = middle(0.0, 210.0);
+const LOW: f64 = 0.64;
+const BETTER: f64 = 0.15;
+/// How much worse it may look once it's moved back, and how often to look.
+const WORSE: f64 = 0.3;
+const VIEWS: usize = 3;
 
 /// How long the loot may stay unreadable.
 const PATIENCE: Duration = Duration::from_secs(6);
@@ -106,6 +119,7 @@ impl Farm {
                     if !rules.is_empty()
                         && let Some((base, scouted)) = self.read_base().await?
                         && let Some(rule) = rules.iter().find(|rule| rule.fits_base(&scouted))
+                        && let Some(base) = self.choose_view(rule, base).await?
                         && let Some(attack) = self.attack(settings, rule, loot, &base).await?
                     {
                         self.screen.report(Event::Attacked(attack));
@@ -154,16 +168,63 @@ impl Farm {
         Ok(attack)
     }
 
-    /// The base in view, and what rules want to know about it.
-    async fn read_base(&mut self) -> Result<Option<(Base, Scouted)>, Error> {
+    /// The base in view.
+    async fn read_view(&mut self) -> Result<Option<(Base, Frame)>, Error> {
         let frame = self.screen.device.frame().await?;
         let known = &mut self.screen.known;
         let found = known.detector.find(&frame, LEAST, SIDE);
         let found = found.map_err(|e| Error::Odd(format!("no detector: {e}")))?;
-        let Some(base) = base::read(&frame, &found, &known.kinds) else {
+        Ok(base::read(&frame, &found, &known.kinds).map(|base| (base, frame)))
+    }
+
+    /// The lower side of a large base is behind the cards. Looks at that, too, and stays there if
+    /// it's better to attack. `None` if the base can't be read any more.
+    async fn choose_view(&mut self, rule: &Rule, base: Base) -> Result<Option<Base>, Error> {
+        let bottom = base.buildings.iter().map(|building| {
+            let half = f64::from(building.size) / 2.0;
+            let middle = (f64::from(building.a) + half, f64::from(building.b) + half);
+            base.grid.screen(middle.0, middle.1).1
+        });
+        let bottom = bottom.fold(0.0, f64::max);
+        // A script counts on the usual view.
+        if rule.script.is_some() || bottom < LOW * self.screen.height() {
+            return Ok(Some(base));
+        }
+        let sides = rule.sides as usize;
+        let worth =
+            |farm: &Self, base: &Base| plan::best(base, rule.goal, sides, &farm.screen.known.reach);
+        let usual = worth(self, &base);
+        self.screen.pull_places(DOWN, UP).await?;
+        self.screen.pause(0.6, 0.9).await;
+        if let Some((lower, _)) = self.read_view().await?
+            && worth(self, &lower) > usual + BETTER
+        {
+            self.screen.log("Attacking the lower side");
+            return Ok(Some(lower));
+        }
+        self.screen.pull_places(UP, DOWN).await?;
+        // It has to look about as good as before. If not, it's still moving, or can't be read.
+        for _ in 0..VIEWS {
+            self.screen.pause(0.6, 0.9).await;
+            let Some((base, frame)) = self.read_view().await? else {
+                continue;
+            };
+            if worth(self, &base) > usual - WORSE {
+                return Ok(Some(base));
+            }
+            record::keep("view", &frame);
+        }
+        self.screen.log("Can't read this base any more");
+        Ok(None)
+    }
+
+    /// The base in view, and what rules want to know about it.
+    async fn read_base(&mut self) -> Result<Option<(Base, Scouted)>, Error> {
+        let Some((base, frame)) = self.read_view().await? else {
             self.screen.log("Can't read this base");
             return Ok(None);
         };
+        let known = &mut self.screen.known;
         let collectors = known.collectors.read(&frame, &base.grid, &base.buildings);
         let halls = known.halls.read(&frame, &base.grid, &base.buildings);
         let mut scouted = Scouted {

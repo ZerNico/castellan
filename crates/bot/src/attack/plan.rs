@@ -90,6 +90,24 @@ pub fn value(base: &Base, tile: (i32, i32), goal: Goal, reach: &HashMap<String, 
     base.buildings.iter().map(one).sum()
 }
 
+/// How good the best edges are that can be reached, for so many waves.
+pub fn best(base: &Base, goal: Goal, waves: usize, reach: &HashMap<String, f64>) -> f64 {
+    let edge = base.edge().into_iter();
+    let mut ranked: Vec<(f64, (i32, i32))> = edge
+        .map(|tile| (value(base, tile, goal, reach), tile))
+        .collect();
+    ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut starts: Vec<(f64, (i32, i32))> = Vec::new();
+    for (value, tile) in ranked {
+        let far =
+            |other: (i32, i32)| f64::from(tile.0 - other.0).hypot(f64::from(tile.1 - other.1));
+        if starts.len() < waves && starts.iter().all(|(_, other)| far(*other) > APART) {
+            starts.push((value, tile));
+        }
+    }
+    starts.iter().map(|(value, _)| value).sum()
+}
+
 /// Places on the map for `troops`, one after the other, in `waves` on the best
 /// edges, but not close to those to `avoid`. Empty if there's nowhere to land.
 pub fn plan(

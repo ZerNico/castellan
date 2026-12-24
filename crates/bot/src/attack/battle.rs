@@ -221,8 +221,16 @@ impl Farm {
             support.order.rotate_left(1);
             return Ok(());
         };
-        self.screen.log(format!("Casting {name}"));
         if support.bar.pick(&mut self.screen, spell).await? {
+            // Its target can be gone by now. Then there's another one the next time.
+            if !support::helps(name) {
+                let frame = self.screen.device.frame().await?;
+                let sight = self.sight.as_ref();
+                if sight.is_some_and(|sight| !sight.stands(&frame, base, place)) {
+                    return Ok(());
+                }
+            }
+            self.screen.log(format!("Casting {name}"));
             self.screen.taps(&on_screen(base, &[place])).await?;
             if let Some(recording) = &mut self.recording {
                 recording.note("spell", json!({"unit": name, "on": [place]}));

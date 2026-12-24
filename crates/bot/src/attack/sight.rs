@@ -103,6 +103,12 @@ impl Sight {
         scene
     }
 
+    /// See `Track::stands`.
+    pub fn stands(&self, frame: &Frame, base: &Base, place: (f64, f64)) -> bool {
+        let track = self.track.as_ref();
+        track.is_none_or(|track| track.stands(frame, base, place))
+    }
+
     /// Where units are on a screen of this size.
     fn spots(&self, base: &Base, (width, height): (usize, usize)) -> Vec<Spot> {
         let spot = |unit: &Unit| {

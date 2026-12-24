@@ -30,6 +30,8 @@ use crate::config::{Farming, Goal, Rule};
 use crate::record::Recording;
 use crate::report::{Attack, Doing};
 
+/// How often to look whether all units landed, and place the rest.
+const ROUNDS: usize = 3;
 /// How many places to try on every side.
 const PROBES: usize = 5;
 
@@ -103,7 +105,7 @@ impl Farm {
         let parts = deal(&mut left, &waves);
         let heroes = self.place(base, &mut bar, &units, parts, limit).await?;
         self.screen.pause(0.6, 1.8).await;
-        self.place_left(base, &mut bar, &waves[0]).await?;
+        self.place_left(base, &mut bar, &waves).await?;
         let support = Support {
             since: Instant::now(),
             bar,
@@ -159,27 +161,48 @@ impl Farm {
         Ok(heroes)
     }
 
-    /// Some may not have landed. They get another try at the first places. Not heroes, a tap
-    /// on one that's fighting uses its ability.
+    /// Some may not have landed, because the ground was blocked or the device was too slow. Looks
+    /// at the cards what's left, and tries again at other places until nothing is.
     async fn place_left(
         &mut self,
         base: &Base,
         bar: &mut Bar,
-        first: &[(f64, f64)],
+        waves: &[Vec<(f64, f64)>],
     ) -> Result<(), Error> {
-        bar.again(&mut self.screen).await?;
-        for slot in bar.slots.clone() {
-            if slot.kind != Kind::Troop {
-                continue;
+        for round in 0..ROUNDS {
+            bar.again(&mut self.screen).await?;
+            let mut left = Vec::new();
+            for slot in bar.slots.clone() {
+                let waits = match slot.kind {
+                    Kind::Troop => true,
+                    // A tap on one that's fighting would use its ability.
+                    Kind::Hero => bar.is_waiting(&mut self.screen, &slot).await?,
+                    Kind::Siege | Kind::Spell => false,
+                };
+                if waits {
+                    left.push(slot);
+                }
             }
-            let count = slot.count.unwrap_or(5) as usize;
-            self.screen.log(format!("Placing {count} that are left"));
-            if !bar.pick(&mut self.screen, &slot).await? {
-                continue;
+            if left.is_empty() {
+                return Ok(());
             }
-            let places: Vec<_> = first.iter().copied().cycle().take(count).collect();
-            self.screen.taps(&on_screen(base, &places)).await?;
-            self.placed(&slot, &places);
+            let first = &waves[round % waves.len()];
+            for slot in left {
+                let count = match slot.kind {
+                    Kind::Hero => 1,
+                    _ => slot.count.unwrap_or(5) as usize,
+                };
+                let name = slot.name.as_deref().unwrap_or("unit");
+                self.screen
+                    .log(format!("Placing {count} {name} that didn't land"));
+                if !bar.pick(&mut self.screen, &slot).await? {
+                    continue;
+                }
+                let places: Vec<_> = first.iter().copied().cycle().take(count).collect();
+                self.screen.taps(&on_screen(base, &places)).await?;
+                self.placed(&slot, &places);
+            }
+            self.screen.pause(0.6, 1.0).await;
         }
         Ok(())
     }

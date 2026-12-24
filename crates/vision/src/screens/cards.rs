@@ -195,6 +195,10 @@ fn rim(frame: &Frame, x: usize) -> Option<Kind> {
 const HEALTH: f64 = 512.0;
 const STARTS: std::ops::Range<f64> = 0.0..14.0;
 const FULL: f64 = 64.0;
+/// The card of a hero that's fighting is raised, so its own rim is left of the bar. Where that
+/// is, from the bar's start and between which lines, and how much of the lines has to show it.
+const RAISED: (std::ops::Range<f64>, std::ops::Range<f64>) = (-8.0..-0.9, 510.3..524.4);
+const RIM: f64 = 0.55;
 
 /// A hero that's fighting.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -220,6 +224,9 @@ pub fn health(frame: &Frame, left: usize) -> Option<Health> {
         b < 50.0 && r.max(g) > 150.0
     };
     let first = (at(STARTS.start)..at(STARTS.end)).find(filled)?;
+    if !is_raised(frame, first) {
+        return None;
+    }
     let length = (first..frame.width).take_while(filled).count();
     // The picture below it, without the level.
     let (mut color, mut n) = (0.0, 0.0);
@@ -234,6 +241,24 @@ pub fn health(frame: &Frame, left: usize) -> Option<Health> {
         left: (length as f64 / (FULL * unit)).min(1.0),
         ready: color / n > 40.0,
     })
+}
+
+/// Whether there's a card's rim left of what looks like a health bar. In front of a card that
+/// isn't raised there's the ground, which can have the bar's colors, too.
+fn is_raised(frame: &Frame, bar: usize) -> bool {
+    let unit = frame.height as f64 / UNITS;
+    let (columns, lines) = RAISED;
+    let x = |units: f64| (bar as f64 + units * unit).max(0.0) as usize;
+    let (from, to) = (x(columns.start), x(columns.end));
+    let lines = (lines.start * unit) as usize..(lines.end * unit) as usize;
+    let shows = |is: fn([f32; 3]) -> bool| {
+        let has = |y: &usize| (from..to).any(|x| is(pixel(frame, x, *y)));
+        lines.clone().filter(has).count() as f64 > RIM * lines.len() as f64
+    };
+    let blue = |[r, g, b]: [f32; 3]| b > 90.0 && b > 1.35 * r && b > 1.35 * g;
+    // Once the ability is used.
+    let gray = |[r, g, b]: [f32; 3]| r < 110.0 && (b - r).abs() < 14.0 && (g - r).abs() < 14.0;
+    shows(blue) || shows(gray)
 }
 
 /// Whether the card with its left edge at `left` is the selected one, which has

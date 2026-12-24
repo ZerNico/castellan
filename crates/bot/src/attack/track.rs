@@ -77,6 +77,19 @@ impl Track {
         }
     }
 
+    /// Whether the building in the middle of which a place is still stands. `true` if there was
+    /// none.
+    pub fn stands(&self, frame: &Frame, base: &Base, place: (f64, f64)) -> bool {
+        let half = |b: &Building| f64::from(b.size) / 2.0;
+        let is = |b: &&Building| {
+            let middle = (f64::from(b.a) + half(b), f64::from(b.b) + half(b));
+            (middle.0 - place.0).hypot(middle.1 - place.1) < 0.5
+        };
+        let frame = self.before.steady(frame);
+        let building = base.buildings.iter().find(is);
+        building.is_none_or(|building| self.before.stands(&frame, &base.grid, building))
+    }
+
     /// Keeps the groups that can be units that were known.
     fn follow(&mut self, mut found: Vec<(f64, f64)>, now: Duration) -> Vec<(f64, f64)> {
         let apart = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).hypot(a.1 - b.1);
