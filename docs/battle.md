@@ -334,6 +334,8 @@ Three similar attacks with 7 Electro Dragons, 6 Balloons and 3 heroes on a base 
 
 So its heroes matter most here, and traps can't be seen to matter in three attacks. No rule was changed for them. The real battles are 40 s longer only because the bot waits that long without new damage.
 
+The same attack twice (`1798107920` and `1798108283`, spots 0.8 tiles apart) gave 61 and 57% of what's in sight. 12 buildings fell in only one of them, and the 43 others 4.8 s apart on average. Two simulated runs are 4.7 s apart, a simulated and a real one 7.5 s, with 18 wrong buildings. That's one pair, but the game itself seems to vary about as much as the simulator does.
+
 ### Experiments
 
 7 attacks played by `training/probe.ts`, an attack script for the bot: 15 Goblins on one spot, then 6 Giants and Barbarians one by one all around the base, everything at level 2. `1798060531`, `1798060963` and `1798061418` were held out. They need `CASTELLAN_RECORD`, no rule that ends the battle, and `pause_when_full` off.
