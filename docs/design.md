@@ -83,6 +83,8 @@ Equipment costs ore, which nothing else needs. The cheapest is the furthest behi
 
 The treasury, troop requests and the helpers are behind a building's buttons. The detector finds the building in the own village, the bot moves the map if the game's buttons are over it, and goes on only if the name below the village is the right one (`building.rs`). The windows after that are a table: a title, a button and where both are (`windows.rs` in `crates/vision`). `examples/measure` tells the numbers for a new one.
 
+A request can have a text. The bot types it with Android's own command, not on the keyboard that's shown, because that's a different one on every emulator. It only sends the request once the field really says that, so the clan never gets an old text.
+
 ### Rewards
 
 A red badge or a panel at home says that achievements, the season or a hero's challenge give something. The Hero Hall's journey also has rewards that show nowhere else, so the bot looks there twice a day. `rewards.rs` knows where each window has its buttons, and only taps those. If a reward doesn't fit into the storages the game asks whether to sell the rest for gems. The user can allow that, otherwise it waits. Ore above the limit would be lost, so it always waits.

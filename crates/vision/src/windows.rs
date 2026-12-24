@@ -4,7 +4,7 @@
 use coc_game::Frame;
 
 use crate::label::Label;
-use crate::lettering::{Lettering, gray};
+use crate::lettering::{Lettering, UNITS, gray};
 
 pub struct Window {
     title: Label,
@@ -59,6 +59,35 @@ pub const UPGRADE_WALLS: Window = Window {
     title: Label::at("Upgrade Walls", 0.8, 208.0, 25.5),
     button: Label::at("Okay", 122.6, 420.4, 22.25),
 };
+
+/// The text field of a request: where it starts, from the screen's middle, the first line and
+/// the size, in units. Then how much of a text is surely on that line.
+const TEXT: (f64, f64, f64) = (-231.0, 293.3, 20.75);
+const LINE: usize = 24;
+/// How well each word has to fit.
+const WORD: f32 = 0.75;
+
+/// Where to tap to change a request's text, from the screen's middle and from the top, in units.
+pub const REQUEST_TEXT: (f64, f64) = (0.0, 325.0);
+
+/// Whether a request has this text. `signs` is the font of signs.
+pub fn request_says(frame: &Frame, signs: &Lettering, text: &str) -> bool {
+    let unit = frame.height as f64 / UNITS;
+    // It's dark on white, the other way round than all other texts.
+    let pixels = frame.pixels.iter().map(|v| 255 - v).collect();
+    let gray = gray(&Frame::new(frame.width, frame.height, pixels));
+    let (x, line, size) = TEXT;
+    let mut x = frame.width as f64 / 2.0 + x * unit;
+    let start: String = text.chars().take(LINE).collect();
+    // The game spaces some letters differently, so it's word by word, each from where the last
+    // one was.
+    start.split_inclusive(' ').all(|word| {
+        let shape = signs.draw(word.trim_end(), x, line * unit, size * unit, unit);
+        let (fit, off, _) = shape.best(&gray, (-5, -4), (5, 4));
+        x += off as f64 + signs.width(word) * size * unit;
+        word == " " || fit > WORD
+    })
+}
 
 impl Window {
     /// Where to tap its button, if it's open.

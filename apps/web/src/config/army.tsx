@@ -2,7 +2,7 @@
 
 import type { Farming, Give } from "../generated";
 import { Card, SwitchCard } from "../ui/card";
-import { Choice, NumberField, Row, Switch } from "../ui/controls";
+import { Choice, NumberField, Row, Switch, TextField } from "../ui/controls";
 import { useLast } from "../ui/remember";
 import { FirstUnits } from "./first-units";
 import type { SectionProps } from "./sections";
@@ -62,6 +62,16 @@ export function Army({ config: { farming, super_troops: supers }, choices, save 
         <Row label="Ask the clan for troops">
           <Switch checked={farming.request} onChange={(request) => set({ request })} />
         </Row>
+        {farming.request && (
+          <Row label="Text">
+            <TextField
+              value={farming.request_text}
+              ifEmpty="As in the game"
+              maxLength={100}
+              onChange={(request_text) => set({ request_text })}
+            />
+          </Row>
+        )}
         <Row label="Take on Clan Games challenges">
           <Switch checked={farming.clan_games} onChange={(clan_games) => set({ clan_games })} />
         </Row>

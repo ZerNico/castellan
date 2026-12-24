@@ -135,29 +135,36 @@ export function RangeField({
   );
 }
 
-/** Saved when it's left or Enter is pressed. Empty goes back to what it was. */
+/** Saved when it's left or Enter is pressed. Empty goes back to what it was, unless `ifEmpty` says
+ * what happens then. */
 export function TextField({
   label,
   value,
   numeric,
+  ifEmpty,
+  maxLength,
   onChange,
 }: {
   label?: string;
   value: string;
   numeric?: boolean;
+  ifEmpty?: string;
+  maxLength?: number;
   onChange: (value: string) => void;
 }) {
   // What's typed until it's saved.
   const [typed, setTyped] = useState<string | null>(null);
   const commit = () => {
     const text = typed?.trim();
-    if (text && text !== value) onChange(text);
+    if (text !== undefined && text !== value && (text || ifEmpty)) onChange(text);
     setTyped(null);
   };
   return (
     <input
       aria-label={label}
       value={typed ?? value}
+      placeholder={ifEmpty}
+      maxLength={maxLength}
       inputMode={numeric ? "numeric" : undefined}
       onFocus={(event) => {
         if (numeric) event.currentTarget.select();

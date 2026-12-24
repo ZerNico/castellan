@@ -5,6 +5,7 @@ mod common;
 use coc_game::Frame;
 use coc_vision::windows::{
     APPRENTICE, LAB_ASSISTANT, ORE_FULL, REQUEST, SPEED_UP, STORAGE_FULL, TREASURY, Window,
+    request_says,
 };
 use coc_vision::{Lettering, battle, menu, signs};
 
@@ -26,6 +27,22 @@ fn pictures(folder: &str) -> Vec<(String, Frame)> {
         .collect();
     all.sort_by(|a, b| a.0.cmp(&b.0));
     all
+}
+
+#[test]
+fn reads_what_a_request_says() {
+    let Some(signs) = font("CCBackBeat-Light.ttf") else {
+        return;
+    };
+    let (old, new) = (
+        "irgendwie irgendwo irgendwas",
+        "Any troops, please! 50% & more",
+    );
+    for (name, frame) in pictures("request") {
+        // While it's typed the keyboard moves the field away.
+        let says = [old, new].map(|text| request_says(&frame, &signs, text));
+        assert_eq!(says, [name == "old", name == "typed"], "{name}");
+    }
 }
 
 #[test]

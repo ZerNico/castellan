@@ -402,6 +402,10 @@ export type Farming = {
      */
     request: boolean;
     /**
+     * What it says then, in plain letters. If it's empty the text stays as it is in the game.
+     */
+    request_text: string;
+    /**
      * Seconds to rest at home after an attack, at least and at most.
      */
     rest: Range;

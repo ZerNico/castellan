@@ -48,8 +48,7 @@ impl Screen {
                 }
                 // Another one's buttons can be over it, and go away with a tap beside the
                 // village.
-                self.tap(w * BESIDE.0, h * BESIDE.1, 0.02, 0.02).await?;
-                self.pause(0.6, 1.0).await;
+                self.let_go().await?;
                 continue;
             };
             if hard((x, y)) {
@@ -69,6 +68,14 @@ impl Screen {
             }
         }
         Ok(false)
+    }
+
+    /// Lets go of whatever is selected.
+    pub async fn let_go(&mut self) -> Result<(), Error> {
+        let (x, y) = (self.width() * BESIDE.0, self.height() * BESIDE.1);
+        self.tap(x, y, 0.02, 0.02).await?;
+        self.pause(0.6, 1.0).await;
+        Ok(())
     }
 
     pub async fn is_selected(&mut self, name: &str) -> Result<bool, Error> {

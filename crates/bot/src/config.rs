@@ -7,6 +7,9 @@ use utoipa::ToSchema;
 
 use crate::limits::{Action, Limit};
 
+/// How long the text of a request can be.
+const REQUEST: usize = 100;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
@@ -44,6 +47,9 @@ pub struct Farming {
     pub army: Option<u32>,
     /// Whether the clan is asked for troops while the castle has room.
     pub request: bool,
+    /// What it says then, in plain letters. If it's empty the text stays as it is in the game.
+    #[schema(max_length = 100)]
+    pub request_text: String,
     pub donate: Donate,
     /// Whether it takes on challenges of the Clan Games that attacks fulfill anyway.
     pub clan_games: bool,
@@ -361,6 +367,7 @@ impl Default for Farming {
             rules: vec![Rule::default()],
             army: None,
             request: false,
+            request_text: String::new(),
             donate: Donate::default(),
             clan_games: false,
             first: Vec::new(),
@@ -462,6 +469,11 @@ impl Config {
         };
         let checks = [
             (farming.army != Some(0), "Saved armies count from 1"),
+            (
+                farming.request_text.len() <= REQUEST
+                    && farming.request_text.chars().all(|c| matches!(c, ' '..='~')),
+                "A request's text has 100 letters or signs at most, without umlauts or emojis",
+            ),
             (
                 self.collect
                     .treasury
@@ -593,6 +605,19 @@ impl Default for Upgrades {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_requests_text_can_be_typed() {
+        let problem = |text: &str| {
+            let mut config = Config::default();
+            config.farming.request_text = text.into();
+            config.problem()
+        };
+        assert_eq!(problem(""), None);
+        assert_eq!(problem("Any troops, please! It's 50% & more"), None);
+        assert!(problem("Bitte Bogenschützen").is_some());
+        assert!(problem(&"a".repeat(101)).is_some());
+    }
 
     #[test]
     fn only_what_may_be_given_is() {

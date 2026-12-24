@@ -13,8 +13,9 @@ pub(crate) const FOLDER: &str = "/data/local/tmp";
 pub(crate) const DAEMON: &str = "localabstract:touchd";
 /// How long it may take to answer after a gesture.
 const ANSWERS: Duration = Duration::from_secs(5);
-/// Android's number for the Back key.
+/// Android's numbers for the Back and the Enter key.
 const BACK: u32 = 4;
+const ENTER: u32 = 66;
 const WAKE_UP: u32 = 224;
 /// A key that does nothing. It still counts as someone using the device, which waking up
 /// doesn't.
@@ -65,6 +66,19 @@ impl Device {
     /// Presses Android's Back key.
     pub async fn back(&self) -> Result<()> {
         self.run(&format!("input keyevent {BACK}")).await?;
+        Ok(())
+    }
+
+    /// Types into the field that's open. Android can only do that with plain letters and signs.
+    pub async fn write(&self, text: &str) -> Result<()> {
+        let text = text.replace(' ', "%s").replace('\'', r"'\''");
+        self.run(&format!("input text '{text}'")).await?;
+        Ok(())
+    }
+
+    /// Presses Enter, which closes the keyboard.
+    pub async fn enter(&self) -> Result<()> {
+        self.run(&format!("input keyevent {ENTER}")).await?;
         Ok(())
     }
 

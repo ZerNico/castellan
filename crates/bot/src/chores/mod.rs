@@ -155,7 +155,10 @@ impl Player {
             Chore::SuperTroops => {
                 return self.screen().activate_supers(&config.super_troops).await;
             }
-            Chore::Request => return self.screen().request_troops().await,
+            Chore::Request => {
+                let text = &config.farming.request_text;
+                return self.screen().request_troops(text).await;
+            }
             Chore::Donate => self.screen().donate(&config.farming.donate).await?,
             Chore::ClanGames => return self.screen().take_challenge().await,
             Chore::Obstacles => self.screen().clear_obstacles().await?,
