@@ -24,8 +24,13 @@ const BASES: usize = 15;
 /// How often to do the chores without attacking.
 const IDLE: Duration = Duration::from_secs(5 * 60);
 
+/// How often to do what hardly changes from one attack to the next, like collecting.
+const SLOW: Range = Range { from: 5, to: 9 };
+
 pub struct Player {
     farm: Farm,
+    /// When that's due again.
+    slow: Option<Instant>,
 }
 
 /// When each village was in the Builder Base last.
@@ -71,6 +76,7 @@ impl Player {
                 sight: None,
                 scripts: HashMap::new(),
             },
+            slow: None,
         })
     }
 
@@ -87,7 +93,7 @@ impl Player {
     pub async fn switch_to(&mut self, account: &Frame) -> Result<(), Error> {
         self.farm.screen.wake().await?;
         // Each village has its own.
-        self.farm.army = None;
+        (self.farm.army, self.slow) = (None, None);
         self.farm.screen.upgrades = Memory::default();
         Ok(self.farm.screen.switch_to(account).await?)
     }
@@ -106,14 +112,15 @@ impl Player {
 
     /// Collects, upgrades and researches, as far as the config says so.
     pub async fn chores(&mut self, config: &Config) -> Result<(), Error> {
+        let slow = self.slow.is_none_or(|due| due < Instant::now());
         let screen = &mut self.farm.screen;
         screen.wake().await?;
         screen.home().await?;
         screen.stored().await?;
-        if config.collect.on {
+        if slow && config.collect.on {
             screen.collect().await?;
         }
-        if config.collect.gifts {
+        if slow && config.collect.gifts {
             screen.take_gifts().await?;
         }
         for (list, on) in [
@@ -124,10 +131,13 @@ impl Player {
                 screen.upgrade(&config.upgrades, list).await?;
             }
         }
-        screen.activate_supers(&config.super_troops).await?;
-        // After upgrades, which need builders more.
-        if config.obstacles.on {
-            screen.clear_obstacles().await?;
+        if slow {
+            screen.activate_supers(&config.super_troops).await?;
+            // After upgrades, which need builders more.
+            if config.obstacles.on {
+                screen.clear_obstacles().await?;
+            }
+            self.slow = Some(Instant::now() + self.minutes(SLOW));
         }
         Ok(())
     }
