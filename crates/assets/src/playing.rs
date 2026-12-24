@@ -5,11 +5,14 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 use crate::training::OVERLAYS;
-use crate::{Clips, Config, Game, Part, Pose, Progress, Rect, Result, Selection, Set};
+use crate::{
+    Clips, Config, DEFAULT_SHA, DEFAULT_VERSION, Game, Part, Pose, Progress, Rect, Result,
+    Selection, Set,
+};
 
 /// Counts up when the bot needs something new.
 const NEEDS: u32 = 3;
-/// Says which needs a folder was made for.
+/// Says which needs a folder was made for, and with which version of the game.
 const MARK: &str = "playing.txt";
 /// Tables whose rows have an icon.
 const ICONS: [&str; 6] = [
@@ -37,18 +40,50 @@ const AREA: Rect = Rect {
 /// Whether everything is there. A folder made for training has all of it.
 pub fn is_ready(assets: &Path) -> bool {
     let made = std::fs::read_to_string(assets.join(MARK)).unwrap_or_default();
-    made == NEEDS.to_string() || assets.join("sceneries").is_dir()
+    let needs = made.split_whitespace().next();
+    needs == Some(NEEDS.to_string().as_str()) || is_for_training(assets)
 }
 
-/// Downloads what's missing and draws the pictures.
+fn is_for_training(assets: &Path) -> bool {
+    assets.join("sceneries").is_dir()
+}
+
+/// Which version of the game a folder is from, like `19.32.26`. `None` if it was made for
+/// training.
+pub fn version(assets: &Path) -> Option<String> {
+    let made = std::fs::read_to_string(assets.join(MARK)).unwrap_or_default();
+    let version = made.split_whitespace().nth(2).unwrap_or(DEFAULT_VERSION);
+    (!is_for_training(assets)).then(|| version.into())
+}
+
+/// Downloads what's missing and draws the pictures. Stays at the version that's there.
 pub fn prepare(assets: &Path, notify: &(dyn Fn(Progress) + Sync)) -> Result<()> {
+    let made = std::fs::read_to_string(assets.join(MARK)).unwrap_or_default();
+    let mut words = made.split_whitespace().skip(1);
+    let number = |version: &str| -> Vec<u32> {
+        version
+            .split('.')
+            .filter_map(|part| part.parse().ok())
+            .collect()
+    };
+    let sha = match (words.next(), words.next()) {
+        (Some(sha), Some(version)) if number(version) > number(DEFAULT_VERSION) => sha,
+        _ => DEFAULT_SHA,
+    };
+    prepare_version(assets, sha, notify)
+}
+
+/// The same with another version of the game, by its folder on the asset server.
+pub fn prepare_version(assets: &Path, sha: &str, notify: &(dyn Fn(Progress) + Sync)) -> Result<()> {
     let config = Config {
+        sha: sha.into(),
         keep_downloads: false,
         ..Config::new(assets)
     };
     let game = Game::open(&config, notify)?;
     game.export(&selection(&game)?)?;
-    std::fs::write(assets.join(MARK), NEEDS.to_string())?;
+    let mark = format!("{NEEDS} {sha} {}", game.version());
+    std::fs::write(assets.join(MARK), mark)?;
     Ok(())
 }
 
@@ -172,4 +207,28 @@ pub fn looks_of(rows: &[HashMap<String, String>]) -> BTreeMap<String, (String, S
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_says_what_its_from() {
+        let folder = std::env::temp_dir().join(format!("coc-playing-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let mark = |text: &str| std::fs::write(folder.join(MARK), text).unwrap();
+        assert!(!is_ready(&folder));
+        mark(&NEEDS.to_string());
+        assert!(is_ready(&folder));
+        assert_eq!(version(&folder).as_deref(), Some(DEFAULT_VERSION));
+        mark(&format!("{NEEDS} abc 20.1.2"));
+        assert!(is_ready(&folder));
+        assert_eq!(version(&folder).as_deref(), Some("20.1.2"));
+        mark("1 abc 20.1.2");
+        assert!(!is_ready(&folder));
+        std::fs::create_dir(folder.join("sceneries")).unwrap();
+        assert!(is_ready(&folder) && version(&folder).is_none());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 }

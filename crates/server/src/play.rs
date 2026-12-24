@@ -13,9 +13,10 @@ use coc_bot::known::Folders;
 use coc_bot::notes::Notes;
 use coc_bot::player::Player;
 use coc_bot::screen::recovery::{self, Recovery};
-use coc_device::{Error, Server as Adb};
+use coc_device::{Device, Error, Server as Adb};
 
 use crate::api::State;
+use crate::content::{Content, Library};
 use crate::fleet::{Shared, now, reporter};
 use crate::revive::{self, Reviver};
 use crate::store::{Account, Settings, Setup, Store, read_picture};
@@ -41,6 +42,7 @@ pub struct Game {
     pub folders: Folders,
     /// The user's own commands to start emulators.
     pub own: PathBuf,
+    pub library: Arc<Library>,
     pub store: Arc<Store>,
     pub shared: Arc<Shared>,
 }
@@ -68,6 +70,8 @@ struct Open {
     /// open another one.
     account: Option<String>,
     since: Instant,
+    /// What it knows about the game.
+    content: Arc<Content>,
 }
 
 impl Open {
@@ -149,11 +153,30 @@ impl Game {
         }
         let report = reporter(&self.shared, &self.serial);
         let player = Player::open(self.adb.clone(), &self.serial, &self.folders, report);
+        let content = self.library.content();
+        let mut player = player.await?;
+        self.follow(player.screen().device.clone());
         Ok(Open {
-            player: player.await?,
+            player,
             account: None,
             since: Instant::now(),
+            content,
         })
+    }
+
+    /// Catches up if the game was updated, while the bot already plays.
+    fn follow(&self, device: Device) {
+        let (library, shared) = (self.library.clone(), self.shared.clone());
+        let serial = self.serial.clone();
+        tokio::spawn(async move {
+            match library.follow(device).await {
+                Ok(None) => {}
+                Ok(Some(version)) => {
+                    shared.log(&serial, format!("Got the data of version {version}"))
+                }
+                Err(e) => shared.log(&serial, format!("Can't get the new version's data: {e}")),
+            }
+        });
     }
 
     async fn play(&self, memory: &mut Memory) -> Result<Over, Failure> {
@@ -171,6 +194,13 @@ impl Game {
                 }
                 Turn::Over(why) => return Ok(Over(why)),
             };
+            let content = self.library.content();
+            if open
+                .as_ref()
+                .is_some_and(|open: &Open| !Arc::ptr_eq(&open.content, &content))
+            {
+                open = None;
+            }
             let open = match &mut open {
                 Some(open) => open,
                 closed => closed.insert(self.open().await?),

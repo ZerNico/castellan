@@ -142,6 +142,7 @@ One task per device:
 
 - A message of the game, like a lost connection, says how long to wait or that only the user can help (`recovery.rs`). Questions, like whether to rate the game, are answered.
 - If a device is gone, the bot connects it again. If that doesn't help and it's an emulator on the same computer, it's started, and stopped first if it hangs. It gets longer to start each time that didn't help (`revive.rs`). Phones and devices elsewhere can only be waited for.
+- The installed game says which version of its files it brings. If that's newer than the tables and pictures the bot has, it gets them from the game's server (`content.rs`). They're prepared in a folder of their own and only used once everything in them could be loaded. Until then, and if it doesn't work, the bot plays with the old ones. New buildings still need a new detector.
 - `crates/device/src/emulators` has a file for each brand: where its program is, how it lists its instances, and the commands to start and stop one. LDPlayer, BlueStacks, MuMu, MEmu and Nox on Windows, BlueStacks Air and MuMuPlayer Pro on Macs. Brands share ports, so what's behind a device is the one that runs.
 - Anything else, like a container on a server, can have commands in `emulators.json` next to the settings. The bot only reads it: whoever can use the web page shouldn't be able to run programs.
 - The computer doesn't go to sleep while a bot plays.

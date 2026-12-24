@@ -38,7 +38,8 @@ pub use tables::Row;
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// Game version 19.32.26.
+/// The game version this was made with, and its folder on the asset server.
+pub const DEFAULT_VERSION: &str = "19.32.26";
 pub const DEFAULT_SHA: &str = "283803f6c6aa8a9cccce5f59590720401357a1cc";
 
 /// Changing how sprites are drawn needs a new number, so old exports are redone.

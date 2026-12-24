@@ -62,8 +62,9 @@ pub fn attachments(data: &[u8]) -> Result<HashMap<String, String>> {
             r.take(8)?;
             let size = r.u32()?;
             let entry = r.take(size)?;
-            // Padding for alignment, then 8 bytes, then the table.
-            let table = (u32_at(entry, 0)? as usize + 1 + 8).min(entry.len());
+            // Padding for alignment with its length in front, which can be anything. Then 8 bytes,
+            // and the table.
+            let table = (usize::from(u8_at(entry, 0)?) + 1 + 8).min(entry.len());
             match kind {
                 b"swf-texture" => {
                     _ = textures.insert(asset, id(&Table::root(&entry[table..])?, 0)?)
@@ -114,12 +115,12 @@ mod tests {
         [&(s.len() as u32).to_le_bytes(), s.as_bytes()].concat()
     }
 
-    /// Wraps a FlatBuffers table like the index does, with one byte of padding.
+    /// Wraps a FlatBuffers table like the index does, with four bytes of padding that say nothing.
     fn entry(asset: u32, table: &[u8]) -> Vec<u8> {
         let mut out = asset.to_le_bytes().to_vec();
         out.extend([0; 8]);
         out.extend((table.len() as u32 + 13).to_le_bytes());
-        out.extend([4, 0, 0, 0, 0]);
+        out.extend([4, 9, 9, 9, 9]);
         out.extend([0; 8]);
         out.extend(table);
         out

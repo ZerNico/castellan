@@ -811,7 +811,8 @@ pub struct Types {
 #[utoipa::path(get, path = "/api/scripts/types/{village}", params(("village" = Village, Path)),
     responses((status = 200, body = Types)))]
 async fn script_types(Shared(app): Shared<Arc<App>>, Path(village): Path<Village>) -> Json<Types> {
-    let [home, builder] = &app.names;
+    let content = app.library.content();
+    let [home, builder] = &content.names;
     let names = match village {
         Village::Home => home,
         Village::Builder => builder,
@@ -845,9 +846,10 @@ async fn try_script(
 ) -> Result<Json<trial::Trial>, Failure> {
     let wrong = |e: String| Failure(StatusCode::UNPROCESSABLE_ENTITY, e);
     let runtime = tokio::runtime::Handle::current();
+    let content = app.library.content();
     // On a thread of its own, because it calculates a lot.
     let play = move || {
-        let data = GameData::load(&app.tables).map_err(|e| e.to_string())?;
+        let data = GameData::load(&content.tables).map_err(|e| e.to_string())?;
         let Attempt {
             text,
             town_hall,
@@ -855,7 +857,7 @@ async fn try_script(
         } = attempt;
         let trial = runtime.block_on(trial::run(
             &data,
-            (&app.facts, &app.walks),
+            (&content.facts, &content.walks),
             &text,
             town_hall,
             &army,
@@ -870,7 +872,7 @@ async fn try_script(
 /// What configs can name.
 #[utoipa::path(get, path = "/api/choices", responses((status = 200, body = Choices)))]
 async fn choices(Shared(app): Shared<Arc<App>>) -> Json<Choices> {
-    Json(app.choices.clone())
+    Json(app.library.content().choices.clone())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
@@ -931,7 +933,7 @@ async fn screen(
 }
 
 async fn icon(Shared(app): Shared<Arc<App>>, Path(name): Path<String>) -> Response {
-    png(app.icons.get(&name).cloned())
+    png(app.library.content().icons.get(&name).cloned())
 }
 
 fn png(file: Option<PathBuf>) -> Response {

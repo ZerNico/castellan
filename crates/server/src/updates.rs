@@ -65,7 +65,7 @@ fn latest() -> Option<Release> {
 }
 
 /// Compares versions like `v0.10.1`. What isn't one is never newer.
-fn is_newer(version: &str, than: &str) -> bool {
+pub fn is_newer(version: &str, than: &str) -> bool {
     let parts = |version: &str| {
         let parts = version.trim_start_matches('v').split('.');
         parts.map(str::parse).collect::<Result<Vec<u32>, _>>().ok()

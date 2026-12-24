@@ -17,6 +17,7 @@ use coc_vision::pixels::resize::preview;
 use tokio::sync::{Notify, broadcast};
 
 use crate::api::{Bot, Event, Line, State};
+use crate::content::Library;
 use crate::history::{Attack, History};
 use crate::play::{Game, keep_playing};
 use crate::resume::Resume;
@@ -33,6 +34,7 @@ const FRESH: Duration = Duration::from_secs(10);
 pub struct Fleet {
     adb: Adb,
     folders: Folders,
+    library: Arc<Library>,
     store: Arc<Store>,
     /// The user's own commands to start emulators.
     own: PathBuf,
@@ -63,6 +65,7 @@ impl Fleet {
         folders: Folders,
         store: Arc<Store>,
         history: Arc<History>,
+        library: Arc<Library>,
         events: broadcast::Sender<Event>,
         folder: &Path,
     ) -> io::Result<Self> {
@@ -74,6 +77,7 @@ impl Fleet {
         Ok(Self {
             adb,
             folders,
+            library,
             store,
             own: folder.join("emulators.json"),
             shared: Arc::new(shared),
@@ -156,6 +160,7 @@ impl Fleet {
             serial: serial.clone(),
             folders: self.folders.clone(),
             own: self.own.clone(),
+            library: self.library.clone(),
             store: self.store.clone(),
             shared: shared.clone(),
         };

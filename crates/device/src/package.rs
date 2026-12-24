@@ -93,6 +93,23 @@ impl Device {
         }
     }
 
+    /// Which version of its files an app brings, and their folder's name on its server. `None` if
+    /// it isn't installed or doesn't say.
+    pub async fn content(&self, app: &str) -> Result<Option<(String, String)>> {
+        #[derive(serde::Deserialize)]
+        struct Files {
+            version: String,
+            sha: String,
+        }
+        let find = format!(
+            "pm path {app} | sed s/package:// | while read -r part; do \
+             unzip -p \"$part\" assets/fingerprint.json 2> /dev/null; done"
+        );
+        let said = self.run(&find).await?;
+        let files: Option<Files> = serde_json::from_slice(&said).ok();
+        Ok(files.map(|files| (files.version, files.sha)))
+    }
+
     /// Shows an app's page in the Play Store.
     pub async fn open_store(&self, app: &str) -> Result<()> {
         let page = format!("market://details?id={app}");
