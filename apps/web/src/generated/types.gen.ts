@@ -5,11 +5,33 @@ export type ClientOptions = {
 };
 
 export type Account = {
-    config: string | null;
+    config: string;
     id: string;
+    /**
+     * How long it plays, if not as long as the device says.
+     */
+    minutes: number | null;
+    /**
+     * What the user calls it.
+     */
+    name: string | null;
     /**
      * Whether the bot plays it.
      */
+    on: boolean;
+    /**
+     * Whether it's just the village that's open. The game can't switch to those without
+     * Supercell ID.
+     */
+    open: boolean;
+};
+
+export type AccountChange = {
+    /**
+     * How long it plays, if not as long as the device says.
+     */
+    minutes: number | null;
+    name: string | null;
     on: boolean;
 };
 
@@ -21,6 +43,8 @@ export type Action = {
 } | {
     kind: 'break';
     minutes: number;
+} | {
+    kind: 'tomorrow';
 } | {
     kind: 'stop';
 };
@@ -55,7 +79,7 @@ export type Army = {
 
 export type Attack = {
     /**
-     * `None` if the device had no accounts.
+     * By its id. Only missing in older files.
      */
     account: string | null;
     /**
@@ -98,6 +122,12 @@ export type Bot = {
      * When a rest is over, in milliseconds since 1970.
      */
     until: number | null;
+    /**
+     * The accounts that don't play for now, by their ids, and why.
+     */
+    waits: {
+        [key: string]: string;
+    };
 };
 
 /**
@@ -139,14 +169,6 @@ export type Builder = {
      * Its own upgrades. The Town Hall is the Builder Hall there.
      */
     upgrades: Upgrades;
-};
-
-/**
- * What a config is changed to.
- */
-export type Change = {
-    config: Config;
-    name: string;
 };
 
 export type Checked = {
@@ -228,7 +250,6 @@ export type Collect = {
 };
 
 export type Config = {
-    breaks: Breaks | null;
     builder: Builder;
     collect: Collect;
     /**
@@ -257,6 +278,23 @@ export type Config = {
     recovery: Recovery;
     super_troops: SuperTroops;
     upgrades: Upgrades;
+};
+
+/**
+ * Parts of a config, so what someone else changed meanwhile stays. Bots follow it from their
+ * next round on.
+ */
+export type ConfigChange = {
+    /**
+     * The parts as they are in `Config`.
+     */
+    config: {
+        [key: string]: unknown;
+    };
+    /**
+     * Only for one that's shared.
+     */
+    name: string | null;
 };
 
 /**
@@ -295,6 +333,14 @@ export type Device = {
      */
     serial: string;
     status: string;
+};
+
+/**
+ * What a device is called, and what counts for all of its accounts.
+ */
+export type DeviceChange = {
+    name: string | null;
+    options: Options;
 };
 
 export type Doing = 'collecting' | 'upgrading' | 'clearing' | 'donating' | 'searching' | 'attacking' | 'switching' | 'resting';
@@ -547,12 +593,11 @@ export type Mistake = {
 export type Named = {
     config: Config;
     id: string;
-    name: string;
-};
-
-export type NewConfig = {
-    config: Config | null;
-    name: string;
+    /**
+     * Several accounts can share one with a name. Without, it's one account's own, and goes with
+     * it.
+     */
+    name: string | null;
 };
 
 export type NewScript = {
@@ -566,6 +611,30 @@ export type NewScript = {
  */
 export type Obstacles = {
     on: boolean;
+};
+
+/**
+ * What counts for all accounts on a device.
+ */
+export type Options = {
+    breaks: Breaks | null;
+    /**
+     * Whether the emulator's window is hidden while it runs.
+     */
+    hide_emulator: boolean;
+    /**
+     * How long each account plays before it's another one's turn.
+     */
+    minutes: number;
+    /**
+     * Hours after which the game is closed and opened again. `None` never does.
+     */
+    restart: number | null;
+    /**
+     * Whether the bot starts the device's emulator if it's off or hangs, as far as this
+     * computer can.
+     */
+    start_emulator: boolean;
 };
 
 /**
@@ -649,10 +718,6 @@ export type Recovery = {
      * Minutes to wait after someone opened the village on another device.
      */
     elsewhere: number;
-    /**
-     * Hours after which the game is closed and opened again. `None` never does.
-     */
-    restart: number | null;
 };
 
 export type Release = {
@@ -661,6 +726,13 @@ export type Release = {
      */
     url: string;
     version: string;
+};
+
+/**
+ * What a config is replaced with, like a copy or one from a file. `None` is the defaults.
+ */
+export type Replacement = {
+    config: Config | null;
 };
 
 export type Replay = {
@@ -834,12 +906,9 @@ export type ScriptText = {
 export type Session = 'out' | 'in';
 
 export type Settings = {
-    /**
-     * There's always one at least.
-     */
     configs: Array<Named>;
     /**
-     * By serial. Those without an entry are as `Setup::default` says.
+     * By serial, those the user added.
      */
     devices: {
         [key: string]: Setup;
@@ -848,38 +917,25 @@ export type Settings = {
      * Attack scripts, for all configs.
      */
     scripts: Array<Script>;
+    /**
+     * Of this file, see `VERSION`.
+     */
+    version: number;
 };
 
 /**
- * How a device is played.
+ * A device: its accounts, and what counts for all of them.
  */
-export type Setup = {
+export type Setup = Options & {
     /**
-     * Those signed in on the device. Without any the bot plays the village that's
-     * open. If there are some and none is on, it refuses to play.
+     * Either those the game can switch between, or only the one that's open. Without any, or if
+     * none is on, it isn't played: any village could be open.
      */
     accounts: Array<Account>;
     /**
-     * The config of accounts that don't have their own. `None` is the first.
-     */
-    config: string | null;
-    /**
-     * Whether the emulator's window is hidden while it runs.
-     */
-    hide_emulator: boolean;
-    /**
-     * How long each account plays before it's the next one's turn.
-     */
-    minutes: number;
-    /**
-     * What the user calls the device. `None` shows its serial.
+     * What the user calls the device. `None` shows its model.
      */
     name: string | null;
-    /**
-     * Whether the bot starts the device's emulator if it's off or hangs, as far as this
-     * computer can.
-     */
-    start_emulator: boolean;
 };
 
 /**
@@ -1042,6 +1098,19 @@ export type Upgrades = {
     walls: Walls;
 };
 
+/**
+ * Which config an account should have.
+ */
+export type Use = {
+    kind: 'own';
+} | {
+    id: string;
+    kind: 'shared';
+} | {
+    kind: 'share';
+    name: string;
+};
+
 export type Version = {
     newer: Release | null;
     /**
@@ -1090,6 +1159,71 @@ export type When = {
      */
     summary: number | null;
 };
+
+export type RemoveAccountData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/accounts/{id}';
+};
+
+export type RemoveAccountErrors = {
+    422: Problem;
+};
+
+export type RemoveAccountError = RemoveAccountErrors[keyof RemoveAccountErrors];
+
+export type RemoveAccountResponses = {
+    200: Settings;
+};
+
+export type RemoveAccountResponse = RemoveAccountResponses[keyof RemoveAccountResponses];
+
+export type SaveAccountData = {
+    body: AccountChange;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/accounts/{id}';
+};
+
+export type SaveAccountErrors = {
+    404: Problem;
+    422: Problem;
+};
+
+export type SaveAccountError = SaveAccountErrors[keyof SaveAccountErrors];
+
+export type SaveAccountResponses = {
+    200: Settings;
+};
+
+export type SaveAccountResponse = SaveAccountResponses[keyof SaveAccountResponses];
+
+export type UseConfigData = {
+    body: Use;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/accounts/{id}/config';
+};
+
+export type UseConfigErrors = {
+    404: Problem;
+    422: Problem;
+};
+
+export type UseConfigError = UseConfigErrors[keyof UseConfigErrors];
+
+export type UseConfigResponses = {
+    200: Settings;
+};
+
+export type UseConfigResponse = UseConfigResponses[keyof UseConfigResponses];
 
 export type AlertsData = {
     body?: never;
@@ -1194,25 +1328,6 @@ export type ChoicesResponses = {
 
 export type ChoicesResponse = ChoicesResponses[keyof ChoicesResponses];
 
-export type AddConfigData = {
-    body: NewConfig;
-    path?: never;
-    query?: never;
-    url: '/api/configs';
-};
-
-export type AddConfigErrors = {
-    422: Problem;
-};
-
-export type AddConfigError = AddConfigErrors[keyof AddConfigErrors];
-
-export type AddConfigResponses = {
-    200: Named;
-};
-
-export type AddConfigResponse = AddConfigResponses[keyof AddConfigResponses];
-
 export type RemoveConfigData = {
     body?: never;
     path: {
@@ -1235,7 +1350,7 @@ export type RemoveConfigResponses = {
 export type RemoveConfigResponse = RemoveConfigResponses[keyof RemoveConfigResponses];
 
 export type SaveConfigData = {
-    body: Change;
+    body: ConfigChange;
     path: {
         id: string;
     };
@@ -1255,6 +1370,28 @@ export type SaveConfigResponses = {
 };
 
 export type SaveConfigResponse = SaveConfigResponses[keyof SaveConfigResponses];
+
+export type ReplaceConfigData = {
+    body: Replacement;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/configs/{id}';
+};
+
+export type ReplaceConfigErrors = {
+    404: Problem;
+    422: Problem;
+};
+
+export type ReplaceConfigError = ReplaceConfigErrors[keyof ReplaceConfigErrors];
+
+export type ReplaceConfigResponses = {
+    200: Settings;
+};
+
+export type ReplaceConfigResponse = ReplaceConfigResponses[keyof ReplaceConfigResponses];
 
 export type DevicesData = {
     body?: never;
@@ -1459,8 +1596,8 @@ export type ForgetDeviceResponses = {
 
 export type ForgetDeviceResponse = ForgetDeviceResponses[keyof ForgetDeviceResponses];
 
-export type SaveSetupData = {
-    body: Setup;
+export type AddDeviceData = {
+    body?: never;
     path: {
         serial: string;
     };
@@ -1468,17 +1605,38 @@ export type SaveSetupData = {
     url: '/api/devices/{serial}/setup';
 };
 
-export type SaveSetupErrors = {
+export type AddDeviceErrors = {
     422: Problem;
 };
 
-export type SaveSetupError = SaveSetupErrors[keyof SaveSetupErrors];
+export type AddDeviceError = AddDeviceErrors[keyof AddDeviceErrors];
 
-export type SaveSetupResponses = {
+export type AddDeviceResponses = {
     200: Settings;
 };
 
-export type SaveSetupResponse = SaveSetupResponses[keyof SaveSetupResponses];
+export type AddDeviceResponse = AddDeviceResponses[keyof AddDeviceResponses];
+
+export type SaveDeviceData = {
+    body: DeviceChange;
+    path: {
+        serial: string;
+    };
+    query?: never;
+    url: '/api/devices/{serial}/setup';
+};
+
+export type SaveDeviceErrors = {
+    422: Problem;
+};
+
+export type SaveDeviceError = SaveDeviceErrors[keyof SaveDeviceErrors];
+
+export type SaveDeviceResponses = {
+    200: Settings;
+};
+
+export type SaveDeviceResponse = SaveDeviceResponses[keyof SaveDeviceResponses];
 
 export type StartData = {
     body?: never;
@@ -1490,7 +1648,7 @@ export type StartData = {
 };
 
 export type StartErrors = {
-    404: Problem;
+    422: Problem;
 };
 
 export type StartError = StartErrors[keyof StartErrors];

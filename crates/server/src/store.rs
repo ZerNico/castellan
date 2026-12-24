@@ -6,10 +6,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
-use coc_bot::config::Config;
+use coc_bot::config::{Breaks, Config};
 use coc_game::Frame;
 use coc_script::Village;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tokio::sync::broadcast;
 use utoipa::ToSchema;
 
@@ -18,15 +19,19 @@ use crate::older;
 
 const TURNS: &str = "turns.json";
 
+/// Which kind of settings this version saves. Older ones have none, see `older`.
+pub const VERSION: u32 = 1;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
-    /// There's always one at least.
+    /// Of this file, see `VERSION`.
+    pub version: u32,
     pub configs: Vec<Named>,
     /// Attack scripts, for all configs.
     #[serde(default)]
     pub scripts: Vec<Script>,
-    /// By serial. Those without an entry are as `Setup::default` says.
+    /// By serial, those the user added.
     pub devices: BTreeMap<String, Setup>,
 }
 
@@ -34,7 +39,10 @@ pub struct Settings {
 #[serde(deny_unknown_fields)]
 pub struct Named {
     pub id: String,
-    pub name: String,
+    /// Several accounts can share one with a name. Without, it's one account's own, and goes with
+    /// it.
+    #[schema(required)]
+    pub name: Option<String>,
     pub config: Config,
 }
 
@@ -49,25 +57,33 @@ pub struct Script {
     pub text: String,
 }
 
-/// How a device is played.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(default, deny_unknown_fields)]
+/// A device: its accounts, and what counts for all of them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(default)]
 pub struct Setup {
-    /// What the user calls the device. `None` shows its serial.
+    /// What the user calls the device. `None` shows its model.
     #[schema(required)]
     pub name: Option<String>,
-    /// The config of accounts that don't have their own. `None` is the first.
-    #[schema(required)]
-    pub config: Option<String>,
-    /// Those signed in on the device. Without any the bot plays the village that's
-    /// open. If there are some and none is on, it refuses to play.
+    /// Either those the game can switch between, or only the one that's open. Without any, or if
+    /// none is on, it isn't played: any village could be open.
     pub accounts: Vec<Account>,
-    /// Without accounts, whether it plays the village that's open. Not after the last one was
-    /// removed: any other could be open by then.
-    pub open: bool,
-    /// How long each account plays before it's the next one's turn.
+    #[serde(flatten)]
+    pub options: Options,
+}
+
+/// What counts for all accounts on a device.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(default)]
+pub struct Options {
+    /// How long each account plays before it's another one's turn.
     #[schema(minimum = 5, maximum = 1440)]
     pub minutes: u32,
+    /// Breaks now and then, with the game closed.
+    #[schema(required)]
+    pub breaks: Option<Breaks>,
+    /// Hours after which the game is closed and opened again. `None` never does.
+    #[schema(required, minimum = 1, maximum = 48)]
+    pub restart: Option<u32>,
     /// Whether the bot starts the device's emulator if it's off or hangs, as far as this
     /// computer can.
     pub start_emulator: bool,
@@ -79,31 +95,169 @@ pub struct Setup {
 #[serde(deny_unknown_fields)]
 pub struct Account {
     pub id: String,
+    /// What the user calls it.
+    #[serde(default)]
+    #[schema(required)]
+    pub name: Option<String>,
     /// Whether the bot plays it.
     pub on: bool,
-    #[schema(required)]
-    pub config: Option<String>,
+    /// Whether it's just the village that's open. The game can't switch to those without
+    /// Supercell ID.
+    #[serde(default)]
+    pub open: bool,
+    /// How long it plays, if not as long as the device says.
+    #[serde(default)]
+    #[schema(required, minimum = 5, maximum = 1440)]
+    pub minutes: Option<u32>,
+    pub config: String,
 }
 
-impl Default for Setup {
+impl Default for Options {
     fn default() -> Self {
         Self {
-            name: None,
-            config: None,
-            accounts: Vec::new(),
-            open: true,
             minutes: 60,
+            breaks: None,
+            restart: None,
             start_emulator: true,
             hide_emulator: false,
         }
     }
 }
 
+/// The id of the village that's open on a device.
+pub fn open_id(serial: &str) -> String {
+    format!("open {serial}")
+}
+
+/// Which config an account should have.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Use {
+    /// One of its own, which starts as a copy.
+    Own,
+    /// One that has a name.
+    Shared { id: String },
+    /// Its own gets a name, so others can use it, too.
+    Share { name: String },
+}
+
 impl Settings {
-    /// A config by its id, or the first one.
-    pub fn config(&self, id: Option<&String>) -> &Config {
-        let named = self.configs.iter().find(|named| Some(&named.id) == id);
-        &named.unwrap_or(&self.configs[0]).config
+    /// A config by its id. Every account has one that's there.
+    pub fn config(&self, id: &str) -> Option<&Config> {
+        let mut configs = self.configs.iter();
+        configs
+            .find(|named| named.id == id)
+            .map(|named| &named.config)
+    }
+
+    pub fn accounts(&self) -> impl Iterator<Item = &Account> {
+        self.devices.values().flat_map(|setup| &setup.accounts)
+    }
+
+    pub fn account_mut(&mut self, id: &str) -> Option<&mut Account> {
+        let mut all = self
+            .devices
+            .values_mut()
+            .flat_map(|setup| &mut setup.accounts);
+        all.find(|account| account.id == id)
+    }
+
+    /// A new config of someone's own. Its id.
+    fn own(&mut self, config: Config) -> String {
+        let id = id();
+        self.configs.push(Named {
+            id: id.clone(),
+            name: None,
+            config,
+        });
+        id
+    }
+
+    /// Adds the village that's open on a device, with default settings.
+    pub fn add_open(&mut self, serial: &str) {
+        if !self.setup(serial).accounts.is_empty() {
+            return;
+        }
+        let account = Account {
+            id: open_id(serial),
+            name: None,
+            on: true,
+            open: true,
+            minutes: None,
+            config: self.own(Config::default()),
+        };
+        let setup = self.devices.entry(serial.into()).or_default();
+        setup.accounts.push(account);
+    }
+
+    /// `false` if there's no such account or config.
+    pub fn use_config(&mut self, account: &str, which: Use) -> bool {
+        let Some(now) = self
+            .account_mut(account)
+            .map(|account| account.config.clone())
+        else {
+            return false;
+        };
+        let Some(at) = self.configs.iter().position(|named| named.id == now) else {
+            return false;
+        };
+        let next = match which {
+            Use::Own if self.configs[at].name.is_none() => return true,
+            Use::Own => self.own(self.configs[at].config.clone()),
+            Use::Shared { id } => {
+                let shared = |named: &Named| named.id == id && named.name.is_some();
+                if !self.configs.iter().any(shared) {
+                    return false;
+                }
+                id
+            }
+            Use::Share { name } => {
+                let config = self.configs[at].config.clone();
+                let id = self.own(config);
+                if let Some(named) = self.configs.last_mut() {
+                    named.name = Some(name);
+                }
+                id
+            }
+        };
+        if let Some(account) = self.account_mut(account) {
+            account.config = next;
+        }
+        self.tidy();
+        true
+    }
+
+    /// Drops those of someone's own that nobody has any more.
+    pub fn tidy(&mut self) {
+        let used: Vec<String> = self.accounts().map(|one| one.config.clone()).collect();
+        self.configs
+            .retain(|named| named.name.is_some() || used.contains(&named.id));
+    }
+
+    /// Whose settings have a script, as the user knows them.
+    pub fn who_plays_with(&self, script: &str) -> Vec<String> {
+        let has = |config: &Config| {
+            let mut rules = config.farming.rules.iter();
+            rules.any(|rule| rule.script.as_deref() == Some(script))
+                || config.builder.script.as_deref() == Some(script)
+        };
+        let owner = |id: &str| {
+            let (serial, setup, at) = self.devices.iter().find_map(|(serial, setup)| {
+                let mut accounts = setup.accounts.iter();
+                let at = accounts.position(|account| account.config == id)?;
+                Some((serial, setup, at))
+            })?;
+            let device = setup.name.as_ref().unwrap_or(serial);
+            let own = setup.accounts[at].name.clone();
+            Some(own.unwrap_or_else(|| match setup.accounts.len() {
+                1 => device.clone(),
+                _ => format!("account {} on {device}", at + 1),
+            }))
+        };
+        let using = self.configs.iter().filter(|named| has(&named.config));
+        using
+            .filter_map(|named| named.name.clone().or_else(|| owner(&named.id)))
+            .collect()
     }
 
     pub fn setup(&self, serial: &str) -> Setup {
@@ -114,11 +268,6 @@ impl Settings {
     fn problem(&self) -> Option<&'static str> {
         let named = |name: &str| !name.trim().is_empty();
         let configs = || self.configs.iter().map(|named| &named.config);
-        let known = |id: &Option<String>| {
-            let mut configs = self.configs.iter();
-            id.as_ref()
-                .is_none_or(|id| configs.any(|named| named.id == *id))
-        };
         let script_known = |id: &Option<String>, village: Village| {
             let mut scripts = self.scripts.iter();
             id.as_ref()
@@ -129,14 +278,17 @@ impl Settings {
             rules.all(|rule| script_known(&rule.script, Village::Home))
                 && script_known(&config.builder.script, Village::Builder)
         };
-        let setup_ok = |setup: &Setup| {
-            known(&setup.config) && setup.accounts.iter().all(|account| known(&account.config))
-        };
+        let fine = |minutes: u32| (5..=1440).contains(&minutes);
+        let lengths = self.devices.values().map(|setup| setup.options.minutes);
+        let lengths = lengths.chain(self.accounts().filter_map(|account| account.minutes));
+        let options = || self.devices.values().map(|setup| &setup.options);
         let checks = [
-            (!self.configs.is_empty(), "There has to be a config"),
             (
-                self.configs.iter().all(|config| named(&config.name)),
-                "A config needs a name",
+                self.configs
+                    .iter()
+                    .filter_map(|one| one.name.as_ref())
+                    .all(|name| named(name)),
+                "Shared settings need a name",
             ),
             (
                 self.scripts.iter().all(|script| named(&script.name)),
@@ -147,14 +299,21 @@ impl Settings {
                 "This script is still used, or it isn't there",
             ),
             (
-                self.devices.values().all(setup_ok),
-                "This config is still used",
+                self.accounts()
+                    .all(|account| self.config(&account.config).is_some()),
+                "These settings are still used",
             ),
             (
-                self.devices
-                    .values()
-                    .all(|setup| (5..=1440).contains(&setup.minutes)),
+                lengths.into_iter().all(fine),
                 "Accounts play for 5 minutes to a day",
+            ),
+            (
+                options().all(|one| one.breaks.is_none_or(|breaks| breaks.is_fine())),
+                "A break takes at least a minute, and there's a minute between two",
+            ),
+            (
+                options().all(|one| one.restart.is_none_or(|hours| (1..=48).contains(&hours))),
+                "The game restarts every 1 to 48 hours",
             ),
         ];
         let wrong = checks.into_iter().find(|(fine, _)| !fine);
@@ -204,15 +363,25 @@ impl Store {
     pub fn open(folder: PathBuf, events: broadcast::Sender<Event>) -> io::Result<Self> {
         std::fs::create_dir_all(folder.join("accounts"))?;
         let settings = match std::fs::read(folder.join("settings.json")) {
-            Ok(text) => serde_json::from_slice(&text)
-                .and_then(|settings| serde_json::from_value(older::update(settings)))
-                .map_err(|e| io::Error::other(format!("settings.json: {e}")))?,
+            Ok(text) => {
+                let wrong = |e| io::Error::other(format!("settings.json: {e}"));
+                let old: Value = serde_json::from_slice(&text).map_err(wrong)?;
+                // Devices without an entry could be played before 0.3.
+                let playing = std::fs::read(folder.join("playing.json")).unwrap_or_default();
+                let playing: Vec<String> = serde_json::from_slice(&playing).unwrap_or_default();
+                let new = older::update(old.clone(), &playing);
+                if new != old {
+                    // Older versions can't read it any more.
+                    let copy = folder.join("settings-before-0.3.json");
+                    if !copy.exists() {
+                        write(&copy, &text)?;
+                    }
+                }
+                serde_json::from_value(new).map_err(wrong)?
+            }
             Err(e) if e.kind() == io::ErrorKind::NotFound => Settings {
-                configs: vec![Named {
-                    id: id(),
-                    name: "Default".into(),
-                    config: Config::default(),
-                }],
+                version: VERSION,
+                configs: Vec::new(),
                 scripts: Vec::new(),
                 devices: BTreeMap::new(),
             },
@@ -226,7 +395,6 @@ impl Store {
             events,
             settings: Mutex::new(settings),
         };
-        // The first config keeps its id from the start.
         store.save(&store.settings())?;
         Ok(store)
     }
@@ -267,31 +435,51 @@ impl Store {
         self.folder.join("accounts").join(format!("{account}.png"))
     }
 
-    /// Adds the accounts that aren't known yet, switched off.
+    /// Adds the accounts that aren't known yet, switched off and with default settings.
     pub fn add_accounts(&self, serial: &str, pictures: &[Frame]) -> Result<(), Refused> {
         self.change(|settings| {
-            let setup = settings.devices.entry(serial.into()).or_default();
-            let known: Vec<Frame> = setup
-                .accounts
+            let mut accounts = settings.setup(serial).accounts;
+            // A single one is the village that was open until now, so it goes on being that one.
+            let open = accounts.iter().position(|account| account.open);
+            let open = open.map(|at| accounts.remove(at));
+            if let (Some(open), [picture]) = (&open, pictures) {
+                write(&self.picture_file(&open.id), &png(picture)?)?;
+                accounts.push(Account {
+                    open: false,
+                    ..open.clone()
+                });
+            } else if let Some(open) = &open {
+                // Which of them it was isn't known. Its settings stay, if there are any.
+                let own = settings
+                    .configs
+                    .iter_mut()
+                    .find(|named| named.id == open.config);
+                if let Some(own) = own.filter(|own| own.config != Config::default()) {
+                    own.name.get_or_insert_with(|| "Before".into());
+                }
+            }
+            let known: Vec<Frame> = accounts
                 .iter()
                 .filter_map(|account| read_picture(&self.picture_file(&account.id)).ok())
                 .collect();
             for picture in pictures {
-                if known
-                    .iter()
-                    .any(|known| coc_vision::screens::accounts::same(known, picture))
-                {
+                let same = |known| coc_vision::screens::accounts::same(known, picture);
+                if known.iter().any(same) {
                     continue;
                 }
                 let account = Account {
                     id: id(),
+                    name: None,
                     on: false,
-                    config: None,
+                    open: false,
+                    minutes: None,
+                    config: settings.own(Config::default()),
                 };
                 write(&self.picture_file(&account.id), &png(picture)?)?;
-                setup.accounts.push(account);
-                setup.open = false;
+                accounts.push(account);
             }
+            settings.devices.entry(serial.into()).or_default().accounts = accounts;
+            settings.tidy();
             Ok(())
         })
     }
@@ -409,39 +597,129 @@ mod tests {
     fn settings_survive_a_restart() {
         let folder = folder("restart");
         let store = Store::open(folder.clone(), broadcast::Sender::new(8)).unwrap();
-        let first = store.settings().configs[0].id.clone();
         store
             .change(|settings| {
+                settings.add_open("a");
                 settings.configs[0].config.farming.on = false;
-                let setup = settings.devices.entry("a".into()).or_default();
-                setup.config = Some(first);
                 Ok(())
             })
             .unwrap();
+        store.save_turn("x", 5).unwrap();
         let key = store.key().unwrap();
         let again = Store::open(folder.clone(), broadcast::Sender::new(8)).unwrap();
         assert_eq!(again.settings(), store.settings());
         assert_eq!(again.key().unwrap(), key);
+        assert_eq!(again.turns()["x"], 5);
+        // There was nothing to carry over.
+        assert!(!folder.join("settings-before-0.3.json").exists());
         std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
-    fn a_used_config_cant_go() {
+    fn old_settings_are_kept_as_a_copy() {
+        let folder = folder("older");
+        std::fs::create_dir_all(&folder).unwrap();
+        let old = r#"{ "configs": [{ "id": "one", "name": "Default", "config": {} }],
+            "devices": { "a": { "accounts": [] } } }"#;
+        std::fs::write(folder.join("settings.json"), old).unwrap();
+        std::fs::write(folder.join("playing.json"), r#"["b"]"#).unwrap();
+        let store = Store::open(folder.clone(), broadcast::Sender::new(8)).unwrap();
+        let ids: Vec<_> = store
+            .settings()
+            .accounts()
+            .map(|one| one.id.clone())
+            .collect();
+        assert_eq!(ids, ["open a", "open b"]);
+        let copy = folder.join("settings-before-0.3.json");
+        assert_eq!(std::fs::read_to_string(&copy).unwrap(), old);
+        Store::open(folder.clone(), broadcast::Sender::new(8)).unwrap();
+        assert_eq!(std::fs::read_to_string(copy).unwrap(), old);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn accounts_share_settings_or_have_their_own() {
+        let mut settings = Settings {
+            version: VERSION,
+            configs: Vec::new(),
+            scripts: Vec::new(),
+            devices: BTreeMap::new(),
+        };
+        for serial in ["a", "b"] {
+            settings.add_open(serial);
+        }
+        let of =
+            |settings: &Settings, serial: &str| settings.setup(serial).accounts[0].config.clone();
+        let (a, b) = (open_id("a"), open_id("b"));
+        assert_ne!(of(&settings, "a"), of(&settings, "b"));
+        // One gets a name, and the other joins. Its own is gone then.
+        settings.configs[0].config.farming.on = false;
+        assert!(settings.use_config(
+            &a,
+            Use::Share {
+                name: "Farm".into()
+            }
+        ));
+        let farm = of(&settings, "a");
+        assert!(settings.use_config(&b, Use::Shared { id: farm.clone() }));
+        assert_eq!(
+            (of(&settings, "b"), settings.configs.len()),
+            (farm.clone(), 1)
+        );
+        // Its own starts as a copy.
+        assert!(settings.use_config(&b, Use::Own));
+        let own = of(&settings, "b");
+        assert!(!settings.config(&own).unwrap().farming.on);
+        assert!(settings.use_config(&b, Use::Own) && of(&settings, "b") == own);
+        // Nobody can take someone's own, or one that isn't there.
+        assert!(!settings.use_config(&a, Use::Shared { id: own }));
+        assert!(!settings.use_config("x", Use::Own));
+        // A shared one stays without anyone.
+        settings.devices.clear();
+        settings.tidy();
+        assert_eq!(settings.configs.len(), 1);
+        assert_eq!(settings.configs[0].id, farm);
+        assert_eq!(settings.problem(), None);
+    }
+
+    #[test]
+    fn says_who_plays_with_a_script() {
+        let mut settings = Settings {
+            version: VERSION,
+            configs: Vec::new(),
+            scripts: Vec::new(),
+            devices: BTreeMap::new(),
+        };
+        for serial in ["a", "b"] {
+            settings.add_open(serial);
+        }
+        settings.configs[0].config.builder.script = Some("s".into());
+        assert_eq!(settings.who_plays_with("s"), ["a"]);
+        settings.account_mut(&open_id("a")).unwrap().name = Some("Main".into());
+        assert_eq!(settings.who_plays_with("s"), ["Main"]);
+        settings.use_config(
+            &open_id("a"),
+            Use::Share {
+                name: "Farm".into(),
+            },
+        );
+        assert_eq!(settings.who_plays_with("s"), ["Farm"]);
+        assert!(settings.who_plays_with("x").is_empty());
+    }
+
+    #[test]
+    fn used_settings_cant_go() {
         let folder = folder("used");
         let store = Store::open(folder.clone(), broadcast::Sender::new(8)).unwrap();
-        let mut second = store.settings().configs[0].clone();
-        second.id = "second".into();
         store
             .change(|settings| {
-                settings.configs.push(second);
-                let setup = settings.devices.entry("a".into()).or_default();
-                setup.config = Some("second".into());
+                settings.add_open("a");
                 Ok(())
             })
             .unwrap();
         let before = store.settings();
         let removed = store.change(|settings| {
-            settings.configs.retain(|named| named.id != "second");
+            settings.configs.clear();
             Ok(())
         });
         assert!(matches!(removed, Err(Refused::Wrong(_))));
@@ -470,7 +748,31 @@ mod tests {
         store.add_accounts("a", &[card(100), card(10)]).unwrap();
         let accounts = store.settings().setup("a").accounts;
         assert_eq!((accounts.len(), &accounts[0]), (2, &first[0]));
-        assert!(accounts.iter().all(|account| !account.on));
+        assert!(accounts.iter().all(|account| !account.on && !account.open));
+        // The open village goes on as the only account there is.
+        let open = |serial: &str| {
+            store
+                .change(|settings| {
+                    settings.add_open(serial);
+                    settings.configs.last_mut().unwrap().config.farming.on = false;
+                    Ok(())
+                })
+                .unwrap();
+        };
+        open("b");
+        store.add_accounts("b", &[card(10)]).unwrap();
+        let settings = store.settings();
+        let [account] = &settings.setup("b").accounts[..] else {
+            panic!("more than one")
+        };
+        assert!(account.on && !account.open && account.id == open_id("b"));
+        // With several it isn't clear which one it was. Its settings stay.
+        open("c");
+        store.add_accounts("c", &[card(10), card(100)]).unwrap();
+        let settings = store.settings();
+        assert_eq!(settings.setup("c").accounts.len(), 2);
+        let before = settings.configs.iter().find(|one| one.name.is_some());
+        assert!(!before.unwrap().config.farming.on);
         std::fs::remove_dir_all(folder).unwrap();
     }
 }

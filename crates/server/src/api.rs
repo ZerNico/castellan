@@ -32,7 +32,7 @@ use utoipa_axum::routes;
 use crate::alerts::{self, Shown, Target, When};
 use crate::history::{Attack, Day, Loot};
 use crate::older;
-use crate::store::{self, Named, Refused, Script, Settings, Setup};
+use crate::store::{self, Named, Options, Refused, Script, Settings, Setup, Use};
 use crate::updates::Version;
 use crate::{App, live, revive};
 
@@ -66,10 +66,11 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(connect))
         .routes(routes!(check))
         .merge(game_routes())
-        .routes(routes!(save_setup, forget_device))
+        .routes(routes!(add_device, save_device, forget_device))
+        .routes(routes!(save_account, remove_account))
+        .routes(routes!(use_config))
         .routes(routes!(settings))
-        .routes(routes!(add_config))
-        .routes(routes!(save_config, remove_config))
+        .routes(routes!(save_config, replace_config, remove_config))
         .routes(routes!(list_emulators))
         .routes(routes!(start_emulator))
         .routes(routes!(stop_emulator))
@@ -100,6 +101,14 @@ pub fn description() -> String {
     // A config file may leave things out, but the server always sends all of it.
     let schemas = json["components"]["schemas"].as_object_mut();
     for schema in schemas.into_iter().flat_map(|s| s.values_mut()) {
+        // One that contains another has its own in the last part.
+        let schema = match schema.get("allOf") {
+            Some(_) => schema["allOf"]
+                .as_array_mut()
+                .and_then(|all| all.last_mut()),
+            None => Some(schema),
+        };
+        let Some(schema) = schema else { continue };
         if let Some(properties) = schema["properties"].as_object() {
             schema["required"] = properties.keys().cloned().collect();
         }
@@ -137,6 +146,8 @@ pub struct Bot {
     /// When a rest is over, in milliseconds since 1970.
     #[schema(required)]
     pub until: Option<u64>,
+    /// The accounts that don't play for now, by their ids, and why.
+    pub waits: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, ToSchema)]
@@ -246,12 +257,15 @@ async fn devices(Shared(app): Shared<Arc<App>>) -> Result<Json<Vec<Device>>, Fai
 /// Starts the bot on a device. Does nothing if it's already playing.
 #[utoipa::path(post, path = "/api/devices/{serial}/start",
     params(("serial" = String, Path)),
-    responses((status = 204), (status = 404, body = Problem)))]
+    responses((status = 204), (status = 422, body = Problem)))]
 async fn start(
     Shared(app): Shared<Arc<App>>,
     Path(serial): Path<String>,
 ) -> Result<StatusCode, Failure> {
-    known(&app, &serial).await?;
+    // It may be off. Then the bot starts its emulator, or waits for it.
+    if !app.store.settings().devices.contains_key(&serial) {
+        return Err(Refused::Wrong("Add this device first".into()).into());
+    }
     app.fleet.start(&serial);
     Ok(StatusCode::NO_CONTENT)
 }
@@ -575,42 +589,54 @@ async fn find_accounts(
     }
 }
 
-/// Replaces a device's setup. Accounts can be moved and left out, but not added.
-#[utoipa::path(put, path = "/api/devices/{serial}/setup",
-    params(("serial" = String, Path)), request_body = Setup, responses(
+/// Adds a device, with the village that's open there as its account.
+#[utoipa::path(post, path = "/api/devices/{serial}/setup",
+    params(("serial" = String, Path)), responses(
     (status = 200, body = Settings), (status = 422, body = Problem)))]
-async fn save_setup(
+async fn add_device(
     Shared(app): Shared<Arc<App>>,
     Path(serial): Path<String>,
-    Json(setup): Json<Setup>,
 ) -> Result<Json<Settings>, Failure> {
-    let hide = setup.hide_emulator;
-    let before = app.store.settings().setup(&serial).hide_emulator;
-    let device = serial.clone();
     app.store.change(|settings| {
-        let known = settings.setup(&serial).accounts;
-        let mut ids: Vec<_> = setup.accounts.iter().map(|account| &account.id).collect();
-        ids.sort();
-        ids.dedup();
-        let all_known = ids
-            .iter()
-            .all(|id| known.iter().any(|account| account.id == **id));
-        if !all_known || ids.len() != setup.accounts.len() {
-            return Err(Refused::Wrong("There's an account that isn't known".into()));
-        }
-        settings.devices.insert(serial, setup);
+        settings.add_open(&serial);
+        Ok(())
+    })?;
+    Ok(Json(app.store.settings()))
+}
+
+/// What a device is called, and what counts for all of its accounts.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, ToSchema)]
+pub struct DeviceChange {
+    #[schema(required)]
+    pub name: Option<String>,
+    pub options: Options,
+}
+
+#[utoipa::path(put, path = "/api/devices/{serial}/setup",
+    params(("serial" = String, Path)), request_body = DeviceChange, responses(
+    (status = 200, body = Settings), (status = 422, body = Problem)))]
+async fn save_device(
+    Shared(app): Shared<Arc<App>>,
+    Path(serial): Path<String>,
+    Json(DeviceChange { name, options }): Json<DeviceChange>,
+) -> Result<Json<Settings>, Failure> {
+    let hide = options.hide_emulator;
+    let before = app.store.settings().setup(&serial).options.hide_emulator;
+    app.store.change(|settings| {
+        let setup = settings.devices.entry(serial.clone()).or_default();
+        (setup.name, setup.options) = (name, options);
         Ok(())
     })?;
     // Right away, and not only once the bot starts.
     if hide != before
-        && let Err(e) = app.fleet.hide(&device, hide).await
+        && let Err(e) = app.fleet.hide(&serial, hide).await
     {
-        app.fleet.note(&device, e.to_string());
+        app.fleet.note(&serial, e.to_string());
     }
     Ok(Json(app.store.settings()))
 }
 
-/// Forgets a device's setup with its accounts.
+/// Forgets a device with its accounts, and stops its bot.
 #[utoipa::path(delete, path = "/api/devices/{serial}/setup",
     params(("serial" = String, Path)), responses(
     (status = 200, body = Settings), (status = 422, body = Problem)))]
@@ -618,12 +644,80 @@ async fn forget_device(
     Shared(app): Shared<Arc<App>>,
     Path(serial): Path<String>,
 ) -> Result<Json<Settings>, Failure> {
-    // Without its setup the bot would go on with whatever is open.
     app.fleet.stop(&serial);
     app.store.change(|settings| {
         settings.devices.remove(&serial);
+        settings.tidy();
         Ok(())
     })?;
+    Ok(Json(app.store.settings()))
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, ToSchema)]
+pub struct AccountChange {
+    #[schema(required)]
+    pub name: Option<String>,
+    pub on: bool,
+    /// How long it plays, if not as long as the device says.
+    #[schema(required)]
+    pub minutes: Option<u32>,
+}
+
+fn found(there: bool) -> Result<(), Failure> {
+    let missing = || Failure(StatusCode::NOT_FOUND, "That isn't there any more".into());
+    there.then_some(()).ok_or_else(missing)
+}
+
+#[utoipa::path(put, path = "/api/accounts/{id}", params(("id" = String, Path)),
+    request_body = AccountChange, responses((status = 200, body = Settings),
+    (status = 404, body = Problem), (status = 422, body = Problem)))]
+async fn save_account(
+    Shared(app): Shared<Arc<App>>,
+    Path(id): Path<String>,
+    Json(AccountChange { name, on, minutes }): Json<AccountChange>,
+) -> Result<Json<Settings>, Failure> {
+    let there = app.store.change(|settings| {
+        let account = settings.account_mut(&id);
+        let there = account.is_some();
+        if let Some(account) = account {
+            (account.name, account.on, account.minutes) = (name, on, minutes);
+        }
+        Ok(there)
+    })?;
+    found(there)?;
+    Ok(Json(app.store.settings()))
+}
+
+/// Forgets an account. A bot that plays it goes on with another one, or stops.
+#[utoipa::path(delete, path = "/api/accounts/{id}", params(("id" = String, Path)),
+    responses((status = 200, body = Settings), (status = 422, body = Problem)))]
+async fn remove_account(
+    Shared(app): Shared<Arc<App>>,
+    Path(id): Path<String>,
+) -> Result<Json<Settings>, Failure> {
+    app.store.change(|settings| {
+        for setup in settings.devices.values_mut() {
+            setup.accounts.retain(|account| account.id != id);
+        }
+        settings.tidy();
+        Ok(())
+    })?;
+    Ok(Json(app.store.settings()))
+}
+
+/// Chooses the config of an account: one of its own, or one that several share.
+#[utoipa::path(put, path = "/api/accounts/{id}/config", params(("id" = String, Path)),
+    request_body = Use, responses((status = 200, body = Settings),
+    (status = 404, body = Problem), (status = 422, body = Problem)))]
+async fn use_config(
+    Shared(app): Shared<Arc<App>>,
+    Path(id): Path<String>,
+    Json(which): Json<Use>,
+) -> Result<Json<Settings>, Failure> {
+    let there = app
+        .store
+        .change(|settings| Ok(settings.use_config(&id, which)))?;
+    found(there)?;
     Ok(Json(app.store.settings()))
 }
 
@@ -639,64 +733,78 @@ async fn settings(Shared(app): Shared<Arc<App>>) -> Json<Settings> {
     Json(app.store.settings())
 }
 
+/// What a config is replaced with, like a copy or one from a file. `None` is the defaults.
 #[derive(Clone, Debug, PartialEq, Deserialize, ToSchema)]
-pub struct NewConfig {
-    pub name: String,
-    /// What's in it, like a copy or one that was shared. `None` starts with the defaults.
+pub struct Replacement {
     #[schema(required)]
     #[serde(deserialize_with = "older::config")]
     pub config: Option<Config>,
 }
 
-#[utoipa::path(post, path = "/api/configs", request_body = NewConfig, responses(
-    (status = 200, body = Named), (status = 422, body = Problem)))]
-async fn add_config(
-    Shared(app): Shared<Arc<App>>,
-    Json(NewConfig { name, config }): Json<NewConfig>,
-) -> Result<Json<Named>, Failure> {
-    let named = app.store.change(|settings| {
-        let named = Named {
-            id: store::id(),
-            name,
-            config: config.unwrap_or_default(),
-        };
-        settings.configs.push(named.clone());
-        Ok(named)
-    })?;
-    Ok(Json(named))
-}
-
-/// What a config is changed to.
-#[derive(Clone, Debug, PartialEq, Deserialize, ToSchema)]
-pub struct Change {
-    pub name: String,
-    pub config: Config,
-}
-
-/// Replaces a config. Bots follow it from their next round on.
 #[utoipa::path(put, path = "/api/configs/{id}", params(("id" = String, Path)),
-    request_body = Change, responses((status = 200, body = Settings),
+    request_body = Replacement, responses((status = 200, body = Settings),
+    (status = 404, body = Problem), (status = 422, body = Problem)))]
+async fn replace_config(
+    Shared(app): Shared<Arc<App>>,
+    Path(id): Path<String>,
+    Json(Replacement { config }): Json<Replacement>,
+) -> Result<Json<Settings>, Failure> {
+    let change = |named: &mut Named| {
+        named.config = config.unwrap_or_default();
+        Ok(())
+    };
+    change_config(&app, &id, change)
+}
+
+/// Parts of a config, so what someone else changed meanwhile stays. Bots follow it from their
+/// next round on.
+#[derive(Clone, Debug, PartialEq, Deserialize, ToSchema)]
+pub struct ConfigChange {
+    /// Only for one that's shared.
+    pub name: Option<String>,
+    /// The parts as they are in `Config`.
+    #[schema(value_type = Object)]
+    #[serde(default)]
+    pub config: serde_json::Map<String, serde_json::Value>,
+}
+
+#[utoipa::path(patch, path = "/api/configs/{id}", params(("id" = String, Path)),
+    request_body = ConfigChange, responses((status = 200, body = Settings),
     (status = 404, body = Problem), (status = 422, body = Problem)))]
 async fn save_config(
     Shared(app): Shared<Arc<App>>,
     Path(id): Path<String>,
-    Json(Change { name, config }): Json<Change>,
+    Json(ConfigChange { name, config }): Json<ConfigChange>,
 ) -> Result<Json<Settings>, Failure> {
-    let found = app.store.change(|settings| {
-        let named = settings.configs.iter_mut().find(|named| named.id == id);
-        let found = named.is_some();
-        if let Some(named) = named {
-            (named.name, named.config) = (name, config);
+    let change = |named: &mut Named| {
+        if named.name.is_some() && name.is_some() {
+            named.name = name;
         }
-        Ok(found)
+        let wrong = |e: serde_json::Error| Refused::Wrong(e.to_string());
+        let mut all = serde_json::to_value(&named.config).map_err(wrong)?;
+        if let Some(all) = all.as_object_mut() {
+            all.extend(config);
+        }
+        named.config = serde_json::from_value(all).map_err(wrong)?;
+        Ok(())
+    };
+    change_config(&app, &id, change)
+}
+
+fn change_config(
+    app: &App,
+    id: &str,
+    change: impl FnOnce(&mut Named) -> Result<(), Refused>,
+) -> Result<Json<Settings>, Failure> {
+    let there = app.store.change(|settings| {
+        let named = settings.configs.iter_mut().find(|named| named.id == id);
+        named.map(change).transpose().map(|done| done.is_some())
     })?;
-    if !found {
-        return Err(Failure(StatusCode::NOT_FOUND, "No such config".into()));
-    }
+    found(there)?;
     Ok(Json(app.store.settings()))
 }
 
-/// Removes a config that nothing uses.
+/// Removes a shared config that nobody uses.
 #[utoipa::path(delete, path = "/api/configs/{id}", params(("id" = String, Path)), responses(
     (status = 200, body = Settings), (status = 422, body = Problem)))]
 async fn remove_config(
@@ -775,6 +883,11 @@ async fn remove_script(
     Path(id): Path<String>,
 ) -> Result<Json<Settings>, Failure> {
     app.store.change(|settings| {
+        let users = settings.who_plays_with(&id);
+        if !users.is_empty() {
+            let why = format!("Still used by {}", users.join(", "));
+            return Err(Refused::Wrong(why));
+        }
         settings.scripts.retain(|script| script.id != id);
         Ok(())
     })?;

@@ -2,11 +2,9 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { useNames } from "../device";
 import type { Attack, Day } from "../generated";
 import { attacksOptions, daysOptions } from "../generated/@tanstack/react-query.gen";
-import { useSettings } from "../settings";
-import { AccountName } from "../ui/account";
+import { AccountName, useAccountLabel } from "../ui/account";
 import { Amount } from "../ui/amount";
 import { Card } from "../ui/card";
 import { Choice, Segments } from "../ui/controls";
@@ -25,39 +23,29 @@ const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" })
 const when = (at: number) =>
   isToday(at) ? time.format(at) : `${day.format(at)} ${time.format(at)}`;
 
-/** Tells villages apart, by their device and account. */
-const villageOf = ({ serial, account }: Pick<Attack, "serial" | "account">) =>
-  JSON.stringify([serial, account]);
 const ALL = "";
 
 export function AttacksPage() {
   const { data: attacks, error } = useQuery(attacksOptions());
   const { data: days } = useQuery(daysOptions());
-  const { settings } = useSettings();
-  const nameOf = useNames();
+  const labelOf = useAccountLabel();
   const [chosen, setChosen] = useState(ALL);
   if (!attacks || !days) return <Waiting error={error} />;
   if (!attacks.length) return <p className="py-16 text-center text-muted">No attacks yet</p>;
 
-  const villages = new Map([...days, ...attacks].map((one) => [villageOf(one), one]));
-  const label = ({ serial, account }: Pick<Attack, "serial" | "account">) => {
-    const place = settings?.devices[serial]?.accounts.findIndex(({ id }) => id === account) ?? -1;
-    if (account === null) return nameOf(serial);
-    return `${nameOf(serial)}, ${place < 0 ? "removed account" : `account ${place + 1}`}`;
-  };
-  const wanted = (one: Pick<Attack, "serial" | "account">) =>
-    chosen === ALL || villageOf(one) === chosen;
+  const villages = [...new Set([...days, ...attacks].flatMap(({ account }) => account ?? []))];
+  const wanted = (one: Pick<Attack, "account">) => chosen === ALL || one.account === chosen;
   const shown = attacks.filter(wanted);
   return (
     <div className="grid gap-3">
-      {villages.size > 1 && (
+      {villages.length > 1 && (
         <div>
           <Choice
             label="Village"
             value={chosen}
             options={[
               { value: ALL, label: "All villages" },
-              ...[...villages].map(([value, one]) => ({ value, label: label(one) })),
+              ...villages.map((id) => ({ value: id, label: labelOf(id) })),
             ]}
             onChange={setChosen}
           />
@@ -69,11 +57,7 @@ export function AttacksPage() {
       </div>
       <ol className="overflow-hidden rounded-xl border border-line bg-card">
         {shown.slice(0, ROWS).map((attack) => (
-          <Row
-            key={`${attack.serial}-${attack.at}`}
-            attack={attack}
-            device={villages.size > 1 ? nameOf(attack.serial) : null}
-          />
+          <Row key={`${attack.serial}-${attack.at}`} attack={attack} named={villages.length > 1} />
         ))}
       </ol>
     </div>
@@ -117,7 +101,7 @@ function perDay(days: Day[]): Bar[] {
   });
 }
 
-function Row({ attack, device }: { attack: Attack; device: string | null }) {
+function Row({ attack, named }: { attack: Attack; named: boolean }) {
   const { at, village, account, gained, damage, seconds } = attack;
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-3.5 py-2.5 sm:gap-x-5 first:border-0">
@@ -131,7 +115,7 @@ function Row({ attack, device }: { attack: Attack; device: string | null }) {
         )}
         {gained.dark_elixir !== null && <Amount of="dark_elixir" value={gained.dark_elixir} />}
       </span>
-      {account ? <AccountName id={account} /> : <span className="text-muted">{device}</span>}
+      {named && account && <AccountName id={account} />}
       <span className="ml-auto text-right sm:w-24">
         <span className="font-semibold">{damage}%</span>
         <span className="text-muted"> {seconds} s</span>

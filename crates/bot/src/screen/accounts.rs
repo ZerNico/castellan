@@ -80,6 +80,8 @@ impl Screen {
             last = places;
             tokio::time::sleep(Duration::from_millis(300)).await;
         }
-        Err(Error::Odd("the list of accounts didn't open".into()))
+        Err(Error::Odd(
+            "the game shows no accounts with Supercell ID".into(),
+        ))
     }
 }

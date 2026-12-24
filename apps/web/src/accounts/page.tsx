@@ -1,0 +1,223 @@
+// The accounts by their devices: what each does or why not, and what it won today.
+
+import { useQuery } from "@tanstack/react-query";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { ChevronRightIcon, SettingsIcon } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { deviceStatus, useDevice, useNames } from "../device";
+import { PlayButton } from "../devices/play-button";
+import { DeviceWindow } from "../devices/window";
+import { Wizard } from "../devices/wizard";
+import type { Account, Device, Loot, Settings } from "../generated";
+import { daysOptions } from "../generated/@tanstack/react-query.gen";
+import { useSettings } from "../settings";
+import { AccountPicture, useAccountLabel } from "../ui/account";
+import { Amount } from "../ui/amount";
+import { Button } from "../ui/button";
+import { Card } from "../ui/card";
+import { DeleteButton } from "../ui/confirm";
+import { Switch } from "../ui/controls";
+import { Problem } from "../ui/problem";
+import { Waiting } from "../ui/waiting";
+import { accountStatus, lootToday } from "./status";
+
+const route = getRouteApi("/accounts");
+
+export function AccountsPage() {
+  const { devices, loading, error: missing } = useDevice();
+  const { settings, error, problem, setupOf } = useSettings();
+  const [open, setOpen] = useState<string | null>(null);
+  const { add = false } = route.useSearch();
+  const navigate = useNavigate();
+  const setAdd = (next: boolean) =>
+    void navigate({ to: "/accounts", search: next ? { add: true } : {} });
+  if (!settings || loading) return <Waiting error={error ?? missing} />;
+  const shown = devices.find(({ serial }) => serial === open);
+  return (
+    <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-3">
+      <Problem error={problem ?? missing} />
+      {devices.map((device) => (
+        <DeviceCard
+          key={device.serial}
+          device={device}
+          accounts={setupOf(device.serial).accounts}
+          onOpen={() => setOpen(device.serial)}
+        />
+      ))}
+      {!devices.length && <p className="text-muted">Nothing to play on yet</p>}
+      <div>
+        <Button variant="primary" onClick={() => setAdd(true)}>
+          Add a device
+        </Button>
+      </div>
+      <Unused settings={settings} />
+      {shown && <DeviceWindow device={shown} onClose={() => setOpen(null)} />}
+      {add && <Wizard onClose={() => setAdd(false)} />}
+    </div>
+  );
+}
+
+function DeviceCard({
+  device,
+  accounts,
+  onOpen,
+}: {
+  device: Device;
+  accounts: Account[];
+  onOpen: () => void;
+}) {
+  const { serial, ready, bot } = device;
+  const { addDevice } = useSettings();
+  const name = useNames()(serial);
+  const [only, ...more] = accounts;
+  // With a single one, the device and its village are the same thing.
+  const single = only?.on && !more.length ? only : undefined;
+  return (
+    <Card flush>
+      <div className="flex items-center gap-3 p-3">
+        <Link
+          to="/devices/$serial"
+          params={{ serial }}
+          aria-label={`${name}, live`}
+          className="aspect-video h-13 shrink-0 overflow-hidden rounded-lg bg-head max-sm:hidden"
+        >
+          {ready && (
+            <img
+              src={`/api/devices/${encodeURIComponent(serial)}/picture`}
+              alt=""
+              className="size-full object-cover"
+            />
+          )}
+        </Link>
+        {single ? (
+          <AccountLink account={single} device={device} title={name} />
+        ) : (
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate font-semibold">{name}</h2>
+            <p className="truncate text-muted">{deviceStatus(device)}</p>
+          </div>
+        )}
+        <button
+          type="button"
+          aria-label={`Settings of ${name}`}
+          onClick={onOpen}
+          className="grid size-9 shrink-0 place-items-center rounded-lg text-muted hover:bg-page hover:text-fg"
+        >
+          <SettingsIcon aria-hidden="true" className="size-4.5" />
+        </button>
+        <PlayButton device={device} />
+      </div>
+      {bot.problem && <p className="px-3 pb-3 break-words text-danger">{bot.problem}</p>}
+      {!single && (
+        <ul>
+          {accounts.map((account) => (
+            <AccountRow key={account.id} account={account} device={device} />
+          ))}
+        </ul>
+      )}
+      {!accounts.length && (
+        <div className="flex flex-wrap items-center gap-3 border-t border-line p-3">
+          <span className="flex-1 text-muted">No accounts</span>
+          <Button onClick={() => addDevice(serial)}>Play the open village</Button>
+          <Button onClick={onOpen}>Find accounts</Button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function AccountRow({ account, device }: { account: Account; device: Device }) {
+  const { saveAccount } = useSettings();
+  const label = useAccountLabel()(account.id);
+  return (
+    <li className="flex items-center gap-3 border-t border-line px-3 py-2.5">
+      <AccountLink account={account} device={device} />
+      <Switch
+        label={`Play ${label}`}
+        checked={account.on}
+        onChange={(on) => saveAccount(account, { on })}
+      />
+    </li>
+  );
+}
+
+/** Opens an account's settings. */
+function AccountLink({
+  account,
+  device,
+  title,
+}: {
+  account: Account;
+  device: Device;
+  /** Instead of its own name. */
+  title?: string;
+}) {
+  const { settings } = useSettings();
+  const { data: days = [] } = useQuery(daysOptions());
+  const loot = lootToday(days, account.id);
+  const shared = settings?.configs.find(({ id }) => id === account.config)?.name;
+  const status = accountStatus(account, device) ?? (title ? deviceStatus(device) : null);
+  const name = title ?? account.name ?? (account.open ? "The open village" : null);
+  const about = [status, shared].filter(Boolean).join(", ");
+  return (
+    <Link
+      to="/accounts/$id"
+      params={{ id: account.id }}
+      className="group flex min-w-0 flex-1 items-center gap-3 rounded-lg"
+    >
+      <span className={`min-w-0 flex-1 ${account.on ? "" : "opacity-60"}`}>
+        <span className="flex min-w-0 items-center gap-2">
+          {name && <span className="truncate font-semibold">{name}</span>}
+          {!account.open && (title || !account.name) && <AccountPicture id={account.id} />}
+        </span>
+        <span className="block truncate text-muted">{about}</span>
+        {loot && (
+          <span className="sm:hidden">
+            <Won loot={loot} />
+          </span>
+        )}
+      </span>
+      {loot && (
+        <span className="shrink-0 max-sm:hidden">
+          <Won loot={loot} />
+        </span>
+      )}
+      <ChevronRightIcon
+        aria-hidden="true"
+        className="size-5 shrink-0 text-muted group-hover:text-fg"
+      />
+    </Link>
+  );
+}
+
+const Won = ({ loot: { gold, elixir } }: { loot: Loot }) => (
+  <span className="flex flex-wrap gap-x-3" title="Won today">
+    <Amount of="gold" value={gold} />
+    <Amount of="elixir" value={elixir} />
+  </span>
+);
+
+/** Shared settings stay when their last account goes. */
+function Unused({ settings: { configs, devices } }: { settings: Settings }): ReactNode {
+  const { removeConfig } = useSettings();
+  const used = new Set(
+    Object.values(devices).flatMap(({ accounts }) => accounts.map(({ config }) => config)),
+  );
+  const unused = configs.filter(({ id }) => !used.has(id));
+  if (!unused.length) return null;
+  return (
+    <Card title="Settings nobody uses">
+      <ul>
+        {unused.map(({ id, name }) => (
+          <li
+            key={id}
+            className="flex min-h-12 items-center justify-between gap-3 border-t border-line first:border-0"
+          >
+            <span className="truncate">{name}</span>
+            <DeleteButton name={name ?? ""} onDelete={() => removeConfig(id)} />
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}

@@ -2,6 +2,7 @@
 
 import { useMutation } from "@tanstack/react-query";
 import { CheckIcon, XIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import type { Step } from "../generated";
 import { checkMutation } from "../generated/@tanstack/react-query.gen";
 import { Button } from "../ui/button";
@@ -14,7 +15,16 @@ const STEPS: Record<Step, string> = {
   village: "Village",
 };
 
-export function Check({ serial, disabled }: { serial: string; disabled: boolean }) {
+export function Check({
+  serial,
+  disabled,
+  children,
+}: {
+  serial: string;
+  disabled: boolean;
+  /** Beside its button. */
+  children?: ReactNode;
+}) {
   const check = useMutation(checkMutation());
   return (
     <div className="mt-3 border-t border-line pt-3">
@@ -33,12 +43,18 @@ export function Check({ serial, disabled }: { serial: string; disabled: boolean 
           ))}
         </ul>
       )}
-      <Button
-        disabled={disabled && !check.isPending}
-        onClick={() => check.mutateAsync({ path: { serial } }).catch(() => {})}
-      >
-        {check.isPending ? "Checking" : "Check device"}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        {children}
+        <Button
+          disabled={disabled && !check.isPending}
+          onClick={() => check.mutateAsync({ path: { serial } }).catch(() => {})}
+        >
+          {check.isPending ? "Checking" : "Check device"}
+        </Button>
+      </div>
+      {disabled && !check.isPending && (
+        <p className="mt-2 text-muted">Only while it&apos;s connected and stopped</p>
+      )}
       <div className="mt-2">
         <Problem error={check.error} />
       </div>

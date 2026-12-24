@@ -5,7 +5,7 @@ import type { Action, Limit } from "../generated";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { DeleteButton } from "../ui/confirm";
-import { GroupRow, NumberField, Row, Segments } from "../ui/controls";
+import { Choice, NumberField, Row } from "../ui/controls";
 import { newKey, useKeys, useLast } from "../ui/remember";
 import { type Condition, Conditions, summary } from "./conditions";
 import { ListCard } from "./list-card";
@@ -44,8 +44,9 @@ const REACHED: Condition<
 const BREAK: Extract<Action, { kind: "break" }> = { kind: "break", minutes: 60 };
 const ACTIONS: { value: Action["kind"]; label: string; action: Action }[] = [
   { value: "dont_attack", label: "Don't attack", action: { kind: "dont_attack" } },
-  { value: "break", label: "Break", action: BREAK },
-  { value: "stop", label: "Stop", action: { kind: "stop" } },
+  { value: "break", label: "Pause for some time", action: BREAK },
+  { value: "tomorrow", label: "Pause until tomorrow", action: { kind: "tomorrow" } },
+  { value: "stop", label: "Stop until you start it", action: { kind: "stop" } },
 ];
 
 const NEW: Limit = {
@@ -61,7 +62,7 @@ const NEW: Limit = {
 };
 
 function name(action: Action): string {
-  if (action.kind === "break") return `Break for ${action.minutes} min`;
+  if (action.kind === "break") return `Pause for ${action.minutes} min`;
   return ACTIONS.find(({ value }) => value === action.kind)?.label ?? "";
 }
 
@@ -136,9 +137,8 @@ function LimitCard({
         onChange={onChange}
       />
       <div>
-        <GroupRow label="Then">
-          <Segments
-            label="Then"
+        <Row label="Then">
+          <Choice
             value={action.kind}
             options={ACTIONS}
             onChange={(kind) => {
@@ -146,9 +146,9 @@ function LimitCard({
               if (next) onChange({ ...limit, action: next.kind === "break" ? lastBreak : next });
             }}
           />
-        </GroupRow>
+        </Row>
         {action.kind === "break" && (
-          <Row label="Minutes, while other accounts play">
+          <Row label="Minutes">
             <NumberField
               value={action.minutes}
               min={5}

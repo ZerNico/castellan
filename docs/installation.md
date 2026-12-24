@@ -7,7 +7,7 @@ Any Android device adb can reach, with Clash of Clans in English and a screen of
 - **Emulators:** see [Emulators](emulators.md).
 - **Phones:** turn on USB debugging in the developer options and plug it in, or use wireless debugging and its address. Allow the computer when the phone asks.
 
-*Add a device* under Devices goes through everything it needs. If the game is missing, it opens the Play Store or takes a file: an APK, XAPK or APKM. Castellan only installs one that Supercell signed.
+*Add a device* under Accounts goes through everything it needs. If the game is missing, it opens the Play Store or takes a file: an APK, XAPK or APKM. Castellan only installs one that Supercell signed.
 
 ## Desktop app
 
@@ -46,7 +46,7 @@ target/release/castellan-server
 | `CASTELLAN_BIND` | Where it listens, `127.0.0.1:7450` by default. With `0.0.0.0:7450` others can reach it |
 | `CASTELLAN_PASSWORD` | To log in. Has to be set if others can reach it |
 | `CASTELLAN_DATA` | Downloaded files, `data` by default |
-| `CASTELLAN_SETTINGS` | Configs, scripts, past attacks and which devices play, `app` in `CASTELLAN_DATA` by default |
+| `CASTELLAN_SETTINGS` | Accounts, their settings, scripts, past attacks and which devices play, `app` in `CASTELLAN_DATA` by default |
 | `CASTELLAN_UPDATES` | `off` never asks GitHub whether there's a newer version |
 | `CASTELLAN_RECORD` | A folder to save every attack in, about 30 MB each |
 

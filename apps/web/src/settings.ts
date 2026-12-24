@@ -2,15 +2,20 @@
 
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Config, Script, Settings, Setup } from "./generated";
+import type { Account, Config, Options, Settings, Script, Setup, Use } from "./generated";
 import {
+  addDeviceMutation,
   forgetDeviceMutation,
+  removeAccountMutation,
   removeConfigMutation,
   removeScriptMutation,
+  replaceConfigMutation,
+  saveAccountMutation,
   saveConfigMutation,
+  saveDeviceMutation,
   saveScriptMutation,
-  saveSetupMutation,
   settingsOptions,
+  useConfigMutation as chooseConfigMutation,
 } from "./generated/@tanstack/react-query.gen";
 
 const { queryKey } = settingsOptions();
@@ -21,9 +26,10 @@ const mutationKey = SAVING;
 /** What a device without an entry is like. */
 const NEW_SETUP: Setup = {
   name: null,
-  config: null,
   accounts: [],
   minutes: 60,
+  breaks: null,
+  restart: null,
   start_emulator: true,
   hide_emulator: false,
 };
@@ -53,8 +59,13 @@ export function useSettings() {
     },
   };
   const config = useMutation({ ...saveConfigMutation(), ...outcome });
+  const replacement = useMutation({ ...replaceConfigMutation(), ...outcome });
   const configRemoval = useMutation({ ...removeConfigMutation(), ...outcome });
-  const setup = useMutation({ ...saveSetupMutation(), ...outcome });
+  const choice = useMutation({ ...chooseConfigMutation(), ...outcome });
+  const account = useMutation({ ...saveAccountMutation(), ...outcome });
+  const accountRemoval = useMutation({ ...removeAccountMutation(), ...outcome });
+  const adding = useMutation({ ...addDeviceMutation(), ...outcome });
+  const device = useMutation({ ...saveDeviceMutation(), ...outcome });
   const forgetting = useMutation({ ...forgetDeviceMutation(), ...outcome });
   const script = useMutation({ ...saveScriptMutation(), ...outcome });
   const scriptRemoval = useMutation({ ...removeScriptMutation(), ...outcome });
@@ -67,17 +78,52 @@ export function useSettings() {
     problem,
     saving: saving > 0,
     setupOf: (serial: string) => data?.devices[serial] ?? NEW_SETUP,
-    saveConfig: (id: string, body: { name: string; config: Config }) => {
+    /** Only the parts that changed, so what's changed elsewhere stays. */
+    saveConfig: (id: string, change: Partial<Config>) => {
       show((settings) => ({
         ...settings,
-        configs: settings.configs.map((named) => (named.id === id ? { id, ...body } : named)),
+        configs: settings.configs.map((named) =>
+          named.id === id ? { ...named, config: { ...named.config, ...change } } : named,
+        ),
       }));
-      config.mutate({ path: { id }, body });
+      config.mutate({ path: { id }, body: { name: null, config: change } });
     },
-    removeConfig: (id: string) => configRemoval.mutateAsync({ path: { id } }),
-    saveSetup: (serial: string, body: Setup) => {
-      show((settings) => ({ ...settings, devices: { ...settings.devices, [serial]: body } }));
-      setup.mutate({ path: { serial }, body });
+    renameConfig: (id: string, name: string) =>
+      config.mutate({ path: { id }, body: { name, config: {} } }),
+    /** All of it. `null` is the defaults. */
+    replaceConfig: (id: string, next: Config | null) =>
+      replacement.mutate({ path: { id }, body: { config: next } }),
+    removeConfig: (id: string) => configRemoval.mutate({ path: { id } }),
+    chooseConfig: (id: string, body: Use) => choice.mutate({ path: { id }, body }),
+    saveAccount: (
+      { id, name, on, minutes }: Account,
+      change: Partial<Pick<Account, "name" | "on" | "minutes">>,
+    ) => {
+      show((settings) => ({
+        ...settings,
+        devices: Object.fromEntries(
+          Object.entries(settings.devices).map(([serial, setup]) => [
+            serial,
+            {
+              ...setup,
+              accounts: setup.accounts.map((one) => (one.id === id ? { ...one, ...change } : one)),
+            },
+          ]),
+        ),
+      }));
+      account.mutate({ path: { id }, body: { name, on, minutes, ...change } });
+    },
+    removeAccount: (id: string) => accountRemoval.mutate({ path: { id } }),
+    /** With the village that's open there. */
+    addDevice: (serial: string) => adding.mutate({ path: { serial } }),
+    saveDevice: (serial: string, change: Partial<Options & { name: string | null }>) => {
+      const before = data?.devices[serial] ?? NEW_SETUP;
+      const { accounts, name, ...options } = { ...before, ...change };
+      show((settings) => ({
+        ...settings,
+        devices: { ...settings.devices, [serial]: { accounts, name, ...options } },
+      }));
+      device.mutate({ path: { serial }, body: { name, options } });
     },
     forgetDevice: (serial: string) => forgetting.mutate({ path: { serial } }),
     saveScript: script.mutateAsync,

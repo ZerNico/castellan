@@ -23,10 +23,12 @@ import {
 } from "../generated/@tanstack/react-query.gen";
 import { useSettings } from "../settings";
 import { Button } from "../ui/button";
-import { Choice, Row, TextField, field } from "../ui/controls";
+import { Row, Switch, TextField, field } from "../ui/controls";
+import { AccountName, useAccountLabel } from "../ui/account";
 import { Problem } from "../ui/problem";
-import { Accounts, useFindAccounts } from "./accounts";
+import { largeClass } from "../ui/window";
 import { useEmulators } from "./emulators";
+import { useFindAccounts } from "./find-accounts";
 import { Ready } from "./ready";
 
 type Where = "emulator" | "phone" | "address";
@@ -71,7 +73,7 @@ export function Wizard({ onClose }: { onClose: () => void }) {
   const [where, setWhere] = useState<Where>("emulator");
   const [target, setTarget] = useState<Target | null>(null);
   const [ready, setReady] = useState(false);
-  const { setupOf, saveSetup } = useSettings();
+  const { setupOf, addDevice, saveDevice } = useSettings();
   const emulators = useEmulators();
   const nameOf = useNames();
   const reaching = useMutation({
@@ -108,16 +110,16 @@ export function Wizard({ onClose }: { onClose: () => void }) {
   /** From here on it's one of the user's devices. */
   const finish = () => {
     if (!serial) return;
-    const setup = setupOf(serial);
     const emulator = emulators.find((one) => one.device === serial);
     // The brand says more than what most emulators claim to be.
     const name = emulator && !emulator.id.startsWith("own ") ? titleOf(emulator) : nameOf(serial);
-    saveSetup(serial, { ...setup, name: setup.name ?? name });
+    addDevice(serial);
+    saveDevice(serial, { name: setupOf(serial).name ?? name });
     setStep(3);
   };
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="fixed inset-0 m-auto flex h-fit max-h-[calc(100%-2rem)] w-120 max-w-[calc(100%-2rem)] flex-col overflow-y-auto rounded-xl bg-card p-5 text-fg shadow-xl backdrop:bg-black/40">
+      <DialogContent className={largeClass}>
         <div aria-hidden="true" className="mb-4 flex shrink-0 gap-1.5">
           {STEPS.map((name, i) => (
             <span
@@ -341,15 +343,15 @@ function AddressStep({ onBack, onChoose }: StepProps) {
 }
 
 function WhoStep({ serial, onClose }: { serial: string; onClose: () => void }) {
-  const { settings, setupOf, saveSetup } = useSettings();
+  const { setupOf, saveDevice, saveAccount } = useSettings();
+  const labelOf = useAccountLabel();
   const navigate = useNavigate();
   const nameOf = useNames();
   const start = useMutation(startMutation());
   const find = useFindAccounts(serial);
-  const setup = setupOf(serial);
-  const { accounts } = setup;
-  const configs = settings?.configs ?? [];
-  const nobody = accounts.length > 0 && !accounts.some((account) => account.on);
+  const { accounts } = setupOf(serial);
+  const several = accounts.some(({ open }) => !open);
+  const nobody = !accounts.some((account) => account.on);
   const play = async () => {
     await start.mutateAsync({ path: { serial } });
     await navigate({ to: "/devices/$serial", params: { serial } });
@@ -359,30 +361,27 @@ function WhoStep({ serial, onClose }: { serial: string; onClose: () => void }) {
       <div>
         <Row label="Name">
           <span className="w-56">
-            <TextField
-              value={nameOf(serial)}
-              onChange={(name) => saveSetup(serial, { ...setup, name })}
-            />
+            <TextField value={nameOf(serial)} onChange={(name) => saveDevice(serial, { name })} />
           </span>
         </Row>
-        {configs.length > 1 && (
-          <Row label="Config">
-            <Choice
-              value={setup.config ?? configs[0]!.id}
-              options={configs.map(({ id, name }) => ({ value: id, label: name }))}
-              onChange={(config) => saveSetup(serial, { ...setup, config })}
-            />
-          </Row>
-        )}
       </div>
       <div className="mt-3 border-t border-line pt-3">
-        {accounts.length ? (
-          <Accounts
-            simple
-            setup={setup}
-            configs={configs}
-            onChange={(next) => saveSetup(serial, { ...setup, accounts: next })}
-          />
+        {several ? (
+          <ul>
+            {accounts.map((account) => (
+              <li
+                key={account.id}
+                className="flex min-h-12 items-center justify-between gap-3 border-t border-line first:border-0"
+              >
+                <AccountName id={account.id} />
+                <Switch
+                  label={`Play ${labelOf(account.id)}`}
+                  checked={account.on}
+                  onChange={(on) => saveAccount(account, { on })}
+                />
+              </li>
+            ))}
+          </ul>
         ) : (
           <p>Plays the village that&apos;s open</p>
         )}
@@ -390,7 +389,7 @@ function WhoStep({ serial, onClose }: { serial: string; onClose: () => void }) {
           <Button disabled={find.isPending} onClick={() => find.mutate({ path: { serial } })}>
             {find.isPending
               ? "Looking in the game"
-              : accounts.length
+              : several
                 ? "Look again"
                 : "Choose between several accounts"}
           </Button>

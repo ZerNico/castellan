@@ -12,7 +12,7 @@ Castellan finds these on its computer, starts and stops them, and starts them ag
 | MEmu | on | size only |
 | Nox | on | by hand |
 
-*Add a device* under Devices sets one up: it switches adb on and the screen to 1280 × 720 with 240 dpi. The emulator has to be off for that, so a running one is closed after asking. For BlueStacks all of its instances have to be off, because they share one file.
+*Add a device* under Accounts sets one up: it switches adb on and the screen to 1280 × 720 with 240 dpi. The emulator has to be off for that, so a running one is closed after asking. For BlueStacks all of its instances have to be off, because they share one file.
 
 **Only BlueStacks Air has been tried on a real installation yet.** For the others it's what their makers and other projects write. If something doesn't work, please open an issue.
 

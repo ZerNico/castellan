@@ -35,8 +35,6 @@ pub struct Config {
     pub builder: Builder,
     /// When it plays. Always if there are none.
     pub playing: Vec<Hours>,
-    /// Breaks now and then, with the game closed.
-    pub breaks: Option<Breaks>,
     pub limits: Vec<Limit>,
     pub recovery: Recovery,
 }
@@ -209,9 +207,6 @@ pub struct Recovery {
     /// Minutes to wait after someone opened the village on another device.
     #[schema(maximum = 720)]
     pub elsewhere: u32,
-    /// Hours after which the game is closed and opened again. `None` never does.
-    #[schema(minimum = 1, maximum = 48)]
-    pub restart: Option<u32>,
 }
 
 /// Visits to the Builder Base.
@@ -290,7 +285,6 @@ impl Default for Config {
             obstacles: Obstacles::default(),
             builder: Builder::default(),
             playing: Vec::new(),
-            breaks: None,
             limits: vec![Limit {
                 on: true,
                 full: true,
@@ -337,7 +331,6 @@ impl Config {
             recovery,
             ..
         } = self;
-        let ordered = |range: Range| 0 < range.from && range.from <= range.to;
         let minutes = |limit: &Limit| match limit.action {
             Action::Break { minutes } => (5..=1440).contains(&minutes),
             Action::DontAttack | Action::Tomorrow | Action::Stop => true,
@@ -366,10 +359,7 @@ impl Config {
                 (1..=48).contains(&builder.every) && builder.battles <= 20,
                 "The Builder Base is visited every 1 to 48 hours, for 20 battles at most",
             ),
-            (
-                recovery.elsewhere <= 720 && recovery.restart.is_none_or(|h| (1..=48).contains(&h)),
-                "It waits 12 hours at most, and restarts the game every 1 to 48 hours",
-            ),
+            (recovery.elsewhere <= 720, "It waits 12 hours at most"),
             (
                 self.playing.iter().all(|h| h.from < 1440 && h.to < 1440),
                 "A day has 24 hours",
@@ -377,11 +367,6 @@ impl Config {
             (
                 self.playing.iter().all(|h| !h.days.is_empty()),
                 "Playing times need a day",
-            ),
-            (
-                self.breaks
-                    .is_none_or(|b| ordered(b.play) && ordered(b.rest)),
-                "A break takes at least a minute, and there's a minute between two",
             ),
             (
                 [self.upgrades.walls, builder.upgrades.walls]
@@ -433,10 +418,7 @@ impl Default for Collect {
 
 impl Default for Recovery {
     fn default() -> Self {
-        Self {
-            elsewhere: 15,
-            restart: None,
-        }
+        Self { elsewhere: 15 }
     }
 }
 

@@ -20,7 +20,7 @@ export function LivePage() {
     return (
       <div className="grid justify-items-center gap-3 py-16 text-center">
         <p className="text-muted">No device yet</p>
-        <Link to="/devices" search={{ add: true }} className={buttonClass("primary")}>
+        <Link to="/accounts" search={{ add: true }} className={buttonClass("primary")}>
           Add a device
         </Link>
       </div>

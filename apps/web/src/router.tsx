@@ -1,10 +1,11 @@
-// The routes: a device's live page, or `/` to choose one, the attacks, the configs and
-// the devices.
+// The routes: a device's live page, or `/` to choose one, the attacks, the accounts with their
+// settings, scripts and alerts.
 
 import { createRootRoute, createRoute, createRouter, Link } from "@tanstack/react-router";
+import { AccountsPage } from "./accounts/page";
+import { AccountPage } from "./accounts/settings-page";
+import { AlertsPage } from "./alerts/page";
 import { AttacksPage } from "./attacks/page";
-import { ConfigPage } from "./config/page";
-import { DevicesPage } from "./devices/page";
 import { Layout } from "./layout";
 import { LivePage } from "./live/page";
 import { ScriptsPage } from "./scripts/page";
@@ -23,26 +24,27 @@ const root = createRootRoute({
 });
 const getParentRoute = () => root;
 const live = { component: LivePage, staticData: { title: "Live" } };
-const config = { component: ConfigPage, staticData: { title: "Config" } };
+const account = { component: AccountPage, staticData: { title: "Settings" } };
+const alerts = { component: AlertsPage, staticData: { title: "Alerts" } };
 const scripts = { component: ScriptsPage, staticData: { title: "Scripts" } };
 const attacks = { component: AttacksPage, staticData: { title: "Attacks" } };
-const devices = {
-  component: DevicesPage,
-  staticData: { title: "Devices" },
-  /** Whether the window to add one is open. */
+const accounts = {
+  component: AccountsPage,
+  staticData: { title: "Accounts" },
+  /** Whether the window to add a device is open. */
   validateSearch: ({ add }: { add?: unknown }): { add?: true } => (add ? { add: true } : {}),
 };
 
 const routeTree = root.addChildren([
   createRoute({ getParentRoute, path: "/", ...live }),
   createRoute({ getParentRoute, path: "/devices/$serial", ...live }),
-  createRoute({ getParentRoute, path: "/config", ...config }),
-  createRoute({ getParentRoute, path: "/config/$id", ...config }),
-  createRoute({ getParentRoute, path: "/config/$id/$section", ...config }),
+  createRoute({ getParentRoute, path: "/accounts", ...accounts }),
+  createRoute({ getParentRoute, path: "/accounts/$id", ...account }),
+  createRoute({ getParentRoute, path: "/accounts/$id/$section", ...account }),
   createRoute({ getParentRoute, path: "/scripts", ...scripts }),
   createRoute({ getParentRoute, path: "/scripts/$id", ...scripts }),
   createRoute({ getParentRoute, path: "/attacks", ...attacks }),
-  createRoute({ getParentRoute, path: "/devices", ...devices }),
+  createRoute({ getParentRoute, path: "/alerts", ...alerts }),
 ]);
 
 export const router = createRouter({ routeTree });

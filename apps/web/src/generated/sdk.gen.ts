@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddConfigData, AddConfigErrors, AddConfigResponses, AddScriptData, AddScriptErrors, AddScriptResponses, AlertsData, AlertsResponses, AttacksData, AttacksResponses, CheckData, CheckErrors, CheckResponses, CheckScriptData, CheckScriptResponses, ChoicesData, ChoicesResponses, ConnectData, ConnectErrors, ConnectResponses, DaysData, DaysResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, FindDevicesData, FindDevicesErrors, FindDevicesResponses, ForgetDeviceData, ForgetDeviceErrors, ForgetDeviceResponses, GameData, GameErrors, GameResponses, InstallGameData, InstallGameErrors, InstallGameResponses, ListEmulatorsData, ListEmulatorsErrors, ListEmulatorsResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, OpenStoreData, OpenStoreErrors, OpenStoreResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, RemoveScriptData, RemoveScriptErrors, RemoveScriptResponses, RemoveTargetData, RemoveTargetResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveScriptData, SaveScriptErrors, SaveScriptResponses, SaveSetupData, SaveSetupErrors, SaveSetupResponses, SaveTargetData, SaveTargetErrors, SaveTargetResponses, SaveWhenData, SaveWhenErrors, SaveWhenResponses, ScriptTypesData, ScriptTypesResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, SetUpEmulatorData, SetUpEmulatorErrors, SetUpEmulatorResponses, StartData, StartEmulatorData, StartEmulatorErrors, StartEmulatorResponses, StartErrors, StartResponses, StopData, StopEmulatorData, StopEmulatorErrors, StopEmulatorResponses, StopResponses, TrialsData, TrialsResponses, TryScriptData, TryScriptErrors, TryScriptResponses, VersionData, VersionResponses } from './types.gen';
+import type { AddDeviceData, AddDeviceErrors, AddDeviceResponses, AddScriptData, AddScriptErrors, AddScriptResponses, AlertsData, AlertsResponses, AttacksData, AttacksResponses, CheckData, CheckErrors, CheckResponses, CheckScriptData, CheckScriptResponses, ChoicesData, ChoicesResponses, ConnectData, ConnectErrors, ConnectResponses, DaysData, DaysResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, FindDevicesData, FindDevicesErrors, FindDevicesResponses, ForgetDeviceData, ForgetDeviceErrors, ForgetDeviceResponses, GameData, GameErrors, GameResponses, InstallGameData, InstallGameErrors, InstallGameResponses, ListEmulatorsData, ListEmulatorsErrors, ListEmulatorsResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, OpenStoreData, OpenStoreErrors, OpenStoreResponses, RemoveAccountData, RemoveAccountErrors, RemoveAccountResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, RemoveScriptData, RemoveScriptErrors, RemoveScriptResponses, RemoveTargetData, RemoveTargetResponses, ReplaceConfigData, ReplaceConfigErrors, ReplaceConfigResponses, SaveAccountData, SaveAccountErrors, SaveAccountResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveDeviceData, SaveDeviceErrors, SaveDeviceResponses, SaveScriptData, SaveScriptErrors, SaveScriptResponses, SaveTargetData, SaveTargetErrors, SaveTargetResponses, SaveWhenData, SaveWhenErrors, SaveWhenResponses, ScriptTypesData, ScriptTypesResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, SetUpEmulatorData, SetUpEmulatorErrors, SetUpEmulatorResponses, StartData, StartEmulatorData, StartEmulatorErrors, StartEmulatorResponses, StartErrors, StartResponses, StopData, StopEmulatorData, StopEmulatorErrors, StopEmulatorResponses, StopResponses, TrialsData, TrialsResponses, TryScriptData, TryScriptErrors, TryScriptResponses, UseConfigData, UseConfigErrors, UseConfigResponses, VersionData, VersionResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -17,6 +17,32 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
      */
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
+
+/**
+ * Forgets an account. A bot that plays it goes on with another one, or stops.
+ */
+export const removeAccount = <ThrowOnError extends boolean = false>(options: Options<RemoveAccountData, ThrowOnError>): RequestResult<RemoveAccountResponses, RemoveAccountErrors, ThrowOnError> => (options.client ?? client).delete<RemoveAccountResponses, RemoveAccountErrors, ThrowOnError>({ url: '/api/accounts/{id}', ...options });
+
+export const saveAccount = <ThrowOnError extends boolean = false>(options: Options<SaveAccountData, ThrowOnError>): RequestResult<SaveAccountResponses, SaveAccountErrors, ThrowOnError> => (options.client ?? client).put<SaveAccountResponses, SaveAccountErrors, ThrowOnError>({
+    url: '/api/accounts/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Chooses the config of an account: one of its own, or one that several share.
+ */
+export const useConfig = <ThrowOnError extends boolean = false>(options: Options<UseConfigData, ThrowOnError>): RequestResult<UseConfigResponses, UseConfigErrors, ThrowOnError> => (options.client ?? client).put<UseConfigResponses, UseConfigErrors, ThrowOnError>({
+    url: '/api/accounts/{id}/config',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * Where alerts go, without the address or token, and when.
@@ -61,8 +87,13 @@ export const days = <ThrowOnError extends boolean = false>(options?: Options<Day
  */
 export const choices = <ThrowOnError extends boolean = false>(options?: Options<ChoicesData, ThrowOnError>): RequestResult<ChoicesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ChoicesResponses, unknown, ThrowOnError>({ url: '/api/choices', ...options });
 
-export const addConfig = <ThrowOnError extends boolean = false>(options: Options<AddConfigData, ThrowOnError>): RequestResult<AddConfigResponses, AddConfigErrors, ThrowOnError> => (options.client ?? client).post<AddConfigResponses, AddConfigErrors, ThrowOnError>({
-    url: '/api/configs',
+/**
+ * Removes a shared config that nobody uses.
+ */
+export const removeConfig = <ThrowOnError extends boolean = false>(options: Options<RemoveConfigData, ThrowOnError>): RequestResult<RemoveConfigResponses, RemoveConfigErrors, ThrowOnError> => (options.client ?? client).delete<RemoveConfigResponses, RemoveConfigErrors, ThrowOnError>({ url: '/api/configs/{id}', ...options });
+
+export const saveConfig = <ThrowOnError extends boolean = false>(options: Options<SaveConfigData, ThrowOnError>): RequestResult<SaveConfigResponses, SaveConfigErrors, ThrowOnError> => (options.client ?? client).patch<SaveConfigResponses, SaveConfigErrors, ThrowOnError>({
+    url: '/api/configs/{id}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -70,15 +101,7 @@ export const addConfig = <ThrowOnError extends boolean = false>(options: Options
     }
 });
 
-/**
- * Removes a config that nothing uses.
- */
-export const removeConfig = <ThrowOnError extends boolean = false>(options: Options<RemoveConfigData, ThrowOnError>): RequestResult<RemoveConfigResponses, RemoveConfigErrors, ThrowOnError> => (options.client ?? client).delete<RemoveConfigResponses, RemoveConfigErrors, ThrowOnError>({ url: '/api/configs/{id}', ...options });
-
-/**
- * Replaces a config. Bots follow it from their next round on.
- */
-export const saveConfig = <ThrowOnError extends boolean = false>(options: Options<SaveConfigData, ThrowOnError>): RequestResult<SaveConfigResponses, SaveConfigErrors, ThrowOnError> => (options.client ?? client).put<SaveConfigResponses, SaveConfigErrors, ThrowOnError>({
+export const replaceConfig = <ThrowOnError extends boolean = false>(options: Options<ReplaceConfigData, ThrowOnError>): RequestResult<ReplaceConfigResponses, ReplaceConfigErrors, ThrowOnError> => (options.client ?? client).put<ReplaceConfigResponses, ReplaceConfigErrors, ThrowOnError>({
     url: '/api/configs/{id}',
     ...options,
     headers: {
@@ -148,14 +171,16 @@ export const openStore = <ThrowOnError extends boolean = false>(options: Options
 export const log = <ThrowOnError extends boolean = false>(options: Options<LogData, ThrowOnError>): RequestResult<LogResponses, unknown, ThrowOnError> => (options.client ?? client).get<LogResponses, unknown, ThrowOnError>({ url: '/api/devices/{serial}/log', ...options });
 
 /**
- * Forgets a device's setup with its accounts.
+ * Forgets a device with its accounts, and stops its bot.
  */
 export const forgetDevice = <ThrowOnError extends boolean = false>(options: Options<ForgetDeviceData, ThrowOnError>): RequestResult<ForgetDeviceResponses, ForgetDeviceErrors, ThrowOnError> => (options.client ?? client).delete<ForgetDeviceResponses, ForgetDeviceErrors, ThrowOnError>({ url: '/api/devices/{serial}/setup', ...options });
 
 /**
- * Replaces a device's setup. Accounts can be moved and left out, but not added.
+ * Adds a device, with the village that's open there as its account.
  */
-export const saveSetup = <ThrowOnError extends boolean = false>(options: Options<SaveSetupData, ThrowOnError>): RequestResult<SaveSetupResponses, SaveSetupErrors, ThrowOnError> => (options.client ?? client).put<SaveSetupResponses, SaveSetupErrors, ThrowOnError>({
+export const addDevice = <ThrowOnError extends boolean = false>(options: Options<AddDeviceData, ThrowOnError>): RequestResult<AddDeviceResponses, AddDeviceErrors, ThrowOnError> => (options.client ?? client).post<AddDeviceResponses, AddDeviceErrors, ThrowOnError>({ url: '/api/devices/{serial}/setup', ...options });
+
+export const saveDevice = <ThrowOnError extends boolean = false>(options: Options<SaveDeviceData, ThrowOnError>): RequestResult<SaveDeviceResponses, SaveDeviceErrors, ThrowOnError> => (options.client ?? client).put<SaveDeviceResponses, SaveDeviceErrors, ThrowOnError>({
     url: '/api/devices/{serial}/setup',
     ...options,
     headers: {

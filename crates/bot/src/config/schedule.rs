@@ -47,6 +47,15 @@ pub struct Breaks {
     pub rest: Range,
 }
 
+impl Breaks {
+    /// Whether they can be kept.
+    pub fn is_fine(&self) -> bool {
+        [self.play, self.rest]
+            .iter()
+            .all(|range| 0 < range.from && range.from <= range.to)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -23,7 +23,7 @@ import { chooseDevice, deviceStatus, useDevice, useNames } from "./device";
 import { PlayButton } from "./devices/play-button";
 import { onlineKey } from "./events";
 import type { Device } from "./generated";
-import { AccountName } from "./ui/account";
+import { AccountName, useAccounts } from "./ui/account";
 import { Amount } from "./ui/amount";
 import { floating } from "./ui/controls";
 
@@ -44,7 +44,7 @@ export function Layout() {
             {device && (
               <p className="flex min-w-0 items-center gap-2 text-head-muted">
                 <span className="truncate">{deviceStatus(device)}</span>
-                {device.bot.account && <AccountName id={device.bot.account} />}
+                <Played device={device} />
               </p>
             )}
             {!devices.length && <p className="text-base font-semibold">No device</p>}
@@ -67,11 +67,9 @@ export function Layout() {
             Live
           </Tab>
           <Tab to="/attacks">Attacks</Tab>
-          <Tab to="/config">Config</Tab>
+          <Tab to="/accounts">Accounts</Tab>
           <Tab to="/scripts">Scripts</Tab>
-          <Tab to="/devices" exact>
-            Devices
-          </Tab>
+          <Tab to="/alerts">Alerts</Tab>
         </nav>
       </header>
       <Lost />
@@ -81,6 +79,13 @@ export function Layout() {
       </main>
     </div>
   );
+}
+
+/** Whose village is open, if that says more than the device. */
+function Played({ device }: { device: Device }) {
+  const known = useAccounts().find(({ account }) => account.id === device.bot.account);
+  if (!known || (known.account.open && !known.account.name)) return null;
+  return <AccountName id={known.account.id} />;
 }
 
 /** Says that what's shown may be old. */

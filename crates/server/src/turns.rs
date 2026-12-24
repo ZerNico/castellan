@@ -3,7 +3,7 @@
 //! Switching takes a while, so nobody is interrupted: a turn ends between two attacks, and only if
 //! someone else can play. Whoever has waited longest is next.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::time::{Duration, Instant};
 
 use coc_bot::config::Config;
@@ -28,15 +28,14 @@ pub enum Wait {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Next<'a> {
-    /// The village that's open.
-    Open,
     Account(&'a Account),
     /// Nobody plays for this long. `None` is until the bot is started again.
     Nobody(Option<Duration>),
 }
 
-fn turn_length(setup: &Setup) -> Duration {
-    Duration::from_secs(u64::from(setup.minutes) * 60)
+fn turn_length(setup: &Setup, account: &Account) -> Duration {
+    let minutes = account.minutes.unwrap_or(setup.options.minutes);
+    Duration::from_secs(u64::from(minutes) * 60)
 }
 
 /// Whose turn it is, after who played and for how long. `last` is when someone played last, 0 is
@@ -44,29 +43,21 @@ fn turn_length(setup: &Setup) -> Duration {
 pub fn next<'a>(
     setup: &'a Setup,
     current: Option<(&str, Duration)>,
-    wait: impl Fn(Option<&Account>) -> Wait,
+    wait: impl Fn(&Account) -> Wait,
     last: impl Fn(&str) -> u64,
 ) -> Result<Next<'a>, &'static str> {
     if setup.accounts.is_empty() {
-        // Otherwise it could be a village the user doesn't want played.
-        if !setup.open {
-            return Err("There's no account on this device");
-        }
-        return Ok(match wait(None) {
-            Wait::Ready | Wait::Idle(_) => Next::Open,
-            Wait::Away(time) => Next::Nobody(Some(time)),
-            Wait::Over => Next::Nobody(None),
-        });
+        return Err("There's no account on this device");
     }
     let on = || setup.accounts.iter().filter(|account| account.on);
     if on().next().is_none() {
         return Err("No account is switched on");
     }
     let is_current = |account: &Account| current.is_some_and(|(id, _)| id == account.id);
-    let ready = |account: &&Account| wait(Some(account)) == Wait::Ready;
+    let ready = |account: &&Account| wait(account) == Wait::Ready;
     let others = || on().filter(ready).filter(|account| !is_current(account));
     if let Some(account) = on().filter(ready).find(|account| is_current(account)) {
-        let goes_on = current.is_some_and(|(_, played)| played < turn_length(setup));
+        let goes_on = current.is_some_and(|(_, played)| played < turn_length(setup, account));
         if goes_on || others().next().is_none() {
             return Ok(Next::Account(account));
         }
@@ -75,7 +66,7 @@ pub fn next<'a>(
     if let Some(account) = others().min_by_key(|account| last(&account.id)) {
         return Ok(Next::Account(account));
     }
-    let idle = |account: &'a Account| match wait(Some(account)) {
+    let idle = |account: &'a Account| match wait(account) {
         // The one that's open stays, so nothing is switched for no reason.
         Wait::Idle(time) => Some((!is_current(account), time, account)),
         _ => None,
@@ -86,7 +77,7 @@ pub fn next<'a>(
     {
         return Ok(Next::Account(account));
     }
-    let away = on().filter_map(|account| match wait(Some(account)) {
+    let away = on().filter_map(|account| match wait(account) {
         Wait::Away(time) => Some(time),
         _ => None,
     });
@@ -99,6 +90,8 @@ pub struct Away(HashMap<String, Reason>);
 
 struct Reason {
     why: Why,
+    /// In words.
+    text: String,
     /// `None` is until the bot is started again.
     until: Option<Instant>,
 }
@@ -114,23 +107,37 @@ enum Why {
 
 impl Away {
     /// For a limit that's reached.
-    pub fn send(&mut self, village: &str, limit: &Limit, time: Option<Duration>) {
-        self.add(village, Why::Limit(limit.clone()), time);
+    pub fn send(&mut self, village: &str, limit: &Limit, text: &str, time: Option<Duration>) {
+        self.add(village, Why::Limit(limit.clone()), text, time);
     }
 
     /// For an account that can't be played.
-    pub fn skip(&mut self, village: &str, time: Option<Duration>) {
-        self.add(village, Why::Trouble, time);
+    pub fn skip(&mut self, village: &str, text: &str, time: Option<Duration>) {
+        self.add(village, Why::Trouble, text, time);
     }
 
     /// For one with nothing to attack for, so others can play.
-    pub fn idle(&mut self, village: &str, config: &Config) {
-        self.add(village, Why::Idle(Box::new(config.clone())), Some(LOOKS));
+    pub fn idle(&mut self, village: &str, config: &Config, text: &str) {
+        let why = Why::Idle(Box::new(config.clone()));
+        self.add(village, why, text, Some(LOOKS));
     }
 
-    fn add(&mut self, village: &str, why: Why, time: Option<Duration>) {
-        let until = time.map(|time| Instant::now() + time);
-        self.0.insert(village.into(), Reason { why, until });
+    fn add(&mut self, village: &str, why: Why, text: &str, time: Option<Duration>) {
+        let reason = Reason {
+            why,
+            text: text.into(),
+            until: time.map(|time| Instant::now() + time),
+        };
+        self.0.insert(village.into(), reason);
+    }
+
+    /// Why each of them doesn't play, in words.
+    pub fn told(&self) -> BTreeMap<String, String> {
+        let now = Instant::now();
+        let holds = |reason: &&Reason| reason.until.is_none_or(|until| until > now);
+        let all = self.0.iter().filter(|(_, reason)| holds(reason));
+        all.map(|(id, reason)| (id.clone(), reason.text.clone()))
+            .collect()
     }
 
     /// What someone waits for, also because of the time of the week. Once the user changed what
@@ -163,13 +170,17 @@ impl Away {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::Options;
     use coc_bot::config::{Hours, every_day};
 
     fn account(id: &str, on: bool) -> Account {
         Account {
             id: id.into(),
+            name: None,
             on,
-            config: None,
+            open: false,
+            minutes: None,
+            config: "own".into(),
         }
     }
 
@@ -183,9 +194,8 @@ mod tests {
         last: &[(&str, u64)],
     ) -> String {
         let current = current.map(|(id, minutes)| (id, Duration::from_secs(minutes * 60)));
-        let wait = |a: Option<&Account>| {
-            let id = a.map_or("open", |a| &a.id);
-            let own = waits.iter().find(|(one, _)| *one == id);
+        let wait = |account: &Account| {
+            let own = waits.iter().find(|(one, _)| *one == account.id);
             own.map_or(Wait::Ready, |(_, wait)| *wait)
         };
         let last = |id: &str| {
@@ -204,7 +214,10 @@ mod tests {
     fn three() -> Setup {
         Setup {
             accounts: ["a", "b", "c"].map(|id| account(id, true)).to_vec(),
-            minutes: 10,
+            options: Options {
+                minutes: 10,
+                ..Options::default()
+            },
             ..Setup::default()
         }
     }
@@ -219,6 +232,9 @@ mod tests {
         let last = [("a", 9), ("b", 7), ("c", 6)];
         assert_eq!(who(&setup, Some(("a", 9)), &[], &last), "a");
         assert_eq!(who(&setup, Some(("a", 10)), &[], &last), "c");
+        // One can have a time of its own.
+        setup.accounts[0].minutes = Some(30);
+        assert_eq!(who(&setup, Some(("a", 29)), &[], &last), "a");
         // Switched off in the middle of its turn, or gone.
         setup.accounts[0].on = false;
         assert_eq!(who(&setup, Some(("a", 1)), &[], &last), "c");
@@ -272,16 +288,8 @@ mod tests {
             account.on = false;
         }
         assert_eq!(who(&setup, None, &[], &[]), "problem");
-        setup.accounts.clear();
-        assert_eq!(who(&setup, None, &[], &[]), "Open");
-        assert_eq!(
-            who(&setup, None, &[("open", Wait::Idle(HOUR))], &[]),
-            "Open"
-        );
-        let away = [("open", Wait::Away(HOUR))];
-        assert_eq!(who(&setup, None, &away, &[]), "nobody for 3600s");
         // The last account was removed.
-        setup.open = false;
+        setup.accounts.clear();
         assert_eq!(who(&setup, None, &[], &[]), "problem");
     }
 
@@ -299,7 +307,7 @@ mod tests {
         let long = |wait: Wait| matches!(wait, Wait::Away(time) if time > Duration::from_secs(590));
         let mut away = Away::default();
         assert_eq!(away.wait("a", &config, 0), Wait::Ready);
-        away.send("a", &limit, Some(Duration::from_secs(600)));
+        away.send("a", &limit, "10 attacks", Some(Duration::from_secs(600)));
         assert!(long(away.wait("a", &config, 0)));
         assert_eq!(away.wait("b", &config, 0), Wait::Ready);
         // The playing times still count.
@@ -309,12 +317,12 @@ mod tests {
             days: every_day(),
         }];
         assert_eq!(away.wait("a", &config, 0), Wait::Away(HOUR));
-        away.send("a", &limit, None);
+        away.send("a", &limit, "10 attacks", None);
         assert_eq!(away.wait("a", &config, 3600), Wait::Over);
         config.limits[0].attacks = Some(20);
         assert_eq!(away.wait("a", &config, 3600), Wait::Ready);
         // Nothing the user changes brings back an account that's gone.
-        away.skip("a", Some(Duration::from_secs(600)));
+        away.skip("a", "gone", Some(Duration::from_secs(600)));
         assert!(long(away.wait("a", &config, 3600)));
     }
 
@@ -322,7 +330,7 @@ mod tests {
     fn changed_settings_end_idling() {
         let mut config = Config::default();
         let mut away = Away::default();
-        away.idle("a", &config);
+        away.idle("a", &config, "all full");
         assert!(matches!(away.wait("a", &config, 0), Wait::Idle(_)));
         config.farming.spells = !config.farming.spells;
         assert_eq!(away.wait("a", &config, 0), Wait::Ready);

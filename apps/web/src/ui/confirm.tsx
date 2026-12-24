@@ -1,4 +1,4 @@
-// Asks before something is deleted.
+// Asks before something is lost.
 
 import {
   AlertDialog,
@@ -14,28 +14,31 @@ import { Button, buttonClass } from "./button";
 export const windowClass =
   "fixed inset-0 m-auto h-fit w-80 max-w-[calc(100%-2rem)] rounded-xl bg-card p-4 text-fg shadow-xl backdrop:bg-black/40";
 
-export function ConfirmDelete({
-  name,
+export function Confirm({
+  title,
+  about,
+  action,
   open,
   onClose,
-  onDelete,
+  onConfirm,
 }: {
-  name: string;
+  title: string;
+  /** What happens then. */
+  about: string;
+  action: string;
   open: boolean;
   onClose: () => void;
-  onDelete: () => void;
+  onConfirm: () => void;
 }) {
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onClose()}>
       <AlertDialogContent className={windowClass}>
-        <AlertDialogTitle className="font-semibold">Delete {name}?</AlertDialogTitle>
-        <AlertDialogDescription className="mt-1 text-muted">
-          This can&apos;t be undone.
-        </AlertDialogDescription>
+        <AlertDialogTitle className="font-semibold">{title}</AlertDialogTitle>
+        <AlertDialogDescription className="mt-1 text-muted">{about}</AlertDialogDescription>
         <div className="mt-4 flex justify-end gap-2">
           <AlertDialogClose className={buttonClass("plain")}>Cancel</AlertDialogClose>
-          <AlertDialogClose className={buttonClass("danger")} onClick={onDelete}>
-            Delete
+          <AlertDialogClose className={buttonClass("danger")} onClick={onConfirm}>
+            {action}
           </AlertDialogClose>
         </div>
       </AlertDialogContent>
@@ -60,11 +63,13 @@ export function DeleteButton({
   return (
     <>
       {children ? children(ask) : <Button onClick={ask}>{label}</Button>}
-      <ConfirmDelete
-        name={name}
+      <Confirm
+        title={`Delete ${name}?`}
+        about="This can't be undone."
+        action="Delete"
         open={asking}
         onClose={() => setAsking(false)}
-        onDelete={onDelete}
+        onConfirm={onDelete}
       />
     </>
   );

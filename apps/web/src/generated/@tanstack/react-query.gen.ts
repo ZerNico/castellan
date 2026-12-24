@@ -3,8 +3,56 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { addConfig, addScript, alerts, attacks, check, checkScript, choices, connect, days, devices, findAccounts, findDevices, forgetDevice, game, installGame, listEmulators, log, login, openStore, type Options, removeConfig, removeScript, removeTarget, saveConfig, saveScript, saveSetup, saveTarget, saveWhen, scriptTypes, session, settings, setUpEmulator, start, startEmulator, stop, stopEmulator, trials, tryScript, version } from '../sdk.gen';
-import type { AddConfigData, AddConfigError, AddConfigResponse, AddScriptData, AddScriptError, AddScriptResponse, AlertsData, AlertsResponse, AttacksData, AttacksResponse, CheckData, CheckError, CheckResponse, CheckScriptData, CheckScriptResponse, ChoicesData, ChoicesResponse, ConnectData, ConnectError, ConnectResponse, DaysData, DaysResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, FindDevicesData, FindDevicesError, FindDevicesResponse, ForgetDeviceData, ForgetDeviceError, ForgetDeviceResponse, GameData, GameError, GameResponse, InstallGameData, InstallGameError, InstallGameResponse, ListEmulatorsData, ListEmulatorsError, ListEmulatorsResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, OpenStoreData, OpenStoreError, OpenStoreResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, RemoveScriptData, RemoveScriptError, RemoveScriptResponse, RemoveTargetData, RemoveTargetResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveScriptData, SaveScriptError, SaveScriptResponse, SaveSetupData, SaveSetupError, SaveSetupResponse, SaveTargetData, SaveTargetError, SaveTargetResponse, SaveWhenData, SaveWhenError, SaveWhenResponse, ScriptTypesData, ScriptTypesResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, SetUpEmulatorData, SetUpEmulatorError, SetUpEmulatorResponse, StartData, StartEmulatorData, StartEmulatorError, StartEmulatorResponse, StartError, StartResponse, StopData, StopEmulatorData, StopEmulatorError, StopEmulatorResponse, StopResponse, TrialsData, TrialsResponse, TryScriptData, TryScriptError, TryScriptResponse, VersionData, VersionResponse } from '../types.gen';
+import { addDevice, addScript, alerts, attacks, check, checkScript, choices, connect, days, devices, findAccounts, findDevices, forgetDevice, game, installGame, listEmulators, log, login, openStore, type Options, removeAccount, removeConfig, removeScript, removeTarget, replaceConfig, saveAccount, saveConfig, saveDevice, saveScript, saveTarget, saveWhen, scriptTypes, session, settings, setUpEmulator, start, startEmulator, stop, stopEmulator, trials, tryScript, useConfig, version } from '../sdk.gen';
+import type { AddDeviceData, AddDeviceError, AddDeviceResponse, AddScriptData, AddScriptError, AddScriptResponse, AlertsData, AlertsResponse, AttacksData, AttacksResponse, CheckData, CheckError, CheckResponse, CheckScriptData, CheckScriptResponse, ChoicesData, ChoicesResponse, ConnectData, ConnectError, ConnectResponse, DaysData, DaysResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, FindDevicesData, FindDevicesError, FindDevicesResponse, ForgetDeviceData, ForgetDeviceError, ForgetDeviceResponse, GameData, GameError, GameResponse, InstallGameData, InstallGameError, InstallGameResponse, ListEmulatorsData, ListEmulatorsError, ListEmulatorsResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, OpenStoreData, OpenStoreError, OpenStoreResponse, RemoveAccountData, RemoveAccountError, RemoveAccountResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, RemoveScriptData, RemoveScriptError, RemoveScriptResponse, RemoveTargetData, RemoveTargetResponse, ReplaceConfigData, ReplaceConfigError, ReplaceConfigResponse, SaveAccountData, SaveAccountError, SaveAccountResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveDeviceData, SaveDeviceError, SaveDeviceResponse, SaveScriptData, SaveScriptError, SaveScriptResponse, SaveTargetData, SaveTargetError, SaveTargetResponse, SaveWhenData, SaveWhenError, SaveWhenResponse, ScriptTypesData, ScriptTypesResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, SetUpEmulatorData, SetUpEmulatorError, SetUpEmulatorResponse, StartData, StartEmulatorData, StartEmulatorError, StartEmulatorResponse, StartError, StartResponse, StopData, StopEmulatorData, StopEmulatorError, StopEmulatorResponse, StopResponse, TrialsData, TrialsResponse, TryScriptData, TryScriptError, TryScriptResponse, UseConfigData, UseConfigError, UseConfigResponse, VersionData, VersionResponse } from '../types.gen';
+
+/**
+ * Forgets an account. A bot that plays it goes on with another one, or stops.
+ */
+export const removeAccountMutation = (options?: Partial<Options<RemoveAccountData>>): UseMutationOptions<RemoveAccountResponse, RemoveAccountError, Options<RemoveAccountData>> => {
+    const mutationOptions: UseMutationOptions<RemoveAccountResponse, RemoveAccountError, Options<RemoveAccountData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await removeAccount({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const saveAccountMutation = (options?: Partial<Options<SaveAccountData>>): UseMutationOptions<SaveAccountResponse, SaveAccountError, Options<SaveAccountData>> => {
+    const mutationOptions: UseMutationOptions<SaveAccountResponse, SaveAccountError, Options<SaveAccountData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await saveAccount({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Chooses the config of an account: one of its own, or one that several share.
+ */
+export const useConfigMutation = (options?: Partial<Options<UseConfigData>>): UseMutationOptions<UseConfigResponse, UseConfigError, Options<UseConfigData>> => {
+    const mutationOptions: UseMutationOptions<UseConfigResponse, UseConfigError, Options<UseConfigData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await useConfig({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -156,22 +204,8 @@ export const choicesOptions = (options?: Options<ChoicesData>) => queryOptions<C
     queryKey: choicesQueryKey(options)
 });
 
-export const addConfigMutation = (options?: Partial<Options<AddConfigData>>): UseMutationOptions<AddConfigResponse, AddConfigError, Options<AddConfigData>> => {
-    const mutationOptions: UseMutationOptions<AddConfigResponse, AddConfigError, Options<AddConfigData>> = {
-        mutationFn: async (fnOptions) => {
-            const { data } = await addConfig({
-                ...options,
-                ...fnOptions,
-                throwOnError: true
-            });
-            return data;
-        }
-    };
-    return mutationOptions;
-};
-
 /**
- * Removes a config that nothing uses.
+ * Removes a shared config that nobody uses.
  */
 export const removeConfigMutation = (options?: Partial<Options<RemoveConfigData>>): UseMutationOptions<RemoveConfigResponse, RemoveConfigError, Options<RemoveConfigData>> => {
     const mutationOptions: UseMutationOptions<RemoveConfigResponse, RemoveConfigError, Options<RemoveConfigData>> = {
@@ -187,13 +221,24 @@ export const removeConfigMutation = (options?: Partial<Options<RemoveConfigData>
     return mutationOptions;
 };
 
-/**
- * Replaces a config. Bots follow it from their next round on.
- */
 export const saveConfigMutation = (options?: Partial<Options<SaveConfigData>>): UseMutationOptions<SaveConfigResponse, SaveConfigError, Options<SaveConfigData>> => {
     const mutationOptions: UseMutationOptions<SaveConfigResponse, SaveConfigError, Options<SaveConfigData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await saveConfig({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const replaceConfigMutation = (options?: Partial<Options<ReplaceConfigData>>): UseMutationOptions<ReplaceConfigResponse, ReplaceConfigError, Options<ReplaceConfigData>> => {
+    const mutationOptions: UseMutationOptions<ReplaceConfigResponse, ReplaceConfigError, Options<ReplaceConfigData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await replaceConfig({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -361,7 +406,7 @@ export const logOptions = (options: Options<LogData>) => queryOptions<LogRespons
 });
 
 /**
- * Forgets a device's setup with its accounts.
+ * Forgets a device with its accounts, and stops its bot.
  */
 export const forgetDeviceMutation = (options?: Partial<Options<ForgetDeviceData>>): UseMutationOptions<ForgetDeviceResponse, ForgetDeviceError, Options<ForgetDeviceData>> => {
     const mutationOptions: UseMutationOptions<ForgetDeviceResponse, ForgetDeviceError, Options<ForgetDeviceData>> = {
@@ -378,12 +423,26 @@ export const forgetDeviceMutation = (options?: Partial<Options<ForgetDeviceData>
 };
 
 /**
- * Replaces a device's setup. Accounts can be moved and left out, but not added.
+ * Adds a device, with the village that's open there as its account.
  */
-export const saveSetupMutation = (options?: Partial<Options<SaveSetupData>>): UseMutationOptions<SaveSetupResponse, SaveSetupError, Options<SaveSetupData>> => {
-    const mutationOptions: UseMutationOptions<SaveSetupResponse, SaveSetupError, Options<SaveSetupData>> = {
+export const addDeviceMutation = (options?: Partial<Options<AddDeviceData>>): UseMutationOptions<AddDeviceResponse, AddDeviceError, Options<AddDeviceData>> => {
+    const mutationOptions: UseMutationOptions<AddDeviceResponse, AddDeviceError, Options<AddDeviceData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await saveSetup({
+            const { data } = await addDevice({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const saveDeviceMutation = (options?: Partial<Options<SaveDeviceData>>): UseMutationOptions<SaveDeviceResponse, SaveDeviceError, Options<SaveDeviceData>> => {
+    const mutationOptions: UseMutationOptions<SaveDeviceResponse, SaveDeviceError, Options<SaveDeviceData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await saveDevice({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

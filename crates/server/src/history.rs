@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::fleet::now;
+use crate::store::open_id;
 
 /// How many attacks are kept at hand. The file has all of them.
 const RECENT: usize = 1000;
@@ -25,7 +26,7 @@ pub struct Attack {
     /// When it was over, in milliseconds since 1970.
     pub at: u64,
     pub serial: String,
-    /// `None` if the device had no accounts.
+    /// By its id. Only missing in older files.
     #[schema(required)]
     pub account: Option<String>,
     pub village: Village,
@@ -103,8 +104,10 @@ impl History {
         };
         for line in BufReader::new(File::open(file)?).lines() {
             // The last line can be cut off after a crash.
-            if let Ok(attack) = serde_json::from_str(&line?) {
-                kept.push(attack);
+            if let Ok(attack) = serde_json::from_str::<Attack>(&line?) {
+                // Before 0.3 the village that's open had no account.
+                let account = attack.account.or_else(|| Some(open_id(&attack.serial)));
+                kept.push(Attack { account, ..attack });
             }
         }
         Ok(Self {
@@ -120,14 +123,18 @@ impl History {
         kept.file.write_all(line.as_bytes())
     }
 
-    /// What a village did at home since midnight.
-    pub fn today(&self, serial: &str, account: Option<&str>) -> Today {
+    /// What a village did at home since midnight, on any device.
+    pub fn today(&self, account: &str) -> Today {
         let today = date(now());
         let kept = self.lock();
-        let day = kept.day(&today, serial, account);
-        day.map_or_else(Today::default, |day| Today {
-            attacks: day.attacks,
-            gained: day.gained.gold.saturating_add(day.gained.elixir),
+        let days = kept.days.iter().rev().take_while(|day| day.date == today);
+        let own = days.filter(|day| day.account.as_deref() == Some(account));
+        own.fold(Today::default(), |sum, day| Today {
+            attacks: sum.attacks + day.attacks,
+            gained: sum
+                .gained
+                .saturating_add(day.gained.gold)
+                .saturating_add(day.gained.elixir),
         })
     }
 
@@ -186,11 +193,6 @@ impl Kept {
             all.dark_elixir = Some(all.dark_elixir.unwrap_or(0).saturating_add(dark));
         }
     }
-
-    fn day(&self, date: &str, serial: &str, account: Option<&str>) -> Option<&Day> {
-        let mut days = self.days.iter().rev();
-        days.find(|day| day.is(date, serial, account))
-    }
 }
 
 impl Day {
@@ -216,7 +218,7 @@ mod tests {
         let attack = |at| Attack {
             at,
             serial: "a".into(),
-            account: None,
+            account: Some("x".into()),
             village: Village::Home,
             offered: None,
             gained: Loot::default(),
@@ -267,13 +269,22 @@ mod tests {
         ] {
             history.add(attack(at, account, village)).unwrap();
         }
-        let today = history.today("a", None);
+        assert_eq!(history.today("x").attacks, 1);
+        assert_eq!(history.today("y").attacks, 0);
+        // The same account played on another device, too.
+        let there = Attack {
+            serial: "b".into(),
+            ..attack(at, Some("x"), Village::Home)
+        };
+        history.add(there).unwrap();
+        let today = history.today("x");
         assert_eq!((today.attacks, today.gained), (2, 30));
-        assert_eq!(history.today("a", Some("x")).attacks, 1);
-        assert_eq!(history.today("b", None).attacks, 0);
-        let days = History::open(&file).unwrap().days();
+        // Older versions didn't say whose the open village was.
+        let history = History::open(&file).unwrap();
+        assert_eq!(history.today(&open_id("a")).attacks, 2);
+        let days = history.days();
         let short: Vec<_> = days.iter().map(|day| (day.attacks, day.battles)).collect();
-        assert_eq!(short, [(1, 0), (1, 0), (2, 1)]);
+        assert_eq!(short, [(1, 0), (1, 0), (2, 1), (1, 0)]);
         std::fs::remove_file(file).unwrap();
     }
 }

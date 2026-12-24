@@ -1,15 +1,15 @@
-// Configs as files, to pass them on.
+// Settings as files, to pass them on.
 
-import type { Named, NewConfig } from "../generated";
+import type { Config } from "../generated";
 import { saveFile } from "../ui/file";
 
-export function exportConfig({ name, config }: Named) {
+export function exportConfig(name: string, config: Config) {
   const file = `${name.replaceAll(/[^\p{L}\p{N} _-]/gu, "")}.json`;
   saveFile(file, JSON.stringify({ name, config }, null, 2), "application/json");
 }
 
 /** Lets the user choose a file. The server checks what's in it. */
-export function importConfig(): Promise<NewConfig | null> {
+export function importConfig(): Promise<Config | null> {
   return new Promise((resolve, reject) => {
     const input = document.createElement("input");
     input.type = "file";
@@ -21,13 +21,13 @@ export function importConfig(): Promise<NewConfig | null> {
       file
         .text()
         .then((text) => {
-          const { name, config } = JSON.parse(text) as NewConfig;
+          const { config } = JSON.parse(text) as { config: Config };
           // Scripts aren't in the file.
-          for (const rule of config?.farming?.rules ?? []) rule.script = null;
-          if (config?.builder) config.builder.script = null;
-          resolve({ name: name || file.name.replace(/\.json$/, ""), config });
+          for (const rule of config.farming?.rules ?? []) rule.script = null;
+          if (config.builder) config.builder.script = null;
+          resolve(config);
         })
-        .catch(() => reject(new Error("This isn't a config")));
+        .catch(() => reject(new Error("There are no settings in this file")));
     });
     input.click();
   });

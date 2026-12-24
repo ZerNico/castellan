@@ -55,7 +55,7 @@ impl Reviver {
             return;
         }
         let gone = *self.gone.get_or_insert_with(Instant::now);
-        if !setup.start_emulator {
+        if !setup.options.start_emulator {
             return;
         }
         let emulator = match emulators(&self.own).await {

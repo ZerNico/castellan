@@ -259,6 +259,7 @@ impl Drop for Stopped {
             entry.bot.account = None;
             entry.bot.stored = None;
             entry.bot.until = None;
+            entry.bot.waits.clear();
             if std::thread::panicking() {
                 entry.bot.problem = Some("The bot crashed".into());
             }
@@ -269,6 +270,13 @@ impl Drop for Stopped {
 impl Shared {
     fn lock(&self) -> MutexGuard<'_, BTreeMap<String, Entry>> {
         self.bots.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(crate) fn bot(&self, serial: &str) -> Bot {
+        let bots = self.lock();
+        bots.get(serial)
+            .map(|entry| entry.bot.clone())
+            .unwrap_or_default()
     }
 
     /// Changes a bot and tells everyone.

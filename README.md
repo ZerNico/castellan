@@ -2,7 +2,7 @@
 
 A castellan keeps the castle while its lord is away. This one is a Clash of Clans bot that plays through the screen: it looks at pictures and answers with touches, like a person. It never reads the game's memory or talks to its servers.
 
-![Castellan's config: which bases it attacks](docs/screenshots/config.png)
+![An account's settings: which bases it attacks](docs/screenshots/config.png)
 
 > [!WARNING]
 > Bots are against Supercell's terms, and accounts that use them can be banned. Human-like touches and breaks lower the risk, nothing removes it. Don't use an account you can't lose.
@@ -12,7 +12,7 @@ A castellan keeps the castle while its lord is away. This one is a Clash of Clan
 - **Farms.** Searches for bases with enough loot or full collectors, attacks from the sides you choose, uses spells and heroes, and leaves when there's nothing more to get.
 - **Keeps the village going.** Collects, claims rewards, takes on Clan Games challenges, donates to the clan, clears obstacles, and upgrades buildings, heroes, walls, equipment, pets and the lab in the order you want. Plays the Builder Base, too. It never spends gems.
 - **Runs your attacks.** Write them in TypeScript in the built-in editor and try them in a simulator first.
-- **Plays several accounts and devices,** each with its own config, playing times and breaks. It stops when you want it to: at full storages, after so many attacks or so much loot.
+- **Plays several accounts and devices,** each account with its own settings and playing times, or several with the same. It stops when you want it to: at full storages, after so many attacks or so much loot.
 - **Runs by itself:** starts emulators again when they stop or hang, goes on after a restart, and sends alerts to Discord, Telegram or ntfy.
 
 ![The script editor](docs/screenshots/scripts.png)
@@ -28,7 +28,7 @@ You need an Android device or emulator with Clash of Clans in English and a scre
 
 The first start downloads about 190 MB: the game's files from the game's own servers, and the models that recognize buildings and units.
 
-Then add your device under Devices, press *Check device*, and start. [Installation](docs/installation.md) has the details, also for phones and emulators.
+Then add your device under Accounts and start. [Installation](docs/installation.md) has the details, also for phones and emulators.
 
 ## Documentation
 

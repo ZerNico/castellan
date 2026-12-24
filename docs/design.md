@@ -60,7 +60,7 @@ A dead base is one with full elixir collectors: nobody has emptied them. The bot
 
 The Town Hall's level is read the same way. With a skin the assets don't have it stays unknown, and then no rule with a limit fits.
 
-An army can't belong to a rule, because it's chosen before the search. It belongs to the config instead: the one that's set in the game, one of the armies saved there by its place in the list, or one that's put together in the bot.
+An army can't belong to a rule, because it's chosen before the search. It belongs to the account's settings instead: the one that's set in the game, one of the armies saved there by its place in the list, or one that's put together in the bot.
 
 The last one uses the game's own links to share armies, `h0-1u10x0-5x1s2x2` for two heroes, 10 Barbarians, 5 Archers and 2 Rage. The numbers are in the game's tables. A link opens a list to save the army as a recipe, so the bot takes the first empty place, uses it, and deletes it again, which it only does if the last recipe still has the name the game gave it. The game leaves out what doesn't fit. All rows of the list look the same, so the bot scrolls by less than one of them when it counts (`screen/army.rs`).
 
@@ -148,13 +148,15 @@ One task per device:
 - `crates/device/src/emulators` has a file for each brand: where its program is, how it lists its instances, and the commands to start and stop one. LDPlayer, BlueStacks, MuMu, MEmu and Nox on Windows, BlueStacks Air and MuMuPlayer Pro on Macs. Brands share ports, so what's behind a device is the one that runs.
 - Anything else, like a container on a server, can have commands in `emulators.json` next to the settings. The bot only reads it: whoever can use the web page shouldn't be able to run programs.
 - The computer doesn't go to sleep while a bot plays.
-- An account belongs to one device. They take turns for as long as the user sets (`turns.rs`). One that isn't signed in any more is skipped for an hour.
+- An account belongs to one device. A device without accounts the game can switch between, so without Supercell ID, has a single one: the village that's open.
+- Accounts take turns (`turns.rs`). A turn ends between two attacks, once its time is over or there's nothing to attack for, and whoever has waited longest is next. That's saved in `turns.json`, so a restart doesn't begin with the same one again.
+- One that isn't signed in any more is skipped for an hour, one that failed three times in a row for half an hour. A ban only sends that account away. The page says why someone doesn't play.
 - Once the game was closed, nobody knows which village is open, so the bot switches to the right one again.
-- After the chores the bot looks at the config's limits. A limit holds if everything in it is reached, like full storages, busy builders or a number of attacks since midnight. Then the bot only looks after the village, takes a break, or stops. If several hold, the strictest counts. During an account's break the others play, and without one the game is closed. A break ends early if its limit is changed.
-- Breaks now and then are for the whole device, after a random time and for a random time.
+- After the chores the bot looks at the account's limits. A limit holds if everything in it is reached, like full storages, busy builders or a number of attacks since midnight. Then the bot only looks after the village, pauses for some time or until tomorrow, or stops. If several hold, the strictest counts. During an account's pause the others play, and without one the game is closed. A pause ends early if its limit is changed.
+- Breaks now and then close the game, so they're for the whole device, after a random time and for a random time. So are regular restarts.
 - Which devices play is kept in `playing.json`, so they go on after a restart of the server or the computer.
 - Accounts are recognized by the picture of their card in the game's list. Names can be in any language and aren't in the game's font, so they aren't read. A card has to be alike and clearly more so than any other, otherwise nothing is tapped. Lists longer than the screen aren't scrolled yet.
-- Accounts that were found are switched off at first. If a device has accounts and none is on, the bot refuses to play, instead of playing whichever village is open.
+- Accounts that were found are switched off at first. If a device has no account that's on, the bot refuses to play, instead of playing whichever village is open. A single one takes over from the open village, with its settings.
 - The bot never enters an age, places a building to get past an introduction, or signs in by itself.
 - A village that isn't connected to a Supercell ID can be lost by switching, so connect it first.
 - A check goes through a device step by step, and stops at the first thing that's missing: the game, the screen's size, touches, the village.
@@ -163,14 +165,14 @@ One task per device:
 
 Discord, Telegram or ntfy. The bot writes when it has been stuck for 5 minutes, when it plays again, when it crashed, and a summary once a day if the user wants one. Trying again for a moment doesn't count as playing, only an attack does. Connecting sends a test first. The address or token is in a file of its own that only the user can read, and the API never sends it back.
 
-## Configs
+## Settings
 
-A config is everything the user can choose, for both villages. Devices have one, and accounts can have their own.
+Every account has settings for both villages, a `Config`. Without a name they're its own, and go with it. With a name several accounts can share them, and they stay until they're deleted. Going back to its own starts with a copy. A device only has what counts for everyone on it.
 
 - Every setting has a default in `crates/bot/src/config.rs`, and a file only needs what's different. A typo is an error, not ignored.
 - It's a file that can be passed on. It holds no accounts, addresses or tokens.
-- What older versions saved is brought up to date by `crates/server/src/older.rs` when the server starts.
-- Changes are saved at once, there's no Save button. Bots follow them from their next round on.
+- What older versions saved is brought up to date by `crates/server/src/older.rs` when the server starts. Before 0.3 devices had a config, and the file from then is kept as `settings-before-0.3.json`.
+- Changes are saved at once, there's no Save button. Only the parts that changed are sent, so two open pages don't undo each other. Bots follow them from their next round on.
 
 In the web app a new setting goes on the page it belongs to. A page has cards, a card with a switch only shows its details while it's on, and the menu says in a word or two what's set. Only what the bot really does is in there.
 
@@ -184,7 +186,7 @@ In the web app a new setting goes on the page it belongs to. A page has cards, a
 
 | What | Stored as |
 | --- | --- |
-| Configs, scripts, devices and accounts | `settings.json` |
+| Devices, accounts, their settings, and scripts | `settings.json` |
 | Attacks | `attacks.jsonl`, one line each, the last 1,000 at hand |
 | Alert targets, the key for logins | files only the user can read |
 

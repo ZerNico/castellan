@@ -1,4 +1,4 @@
-// The config's pages, as the menu shows them. A new feature goes on the page it belongs to.
+// The pages of an account's settings, as the menu shows them. A new feature goes on the page it belongs to.
 
 import type { ComponentType } from "react";
 import type { Choices, Config } from "../generated";
