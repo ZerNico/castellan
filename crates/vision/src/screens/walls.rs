@@ -87,7 +87,8 @@ fn named(frame: &Frame, lettering: &Lettering, before: &str, after: &str) -> Opt
 /// Where to tap to select more. The game writes it in gray if there are no more.
 pub fn more(frame: &Frame, lettering: &Lettering, more: More) -> Option<(f64, f64)> {
     let (gray, unit) = (gray(frame), frame.height as f64 / UNITS);
-    let find = |text, size, not| button(&gray, lettering, text, size, not);
+    let (_, end) = frame.layout().sides();
+    let find = |text, size, not| button((&gray, end), lettering, text, size, not);
     let ten = || find("+10", PLUS, None);
     let plus = match more {
         More::Several => return find("More", 12.75, None),
@@ -171,9 +172,10 @@ fn says(
     own > FIT && alike.all(|other| fit(other) < own)
 }
 
-/// Where a button is that says this, but not close to another one.
+/// Where a button is that says this, but not close to another one. The list begins left of
+/// `end`.
 fn button(
-    gray: &Plane,
+    (gray, end): (&Plane, f64),
     lettering: &Lettering,
     text: &str,
     size: f64,
@@ -184,7 +186,7 @@ fn button(
     let shape = lettering.draw(text, 0.0, 0.0, size, unit);
     let half = lettering.width(text) * size / 2.0;
     let [left, right, top, bottom] = BUTTONS.map(|v| v * unit);
-    let to = (gray.width as f64 - right - 2.0 * half) as i64;
+    let to = (end - right - 2.0 * half) as i64;
     let middle = |u: i64, v: i64| (u as f64 + half, v as f64 - size / 2.0);
     let apart = |u, v| {
         let (x, y) = middle(u, v);

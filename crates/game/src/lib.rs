@@ -4,15 +4,19 @@ use std::fmt;
 
 mod base;
 mod grid;
+mod layout;
 
 pub use base::Building;
 pub use grid::Grid;
+pub use layout::Layout;
 
 /// A picture of the screen, 3 bytes per pixel: red, green, blue.
 #[derive(Clone)]
 pub struct Frame {
     pub width: usize,
     pub height: usize,
+    /// See `Layout`. 0 until it's known.
+    pub inset: usize,
     pub pixels: Vec<u8>,
 }
 
@@ -31,7 +35,21 @@ impl Frame {
         Self {
             width,
             height,
+            inset: 0,
             pixels,
+        }
+    }
+
+    #[must_use]
+    pub fn with_inset(self, inset: usize) -> Self {
+        Self { inset, ..self }
+    }
+
+    pub fn layout(&self) -> Layout {
+        Layout {
+            width: self.width,
+            height: self.height,
+            inset: self.inset,
         }
     }
 

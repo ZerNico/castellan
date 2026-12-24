@@ -27,6 +27,8 @@ const MISSES: usize = 3;
 /// How long the chests of one reward may take to open.
 const OPENS: Duration = Duration::from_secs(90);
 
+/// How long a list may move on after it was dragged.
+const RESTS: Duration = Duration::from_secs(4);
 /// How wide pictures are to see whether a list moved.
 const SMALL: usize = 160;
 
@@ -100,19 +102,20 @@ impl Screen {
             self.receive(sell).await?;
             self.claim_in_view(rewards, sell, &mut claimed).await?;
         }
-        let mut last = None;
+        let mut last = self.at_rest().await?;
         for _ in 0..pages(rewards) {
-            // It doesn't move any further at the end.
-            let view = preview(&self.device.frame().await?, SMALL);
-            if claimed.count >= MOST || last.as_ref().is_some_and(|last| same(last, &view)) {
+            if claimed.count >= MOST {
                 break;
             }
-            last = Some(view);
             let (from, to) = self.more_rewards(rewards);
             self.pull(from, to).await?;
-            // There it springs back.
-            self.pause(0.9, 1.3).await;
+            let view = self.at_rest().await?;
+            // It doesn't move any further at the end.
+            if same(&last, &view) {
+                break;
+            }
             self.claim_in_view(rewards, sell, &mut claimed).await?;
+            last = self.at_rest().await?;
         }
         self.home().await?;
         let count = claimed.count;
@@ -124,6 +127,21 @@ impl Screen {
             self.log("A reward waits for room in the storages");
         }
         Ok(count)
+    }
+
+    /// What a list looks like once it doesn't move any more. At its end it springs back, which
+    /// takes a while.
+    async fn at_rest(&mut self) -> Result<Frame, Error> {
+        let start = Instant::now();
+        let mut last = preview(&self.device.frame().await?, SMALL);
+        loop {
+            self.pause(0.3, 0.4).await;
+            let now = preview(&self.device.frame().await?, SMALL);
+            if same(&last, &now) || start.elapsed() > RESTS {
+                return Ok(now);
+            }
+            last = now;
+        }
     }
 
     /// Claims one after the other until there are none left in view, or only some that don't

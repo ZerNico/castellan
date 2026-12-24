@@ -88,7 +88,7 @@ pub fn read(frame: &Frame, found: &[Found], kinds: &[Kind]) -> Option<Base> {
         buildings,
         zone,
         screen: (frame.width, frame.height),
-        hud: line::hud(frame.width, frame.height),
+        hud: line::hud(frame.layout()),
     })
 }
 

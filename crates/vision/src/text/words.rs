@@ -1,7 +1,7 @@
 //! Finds buttons by the word on them. Their pictures change with levels,
 //! events and seasons, the words don't.
 
-use coc_game::Frame;
+use coc_game::{Frame, Layout};
 
 use crate::text::lettering::{Lettering, Shape, UNITS, gray};
 
@@ -133,6 +133,35 @@ const LOOKS: [Look; 22] = [
     ),
 ];
 
+/// Words at both sides that are always there together, and how far their middles are from their
+/// side without a notch, in units.
+const SIDES: [((Word, f64), (Word, f64)); 2] = [
+    ((Word::Battle, 75.6), (Word::Build, 74.7)),
+    ((Word::EndBattle, 82.8), (Word::Next, 77.3)),
+];
+/// They can't be measured better than this, so it's no notch.
+const NONE: f64 = 3.0;
+
+/// How far the game moves its buttons in on this screen, see `Layout`. `None` if there's
+/// nothing to tell it by.
+pub fn inset(layout: Layout, words: &[Seen]) -> Option<usize> {
+    let unit = layout.height as f64 / UNITS;
+    let at = |word| Some(words.iter().find(|seen| seen.word == word)?.at.0 as f64);
+    SIDES.iter().find_map(|((left, usual), (right, other))| {
+        let first = at(*left)? / unit - usual;
+        let last = (layout.width as f64 - at(*right)?) / unit - other;
+        // It's the same on both sides, otherwise it's something else.
+        ((first - last).abs() < 2.0 * NONE).then(|| {
+            let inset = f64::midpoint(first, last);
+            if inset < NONE {
+                0
+            } else {
+                (inset * unit).round() as usize
+            }
+        })
+    })
+}
+
 /// A word on the screen.
 #[derive(Clone, Copy, Debug)]
 pub struct Seen {
@@ -192,8 +221,14 @@ impl Words {
                 let (w, h) = (frame.width as f64, frame.height as f64);
                 ((x * w) as i64, (y * h) as i64)
             };
+            // Those at the sides are further in with a notch.
+            let inset = frame.inset as f64 / frame.width as f64;
             let [x0, y0, x1, y1] = *area;
-            let (fit, x, y) = shape.best(&gray, at(x0, y0), at(x1, y1));
+            let (fit, x, y) = shape.best(
+                &gray,
+                at((x0 - inset).max(0.0), y0),
+                at((x1 + inset).min(1.0), y1),
+            );
             if fit < FIT {
                 continue;
             }

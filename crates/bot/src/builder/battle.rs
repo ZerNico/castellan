@@ -251,7 +251,6 @@ impl Screen {
     /// Zooms out and reads the base in view. Moves it to the middle first, so all of its
     /// sides can be used. `None` if it can't be read.
     async fn look_at_base(&mut self) -> Result<Option<Ground>, Error> {
-        let size = (self.width(), self.height());
         self.zoom_out().await?;
         let mut moved = false;
         // It fades in.
@@ -260,8 +259,8 @@ impl Screen {
             let frame = self.device.frame().await?;
             let found = self.known.find_in_builder_base(&frame, LEAST, SIDE);
             let (found, kinds) = found.map_err(|e| Error::Odd(format!("no detector: {e}")))?;
-            let off = landing::off(&found, kinds, size);
-            let ground = Ground::new(&found, kinds, size);
+            let off = landing::off(&found, kinds, frame.layout());
+            let ground = Ground::new(&found, kinds, frame.layout());
             if let Some((right, down)) = off.filter(|_| !moved) {
                 moved = true;
                 if right.hypot(down) > OFF {

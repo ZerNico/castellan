@@ -3,16 +3,19 @@
 use coc_game::Frame;
 
 use crate::Resource;
-use crate::scene::{Area, Place, Scene, Text, color, left, middle};
+use crate::scene::{Area, Place, Scene, Text, color, middle};
 use crate::text::lettering::Lettering;
 use crate::text::numbers::spaced;
 use crate::text::signs;
 
-/// Where its sign can be: left, top, right and bottom, in units. The building stands in the
-/// same place in every village, but the map may have moved.
-const AROUND: [f64; 4] = [100.0, 20.0, 400.0, 260.0];
+/// Where its sign can be. The building stands in the same place in every village, but the map
+/// may have moved.
+const AROUND: Area = Area {
+    from: middle(-468.9, 20.0),
+    to: middle(-168.9, 260.0),
+};
 /// Where the building usually is. With a super troop it has a timer and no sign.
-const USUAL: Place = left(238.0, 171.0);
+const USUAL: Place = middle(-330.9, 171.0);
 /// How well everything else has to fit.
 const FIT: f32 = 0.8;
 /// How many are active, over the list. The text is centered, and a 1 is narrow.

@@ -309,12 +309,13 @@ pub fn boat(frame: &Frame) -> Option<(f64, f64)> {
     // A few that are spread out are checked first.
     let few: Vec<_> = places.iter().copied().step_by(places.len() / 14).collect();
     let (w, h) = (frame.width as i32, frame.height as i32);
+    let inset = frame.inset as i32;
     let mut best = (BOAT_FIT, None);
     // Not where the game's buttons are.
     let part = |part: f64| (part * f64::from(h)) as i32;
     for y in high / 2 + 1..part(LOWEST) {
-        for x in part(SIDES)..w - part(SIDES) {
-            if y > part(BUTTONS.1) && x.min(w - x) < part(BUTTONS.0) {
+        for x in inset + part(SIDES)..w - inset - part(SIDES) {
+            if y > part(BUTTONS.1) && x.min(w - x) - inset < part(BUTTONS.0) {
                 continue;
             }
             if fit(frame, &few, x, y) < BOAT_FIT - 0.25 {

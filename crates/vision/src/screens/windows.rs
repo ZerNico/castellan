@@ -76,7 +76,7 @@ const LINE: usize = 24;
 pub fn request_says(frame: &Frame, signs: &Lettering, text: &str) -> bool {
     // It's dark on white, the other way round than all other texts.
     let pixels = frame.pixels.iter().map(|v| 255 - v).collect();
-    let frame = Frame::new(frame.width, frame.height, pixels);
+    let frame = Frame::new(frame.width, frame.height, pixels).with_inset(frame.inset);
     let scene = Scene::new(&frame, signs);
     let start: String = text.chars().take(LINE).collect();
     // The game spaces some letters differently, so it's word by word, each from where the last

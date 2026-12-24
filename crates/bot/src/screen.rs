@@ -12,10 +12,11 @@ mod waiting;
 use std::time::{Duration, Instant};
 
 use coc_device::{Awake, Device, Error};
-use coc_game::Frame;
+use coc_game::{Frame, Layout};
 use coc_vision::pixels::resize::preview;
 use coc_vision::scene::Place;
 use coc_vision::text::lettering::UNITS;
+use coc_vision::text::words;
 use coc_vision::{Seen, Word, Words};
 use humantouch::{Human, Point, Profile, Rect};
 
@@ -41,7 +42,8 @@ pub struct Screen {
     pub known: Known,
     words: Words,
     human: Human,
-    size: (usize, usize),
+    /// How large it is, and where the game's buttons are.
+    layout: Layout,
     report: Report,
     /// Since when nothing on the screen is known, and when it was last asked
     /// whether there's a message.
@@ -76,7 +78,7 @@ impl Screen {
             known,
             words,
             human: Human::new(profile, frame.height as f64, seed),
-            size: (frame.width, frame.height),
+            layout: frame.layout(),
             report,
             unknown: None,
             notes: Notes::default(),
@@ -99,11 +101,15 @@ impl Screen {
 
     /// The screen's height in pixels.
     pub fn height(&self) -> f64 {
-        self.size.1 as f64
+        self.layout.height as f64
     }
 
     pub fn width(&self) -> f64 {
-        self.size.0 as f64
+        self.layout.width as f64
+    }
+
+    pub fn layout(&self) -> Layout {
+        self.layout
     }
 
     /// How many pixels a unit of the game's screen has.
@@ -156,12 +162,20 @@ impl Screen {
         Err(Error::Odd("The game closed by itself".into()))
     }
 
-    async fn steady(&self) -> Result<Look, Error> {
+    async fn steady(&mut self) -> Result<Look, Error> {
         let start = Instant::now();
         let mut last = None;
         loop {
             let frame = self.device.frame().await?;
             let words = self.words.find(&frame);
+            // A notch is always there or never.
+            if let Some(inset) = words::inset(self.layout, &words)
+                && inset != self.layout.inset
+            {
+                self.layout.inset = inset;
+                self.device.inset = inset;
+            }
+            let frame = frame.with_inset(self.layout.inset);
             let view = View::seen(&frame, &words);
             if last == Some(view) || start.elapsed() > Duration::from_secs(3) {
                 return Ok(Look { view, words, frame });
@@ -197,8 +211,7 @@ impl Screen {
 
     /// Taps where something always is.
     pub async fn tap_place(&mut self, place: Place, w: f64, h: f64) -> Result<(), Error> {
-        let (width, height) = self.size;
-        let (x, y) = place.within(width, height);
+        let (x, y) = place.within(self.layout);
         self.tap(x, y, w, h).await
     }
 
@@ -229,9 +242,9 @@ impl Screen {
 
     /// The same between two places.
     pub async fn pull_places(&mut self, from: Place, to: Place) -> Result<(), Error> {
-        let (width, height) = self.size;
+        let layout = self.layout;
         let point = |place: Place| {
-            let (x, y) = place.within(width, height);
+            let (x, y) = place.within(layout);
             Point::new(x, y)
         };
         self.pull(point(from), point(to)).await
@@ -239,7 +252,7 @@ impl Screen {
 
     /// Zooms out as far as the game goes.
     pub async fn zoom_out(&mut self) -> Result<(), Error> {
-        let center = Point::new(self.size.0 as f64 / 2.0, self.height() * 0.45);
+        let center = Point::new(self.layout.width as f64 / 2.0, self.height() * 0.45);
         let gesture = self.human.pinch(center, 0.4);
         self.device.play(&gesture).await?;
         tokio::time::sleep(Duration::from_millis(1200)).await;

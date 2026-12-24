@@ -30,6 +30,8 @@ pub struct Device {
     serial: String,
     /// The panel as it's built in, in pixels.
     panel: (u32, u32),
+    /// Every picture gets it, see `coc_game::Layout`.
+    pub inset: usize,
 }
 
 impl Device {
@@ -38,6 +40,7 @@ impl Device {
             server,
             serial: serial.into(),
             panel: (0, 0),
+            inset: 0,
         };
         let text = device.text("wm size").await?;
         // An override comes after the physical size, but touches use the panel.
@@ -60,7 +63,8 @@ impl Device {
     /// How the picture is turned now.
     pub async fn frame(&self) -> Result<Frame> {
         let raw = self.run("screencap").await?;
-        frame(&raw).ok_or_else(|| Error::Odd(format!("a picture of {} bytes", raw.len())))
+        let frame = frame(&raw).map(|frame| frame.with_inset(self.inset));
+        frame.ok_or_else(|| Error::Odd(format!("a picture of {} bytes", raw.len())))
     }
 
     /// Presses Android's Back key.

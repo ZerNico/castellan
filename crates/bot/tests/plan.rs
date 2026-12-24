@@ -35,7 +35,7 @@ fn base(answer: &Value) -> Base {
         buildings,
         zone,
         screen: (frame.width, frame.height),
-        hud: line::hud(frame.width, frame.height),
+        hud: line::hud(frame.layout()),
     }
 }
 
@@ -129,7 +129,7 @@ fn nothing_lands_on_a_button() {
         return;
     }
     let frame = common::read(&picture);
-    let hud = line::hud(frame.width, frame.height);
+    let hud = line::hud(frame.layout());
     let covers = |x: usize, y: usize| hud[y * frame.width + x];
     // End Battle, Boost Army, Boost Heroes and Next. The village is above and between them.
     for x in [90, 280, 500, 1160] {

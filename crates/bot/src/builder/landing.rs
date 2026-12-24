@@ -3,6 +3,7 @@
 
 use std::f64::consts::TAU;
 
+use coc_game::Layout;
 use coc_vision::{Found, Kind};
 
 /// How this village's buildings are called in the game's tables.
@@ -50,7 +51,7 @@ pub type Landing = Vec<(f64, f64)>;
 
 /// A base on the ground, once it's in view.
 pub struct Ground {
-    screen: (f64, f64),
+    screen: Layout,
     map: Map,
     places: Vec<Place>,
     /// The middle of all buildings.
@@ -69,7 +70,7 @@ pub struct Standing {
 
 impl Ground {
     /// `None` if there's no base to see.
-    pub fn new(found: &[Found], kinds: &[Kind], screen: (f64, f64)) -> Option<Self> {
+    pub fn new(found: &[Found], kinds: &[Kind], screen: Layout) -> Option<Self> {
         let seen = seen(found, kinds);
         if seen.len() < FEWEST {
             return None;
@@ -81,7 +82,7 @@ impl Ground {
         tiles.sort_by(f64::total_cmp);
         let map = Map {
             tile: tiles[tiles.len() / 2],
-            middle: (screen.0 / 2.0, screen.1 / 2.0),
+            middle: (screen.width as f64 / 2.0, screen.height as f64 / 2.0),
         };
         let places = map.places(&seen);
         let n = places.len() as f64;
@@ -185,7 +186,8 @@ fn seen<'a>(found: &[Found], kinds: &'a [Kind]) -> Vec<(&'a Kind, [f64; 4])> {
 
 /// How far a base is from the middle of the part of the screen that's free, to the right
 /// and down, in parts of its height. `None` if there's no base to see.
-pub fn off(found: &[Found], kinds: &[Kind], (w, h): (f64, f64)) -> Option<(f64, f64)> {
+pub fn off(found: &[Found], kinds: &[Kind], screen: Layout) -> Option<(f64, f64)> {
+    let (w, h) = (screen.width as f64, screen.height as f64);
     let seen = seen(found, kinds);
     if seen.len() < FEWEST {
         return None;
@@ -233,9 +235,10 @@ fn danger(name: &str) -> f64 {
 
 /// Whether a tap lands on the map: not on the cards, the names or the buttons and
 /// the damage above the cards. Two of those use up potions.
-fn reachable((x, y): (f64, f64), (w, h): (f64, f64)) -> bool {
-    let side = x.min(w - x);
-    let buttons = side < 0.3 * h || x < POTIONS * h;
+fn reachable((x, y): (f64, f64), layout: Layout) -> bool {
+    let ((first, last), h) = (layout.sides(), layout.height as f64);
+    let side = (x - first).min(last - x);
+    let buttons = side < 0.3 * h || x - first < POTIONS * h;
     let low = if buttons { 0.62 } else { FREE.1 };
     let high = if side < 0.4 * h { 0.14 } else { FREE.0 };
     side > 0.04 * h && y > high * h && y < low * h
@@ -284,7 +287,11 @@ impl Map {
 mod tests {
     use super::*;
 
-    const SCREEN: (f64, f64) = (1280.0, 720.0);
+    const SCREEN: Layout = Layout {
+        width: 1280,
+        height: 720,
+        inset: 0,
+    };
     const MAP: Map = Map {
         tile: 35.5,
         middle: (640.0, 360.0),

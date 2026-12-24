@@ -16,6 +16,7 @@ use coc_vision::screens::windows::ALL;
 use coc_vision::screens::{
     battle, builder, cart, clan_games, daily, donations, shop, speech, supers,
 };
+use coc_vision::text::words::inset;
 use coc_vision::{Lettering, Scene, Words};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -30,10 +31,11 @@ fn main() -> Result<(), Error> {
         )?)?)
     };
     let (letters, signs) = (font("Supercell-Magic.ttf")?, font("CCBackBeat-Light.ttf")?);
-    let frame = read(Path::new(&picture))?;
-    let scene = Scene::new(&frame, &letters);
-
+    let mut frame = read(Path::new(&picture))?;
     let words = Words::new(&letters, frame.height).find(&frame);
+    frame.inset = inset(frame.layout(), &words).unwrap_or(0);
+    let scene = Scene::new(&frame, &letters);
+    println!("  notch: {} pixels on both sides", frame.inset);
     say("view", Some(View::seen(&frame, &words)));
     for word in &words {
         let front = if word.lit { "" } else { ", behind a window" };

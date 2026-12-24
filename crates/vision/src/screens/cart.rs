@@ -3,11 +3,11 @@
 
 use coc_game::Frame;
 
-use crate::scene::{Scene, Text, left};
+use crate::scene::{Scene, Text, middle};
 use crate::text::lettering::Lettering;
 
-/// The sign over it, with the village zoomed out.
-const SIGN: Text<'static> = Text::at("Collect", left(120.0, 201.8), 11.0)
+/// The sign over it, with the village zoomed out. The village is always in the middle.
+const SIGN: Text<'static> = Text::at("Collect", middle(-448.9, 201.8), 11.0)
     .starts()
     .off(10.0, 10.0)
     .fit(0.68);

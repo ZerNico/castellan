@@ -41,7 +41,8 @@ impl Screen {
         self.zoom_out().await?;
         let (w, h) = (self.width(), self.height());
         // The game's buttons can be over it, and at the upper edge taps go past it.
-        let hard = |(x, y)| covered((x, y), w, h) || y < h * TOP;
+        let layout = self.layout();
+        let hard = |(x, y)| covered((x, y), layout) || y < h * TOP;
         // The map can still move, and something else can stand in front.
         for attempt in 0..TRIES {
             let Some((x, y)) = self.find_building(class).await? else {

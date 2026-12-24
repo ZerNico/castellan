@@ -3,10 +3,11 @@
 //! them.
 //!
 //! All distances are in units: the screen is 640 of them high, whatever its size. The game
-//! keeps its buttons at one of the edges or in the middle, so a place is measured from there.
+//! keeps its buttons at one of the sides or in the middle, so a place is measured from there. On
+//! a screen with a notch the sides are further in, see `Layout`.
 //! `examples/measure` tells the numbers for a text.
 
-use coc_game::Frame;
+use coc_game::{Frame, Layout};
 
 use crate::pixels::patches::filled;
 use crate::pixels::plane::Plane;
@@ -68,16 +69,17 @@ impl Place {
 
     /// Where that is on a picture, in pixels.
     pub fn on(self, frame: &Frame) -> (f64, f64) {
-        self.within(frame.width, frame.height)
+        self.within(frame.layout())
     }
 
     /// The same for a screen of a size.
-    pub fn within(self, width: usize, height: usize) -> (f64, f64) {
-        let (width, unit) = (width as f64, height as f64 / UNITS);
+    pub fn within(self, layout: Layout) -> (f64, f64) {
+        let unit = layout.height as f64 / UNITS;
+        let (first, last) = layout.sides();
         let x = match self.edge {
-            Edge::Left => self.x * unit,
-            Edge::Middle => width / 2.0 + self.x * unit,
-            Edge::Right => width - self.x * unit,
+            Edge::Left => first + self.x * unit,
+            Edge::Middle => layout.width as f64 / 2.0 + self.x * unit,
+            Edge::Right => last - self.x * unit,
         };
         (x, self.y * unit)
     }
@@ -333,7 +335,8 @@ impl<'a> Scene<'a> {
 
     /// The place of a pixel, to go on from there.
     pub fn place(&self, (x, y): (f64, f64)) -> Place {
-        left(x / self.unit, y / self.unit)
+        let (first, _) = self.frame.layout().sides();
+        left((x - first) / self.unit, y / self.unit)
     }
 
     /// Whether letters are white and in front, not dimmed by a window.
@@ -413,7 +416,13 @@ mod tests {
     #[test]
     fn a_place_keeps_its_distance_from_its_edge() {
         // Twice as high as 640, and once wide and once wider.
-        let on = |place: Place, width| place.within(width, 1280);
+        let on = |place: Place, width| {
+            place.within(Layout {
+                width,
+                height: 1280,
+                inset: 0,
+            })
+        };
         assert_eq!(on(left(10.0, 20.0), 2000), (20.0, 40.0));
         assert_eq!(on(left(10.0, 20.0), 3000), (20.0, 40.0));
         assert_eq!(on(middle(-10.0, 0.0), 2000), (980.0, 0.0));
@@ -421,6 +430,18 @@ mod tests {
         // To the right is always to the right.
         assert_eq!(on(right(10.0, 0.0).plus(5.0, 1.0), 2000), (1990.0, 2.0));
         assert_eq!(on(left(10.0, 0.0).plus(5.0, 1.0), 2000), (30.0, 2.0));
+    }
+
+    #[test]
+    fn a_notch_moves_only_the_sides() {
+        let layout = Layout {
+            width: 3000,
+            height: 1280,
+            inset: 100,
+        };
+        assert_eq!(left(10.0, 0.0).within(layout), (120.0, 0.0));
+        assert_eq!(right(10.0, 0.0).within(layout), (2880.0, 0.0));
+        assert_eq!(middle(10.0, 0.0).within(layout), (1520.0, 0.0));
     }
 
     #[test]

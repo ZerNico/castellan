@@ -180,8 +180,7 @@ pub struct Offer {
 /// The complete rows, from top to bottom, whose names are known and that cost
 /// something. Upgrades that already run have no price.
 pub fn read(frame: &Frame, lettering: &Lettering, names: &[String]) -> Vec<Offer> {
-    let (w, h) = (frame.width as f64, frame.height as f64);
-    let unit = h / UNITS;
+    let ((_, w), unit) = (frame.layout().sides(), frame.height as f64 / UNITS);
     let gray = gray(frame);
     let mut out = Vec::new();
     for Row { top, new, tall } in rows(frame) {
@@ -244,7 +243,7 @@ pub fn read(frame: &Frame, lettering: &Lettering, names: &[String]) -> Vec<Offer
 /// The same for equipment. Its price is its first kind of ore, and the others only count for
 /// whether there's enough.
 pub fn read_equipment(frame: &Frame, lettering: &Lettering, names: &[String]) -> Vec<Offer> {
-    let (w, unit) = (frame.width as f64, frame.height as f64 / UNITS);
+    let ((_, w), unit) = (frame.layout().sides(), frame.height as f64 / UNITS);
     let gray = gray(frame);
     let offer = |(top, _): (f64, bool)| {
         let line = top + LINES.0 * unit;
@@ -338,7 +337,7 @@ pub fn button(frame: &Frame, lettering: &Lettering, paid: Resource) -> Option<(f
     // There can be one for gold and one for elixir, and one for more walls, so
     // the lower part of the village is searched bit by bit.
     let step = (40.0 * unit) as i64;
-    let right = (frame.width as f64 - 340.0 * unit - 2.0 * half) as i64;
+    let right = (frame.layout().sides().1 - 340.0 * unit - 2.0 * half) as i64;
     let (top, bottom) = ((400.0 * unit) as i64, (632.0 * unit) as i64);
     let left = (10.0 * unit) as i64;
     for y in (top..bottom).step_by(step as usize) {
@@ -429,7 +428,7 @@ fn rows(frame: &Frame) -> Vec<Row> {
 /// Where a column has a row's color for a row's height, and whether it's blue.
 fn runs(frame: &Frame, column: f64, high: f64) -> impl Iterator<Item = (f64, bool)> {
     let unit = frame.height as f64 / UNITS;
-    let x = (frame.width as f64 - column * unit) as usize;
+    let x = (frame.layout().sides().1 - column * unit) as usize;
     let kind = |y: usize| {
         let [r, g, b] = frame.pixel(x, y).map(i32::from);
         if b > r + 60 && g > r {

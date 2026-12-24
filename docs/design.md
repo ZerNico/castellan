@@ -27,6 +27,7 @@ Three layers. Each knows only the ones below it.
 - **Pictures** like bubbles, troop cards and building levels are compared with the game's own, which are downloaded, never copied from screenshots.
 - **Buildings** are found by a trained model (`training/`), because there are too many levels, skins and overlaps to compare. It was trained on generated villages. The Builder Base has a model of its own: one for both was slightly worse at home.
 - Everything is measured in units: the screen is 640 units high, whatever its size. The game has to be in English.
+- On a screen with a notch the game moves its buttons in, by the same amount on both sides. The bot measures that once, by "Battle" and "Build" at home, whose distance from the edge is known (`words::inset`). Every picture carries it from then on (`Layout`), and everything that counts from the left or the right follows.
 - What's recognized on a screen is made of a few parts with names (`scene.rs`): a `Place` counts from the left, the middle or the right, because that's where the game keeps its buttons. A `Text`, a `Number` or a `Color` belongs to such a place. A `Scene` is one picture, which is asked for them.
 
       /// The title of the window to donate.
