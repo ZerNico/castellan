@@ -41,9 +41,8 @@ impl Farm {
             let (left, played) = self.scripted(&script, base, bar).await?;
             if played {
                 let support = Support::none(left, rule.goal);
-                let done = self
-                    .see_through(start, &rule.end, offered, base, support)
-                    .await;
+                let done = self.see_through(start, &rule.end, offered, base, support);
+                let done = done.await;
                 self.recording = None;
                 return done.map(Some);
             }
@@ -52,43 +51,32 @@ impl Farm {
                 .log("It placed nothing, so the bot attacks itself");
             bar = left;
         }
-        let (spells, units): (Vec<Slot>, Vec<Slot>) = bar
-            .slots
-            .iter()
-            .cloned()
-            .partition(|slot| slot.kind == Kind::Spell);
-        let mut units = units;
-        let groups = &self.screen.known.groups;
-        order::sort(&mut units, &settings.first, groups, |slot| {
+
+        let is_spell = |slot: &Slot| slot.kind == Kind::Spell;
+        let (spells, mut units): (Vec<Slot>, Vec<Slot>) =
+            bar.slots.iter().cloned().partition(is_spell);
+        let known = &self.screen.known;
+        order::sort(&mut units, &settings.first, &known.groups, |slot| {
             slot.name.as_deref()
         });
         let count = |slot: &Slot| slot.count.unwrap_or(1) as usize;
         let mut left: Vec<usize> = units.iter().map(count).collect();
-        let troops = left.iter().sum();
-        let known = &self.screen.known;
-        let mut waves = plan::plan(
-            base,
-            rule.goal,
-            troops,
-            rule.sides as usize,
-            &[],
-            &known.reach,
-            &mut self.rng,
-        );
+        let (troops, sides) = (left.iter().sum(), rule.sides as usize);
+        let (goal, reach) = (rule.goal, &known.reach);
+        let mut waves = plan::plan(base, goal, troops, sides, &[], reach, &mut self.rng);
+        let buildings = base.buildings.len();
         self.screen.log(format!(
-            "Attacking {} buildings with {troops} units",
-            base.buildings.len()
+            "Attacking {buildings} buildings with {troops} units"
         ));
         if troops == 0 || waves.is_empty() {
             return Ok(None);
         }
         self.recording = Recording::start(&self.screen.device, base).await;
-        let named: Vec<(&str, u32)> = spells
+        let named = spells
             .iter()
-            .map(|slot| (slot.name.as_deref().unwrap_or(""), slot.count.unwrap_or(1)))
-            .collect();
+            .map(|slot| (slot.name.as_deref().unwrap_or(""), slot.count.unwrap_or(1)));
         let order = match settings.spells {
-            true => support::order(&named),
+            true => support::order(&named.collect::<Vec<_>>()),
             false => Vec::new(),
         };
         if !order.is_empty() {
@@ -96,23 +84,44 @@ impl Farm {
             let known = &self.screen.known;
             self.sight = Some(Sight::new(known, base, calm, settings.find_units));
         }
-        self.probe(base, rule.goal, &mut bar, &units, &mut left, &mut waves)
+
+        self.probe(base, goal, &mut bar, &units, &mut left, &mut waves)
             .await?;
         let limit = settings.ability_health;
+        let parts = deal(&mut left, &waves);
+        let heroes = self.place(base, &mut bar, &units, parts, limit).await?;
+        self.screen.pause(0.6, 1.8).await;
+        self.place_left(base, &mut bar, &waves[0]).await?;
+        let support = Support {
+            since: Instant::now(),
+            bar,
+            busy: Vec::new(),
+            order: order.into(),
+            next: FIRST_SPELL,
+            spells,
+            heroes,
+            limit,
+            goal,
+        };
+        let done = self
+            .see_through(start, &rule.end, offered, base, support)
+            .await;
+        self.recording = None;
+        self.stop_seeing();
+        done.map(Some)
+    }
+
+    /// Places every unit at its parts of the waves, and returns the heroes. Every card is only
+    /// picked once, for all sides.
+    async fn place(
+        &mut self,
+        base: &Base,
+        bar: &mut Bar,
+        units: &[Slot],
+        parts: Vec<Vec<&[(f64, f64)]>>,
+        limit: Option<u32>,
+    ) -> Result<Vec<Slot>, Error> {
         let mut heroes: Vec<Slot> = Vec::new();
-        // Which units go where. Every card is only picked once, for all sides.
-        let mut parts: Vec<Vec<&[(f64, f64)]>> = vec![Vec::new(); units.len()];
-        for (i, wave) in waves.iter().enumerate() {
-            let shares = share(&mut left, wave.len(), waves[i..].iter().map(Vec::len).sum());
-            let mut rest = &wave[..];
-            for (parts, count) in parts.iter_mut().zip(shares) {
-                let (part, after) = rest.split_at(count);
-                rest = after;
-                if !part.is_empty() {
-                    parts.push(part);
-                }
-            }
-        }
         for (slot, parts) in units.iter().zip(parts) {
             if parts.is_empty() || !bar.pick(&mut self.screen, slot).await? {
                 continue;
@@ -124,20 +133,28 @@ impl Farm {
             // Those that were placed already walk on. Later it's not clear any more who
             // is who.
             if self.sight.as_ref().is_some_and(Sight::finds_units) {
-                self.see(base, &bar).await?;
+                self.see(base, bar).await?;
             }
             // The first heroes already fight while the others are placed.
             if !heroes.is_empty() {
                 let frame = self.screen.device.frame().await?;
-                self.abilities(&mut bar, &mut heroes, limit, &frame).await?;
+                self.abilities(bar, &mut heroes, limit, &frame).await?;
             }
             if slot.kind == Kind::Hero {
                 heroes.push(slot.clone());
             }
         }
-        self.screen.pause(0.6, 1.8).await;
-        // Some may not have landed. They get another try at the first places.
-        // Not heroes, a tap on one that's fighting uses its ability.
+        Ok(heroes)
+    }
+
+    /// Some may not have landed. They get another try at the first places. Not heroes, a tap
+    /// on one that's fighting uses its ability.
+    async fn place_left(
+        &mut self,
+        base: &Base,
+        bar: &mut Bar,
+        first: &[(f64, f64)],
+    ) -> Result<(), Error> {
         bar.again(&mut self.screen).await?;
         for slot in bar.slots.clone() {
             if slot.kind != Kind::Troop {
@@ -148,27 +165,11 @@ impl Farm {
             if !bar.pick(&mut self.screen, &slot).await? {
                 continue;
             }
-            let places: Vec<_> = waves[0].iter().copied().cycle().take(count).collect();
+            let places: Vec<_> = first.iter().copied().cycle().take(count).collect();
             self.screen.taps(&on_screen(base, &places)).await?;
             self.placed(&slot, &places);
         }
-        let support = Support {
-            since: Instant::now(),
-            bar,
-            busy: Vec::new(),
-            order: order.into(),
-            next: FIRST_SPELL,
-            spells,
-            heroes,
-            limit,
-            goal: rule.goal,
-        };
-        let done = self
-            .see_through(start, &rule.end, offered, base, support)
-            .await;
-        self.recording = None;
-        self.stop_seeing();
-        done.map(Some)
+        Ok(())
     }
 
     /// Places one unit of the largest group on every side, and moves those sides
@@ -237,6 +238,23 @@ pub(crate) fn on_screen(base: &Base, places: &[(f64, f64)]) -> Vec<(f64, f64)> {
         .iter()
         .map(|(a, b)| base.grid.screen(*a, *b))
         .collect()
+}
+
+/// Which units go where: for each of them its part of every wave.
+fn deal<'a>(left: &mut [usize], waves: &'a [Vec<(f64, f64)>]) -> Vec<Vec<&'a [(f64, f64)]>> {
+    let mut parts = vec![Vec::new(); left.len()];
+    for (i, wave) in waves.iter().enumerate() {
+        let shares = share(left, wave.len(), waves[i..].iter().map(Vec::len).sum());
+        let mut rest = &wave[..];
+        for (parts, count) in parts.iter_mut().zip(shares) {
+            let (part, after) = rest.split_at(count);
+            rest = after;
+            if !part.is_empty() {
+                parts.push(part);
+            }
+        }
+    }
+    parts
 }
 
 /// How many of each troop go with a wave of `now` places when `all` are still

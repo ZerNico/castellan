@@ -53,6 +53,32 @@ pub(crate) struct Camp {
     pub used: Option<Instant>,
 }
 
+/// A battle in both of the opponent's villages.
+struct Fight<'a> {
+    script: Option<&'a str>,
+    /// Which village it is, and whether the next base is a new one.
+    village: u32,
+    new: bool,
+    /// Where to land in this village, the best place last.
+    spots: Vec<Landing>,
+    camps: Vec<Camp>,
+    /// How often camps were ready in a row.
+    lasts: usize,
+}
+
+impl<'a> Fight<'a> {
+    fn new(script: Option<&'a str>) -> Self {
+        Self {
+            script,
+            village: 0,
+            new: true,
+            spots: Vec::new(),
+            camps: Vec::new(),
+            lasts: 0,
+        }
+    }
+}
+
 impl Screen {
     /// Plays one battle, both villages of it. If a script plays, the bot only does what it
     /// leaves.
@@ -60,12 +86,7 @@ impl Screen {
         self.doing(Doing::Attacking);
         let start = Instant::now();
         let (mut fought, mut told) = (false, false);
-        // Where to land in this village, the best place last.
-        let mut spots: Vec<Landing> = Vec::new();
-        let mut camps: Vec<Camp> = Vec::new();
-        let mut lasts = 0;
-        // Both are for scripts: which village it is, and whether the next base is a new one.
-        let (mut village, mut new) = (0, true);
+        let mut fight = Fight::new(script);
         let mut known = Instant::now();
         while start.elapsed() < BATTLE {
             let look = self.look().await?;
@@ -83,27 +104,7 @@ impl Screen {
                 View::Result if told => self.go(&look, Word::Return).await?,
                 View::Result => {
                     told = true;
-                    // The numbers count up.
-                    self.pause(2.5, 4.0).await;
-                    let frame = self.device.frame().await?;
-                    let seconds = start.elapsed().as_secs() as u32;
-                    match builder::outcome(&frame, &self.known.lettering) {
-                        Some(Outcome { damage, gold }) => {
-                            self.log(format!("Got {gold} gold, {damage}% in {seconds} s"));
-                            self.report(Event::Attacked(Attack {
-                                village: Village::Builder,
-                                offered: None,
-                                gained: Loot {
-                                    gold,
-                                    elixir: 0,
-                                    dark_elixir: None,
-                                },
-                                damage,
-                                seconds,
-                            }));
-                        }
-                        None => self.log("Can't read the result"),
-                    }
+                    self.tell_outcome(start.elapsed()).await?;
                     self.go(&look, Word::Return).await?;
                 }
                 View::Battle | View::Unknown => {
@@ -117,52 +118,7 @@ impl Screen {
                         tokio::time::sleep(Duration::from_millis(400)).await;
                         continue;
                     }
-                    let ready = count(&cards, State::Ready);
-                    if ready == 0 {
-                        // The second village is another base.
-                        spots.clear();
-                        (lasts, new) = (0, true);
-                        self.use_abilities(&look.frame, &cards, &mut camps).await?;
-                        tokio::time::sleep(Duration::from_millis(300)).await;
-                        continue;
-                    }
-                    if spots.is_empty() {
-                        lasts += 1;
-                        if lasts < LASTS && !camps.is_empty() {
-                            tokio::time::sleep(Duration::from_millis(300)).await;
-                            continue;
-                        }
-                        let ground = self.look_at_base().await?;
-                        village += u32::from(new);
-                        if let (Some(script), Some(ground), true) = (script, &ground, new) {
-                            new = false;
-                            self.log("Attacking with a script");
-                            let placed = self.play_builder(script, ground, village).await?;
-                            if !placed.is_empty() {
-                                (camps, lasts) = (placed, 0);
-                                continue;
-                            }
-                        }
-                        new = false;
-                        spots = match ground {
-                            Some(ground) => ground.spots(),
-                            None => self.anywhere(),
-                        };
-                        // The best place last.
-                        spots.reverse();
-                    }
-                    if let Some(spot) = spots.last().cloned() {
-                        if self.place_camps(&cards, &spot).await? {
-                            let camp = |card: &Card| Camp {
-                                at: card.at.0,
-                                placed: Instant::now(),
-                                used: None,
-                            };
-                            camps = cards.iter().map(camp).collect();
-                        } else {
-                            spots.pop();
-                        }
-                    }
+                    self.fight(&mut fight, &look.frame, &cards).await?;
                 }
                 // It looks like that while it fades in.
                 View::Home => tokio::time::sleep(Duration::from_millis(400)).await,
@@ -170,6 +126,88 @@ impl Screen {
             }
         }
         Err(Error::Odd("a Builder Base battle that doesn't end".into()))
+    }
+
+    /// Reads the result and reports it.
+    async fn tell_outcome(&mut self, time: Duration) -> Result<(), Error> {
+        // The numbers count up.
+        self.pause(2.5, 4.0).await;
+        let frame = self.device.frame().await?;
+        let seconds = time.as_secs() as u32;
+        let Some(Outcome { damage, gold }) = builder::outcome(&frame, &self.known.lettering) else {
+            self.log("Can't read the result");
+            return Ok(());
+        };
+        self.log(format!("Got {gold} gold, {damage}% in {seconds} s"));
+        let gained = Loot {
+            gold,
+            elixir: 0,
+            dark_elixir: None,
+        };
+        self.report(Event::Attacked(Attack {
+            village: Village::Builder,
+            offered: None,
+            gained,
+            damage,
+            seconds,
+        }));
+        Ok(())
+    }
+
+    /// Does what's next in a battle: places camps while they're ready, and uses their
+    /// abilities afterwards.
+    async fn fight(
+        &mut self,
+        fight: &mut Fight<'_>,
+        frame: &Frame,
+        cards: &[Card],
+    ) -> Result<(), Error> {
+        const SHORT: Duration = Duration::from_millis(300);
+        if count(cards, State::Ready) == 0 {
+            // The second village is another base.
+            fight.spots.clear();
+            (fight.lasts, fight.new) = (0, true);
+            self.use_abilities(frame, cards, &mut fight.camps).await?;
+            tokio::time::sleep(SHORT).await;
+            return Ok(());
+        }
+        if fight.spots.is_empty() {
+            fight.lasts += 1;
+            if fight.lasts < LASTS && !fight.camps.is_empty() {
+                tokio::time::sleep(SHORT).await;
+                return Ok(());
+            }
+            let ground = self.look_at_base().await?;
+            let new = std::mem::take(&mut fight.new);
+            fight.village += u32::from(new);
+            if let (Some(script), Some(ground), true) = (fight.script, &ground, new) {
+                self.log("Attacking with a script");
+                let placed = self.play_builder(script, ground, fight.village).await?;
+                if !placed.is_empty() {
+                    (fight.camps, fight.lasts) = (placed, 0);
+                    return Ok(());
+                }
+            }
+            fight.spots = match ground {
+                Some(ground) => ground.spots(),
+                None => self.anywhere(),
+            };
+            fight.spots.reverse();
+        }
+        let Some(spot) = fight.spots.last().cloned() else {
+            return Ok(());
+        };
+        if self.place_camps(cards, &spot).await? {
+            let camp = |card: &Card| Camp {
+                at: card.at.0,
+                placed: Instant::now(),
+                used: None,
+            };
+            fight.camps = cards.iter().map(camp).collect();
+        } else {
+            fight.spots.pop();
+        }
+        Ok(())
     }
 
     /// Taps the cards whose ability helps now.
