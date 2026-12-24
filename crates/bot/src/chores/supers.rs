@@ -37,6 +37,7 @@ impl Screen {
         settings: &SuperTroops,
     ) -> Result<Duration, Error> {
         self.home().await?;
+        let mut wait = EVERY_ROUND;
         for name in settings.active.iter().take(MOST) {
             let known = self.known.supers.iter().find(|one| one.name == *name);
             let Some(Super { price, .. }) = known.cloned() else {
@@ -44,8 +45,10 @@ impl Screen {
             };
             let enough = price.saturating_add(settings.keep);
             let Some(before) = self.dark_elixir().await?.filter(|has| *has >= enough) else {
-                return Ok(EVERY_ROUND);
+                // The next one can be cheaper, and this one may be active already.
+                continue;
             };
+            wait = AGAIN;
             self.doing(Doing::Upgrading);
             let tapped = self.activate(name, price).await?;
             self.home().await?;
@@ -59,7 +62,7 @@ impl Screen {
                 self.log(format!("{name} wasn't activated, trying again in an hour"));
             }
         }
-        Ok(AGAIN)
+        Ok(wait)
     }
 
     async fn dark_elixir(&mut self) -> Result<Option<u32>, Error> {
