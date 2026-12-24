@@ -29,7 +29,7 @@ pub const BRAND: Brand = Brand {
                 let file = format!("vms/config/leidian{key}.config");
                 Some(program.parent()?.join(file)).filter(|file| file.is_file())
             },
-            |text, _| with_adb(text),
+            |text, _, _| with_adb(text),
         ),
     ],
 };

@@ -57,6 +57,8 @@ const STARTS: Duration = Duration::from_secs(180);
 const CLOSES: Duration = Duration::from_secs(60);
 /// How often to look whether it's there or gone.
 const ASKS: Duration = Duration::from_secs(2);
+/// The port nearly all emulators want first.
+const FIRST: u16 = 5555;
 /// How long a port on this computer may take.
 const PORT: Duration = Duration::from_millis(300);
 
@@ -98,10 +100,11 @@ enum Stop {
 
 enum Step {
     Runs(fn(key: &str) -> Vec<String>),
-    /// The file with an instance's settings, and what to make of its text.
+    /// The file with an instance's settings, and what to make of its text, with a port that's
+    /// free.
     Edits(
         fn(&Places, &Path, key: &str) -> Option<PathBuf>,
-        fn(&str, key: &str) -> Option<String>,
+        fn(&str, key: &str, port: u16) -> Option<String>,
     ),
 }
 
@@ -383,6 +386,11 @@ impl Emulator {
         };
         let places = Places::here();
         let mut all = brand.found(&places, program).await;
+        // Several brands want the same port, so it moves if someone else is there.
+        let ports = |one: &Found| one.ports.first().copied();
+        let own = all.iter().find(|one| one.key == *key).and_then(ports);
+        let others = all.iter().filter(|one| one.key != *key).filter_map(ports);
+        let port = free_port(own.unwrap_or(FIRST), &others.collect::<Vec<_>>()).await;
         // BlueStacks has one file for all of them, which each one writes when it closes.
         all.retain(|one| one.running && (one.key == *key || matches!(brand.stop, Stop::Ends)));
         if let Some(one) = all.first() {
@@ -396,7 +404,7 @@ impl Emulator {
                         || Error::Odd(format!("Can't change the settings of {}", self.title));
                     let file = file(&places, program, key).ok_or_else(wrong)?;
                     let text = std::fs::read_to_string(&file)?;
-                    let changed = change(&text, key).ok_or_else(wrong)?;
+                    let changed = change(&text, key, port).ok_or_else(wrong)?;
                     std::fs::write(&file, &changed)?;
                     // Something of it can still be there and write its own.
                     sleep(ASKS).await;
@@ -449,6 +457,17 @@ fn forwarded(text: &str) -> Option<u16> {
         .find(|tag| tag.contains("guestport=\"5555\""))?;
     let (_, port) = rule.split_once("hostport=\"")?;
     port.split('"').next()?.parse().ok()
+}
+
+/// A port nobody uses, or the wanted one if there's none.
+async fn free_port(wanted: u16, others: &[u16]) -> u16 {
+    let next = (0..20).map(|n| FIRST + 10 * n);
+    for port in std::iter::once(wanted).chain(next) {
+        if !others.contains(&port) && !listens(&format!("127.0.0.1:{port}")).await {
+            return port;
+        }
+    }
+    wanted
 }
 
 async fn listens(address: &str) -> bool {
@@ -553,7 +572,9 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("coc-own-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let (file, mark) = (folder.join("emulators.json"), folder.join("started"));
-        assert!(emulators(&file).await.unwrap().is_empty());
+        // There can be real ones on this computer.
+        let real = emulators(&file).await.unwrap();
+        assert!(real.iter().all(|one| !one.id.starts_with("own ")));
         let device = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = device.local_addr().unwrap().to_string();
         let own = serde_json::json!([{ "address": address, "start": ["touch", mark] }]);

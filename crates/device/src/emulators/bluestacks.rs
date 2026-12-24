@@ -56,12 +56,14 @@ fn settings_on_mac(places: &Places, _: &Path) -> Option<PathBuf> {
 }
 
 /// Changes or adds lines, and leaves everything else as it is.
-fn with_adb_and_size(text: &str, key: &str) -> Option<String> {
+fn with_adb_and_size(text: &str, key: &str, port: u16) -> Option<String> {
     let end = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let mut lines: Vec<String> = text.lines().map(String::from).collect();
     let own = |name: &str| format!("bst.instance.{key}.{name}");
     for (name, value) in [
         ("bst.enable_adb_access".into(), 1),
+        (own("adb_port"), port.into()),
+        (own("status.adb_port"), port.into()),
         (own("fb_width"), WIDTH),
         (own("fb_height"), HEIGHT),
         (own("dpi"), DPI),
@@ -146,15 +148,16 @@ mod tests {
     fn changes_only_its_lines() {
         let old = "bst.a=\"x=y\"\r\nbst.instance.Pie64.dpi=\"160\"\r\n\
                    bst.instance.Pie64_1.dpi=\"160\"\r\nbst.enable_adb_access=\"0\"\r\n";
-        let new = with_adb_and_size(old, "Pie64_1").unwrap();
+        let new = with_adb_and_size(old, "Pie64_1", 5575).unwrap();
         let start = "bst.a=\"x=y\"\r\nbst.instance.Pie64.dpi=\"160\"\r\n\
                      bst.instance.Pie64_1.dpi=\"240\"\r\nbst.enable_adb_access=\"1\"\r\n";
         assert!(new.starts_with(start), "{new}");
+        assert!(new.contains("bst.instance.Pie64_1.status.adb_port=\"5575\"\r\n"));
         assert!(
             new.ends_with(
                 "Pie64_1.fb_width=\"1280\"\r\nbst.instance.Pie64_1.fb_height=\"720\"\r\n"
             )
         );
-        assert_eq!(with_adb_and_size(&new, "Pie64_1").unwrap(), new);
+        assert_eq!(with_adb_and_size(&new, "Pie64_1", 5575).unwrap(), new);
     }
 }
