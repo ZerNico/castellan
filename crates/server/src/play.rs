@@ -17,7 +17,7 @@ use coc_device::{Error, Server as Adb};
 use crate::api::State;
 use crate::fleet::{Shared, now, reporter};
 use crate::revive::Reviver;
-use crate::store::{Account, Store, read_picture};
+use crate::store::{Account, Settings, Setup, Store, read_picture};
 use crate::turns::{Away, Next, next};
 
 type Failure = Box<dyn std::error::Error + Send + Sync>;
@@ -54,8 +54,8 @@ struct Memory {
     session: Option<(Instant, Duration)>,
     /// When the break is over.
     pause: Option<Instant>,
-    /// What was said last about a limit, to say it only once.
-    limited: Option<String>,
+    /// What was said last about each village's limits, to say it only once.
+    limited: HashMap<String, String>,
 }
 
 /// The game on the device.
@@ -137,61 +137,38 @@ impl Game {
         self.shared.log(&self.serial, text.into());
     }
 
-    async fn play(&self, memory: &mut Memory) -> Result<Over, Failure> {
+    async fn open(&self) -> Result<Open, Failure> {
         let report = reporter(&self.shared, &self.serial);
-        let (adb, serial) = (self.adb.clone(), &*self.serial);
-        let mut open = Open {
-            player: Player::open(adb, serial, &self.folders, report).await?,
+        let player = Player::open(self.adb.clone(), &self.serial, &self.folders, report);
+        Ok(Open {
+            player: player.await?,
             account: None,
             since: Instant::now(),
-        };
+        })
+    }
+
+    async fn play(&self, memory: &mut Memory) -> Result<Over, Failure> {
+        // Not before someone plays: opening the game ends it on the user's other devices.
+        let mut open = None;
         loop {
             // Changes count from the next round on.
             let settings = self.store.settings();
+            let setup = settings.setup(&self.serial);
+            let (account, config) = match turn(&settings, &setup, memory)? {
+                Turn::Play(account, config) => (account, config),
+                Turn::Rest(why, time) => {
+                    self.rest(open.as_mut(), why, time).await?;
+                    continue;
+                }
+                Turn::Over(why) => return Ok(Over(why)),
+            };
+            let open = match &mut open {
+                Some(open) => open,
+                closed => closed.insert(self.open().await?),
+            };
             let scripts = settings.scripts.iter();
             let scripts = scripts.map(|s| (s.id.clone(), s.text.clone())).collect();
             open.player.set_scripts(scripts);
-            let setup = settings.setup(serial);
-            let config = |account: Option<&Account>| {
-                let own = account.and_then(|account| account.config.as_ref());
-                settings.config(own.or(setup.config.as_ref()))
-            };
-            if let Some(at) = memory.pause {
-                let left = at.saturating_duration_since(Instant::now());
-                if left > Duration::ZERO {
-                    self.rest(&mut open, "Taking a break", left).await?;
-                    continue;
-                }
-                memory.pause = None;
-            }
-            let current = memory.turn.as_ref();
-            let current = current.map(|(id, since)| (id.as_str(), since.elapsed()));
-            let now = Local::now();
-            let days = now.weekday().num_days_from_monday();
-            let second = days * 24 * 60 * 60 + now.num_seconds_from_midnight();
-            let away = |account: Option<&Account>| {
-                let village = village(account);
-                memory.away.time(village, config(account), second)
-            };
-            let account = match next(&setup, current, away)? {
-                Next::Open => None,
-                Next::Account(account, begins) => {
-                    if begins {
-                        memory.turn = Some((account.id.clone(), Instant::now()));
-                    }
-                    Some(account)
-                }
-                Next::Nobody(None) => {
-                    let why = memory.limited.take();
-                    return Ok(Over(why.unwrap_or("nobody is left to play".into())));
-                }
-                Next::Nobody(Some(time)) => {
-                    self.rest(&mut open, "Not playing", time).await?;
-                    (memory.turn, memory.session) = (None, None);
-                    continue;
-                }
-            };
-            let config = config(account);
             if memory.needs_break(config, &mut open.player) {
                 continue;
             }
@@ -205,7 +182,7 @@ impl Game {
                 self.log("The device runs out of memory, opening the game again");
                 open.close().await?;
             }
-            let played = self.round(&mut open, account, config, memory).await;
+            let played = self.round(open, account, config, memory).await;
             let Err(problem) = played else {
                 continue;
             };
@@ -218,6 +195,8 @@ impl Game {
             match recovery::after(dialog) {
                 Recovery::Reload => self.wait(dialog.title.clone(), RETRY).await,
                 Recovery::Elsewhere => {
+                    // Whoever it is can change anything there.
+                    memory.notes.clear();
                     let minutes = u64::from(config.recovery.elsewhere);
                     let time = Duration::from_secs(minutes * 60);
                     self.wait("Played on another device".into(), time).await;
@@ -280,7 +259,7 @@ impl Game {
         let id = account.map(|account| account.id.as_str());
         let today = self.shared.history.today(&self.serial, id);
         let Some((limit, why)) = player.limit(config, today).await? else {
-            memory.limited = None;
+            memory.limited.remove(village(account));
             return player.attack(config).await;
         };
         let news = match limit.action {
@@ -288,10 +267,10 @@ impl Game {
             Action::Break { minutes } => format!("Away for {minutes} minutes, {why}"),
             Action::Stop => why,
         };
-        if memory.limited.as_ref() != Some(&news) {
-            self.shared.limit(&self.serial, news.clone());
+        let last = memory.limited.insert(village(account).into(), news.clone());
+        if last.as_ref() != Some(&news) {
+            self.shared.limit(&self.serial, news);
         }
-        memory.limited = Some(news);
         match limit.action {
             Action::DontAttack => player.idle().await,
             Action::Break { minutes } => {
@@ -320,7 +299,12 @@ impl Game {
     }
 
     /// Closes the game, and waits a minute or until someone plays again.
-    async fn rest(&self, open: &mut Open, why: &str, time: Duration) -> Result<(), Failure> {
+    async fn rest(
+        &self,
+        open: Option<&mut Open>,
+        why: &str,
+        time: Duration,
+    ) -> Result<(), Failure> {
         let until = now() + time.as_millis() as u64;
         let rested = self.shared.change(&self.serial, |entry| {
             entry.bot.doing = None;
@@ -331,11 +315,67 @@ impl Game {
         });
         if !rested {
             self.log(format!("{why} until {}", clock(time)));
-            open.close().await?;
+            if let Some(open) = open {
+                open.close().await?;
+            }
         }
         tokio::time::sleep(time.min(LOOKS)).await;
         Ok(())
     }
+}
+
+/// What's next on a device.
+enum Turn<'a> {
+    /// An account, or the village that's open, and how it's played.
+    Play(Option<&'a Account>, &'a Config),
+    /// Nothing for some time, and why.
+    Rest(&'static str, Duration),
+    /// Nothing until the bot is started again.
+    Over(String),
+}
+
+fn turn<'a>(
+    settings: &'a Settings,
+    setup: &'a Setup,
+    memory: &mut Memory,
+) -> Result<Turn<'a>, Failure> {
+    if let Some(at) = memory.pause {
+        let left = at.saturating_duration_since(Instant::now());
+        if left > Duration::ZERO {
+            return Ok(Turn::Rest("Taking a break", left));
+        }
+        memory.pause = None;
+    }
+    let config = |account: Option<&Account>| {
+        let own = account.and_then(|account| account.config.as_ref());
+        settings.config(own.or(setup.config.as_ref()))
+    };
+    let current = memory.turn.as_ref();
+    let current = current.map(|(id, since)| (id.as_str(), since.elapsed()));
+    let now = Local::now();
+    let days = now.weekday().num_days_from_monday();
+    let second = days * 24 * 60 * 60 + now.num_seconds_from_midnight();
+    let away = |account: Option<&Account>| {
+        let village = village(account);
+        memory.away.time(village, config(account), second)
+    };
+    Ok(match next(setup, current, away)? {
+        Next::Open => Turn::Play(None, config(None)),
+        Next::Account(account, begins) => {
+            if begins {
+                memory.turn = Some((account.id.clone(), Instant::now()));
+            }
+            Turn::Play(Some(account), config(Some(account)))
+        }
+        Next::Nobody(None) => {
+            let why = memory.limited.values().next().cloned();
+            Turn::Over(why.unwrap_or("nobody is left to play".into()))
+        }
+        Next::Nobody(Some(time)) => {
+            (memory.turn, memory.session) = (None, None);
+            Turn::Rest("Not playing", time)
+        }
+    })
 }
 
 /// What tells villages apart. The open one has no name, but then it's the only one.
@@ -346,4 +386,45 @@ fn village(account: Option<&Account>) -> &str {
 /// The time of the day after some time.
 fn clock(time: Duration) -> String {
     (Local::now() + time).format("%H:%M").to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::*;
+    use crate::store::Named;
+    use coc_bot::config::{Hours, every_day};
+
+    #[test]
+    fn rests_before_anything_is_opened() {
+        let now = Local::now().num_seconds_from_midnight() / 60;
+        let mut settings = Settings {
+            configs: vec![Named {
+                id: "a".into(),
+                name: "A".into(),
+                config: Config::default(),
+            }],
+            scripts: Vec::new(),
+            devices: BTreeMap::new(),
+        };
+        let setup = Setup::default();
+        let mut memory = Memory::default();
+        let plays = |settings: &Settings, memory: &mut Memory| match turn(settings, &setup, memory)
+        {
+            Ok(Turn::Play(..)) => "plays",
+            Ok(Turn::Rest(why, _)) => why,
+            _ => "over",
+        };
+        assert_eq!(plays(&settings, &mut memory), "plays");
+        memory.pause = Some(Instant::now() + Duration::from_secs(60));
+        assert_eq!(plays(&settings, &mut memory), "Taking a break");
+        memory.pause = None;
+        settings.configs[0].config.playing = vec![Hours {
+            from: (now + 120) % 1440,
+            to: (now + 180) % 1440,
+            days: every_day(),
+        }];
+        assert_eq!(plays(&settings, &mut memory), "Not playing");
+    }
 }
