@@ -9,12 +9,7 @@
 
 use std::path::PathBuf;
 
-use coc_bot::{
-    config::Config,
-    known::Folders,
-    player::{Player, Visits},
-    report::Event,
-};
+use coc_bot::{config::Config, known::Folders, player::Player, report::Event};
 use coc_device::Server;
 
 #[tokio::main]
@@ -45,12 +40,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if here {
         return player.attack_in_view(&config).await;
     }
-    let mut visits = Visits::new();
     for _ in 0..attacks {
         player.chores(&config).await?;
-        player.builder(&config, "", &mut visits).await?;
         player.attack(&config).await?;
     }
-    player.chores(&config).await?;
-    player.builder(&config, "", &mut visits).await
+    Ok(player.chores(&config).await?)
 }

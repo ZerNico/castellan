@@ -1,0 +1,185 @@
+//! What's done between attacks. Each chore says whether it's wanted, and once it's done, how
+//! long it can wait. One that fails is put off, so it can't keep the bot from everything else.
+
+mod castle;
+mod helpers;
+mod rewards;
+mod supers;
+mod village;
+
+use std::time::Duration;
+
+use coc_device::Error;
+use coc_vision::rewards::Rewards;
+use coc_vision::upgrades::List;
+
+use crate::config::{Config, Range};
+use crate::player::Player;
+use crate::upgrading::Wanted;
+
+pub use supers::Super;
+
+/// It's done in every round.
+const EVERY_ROUND: Duration = Duration::ZERO;
+/// How many minutes what hardly changes from one attack to the next can wait.
+const SOMETIMES: Range = Range { from: 5, to: 9 };
+/// How often to look for ore, which mostly comes once a day.
+const ORE: Duration = Duration::from_secs(60 * 60);
+/// How long one that failed is put off.
+const FAILED: Duration = Duration::from_secs(60 * 60);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Chore {
+    Collect,
+    Gifts,
+    Rewards(Rewards),
+    Treasury,
+    Buildings,
+    Research,
+    Pets,
+    Equipment,
+    Helpers,
+    SuperTroops,
+    Request,
+    Obstacles,
+    BuilderBase,
+}
+
+impl Chore {
+    /// In the order they're done: what brings loot, what spends it, and what speeds that up.
+    /// Obstacles come after upgrades, which need builders more.
+    const ALL: [Self; 14] = [
+        Self::Collect,
+        Self::Gifts,
+        Self::Rewards(Rewards::Achievements),
+        Self::Rewards(Rewards::Season),
+        Self::Treasury,
+        Self::Buildings,
+        Self::Research,
+        Self::Pets,
+        Self::Equipment,
+        Self::Helpers,
+        Self::SuperTroops,
+        Self::Request,
+        Self::Obstacles,
+        Self::BuilderBase,
+    ];
+
+    fn is_wanted(self, config: &Config) -> bool {
+        match self {
+            Self::Collect => config.collect.on,
+            Self::Gifts => config.collect.gifts,
+            Self::Rewards(_) => config.collect.rewards,
+            Self::Treasury => config.collect.treasury.is_some(),
+            Self::Buildings => config.upgrades.buildings.on,
+            Self::Research => config.upgrades.research.on,
+            Self::Pets => config.pets.on,
+            Self::Equipment => config.equipment.on,
+            Self::Helpers => config.helpers,
+            Self::SuperTroops => !config.super_troops.active.is_empty(),
+            Self::Request => config.farming.request,
+            Self::Obstacles => config.obstacles.on,
+            Self::BuilderBase => config.builder.on,
+        }
+    }
+}
+
+impl Player {
+    /// Does everything that's wanted and due.
+    pub async fn chores(&mut self, config: &Config) -> Result<(), Error> {
+        let screen = self.screen();
+        screen.wake().await?;
+        screen.home().await?;
+        screen.stored().await?;
+        screen.notes.follow(config);
+        for chore in Chore::ALL {
+            if !chore.is_wanted(config) || !self.screen().notes.is_due(chore) {
+                continue;
+            }
+            let wait = match self.chore(chore, config).await {
+                Ok(wait) => wait,
+                // The game says something, or the device is gone.
+                Err(e @ (Error::Told(_) | Error::Lost(_))) => return Err(e),
+                Err(e) => {
+                    // If it's more than this chore, there's no way home either.
+                    self.screen().home().await?;
+                    self.screen()
+                        .log(format!("{chore:?} failed, trying again in an hour: {e}"));
+                    FAILED
+                }
+            };
+            self.screen().notes.put_off(chore, wait);
+        }
+        Ok(())
+    }
+
+    /// Does one, and tells how long it can wait after that.
+    async fn chore(&mut self, chore: Chore, config: &Config) -> Result<Duration, Error> {
+        let sometimes = self.minutes(SOMETIMES);
+        match chore {
+            Chore::Collect => self.screen().collect().await?,
+            Chore::Gifts => self.screen().take_gifts().await?,
+            Chore::Rewards(rewards) => return self.screen().claim(rewards).await,
+            Chore::Treasury => {
+                let below = config.collect.treasury.unwrap_or(0);
+                return self.screen().collect_treasury(below).await;
+            }
+            Chore::Buildings => return self.start(List::Buildings, config).await,
+            Chore::Research => return self.start(List::Army, config).await,
+            Chore::Pets => return self.start(List::Pets, config).await,
+            Chore::Equipment => return self.start(List::Equipment, config).await,
+            Chore::Helpers => return self.screen().send_helpers().await,
+            Chore::SuperTroops => {
+                return self.screen().activate_supers(&config.super_troops).await;
+            }
+            Chore::Request => return self.screen().request_troops().await,
+            Chore::Obstacles => self.screen().clear_obstacles().await?,
+            Chore::BuilderBase => {
+                self.visit_builder_base(&config.builder).await?;
+                return Ok(Duration::from_secs(
+                    u64::from(config.builder.every) * 60 * 60,
+                ));
+            }
+        }
+        Ok(sometimes)
+    }
+
+    /// Starts upgrades from a list of the home village.
+    async fn start(&mut self, list: List, config: &Config) -> Result<Duration, Error> {
+        let (choice, wait) = match list {
+            List::Army => (&config.upgrades.research, EVERY_ROUND),
+            List::Pets => (&config.pets, EVERY_ROUND),
+            List::Equipment => (&config.equipment, ORE),
+            _ => (&config.upgrades.buildings, EVERY_ROUND),
+        };
+        let wanted = Wanted {
+            list,
+            choice,
+            settings: &config.upgrades,
+            keep: config.keep,
+        };
+        self.screen().upgrade(wanted).await?;
+        Ok(wait)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_that_spends_is_wanted_at_first() {
+        let config = Config::default();
+        let wanted: Vec<Chore> = Chore::ALL
+            .into_iter()
+            .filter(|chore| chore.is_wanted(&config))
+            .collect();
+        let expected = [
+            Chore::Collect,
+            Chore::Gifts,
+            Chore::Rewards(Rewards::Achievements),
+            Chore::Rewards(Rewards::Season),
+        ];
+        assert_eq!(wanted, expected);
+    }
+}

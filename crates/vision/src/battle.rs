@@ -135,7 +135,7 @@ impl Lettering {
 pub fn full(frame: &Frame) -> bool {
     let count = if has_dark_elixir(frame) { 3 } else { 2 };
     BARS[..count].iter().all(|((right, top), full)| {
-        let color = pixel(frame, *right, *top);
+        let color = color(frame, *right, *top);
         color.iter().zip(full).all(|(a, b)| a.abs_diff(*b) < SHADE)
     })
 }
@@ -149,7 +149,7 @@ pub fn fills(frame: &Frame) -> Vec<f64> {
         // They're filled from the right. A number can be over the end, but not over all of
         // the bar's color.
         let end = steps.find(|right| {
-            let color = pixel(frame, *right, *top);
+            let color = color(frame, *right, *top);
             color.iter().zip(full).all(|(a, b)| a.abs_diff(*b) < SHADE)
         });
         match end {
@@ -163,15 +163,14 @@ pub fn fills(frame: &Frame) -> Vec<f64> {
 
 /// Without dark elixir there are gems.
 fn has_dark_elixir(frame: &Frame) -> bool {
-    pixel(frame, THIRD.0, THIRD.1).iter().all(|v| *v < 130)
+    color(frame, THIRD.0, THIRD.1).iter().all(|v| *v < 130)
 }
 
-/// A pixel from the right and from the top, in units.
-fn pixel(frame: &Frame, right: f64, top: f64) -> [u8; 3] {
+/// The color at a place from the right and from the top, in units.
+fn color(frame: &Frame, right: f64, top: f64) -> [u8; 3] {
     let unit = frame.height as f64 / UNITS;
     let x = frame.width as f64 - right * unit;
-    let at = ((top * unit) as usize * frame.width + x as usize) * 3;
-    [0, 1, 2].map(|i| frame.pixels[at + i])
+    frame.pixel(x as usize, (top * unit) as usize)
 }
 
 /// The screen's width in units.

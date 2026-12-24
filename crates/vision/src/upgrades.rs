@@ -5,7 +5,7 @@ use coc_game::Frame;
 
 use crate::bubbles::Resource;
 use crate::lettering::{Lettering, UNITS, gray};
-use crate::numbers::Field;
+use crate::numbers::{Field, spaced};
 use crate::plane::Plane;
 
 /// How well a text has to fit, from -1 to 1.
@@ -116,10 +116,6 @@ impl List {
         }
     }
 
-    pub fn is_army(self) -> bool {
-        matches!(self, Self::Army | Self::BuilderArmy)
-    }
-
     /// Whether it's the Builder Base's.
     pub fn is_builder(self) -> bool {
         matches!(self, Self::BuilderBuildings | Self::BuilderArmy)
@@ -183,7 +179,7 @@ pub fn read(frame: &Frame, lettering: &Lettering, names: &[String]) -> Vec<Offer
         );
         let free = word.best(&gray, (-3, -2), (3, 2)).0 > FIT;
         let middle = (line - 0.36 * TEXT * unit) as usize;
-        let paid = resource(pixel(frame, (w - RESOURCE * unit) as usize, middle));
+        let paid = Resource::of(frame.pixel((w - RESOURCE * unit) as usize, middle));
         let (price, resource) = if free {
             (0, Resource::Gold)
         } else if let (Some(price), Some(resource)) = (lettering.number(&gray, field), paid) {
@@ -197,7 +193,7 @@ pub fn read(frame: &Frame, lettering: &Lettering, names: &[String]) -> Vec<Offer
         let high = (0.8 * TEXT * unit) as usize;
         let white = (line as usize - high..line as usize)
             .flat_map(|y| (left..right).map(move |x| (x, y)))
-            .filter(|(x, y)| pixel(frame, *x, *y).iter().all(|v| *v > 225))
+            .filter(|(x, y)| frame.pixel(*x, *y).iter().all(|v| *v > 225))
             .count();
         out.push(Offer {
             name: name.clone(),
@@ -235,8 +231,7 @@ pub fn read_equipment(frame: &Frame, lettering: &Lettering, names: &[String]) ->
         let area = |right: f64, wide: f64| {
             let (left, wide) = ((w - right * unit) as usize, (wide * unit) as usize);
             let (top, high) = (top as usize, (ROW * unit) as usize);
-            (top..top + high)
-                .flat_map(move |y| (left..left + wide).map(move |x| pixel(frame, x, y)))
+            (top..top + high).flat_map(move |y| (left..left + wide).map(move |x| frame.pixel(x, y)))
         };
         let is_red = |[r, g, b]: &[u8; 3]| *r > 200 && *g < 130 && *b < 130;
         let red = area(PRICE + 45.0, 45.0).filter(is_red).count();
@@ -309,7 +304,7 @@ pub fn confirm(frame: &Frame, lettering: &Lettering, offer: &Offer) -> Option<(f
     };
     let price = lettering.number(&gray, field) == Some(offer.price);
     let paid = (middle + COST_RESOURCE.0 * unit, COST_RESOURCE.1 * unit);
-    let same = resource(pixel(frame, paid.0 as usize, paid.1 as usize)) == Some(offer.resource);
+    let same = Resource::of(frame.pixel(paid.0 as usize, paid.1 as usize)) == Some(offer.resource);
     (title && same && price).then_some((middle + x * unit, (line - 15.0) * unit))
 }
 
@@ -361,19 +356,18 @@ pub fn confirm_builder(frame: &Frame, lettering: &Lettering, offer: &Offer) -> O
             from_right: false,
         };
         let price = lettering.number(&gray, field) == Some(offer.price);
-        let paid = pixel(
-            frame,
+        let paid = frame.pixel(
             (middle + window.resource.0 * unit) as usize,
             (window.resource.1 * unit) as usize,
         );
-        let same = resource(paid) == Some(offer.resource);
+        let same = Resource::of(paid) == Some(offer.resource);
         (title && price && same).then_some((middle + x * unit, (line - 6.0) * unit))
     })
 }
 
 /// Where to tap to upgrade what's selected, while the list is open. Walls need
 /// it, for everything else the window comes by itself.
-pub fn button(frame: &Frame, lettering: &Lettering, offer: &Offer) -> Option<(f64, f64)> {
+pub fn button(frame: &Frame, lettering: &Lettering, paid: Resource) -> Option<(f64, f64)> {
     let unit = frame.height as f64 / UNITS;
     let gray = gray(frame);
     let text = lettering.draw("Upgrade", 0.0, 0.0, BUTTON * unit, unit);
@@ -392,11 +386,9 @@ pub fn button(frame: &Frame, lettering: &Lettering, offer: &Offer) -> Option<(f6
                 continue;
             }
             let (middle, line) = (u as f64 + half, v as f64);
-            let paid = (
-                (middle + BUTTON_RESOURCE.0 * unit) as usize,
-                (line + BUTTON_RESOURCE.1 * unit) as usize,
-            );
-            if resource(pixel(frame, paid.0, paid.1)) == Some(offer.resource) {
+            let (x, y) = BUTTON_RESOURCE;
+            let color = frame.pixel((middle + x * unit) as usize, (line + y * unit) as usize);
+            if Resource::of(color) == Some(paid) {
                 return Some((middle, line + BUTTON_MIDDLE * unit));
             }
         }
@@ -427,14 +419,14 @@ fn place_at(frame: &Frame, zoom: f64) -> Option<(f64, Buttons)> {
             .into_iter()
             .flat_map(|y| [(x - side, y), (x + side, y)])
             .chain([(x, y - side), (x, y + side)])
-            .all(|(x, y)| is(pixel(frame, x, y).map(i32::from)))
+            .all(|(x, y)| is(frame.pixel(x, y).map(i32::from)))
     };
     let red = |[r, g, b]: [i32; 3]| r > 150 && r > g + 80 && r > b + 80;
     let green = |[r, g, b]: [i32; 3]| g > 150 && g > b + 80 && g > r;
     let mut found = Vec::new();
     for y in side..frame.height - side {
         for x in side..frame.width - side - apart {
-            let white = pixel(frame, x, y).iter().all(|v| *v > 220);
+            let white = frame.pixel(x, y).iter().all(|v| *v > 220);
             if white && around(x, y, red) && around(x + apart, y, green) {
                 found.push((x as f64, y as f64));
             }
@@ -445,40 +437,6 @@ fn place_at(frame: &Frame, zoom: f64) -> Option<(f64, Buttons)> {
     let (x, y) = found.iter().fold((0.0, 0.0), |a, b| (a.0 + b.0, a.1 + b.1));
     let place = ((x / n + apart as f64, y / n), (x / n, y / n));
     (n > 0.0).then_some((n / (scale * scale), place))
-}
-
-/// The game's way to write numbers.
-pub(crate) fn spaced(number: u32) -> String {
-    let digits = number.to_string();
-    let mut out = String::new();
-    for (i, digit) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(' ');
-        }
-        out.push(digit);
-    }
-    out
-}
-
-pub(crate) fn pixel(frame: &Frame, x: usize, y: usize) -> [u8; 3] {
-    let at = (y * frame.width + x) * 3;
-    [0, 1, 2].map(|i| frame.pixels[at + i])
-}
-
-pub(crate) fn resource(color: [u8; 3]) -> Option<Resource> {
-    let [r, g, b] = color.map(i32::from);
-    // Also where light falls on the drop, which is violet in the Builder Base.
-    if r > 130 && b > 200 && b > g + 60 {
-        Some(Resource::Elixir)
-    } else if r > 200 && g > 150 && b < 100 {
-        Some(Resource::Gold)
-    } else if g > 200 && g > r && b < 180 {
-        Some(Resource::Gems)
-    } else if r < 100 && g < 90 && b < 110 && b >= g {
-        Some(Resource::DarkElixir)
-    } else {
-        None
-    }
 }
 
 /// A complete row in the list.
@@ -510,7 +468,7 @@ fn runs(frame: &Frame, column: f64, high: f64) -> impl Iterator<Item = (f64, boo
     let unit = frame.height as f64 / UNITS;
     let x = (frame.width as f64 - column * unit) as usize;
     let kind = |y: usize| {
-        let [r, g, b] = pixel(frame, x, y).map(i32::from);
+        let [r, g, b] = frame.pixel(x, y).map(i32::from);
         if b > r + 60 && g > r {
             Some(true)
         } else if r > 95 && r > b + 25 {
@@ -553,14 +511,4 @@ fn name<'a>(
         shape.best(gray, (-2, -2), (2, 2)).0 > FIT
     };
     names.iter().filter(fits).max_by_key(|name| name.len())
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn numbers_have_gaps_between_thousands() {
-        assert_eq!(super::spaced(300), "300");
-        assert_eq!(super::spaced(2000), "2 000");
-        assert_eq!(super::spaced(12_345_678), "12 345 678");
-    }
 }

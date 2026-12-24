@@ -1,16 +1,32 @@
-//! Settings that older versions saved, brought up to date before they're read.
+//! Settings that older versions saved or shared, brought up to date before they're read.
 
+use coc_bot::config::Config;
+use serde::de::Error;
+use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 
 pub fn update(mut settings: Value) -> Value {
     let configs = settings.get_mut("configs").and_then(Value::as_array_mut);
     for named in configs.into_iter().flatten() {
         if let Some(config) = named.get_mut("config") {
-            pause_when_full(config);
-            walls(config);
+            update_config(config);
         }
     }
     settings
+}
+
+/// A config that someone shared, for serde.
+pub fn config<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Config>, D::Error> {
+    let Some(mut config) = Option::<Value>::deserialize(from)? else {
+        return Ok(None);
+    };
+    update_config(&mut config);
+    serde_json::from_value(config).map_err(D::Error::custom)
+}
+
+fn update_config(config: &mut Value) {
+    pause_when_full(config);
+    walls(config);
 }
 
 /// It's a limit since 0.2, which is there unless it's taken away.
@@ -36,7 +52,6 @@ fn walls(config: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use coc_bot::config::Config;
 
     #[test]
     fn a_pause_becomes_a_limit() {
@@ -50,6 +65,23 @@ mod tests {
         assert_eq!(limits(json!({ "on": true })), usual);
         assert!(limits(json!({ "pause_when_full": false })).is_empty());
         assert_eq!(update(json!({})), json!({}));
+    }
+
+    #[test]
+    fn shared_ones_can_be_older_too() {
+        #[derive(Deserialize)]
+        struct New {
+            #[serde(deserialize_with = "config")]
+            config: Option<Config>,
+        }
+        let read = |config: Value| {
+            serde_json::from_value::<New>(json!({ "config": config })).map(|new| new.config)
+        };
+        let old = json!({ "farming": { "pause_when_full": false }, "upgrades": { "walls": true } });
+        let new = read(old).unwrap().unwrap();
+        assert!(new.limits.is_empty() && new.upgrades.walls.on);
+        assert!(read(Value::Null).unwrap().is_none());
+        assert!(read(json!({ "typo": 1 })).is_err());
     }
 
     #[test]

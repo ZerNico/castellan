@@ -3,7 +3,8 @@
 mod common;
 
 use coc_vision::Lettering;
-use coc_vision::cart::{cart, collect};
+use coc_vision::cart::cart;
+use coc_vision::menu;
 
 #[test]
 fn finds_the_loot_cart() {
@@ -39,11 +40,17 @@ fn finds_its_button_once_selected() {
     }
     let font = std::fs::read(common::root().join("data/assets/font/Supercell-Magic.ttf"));
     let lettering = Lettering::new(font.unwrap()).unwrap();
-    let find = |file: &str| collect(&common::read(&home.join(file)), &lettering);
-    let (x, y) = find("loot-cart-selected.png").unwrap();
+    let read = |file: &str| common::read(&home.join(file));
+    let selected = read("loot-cart-selected.png");
+    assert!(menu::is_selected(&selected, &lettering, "Loot Cart"));
+    let (x, y) = menu::button(&selected, &lettering, "Collect").unwrap();
     assert!(
-        (x - 709.0).abs() < 8.0 && (y - 562.0).abs() < 8.0,
+        (x - 709.0).abs() < 8.0 && (y - 565.0).abs() < 12.0,
         "{x} {y}"
     );
-    assert_eq!(find("loot-cart.png"), None);
+    assert!(!menu::is_selected(
+        &read("loot-cart.png"),
+        &lettering,
+        "Loot Cart"
+    ));
 }

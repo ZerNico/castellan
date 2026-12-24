@@ -3,8 +3,8 @@
 
 use coc_game::Frame;
 
+use crate::label::Label;
 use crate::lettering::{Lettering, UNITS, gray};
-use crate::upgrades::pixel;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Rewards {
@@ -17,8 +17,8 @@ struct Places {
     /// What opens the window, and its red badge: left, top, right and bottom.
     opens: (f64, f64),
     badge: [f64; 4],
-    /// The tab with the rewards: what it says, its middle, line and size.
-    tab: (&'static str, f64, f64, f64),
+    /// The tab with the rewards.
+    tab: Label,
     /// What the buttons say, and their sizes, because some grow and shrink a bit.
     claim: (&'static str, &'static [f64]),
     /// Where its text's middle and line can be: left, top, right and bottom.
@@ -28,14 +28,14 @@ struct Places {
 const ACHIEVEMENTS: Places = Places {
     opens: (60.0, 72.0),
     badge: [80.0, 27.0, 104.0, 51.0],
-    tab: ("My Profile", -376.0, 58.7, 13.5),
+    tab: Label::at("My Profile", -376.0, 58.7, 13.5).off(7.0),
     claim: ("Claim Reward", &[12.25, 11.9, 12.6]),
     area: [345.0, 100.0, 350.0, 595.0],
 };
 const SEASON: Places = Places {
     opens: (187.0, 598.0),
     badge: [199.0, 560.0, 224.0, 585.0],
-    tab: ("Rewards", -52.7, 48.9, 17.75),
+    tab: Label::at("Rewards", -52.7, 48.9, 17.75).off(7.0),
     claim: ("Claim", &[15.75]),
     area: [-440.0, 558.0, 425.0, 564.0],
 };
@@ -56,7 +56,7 @@ impl Rewards {
         let [left, top, right, bottom] = self.places().badge.map(|v| (v * unit) as usize);
         let red = |[r, g, b]: [u8; 3]| r > 190 && g < 60 && b < 80;
         let all = (top..bottom).flat_map(|y| (left..right).map(move |x| (x, y)));
-        let count = all.filter(|(x, y)| red(pixel(frame, *x, *y))).count();
+        let count = all.filter(|(x, y)| red(frame.pixel(*x, *y))).count();
         count as f64 > 60.0 * unit * unit
     }
 
@@ -69,13 +69,7 @@ impl Rewards {
 
     /// Where to tap the tab with the rewards, if the window is open.
     pub fn tab(self, frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
-        let unit = frame.height as f64 / UNITS;
-        let (text, x, line, size) = self.places().tab;
-        let middle = frame.width as f64 / 2.0 + x * unit;
-        let start = middle - lettering.width(text) * size * unit / 2.0;
-        let shape = lettering.draw(text, start, line * unit, size * unit, unit);
-        let (fit, _, v) = shape.best(&gray(frame), (-3, -8), (3, 8));
-        (fit > FIT).then(|| (middle, (line - size / 3.0) * unit + v as f64))
+        self.places().tab.find(&gray(frame), lettering)
     }
 
     /// Where to tap to claim those in view. Gray ones don't fit into the storages.
@@ -93,7 +87,7 @@ impl Rewards {
             for (_, u, v) in shape.places(&gray, from, to, FIT, |_, _| true) {
                 let (x, y) = (u as f64 + half, v as f64 - size / 3.0);
                 // Beside the text there's only the button.
-                let [r, g, b] = pixel(frame, (x - half - size) as usize, y as usize);
+                let [r, g, b] = frame.pixel((x - half - size) as usize, y as usize);
                 let green = g > r.saturating_add(30) && g > b.saturating_add(60);
                 // Several fit at every button.
                 let known = |(a, b): &(f64, f64)| (x - a).abs() < size && (y - b).abs() < size;

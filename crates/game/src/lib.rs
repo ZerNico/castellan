@@ -34,4 +34,9 @@ impl Frame {
             pixels,
         }
     }
+
+    pub fn pixel(&self, x: usize, y: usize) -> [u8; 3] {
+        let at = (y * self.width + x) * 3;
+        [0, 1, 2].map(|i| self.pixels[at + i])
+    }
 }

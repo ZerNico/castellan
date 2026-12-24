@@ -46,8 +46,8 @@ impl Screen {
     }
 
     /// Taps every bubble over a mine, collector or drill that isn't red, and
-    /// empties the loot cart. How many it tapped.
-    pub async fn collect(&mut self) -> Result<usize, Error> {
+    /// empties the loot cart.
+    pub(super) async fn collect(&mut self) -> Result<(), Error> {
         self.doing(Doing::Collecting);
         self.home().await?;
         self.zoom_out().await?;
@@ -79,25 +79,21 @@ impl Screen {
         if let Some((x, y)) = cart::cart(&frame, &self.known.signs) {
             self.collect_cart(x, y).await?;
         }
-        Ok(count)
+        Ok(())
     }
 
     /// Collects what the loot cart brought back after someone attacked the village.
     async fn collect_cart(&mut self, x: f64, y: f64) -> Result<(), Error> {
         self.tap(x, y, 0.02, 0.02).await?;
         self.pause(0.6, 1.0).await;
-        let found = cart::collect(&self.device.frame().await?, &self.known.lettering);
-        if let Some((x, y)) = found {
-            self.tap(x, y, 0.06, 0.06).await?;
+        if self.is_selected("Loot Cart").await? && self.choose_button("Collect").await? {
             self.log("Collected from the loot cart");
-            self.pause(0.8, 1.5).await;
         }
         Ok(())
     }
 
-    /// Takes what's free in the shop, while its button says that something is. How
-    /// many.
-    pub async fn take_gifts(&mut self) -> Result<usize, Error> {
+    /// Takes what's free in the shop, while its button says that something is.
+    pub(super) async fn take_gifts(&mut self) -> Result<(), Error> {
         let mut taken = 0;
         while taken < GIFTS {
             self.home().await?;
@@ -126,17 +122,16 @@ impl Screen {
             // The shop closes by itself then.
             self.pause(3.0, 4.0).await;
         }
-        self.home().await?;
-        Ok(taken)
+        self.home().await
     }
 
-    /// Removes a few ordinary obstacles, while a builder is free. How many.
-    pub async fn clear_obstacles(&mut self) -> Result<usize, Error> {
+    /// Removes a few ordinary obstacles, while a builder is free.
+    pub(super) async fn clear_obstacles(&mut self) -> Result<(), Error> {
         self.doing(Doing::Clearing);
         self.home().await?;
         self.zoom_out().await?;
         let mut things = obstacles::things(&self.device.frame().await?);
-        let (mut tapped, mut removed) = (0, 0);
+        let mut tapped = 0;
         while tapped < THINGS && !things.is_empty() {
             // Any of them, so it isn't always the same that can't be removed.
             let at = self.random(things.len());
@@ -155,12 +150,11 @@ impl Screen {
                 self.log(format!("Removing a {name}"));
                 self.tap(x, y, 0.06, 0.06).await?;
                 self.pause(1.0, 2.0).await;
-                removed += 1;
             } else if self.look().await?.view != View::Home {
                 self.home().await?;
             }
         }
-        Ok(removed)
+        Ok(())
     }
 
     /// `None` if it can't be read, because a villager stands in front.

@@ -1,23 +1,20 @@
 //! Plays one device: opens it, and then collects, upgrades and attacks in turn.
 
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use coc_device::{Device, Server};
 use coc_game::Frame;
-use coc_vision::rewards::Rewards;
-use coc_vision::upgrades::List;
 
-use crate::config::{Config, Range};
-use crate::due::{Chore, Due};
+use crate::config::{Builder, Config, Range};
 use crate::farm::Farm;
 use crate::home::GAME;
 use crate::known::{Folders, Known};
 use crate::limits::{Limit, Standing, Today, strictest};
+use crate::notes::Notes;
 use crate::report::{Doing, Report};
 use crate::rng::Rng;
 use crate::screen::Screen;
-use crate::upgrading::{Memory, Wanted};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -26,17 +23,9 @@ const BASES: usize = 15;
 /// How often to do the chores without attacking.
 const IDLE: Duration = Duration::from_secs(5 * 60);
 
-/// How often to look for ore, which mostly comes once a day.
-const EQUIPMENT: Duration = Duration::from_secs(60 * 60);
-/// How many minutes until collecting again.
-const VILLAGE: Range = Range { from: 5, to: 9 };
-
 pub struct Player {
     farm: Farm,
 }
-
-/// When each village was in the Builder Base last.
-pub type Visits = HashMap<String, Instant>;
 
 impl Player {
     pub async fn open(
@@ -73,7 +62,6 @@ impl Player {
             farm: Farm {
                 screen,
                 rng: Rng::new(seed),
-                army: None,
                 recording: None,
                 sight: None,
                 scripts: HashMap::new(),
@@ -81,7 +69,7 @@ impl Player {
         })
     }
 
-    /// For examples that only need the screen.
+    /// What it sees and taps.
     pub fn screen(&mut self) -> &mut Screen {
         &mut self.farm.screen
     }
@@ -96,13 +84,14 @@ impl Player {
         Ok(self.farm.screen.accounts().await?)
     }
 
-    pub async fn switch_to(&mut self, account: &Frame) -> Result<(), Error> {
+    pub async fn switch_to(&mut self, account: &Frame) -> Result<bool, Error> {
         self.farm.screen.wake().await?;
-        // Each village has its own.
-        self.farm.army = None;
-        self.farm.screen.upgrades = Memory::default();
-        self.farm.screen.due = Due::default();
         Ok(self.farm.screen.switch_to(account).await?)
+    }
+
+    /// Trades what's remembered about the village that's open for `notes`.
+    pub fn swap_notes(&mut self, notes: &mut Notes) {
+        std::mem::swap(&mut self.farm.screen.notes, notes);
     }
 
     /// Shows the village, whatever the game shows now.
@@ -117,90 +106,20 @@ impl Player {
         Ok(self.farm.screen.device.stop(GAME).await?)
     }
 
-    /// Collects, upgrades and researches, as far as the config says so.
-    pub async fn chores(&mut self, config: &Config) -> Result<(), Error> {
-        let again = self.minutes(VILLAGE);
-        let screen = &mut self.farm.screen;
-        screen.wake().await?;
-        screen.home().await?;
-        screen.stored().await?;
-        let village = screen.due.is(Chore::Village);
-        if village && config.collect.on {
-            screen.collect().await?;
-        }
-        if village && config.collect.gifts {
-            screen.take_gifts().await?;
-        }
-        if config.collect.rewards {
-            screen.claim(Rewards::Achievements).await?;
-            screen.claim(Rewards::Season).await?;
-        }
-        if let Some(below) = config.collect.treasury {
-            screen.collect_treasury(below).await?;
-        }
-        let equipment = screen.due.is(Chore::Equipment);
-        for (list, choice, due) in [
-            (List::Buildings, &config.upgrades.buildings, true),
-            (List::Army, &config.upgrades.research, true),
-            (List::Pets, &config.pets, true),
-            (List::Equipment, &config.equipment, equipment),
-        ] {
-            if due {
-                let (settings, keep) = (&config.upgrades, config.keep);
-                screen
-                    .upgrade(Wanted {
-                        list,
-                        choice,
-                        settings,
-                        keep,
-                    })
-                    .await?;
-            }
-        }
-        if equipment {
-            screen.due.again(Chore::Equipment, EQUIPMENT);
-        }
-        // After upgrades, which they speed up.
-        if config.helpers {
-            screen.send_helpers().await?;
-        }
-        screen.activate_supers(&config.super_troops).await?;
-        if config.farming.request {
-            screen.request_troops().await?;
-        }
-        // After upgrades, which need builders more.
-        if village && config.obstacles.on {
-            screen.clear_obstacles().await?;
-        }
-        if village {
-            screen.due.again(Chore::Village, again);
-        }
-        Ok(())
-    }
-
-    /// Visits the Builder Base if it's time. `village` tells accounts apart.
-    pub async fn builder(
+    /// Visits the Builder Base, and lets a script play there if the user has one.
+    pub(crate) async fn visit_builder_base(
         &mut self,
-        config: &Config,
-        village: &str,
-        visits: &mut Visits,
-    ) -> Result<(), Error> {
-        let settings = &config.builder;
-        let every = Duration::from_secs(u64::from(settings.every) * 60 * 60);
-        let last = visits.get(village);
-        if !settings.on || last.is_some_and(|last| last.elapsed() < every) {
-            return Ok(());
-        }
-        // Also if something goes wrong, so it doesn't start over right away.
-        visits.insert(village.into(), Instant::now());
-        let script = settings.script.as_ref();
-        let script = script.and_then(|id| self.farm.scripts.get(id));
-        let script = script.map(String::as_str);
-        Ok(self
-            .farm
-            .screen
-            .visit_builder_base(settings, script)
-            .await?)
+        settings: &Builder,
+    ) -> Result<(), coc_device::Error> {
+        let Farm {
+            screen, scripts, ..
+        } = &mut self.farm;
+        let script = settings.script.as_ref().and_then(|id| scripts.get(id));
+        let done = screen
+            .visit_builder_base(settings, script.map(String::as_str))
+            .await;
+        screen.known.leave_builder_base();
+        done
     }
 
     /// See `Farm::attack_in_view`.

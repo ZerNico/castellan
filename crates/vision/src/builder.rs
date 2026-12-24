@@ -6,7 +6,6 @@ use coc_game::Frame;
 use crate::bubbles::fit;
 use crate::lettering::{Lettering, UNITS, gray};
 use crate::plane::Plane;
-use crate::upgrades::pixel;
 
 /// The elixir's picture next to the storage: from the right and the top, in
 /// units. It's pink at home and purple here.
@@ -64,7 +63,7 @@ const BUTTONS: (f64, f64) = (0.24, 0.73);
 pub fn shown(frame: &Frame) -> bool {
     let unit = frame.height as f64 / UNITS;
     let x = frame.width.saturating_sub((ELIXIR.0 * unit) as usize);
-    let [r, _, b] = pixel(frame, x, (ELIXIR.1 * unit) as usize).map(f32::from);
+    let [r, _, b] = frame.pixel(x, (ELIXIR.1 * unit) as usize).map(f32::from);
     r < 0.82 * b
 }
 
@@ -97,7 +96,7 @@ const APART: std::ops::Range<f64> = 78.0..112.0;
 /// Empty if it isn't a battle: then nothing stands side by side like cards do.
 pub fn cards(frame: &Frame) -> Vec<Card> {
     let unit = frame.height as f64 / UNITS;
-    let kind = |x: usize| rim(pixel(frame, x, (RIM * unit) as usize));
+    let kind = |x: usize| rim(frame.pixel(x, (RIM * unit) as usize));
     let mut out = Vec::new();
     let (mut start, mut last) = (0, None);
     for x in 0..=frame.width {
@@ -111,7 +110,7 @@ pub fn cards(frame: &Frame) -> Vec<Card> {
             let middle = (start + x) as f64 / 2.0;
             let strip = STRIP.1.map(|right| {
                 let x = (middle + right * unit) as usize;
-                pixel(frame, x, (STRIP.0 * unit) as usize)
+                frame.pixel(x, (STRIP.0 * unit) as usize)
             });
             // Without its ability a fighting one has the same rim as one that's gone.
             let state = match state {
@@ -183,7 +182,7 @@ fn hero_fights(frame: &Frame, middle: f64) -> bool {
         let (x, y) = (middle + x * unit, (y * unit) as usize);
         // It's thin, and the middle can be off by a pixel.
         x > 1.0
-            && (x as usize - 1..=x as usize + 1).any(|x| pixel(frame, x, y).iter().all(|v| *v < 25))
+            && (x as usize - 1..=x as usize + 1).any(|x| frame.pixel(x, y).iter().all(|v| *v < 25))
     })
 }
 
@@ -201,7 +200,7 @@ fn health(frame: &Frame, middle: f64, (line, left, right): (f64, f64, f64)) -> f
     let unit = frame.height as f64 / UNITS;
     let at = |v: f64| (middle + v * unit) as usize;
     let filled = |x: &usize| {
-        let [r, g, b] = pixel(frame, *x, (line * unit) as usize);
+        let [r, g, b] = frame.pixel(*x, (line * unit) as usize);
         r.max(g) > b.saturating_add(60)
     };
     let (left, right) = (at(left), at(right));
@@ -212,7 +211,7 @@ fn health(frame: &Frame, middle: f64, (line, left, right): (f64, f64, f64)) -> f
 fn charges(frame: &Frame, middle: f64) -> usize {
     let unit = frame.height as f64 / UNITS;
     let full = |(x, y): &&(f64, f64)| {
-        let [r, _, b] = pixel(frame, (middle + x * unit) as usize, (y * unit) as usize);
+        let [r, _, b] = frame.pixel((middle + x * unit) as usize, (y * unit) as usize);
         r > 120 && b > 150
     };
     CHARGES.iter().take_while(full).count()

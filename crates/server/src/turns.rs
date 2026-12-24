@@ -12,12 +12,13 @@ use crate::store::{Account, Setup};
 pub enum Next<'a> {
     /// The village that's open.
     Open,
-    Account(&'a Account),
+    /// An account, and whether its turn just begins.
+    Account(&'a Account, bool),
     /// Nobody plays for this long. `None` is until the bot is started again.
     Nobody(Option<Duration>),
 }
 
-pub fn turn_length(setup: &Setup) -> Duration {
+fn turn_length(setup: &Setup) -> Duration {
     Duration::from_secs(u64::from(setup.minutes) * 60)
 }
 
@@ -46,45 +47,56 @@ pub fn next<'a>(
     if let Some(account) = at.map(|at| &setup.accounts[at]).filter(now)
         && goes_on
     {
-        return Ok(Next::Account(account));
+        return Ok(Next::Account(account, false));
     }
     // The next one after it, which can be the same again.
     let (before, rest) = setup.accounts.split_at(at.map_or(0, |at| at + 1));
     if let Some(account) = rest.iter().chain(before).find(now) {
-        return Ok(Next::Account(account));
+        return Ok(Next::Account(account, true));
     }
     let on = setup.accounts.iter().filter(|account| account.on);
     Ok(Next::Nobody(on.filter_map(|a| away(Some(a))).min()))
 }
 
-/// The villages that reached a limit which sends them away, by the ids of their accounts.
+/// The villages that can't be played for a while, by the ids of their accounts.
 #[derive(Default)]
-pub struct Away(HashMap<String, Reached>);
+pub struct Away(HashMap<String, Reason>);
 
-struct Reached {
-    limit: Limit,
+struct Reason {
+    /// The limit that's reached. `None` is something the user can't change here.
+    limit: Option<Limit>,
     /// `None` is until the bot is started again.
     until: Option<Instant>,
 }
 
 impl Away {
+    /// For a limit that's reached.
     pub fn send(&mut self, village: &str, limit: &Limit, time: Option<Duration>) {
-        let reached = Reached {
-            limit: limit.clone(),
-            until: time.map(|time| Instant::now() + time),
-        };
-        self.0.insert(village.into(), reached);
+        self.add(village, Some(limit.clone()), time);
+    }
+
+    /// For an account that can't be opened.
+    pub fn skip(&mut self, village: &str, time: Duration) {
+        self.add(village, None, Some(time));
+    }
+
+    fn add(&mut self, village: &str, limit: Option<Limit>, time: Option<Duration>) {
+        let until = time.map(|time| Instant::now() + time);
+        self.0.insert(village.into(), Reason { limit, until });
     }
 
     /// For how long someone can't play, also because of the time of the day. A limit that
     /// was changed doesn't count any more.
     pub fn time(&self, village: &str, config: &Config, second: u32) -> Option<Duration> {
         let hours = Duration::from_secs(config.starts_in(second).into());
-        let reached = self.0.get(village);
-        let Some(reached) = reached.filter(|reached| config.limits.contains(&reached.limit)) else {
+        let holds = |reason: &&Reason| {
+            let limit = reason.limit.as_ref();
+            limit.is_none_or(|limit| config.limits.contains(limit))
+        };
+        let Some(reason) = self.0.get(village).filter(holds) else {
             return Some(hours);
         };
-        let left = reached.until?.saturating_duration_since(Instant::now());
+        let left = reason.until?.saturating_duration_since(Instant::now());
         Some(left.max(hours))
     }
 }
@@ -117,22 +129,23 @@ mod tests {
                 Some(Duration::from_secs(if asleep { 3600 } else { 0 }))
             };
             match next(setup, current, away) {
-                Ok(Next::Account(account)) => account.id.clone(),
+                Ok(Next::Account(account, true)) => format!("{} begins", account.id),
+                Ok(Next::Account(account, false)) => account.id.clone(),
                 Ok(Next::Nobody(Some(time))) => format!("nobody for {time:?}"),
                 Ok(other) => format!("{other:?}"),
                 Err(_) => "problem".into(),
             }
         };
-        assert_eq!(who(&setup, None, &[]), "a");
+        assert_eq!(who(&setup, None, &[]), "a begins");
         assert_eq!(who(&setup, Some(("a", 9)), &[]), "a");
-        assert_eq!(who(&setup, Some(("a", 10)), &[]), "c");
-        assert_eq!(who(&setup, Some(("c", 10)), &[]), "a");
+        assert_eq!(who(&setup, Some(("a", 10)), &[]), "c begins");
+        assert_eq!(who(&setup, Some(("c", 10)), &[]), "a begins");
         // Switched off in the middle of its turn, or gone.
-        assert_eq!(who(&setup, Some(("b", 1)), &[]), "c");
-        assert_eq!(who(&setup, Some(("x", 1)), &[]), "a");
+        assert_eq!(who(&setup, Some(("b", 1)), &[]), "c begins");
+        assert_eq!(who(&setup, Some(("x", 1)), &[]), "a begins");
         // Outside its playing times.
-        assert_eq!(who(&setup, Some(("a", 1)), &["a"]), "c");
-        assert_eq!(who(&setup, Some(("c", 10)), &["a"]), "c");
+        assert_eq!(who(&setup, Some(("a", 1)), &["a"]), "c begins");
+        assert_eq!(who(&setup, Some(("c", 10)), &["a"]), "c begins");
         assert_eq!(
             who(&setup, Some(("c", 10)), &["a", "c"]),
             "nobody for 3600s"
@@ -169,6 +182,9 @@ mod tests {
         assert_eq!(away.time("a", &config, 3600), None);
         config.limits[0].attacks = Some(20);
         assert_eq!(away.time("a", &config, 3600), Some(Duration::ZERO));
+        // Nothing the user changes brings back an account that's gone.
+        away.skip("a", Duration::from_secs(600));
+        assert!(away.time("a", &config, 3600).unwrap() > Duration::from_secs(590));
     }
 
     #[test]

@@ -4,7 +4,8 @@ use coc_game::Frame;
 
 use crate::lettering::{Lettering, UNITS, gray};
 use crate::numbers::Field;
-use crate::upgrades::{Offer, spaced};
+use crate::numbers::spaced;
+use crate::upgrades::Offer;
 
 /// How well a text has to fit, from -1 to 1.
 const FIT: f32 = 0.8;

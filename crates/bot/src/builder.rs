@@ -42,6 +42,9 @@ impl Screen {
             (List::BuilderBuildings, &upgrades.buildings),
             (List::BuilderArmy, &upgrades.research),
         ] {
+            if !choice.on {
+                continue;
+            }
             self.upgrade(Wanted {
                 list,
                 choice,
@@ -51,7 +54,6 @@ impl Screen {
             })
             .await?;
         }
-        self.known.leave_builder_base();
         self.home().await
     }
 

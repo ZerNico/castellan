@@ -4,6 +4,7 @@
 use coc_game::Frame;
 
 use crate::lettering::{Lettering, UNITS, gray};
+use crate::numbers::Field;
 use crate::plane::Plane;
 
 /// The name of what's selected: its middle from the screen's, its line and size, in units.
@@ -13,6 +14,9 @@ const LEVELS: u32 = 30;
 const MOST: u32 = 110;
 /// Where the buttons are: left, right (from the screen's right), top and bottom.
 const BUTTONS: [f64; 4] = [10.0, 340.0, 400.0, 632.0];
+/// The price on the button that upgrades them: its end from the button's middle, its line, and
+/// its sizes, because long ones are smaller.
+const PRICE: (f64, f64, [f64; 6]) = (27.5, -29.2, [11.5, 11.0, 10.5, 10.0, 9.75, 9.5]);
 /// How well a text has to fit, from -1 to 1.
 const FIT: f32 = 0.75;
 
@@ -71,6 +75,53 @@ pub fn more(frame: &Frame, lettering: &Lettering, more: More) -> Option<(f64, f6
         // It's also in the other one.
         More::One => find("+1", 18.25, ten()),
     }
+}
+
+/// Whether a button at this place says this price.
+pub fn costs(frame: &Frame, lettering: &Lettering, button: (f64, f64), price: u32) -> bool {
+    let (gray, unit) = (gray(frame), frame.height as f64 / UNITS);
+    let (end, line, sizes) = PRICE;
+    let (x, baseline) = (button.0 / unit + end, button.1 / unit + line);
+    if price < 10_000 {
+        return says(&gray, lettering, (x, baseline), sizes[0], price);
+    }
+    sizes.iter().any(|size| {
+        let field = Field {
+            x,
+            baseline,
+            size: *size,
+            from_right: true,
+        };
+        lettering.number(&gray, field) == Some(price)
+    })
+}
+
+/// Whether a number up to four digits ends at a place, in units, and not one that looks alike.
+/// They have no gap there.
+fn says(
+    gray: &Plane,
+    lettering: &Lettering,
+    (end, line): (f64, f64),
+    size: f64,
+    number: u32,
+) -> bool {
+    let unit = gray.height as f64 / UNITS;
+    let fit = |number: u32| {
+        let text = number.to_string();
+        let start = (end - lettering.width(&text) * size) * unit;
+        let shape = lettering.draw(&text, start, line * unit, size * unit, unit);
+        shape.best(gray, (-4, -4), (4, 4)).0
+    };
+    // Those with another first or second digit are the ones that would matter.
+    let high = 10u32.pow(number.max(1).ilog10());
+    let places = [high, high / 10].into_iter().filter(|place| *place > 0);
+    let alike = places.flat_map(|place| {
+        let without = number - number / place % 10 * place;
+        (0..10).map(move |digit| without + digit * place)
+    });
+    let mut alike = alike.filter(|other| *other >= high && *other != number);
+    let own = fit(number);
+    own > FIT && alike.all(|other| fit(other) < own)
 }
 
 /// Where a button is that says this, but not close to another one.

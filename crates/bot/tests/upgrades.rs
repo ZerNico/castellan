@@ -116,15 +116,13 @@ fn reads_offers_and_confirmations() {
     let wall = offers.iter().find(|offer| offer.name == "Wall").unwrap();
     assert_eq!((wall.price, wall.affordable), (1000, true));
     let selected = open("wall-selected");
-    let (x, y) = upgrades::button(&selected, &lettering, wall).unwrap();
+    let (x, y) = upgrades::button(&selected, &lettering, Gold).unwrap();
     assert!(
         (x - 535.0).abs() < 5.0 && (y - 632.0).abs() < 5.0,
         "{x} {y}"
     );
-    let mut elixir = wall.clone();
-    elixir.resource = Elixir;
-    assert_eq!(upgrades::button(&selected, &lettering, &elixir), None);
-    assert_eq!(upgrades::button(&frame, &lettering, wall), None);
+    assert_eq!(upgrades::button(&selected, &lettering, Elixir), None);
+    assert_eq!(upgrades::button(&frame, &lettering, Gold), None);
     let window = open("confirm-wall");
     assert!(upgrades::confirm(&window, &lettering, wall).is_some());
 

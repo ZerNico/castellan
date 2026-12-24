@@ -14,6 +14,7 @@ pub mod detector;
 pub mod fighters;
 pub mod grid;
 mod lab;
+mod label;
 pub mod lettering;
 pub mod line;
 pub mod looks;

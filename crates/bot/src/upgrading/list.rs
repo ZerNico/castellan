@@ -132,17 +132,17 @@ impl Screen {
         page: &mut i32,
     ) -> Result<Option<Offer>, Error> {
         let list = wish.wanted.list;
-        if self.upgrades.list(list).is_none() {
+        if self.notes.upgrades.list(list).is_none() {
             let mut rows: Vec<Row> = Vec::new();
             let mut last = Vec::new();
             loop {
                 let offers = self.offers(list).await?;
                 add(&mut rows, *page, &offers);
-                let best = self.upgrades.best(&rows, wish);
+                let best = self.notes.upgrades.best(&rows, wish);
                 if let Some((rank, row)) = best
                     && rank <= wish.possible(offers.last())
                 {
-                    return self.find(&row, list, page).await;
+                    return self.find(&row, wish, page).await;
                 }
                 if *page == PAGES || self.is_end(&last, &offers) {
                     break;
@@ -151,20 +151,20 @@ impl Screen {
                 self.turn(true).await?;
                 *page += 1;
             }
-            self.upgrades.lists.push((list, Instant::now(), rows));
+            self.notes.upgrades.lists.push((list, Instant::now(), rows));
         } else {
             let offers = self.offers(list).await?;
-            self.upgrades.update(list, *page, &offers);
+            self.notes.upgrades.update(list, *page, &offers);
         }
-        while let Some(rows) = self.upgrades.list(list).cloned() {
-            let Some((_, row)) = self.upgrades.best(&rows, wish) else {
+        while let Some(rows) = self.notes.upgrades.list(list).cloned() {
+            let Some((_, row)) = self.notes.upgrades.best(&rows, wish) else {
                 break;
             };
-            let found = self.find(&row, list, page).await?;
+            let found = self.find(&row, wish, page).await?;
             if found.is_some() {
                 return Ok(found);
             }
-            if let Some(rows) = self.upgrades.list(list) {
+            if let Some(rows) = self.notes.upgrades.list(list) {
                 rows.retain(|other| *other != row);
             }
         }
@@ -175,15 +175,16 @@ impl Screen {
     async fn find(
         &mut self,
         row: &Row,
-        list: List,
+        wish: &Wish<'_>,
         page: &mut i32,
     ) -> Result<Option<Offer>, Error> {
+        let list = wish.wanted.list;
         let down = row.page > *page;
         let mut last = Vec::new();
         loop {
             let offers = self.offers(list).await?;
             if let Some(offer) = offers.iter().find(|offer| same(offer, &row.offer)) {
-                return Ok(offer.affordable.then(|| offer.clone()));
+                return Ok(wish.affordable(offer).then(|| offer.clone()));
             }
             // Rows above it can have come or gone, so a page more than needed.
             let past = if down {
@@ -200,10 +201,10 @@ impl Screen {
         }
     }
 
-    /// Whether the list hardly moved from one page to the next.
+    /// Whether the list hardly moved from one page to the next, or has nothing.
     fn is_end(&self, last: &[Offer], now: &[Offer]) -> bool {
         let (_, low, high) = DRAG;
-        moved(last, now).is_some_and(|by| by < (low - high) / 2.0 * self.unit())
+        now.is_empty() || moved(last, now).is_some_and(|by| by < (low - high) / 2.0 * self.unit())
     }
 
     /// The rows in view, once the list stands still.

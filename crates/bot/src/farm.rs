@@ -28,8 +28,6 @@ pub struct Farm {
     /// Attack scripts by their ids.
     pub scripts: HashMap<String, String>,
     pub rng: Rng,
-    /// The saved army that was loaded last, counted from 1.
-    pub army: Option<u32>,
     /// Of the attack that runs, for developing.
     pub recording: Option<Recording>,
     /// Sees the battle, if there's a use for it.
@@ -55,10 +53,13 @@ impl Farm {
             match look.view {
                 View::Home => self.screen.go(&look, Word::Battle).await?,
                 View::BattleMenu => self.screen.go(&look, Word::FindMatch).await?,
-                View::Army => match settings.army.filter(|_| settings.army != self.army) {
+                View::Army => match settings
+                    .army
+                    .filter(|_| settings.army != self.screen.notes.army)
+                {
                     Some(army) => {
                         // Also if it isn't there, so it isn't looked for again.
-                        self.army = Some(army);
+                        self.screen.notes.army = Some(army);
                         let place = army.saturating_sub(1) as usize;
                         let found = self.screen.load_army(place).await?;
                         self.screen.log(if found {

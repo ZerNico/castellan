@@ -26,13 +26,9 @@ const STARTS: usize = 12;
 const OPENS: Duration = Duration::from_secs(5);
 
 impl Screen {
-    /// Starts upgrades until nobody is free or nothing fits, if they're wanted at all. What was
-    /// started.
+    /// Starts upgrades until nobody is free or nothing fits. What was started.
     pub async fn upgrade(&mut self, wanted: Wanted<'_>) -> Result<Vec<Offer>, Error> {
         let (list, mut started) = (wanted.list, Vec::new());
-        if !wanted.choice.on {
-            return Ok(started);
-        }
         self.doing(Doing::Upgrading);
         self.village(list).await?;
         let mut wish = Wish {
@@ -69,7 +65,7 @@ impl Screen {
             };
             let Some((resource, price)) = paid else {
                 self.log("Not possible now, trying again in an hour");
-                self.upgrades.refuse(offer);
+                self.notes.upgrades.refuse(offer);
                 self.village(list).await?;
                 continue;
             };
@@ -84,7 +80,7 @@ impl Screen {
         }
         // The Town Hall may only have been waiting for them.
         if started.iter().any(|offer| offer.new) {
-            self.upgrades.forget_refused();
+            self.notes.upgrades.forget_refused();
         }
         self.village(list).await?;
         Ok(started)
@@ -99,11 +95,15 @@ impl Screen {
         {
             return Ok(false);
         }
-        // The Builder Base's storages aren't read.
+        // The Builder Base's storages aren't read. At home nothing is spent without knowing
+        // what stays.
         if !list.is_builder() {
             wish.stored = self.stored().await?;
+            if wish.stored.is_none() {
+                return Ok(false);
+            }
         }
-        if !self.upgrades.has(list, wish) {
+        if !self.notes.upgrades.has(list, wish) {
             return Ok(false);
         }
         Ok(self

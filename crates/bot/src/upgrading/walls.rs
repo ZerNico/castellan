@@ -32,31 +32,36 @@ impl Screen {
         };
         let level = self.wall_level().await?;
         if let Some(most) = wish.wanted.settings.walls.level
-            && !wish.wanted.list.is_builder()
             && level.is_none_or(|level| level >= most)
         {
             return Ok(None);
         }
-        let enough = wish
-            .left(resource)
-            .map_or(1, |left| left / offer.price.max(1));
+        let left = wish.left(resource);
+        let enough = left.map_or(1, |left| left / offer.price.max(1));
         let count = match level {
             Some(level) if enough > 1 => self.select_walls(level, enough.min(MOST)).await?,
-            _ => 1,
+            _ => Some(1),
         };
+        let Some(count) = count.filter(|count| (1..=enough).contains(count)) else {
+            return Ok(None);
+        };
+        let price = count * offer.price;
+        // Several aren't in a window that says the price again, but the button does.
         let frame = self.device.frame().await?;
-        let Some((x, y)) = upgrades::button(&frame, &self.known.lettering, &offer) else {
+        let button = upgrades::button(&frame, &self.known.lettering, resource);
+        let costs = |button: &_| walls::costs(&frame, &self.known.lettering, *button, price);
+        let Some((x, y)) = button.filter(costs) else {
             return Ok(None);
         };
         self.pause(0.3, 0.8).await;
         self.tap(x, y, 0.05, 0.05).await?;
         let done = if count > 1 {
-            self.log(format!("That's {count} walls"));
+            self.log(format!("That's {count} walls for {price}"));
             self.use_window(&UPGRADE_WALLS).await?
         } else {
             self.confirm(&offer, wish.wanted.list).await?
         };
-        Ok(done.then_some((resource, count * offer.price)))
+        Ok(done.then_some((resource, price)))
     }
 
     async fn wall_level(&mut self) -> Result<Option<u32>, Error> {
@@ -72,10 +77,10 @@ impl Screen {
     }
 
     /// Selects more of the same level. How many it are in the end, which is fewer if there
-    /// aren't as many.
-    async fn select_walls(&mut self, level: u32, count: u32) -> Result<u32, Error> {
+    /// aren't as many, or `None` if it can't be read.
+    async fn select_walls(&mut self, level: u32, count: u32) -> Result<Option<u32>, Error> {
         if !self.select_more(More::Several).await? {
-            return Ok(1);
+            return Ok(Some(1));
         }
         for _ in 0..(count - 1) / 10 {
             self.select_more(More::Ten).await?;
@@ -85,8 +90,7 @@ impl Screen {
         }
         self.pause(0.4, 0.7).await;
         let frame = self.device.frame().await?;
-        let selected = walls::count(&frame, &self.known.lettering, level);
-        selected.ok_or_else(|| Error::Odd("can't read how many walls are selected".into()))
+        Ok(walls::count(&frame, &self.known.lettering, level))
     }
 
     async fn select_more(&mut self, more: More) -> Result<bool, Error> {

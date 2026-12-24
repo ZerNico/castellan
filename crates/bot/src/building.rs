@@ -71,7 +71,7 @@ impl Screen {
         Ok(false)
     }
 
-    async fn is_selected(&mut self, name: &str) -> Result<bool, Error> {
+    pub async fn is_selected(&mut self, name: &str) -> Result<bool, Error> {
         let frame = self.device.frame().await?;
         Ok(menu::is_selected(&frame, &self.known.lettering, name))
     }

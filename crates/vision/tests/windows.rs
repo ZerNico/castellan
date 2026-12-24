@@ -6,9 +6,10 @@ use coc_game::Frame;
 use coc_vision::windows::{APPRENTICE, LAB_ASSISTANT, REQUEST, SPEED_UP, TREASURY, Window};
 use coc_vision::{Lettering, battle, menu, signs};
 
-fn font(file: &str) -> Lettering {
-    let font = common::root().join("data/assets/font").join(file);
-    Lettering::new(std::fs::read(font).unwrap()).unwrap()
+/// `None` without `data/`.
+fn font(file: &str) -> Option<Lettering> {
+    let font = std::fs::read(common::root().join("data/assets/font").join(file)).ok()?;
+    Lettering::new(font).ok()
 }
 
 /// All pictures of a folder by their names, if it's there.
@@ -27,7 +28,9 @@ fn pictures(folder: &str) -> Vec<(String, Frame)> {
 
 #[test]
 fn only_the_right_window_has_a_button() {
-    let lettering = font("Supercell-Magic.ttf");
+    let Some(lettering) = font("Supercell-Magic.ttf") else {
+        return;
+    };
     let windows: [(&str, &Window, (f64, f64)); 5] = [
         ("treasury", &TREASURY, (651.0, 523.0)),
         ("request", &REQUEST, (783.0, 498.0)),
@@ -35,7 +38,14 @@ fn only_the_right_window_has_a_button() {
         ("apprentice", &APPRENTICE, (1078.0, 297.0)),
         ("speed-up", &SPEED_UP, (674.0, 569.0)),
     ];
-    for (picture, frame) in pictures("menus") {
+    let pictures = pictures("menus");
+    for (name, _, _) in windows {
+        assert!(
+            pictures.iter().any(|(picture, _)| picture == name),
+            "no {name}"
+        );
+    }
+    for (picture, frame) in pictures {
         for (name, window, (x, y)) in windows {
             let found = window.button(&frame, &lettering);
             assert_eq!(found.is_some(), picture == name, "{name} on {picture}");
@@ -51,7 +61,9 @@ fn only_the_right_window_has_a_button() {
 
 #[test]
 fn knows_whats_selected_and_its_buttons() {
-    let lettering = font("Supercell-Magic.ttf");
+    let Some(lettering) = font("Supercell-Magic.ttf") else {
+        return;
+    };
     let buildings = [
         ("castle", "Clan Castle", "Request"),
         ("helpers", "Helper Hut", "Apprentice"),
@@ -78,7 +90,9 @@ fn knows_whats_selected_and_its_buttons() {
 
 #[test]
 fn reads_signs() {
-    let lettering = font("CCBackBeat-Light.ttf");
+    let Some(lettering) = font("CCBackBeat-Light.ttf") else {
+        return;
+    };
     for (picture, frame) in pictures("menus") {
         let shown = |text| signs::shown(&frame, &lettering, text);
         if ["helpers", "laboratory"].contains(&&*picture) {

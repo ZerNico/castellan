@@ -1,6 +1,7 @@
-//! What a bot does on its device, over and over: whose turn it is, the chores, the Builder
-//! Base, and an attack. After a problem it tries again.
+//! What a bot does on its device, over and over: whose turn it is, the chores, and an attack.
+//! After a problem it tries again.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -8,21 +9,23 @@ use chrono::{Local, Timelike};
 use coc_bot::config::Config;
 use coc_bot::known::Folders;
 use coc_bot::limits::Action;
-use coc_bot::player::{Player, Visits};
+use coc_bot::notes::Notes;
+use coc_bot::player::Player;
 use coc_bot::recovery::{self, Recovery};
 use coc_device::{Error, Server as Adb};
-use coc_game::Frame;
 
 use crate::api::State;
 use crate::fleet::{Shared, now, reporter};
 use crate::revive::Reviver;
 use crate::store::{Account, Store, read_picture};
-use crate::turns::{Away, Next, next, turn_length};
+use crate::turns::{Away, Next, next};
 
 type Failure = Box<dyn std::error::Error + Send + Sync>;
 
 /// How long to wait before playing on after something went wrong.
 const RETRY: Duration = Duration::from_secs(15);
+/// How long an account isn't tried that's not signed in any more.
+const GONE: Duration = Duration::from_secs(60 * 60);
 /// How often to look whether the settings changed while nobody plays.
 const LOOKS: Duration = Duration::from_secs(60);
 
@@ -39,14 +42,33 @@ pub struct Game {
 struct Memory {
     /// Whose turn it is and since when.
     turn: Option<(String, Instant)>,
-    visits: Visits,
+    /// About each village, by the ids of their accounts.
+    notes: HashMap<String, Notes>,
     away: Away,
     /// Since when it plays, and how long until a break.
     session: Option<(Instant, Duration)>,
     /// When the break is over.
     pause: Option<Instant>,
-    /// Why it doesn't attack, to say so only once.
+    /// What was said last about a limit, to say it only once.
     limited: Option<String>,
+}
+
+/// The game on the device.
+struct Open {
+    player: Player,
+    /// Whose village is open, as far as that's known. While the game is closed someone can
+    /// open another one.
+    account: Option<String>,
+    since: Instant,
+}
+
+impl Open {
+    async fn close(&mut self) -> Result<(), Failure> {
+        self.player.close().await?;
+        self.account = None;
+        self.since = Instant::now();
+        Ok(())
+    }
 }
 
 /// Why there's no point in going on.
@@ -80,6 +102,24 @@ pub async fn keep_playing(game: &Game, mut reviver: Reviver) {
     }
 }
 
+impl Memory {
+    /// Whether it played for long enough, and starts a break then.
+    fn needs_break(&mut self, config: &Config, player: &mut Player) -> bool {
+        let Some(breaks) = config.breaks else {
+            return false;
+        };
+        let (since, length) = *self
+            .session
+            .get_or_insert_with(|| (Instant::now(), player.minutes(breaks.play)));
+        let over = since.elapsed() > length;
+        if over {
+            self.session = None;
+            self.pause = Some(Instant::now() + player.minutes(breaks.rest));
+        }
+        over
+    }
+}
+
 impl Game {
     fn log(&self, text: impl Into<String>) {
         self.shared.log(&self.serial, text.into());
@@ -88,26 +128,26 @@ impl Game {
     async fn play(&self, memory: &mut Memory) -> Result<Over, Failure> {
         let report = reporter(&self.shared, &self.serial);
         let (adb, serial) = (self.adb.clone(), &*self.serial);
-        let mut player = Player::open(adb, serial, &self.folders, report).await?;
-        // Which account's village is open. That isn't known at first.
-        let mut open: Option<String> = None;
-        let mut opened = Instant::now();
+        let mut open = Open {
+            player: Player::open(adb, serial, &self.folders, report).await?,
+            account: None,
+            since: Instant::now(),
+        };
         loop {
             // Changes count from the next round on.
             let settings = self.store.settings();
             let scripts = settings.scripts.iter();
-            player.set_scripts(scripts.map(|s| (s.id.clone(), s.text.clone())).collect());
+            let scripts = scripts.map(|s| (s.id.clone(), s.text.clone())).collect();
+            open.player.set_scripts(scripts);
             let setup = settings.setup(serial);
             let config = |account: Option<&Account>| {
                 let own = account.and_then(|account| account.config.as_ref());
                 settings.config(own.or(setup.config.as_ref()))
             };
-            if let Some(left) = memory
-                .pause
-                .map(|at| at.saturating_duration_since(Instant::now()))
-            {
+            if let Some(at) = memory.pause {
+                let left = at.saturating_duration_since(Instant::now());
                 if left > Duration::ZERO {
-                    self.rest(&mut player, "Taking a break", left).await?;
+                    self.rest(&mut open, "Taking a break", left).await?;
                     continue;
                 }
                 memory.pause = None;
@@ -121,52 +161,34 @@ impl Game {
             };
             let account = match next(&setup, current, away)? {
                 Next::Open => None,
-                Next::Account(account) => Some(account),
+                Next::Account(account, begins) => {
+                    if begins {
+                        memory.turn = Some((account.id.clone(), Instant::now()));
+                    }
+                    Some(account)
+                }
                 Next::Nobody(None) => {
                     let why = memory.limited.take();
                     return Ok(Over(why.unwrap_or("nobody is left to play".into())));
                 }
                 Next::Nobody(Some(time)) => {
-                    self.rest(&mut player, "Not playing", time).await?;
+                    self.rest(&mut open, "Not playing", time).await?;
                     (memory.turn, memory.session) = (None, None);
                     continue;
                 }
             };
             let config = config(account);
-            if let Some(breaks) = config.breaks {
-                let length = player.minutes(breaks.play);
-                let (since, length) = *memory.session.get_or_insert((Instant::now(), length));
-                if since.elapsed() > length {
-                    memory.session = None;
-                    memory.pause = Some(Instant::now() + player.minutes(breaks.rest));
-                    continue;
-                }
+            if memory.needs_break(config, &mut open.player) {
+                continue;
             }
             let hours = |hours: u32| Duration::from_secs(u64::from(hours) * 60 * 60);
             let restart = config.recovery.restart;
-            if restart.is_some_and(|h| opened.elapsed() > hours(h)) {
+            if restart.is_some_and(|h| open.since.elapsed() > hours(h)) {
                 self.log("Closing the game and opening it again");
-                player.close().await?;
-                opened = Instant::now();
+                open.close().await?;
             }
-            let goes_on = |a: &&Account| {
-                current.is_some_and(|(id, since)| id == a.id && since <= turn_length(&setup))
-            };
-            let begins = account.filter(|a| !goes_on(a)).map(|a| a.id.clone());
-            let round = async {
-                if let Some(account) = account.filter(|a| open.as_ref() != Some(&a.id)) {
-                    let picture = read_picture(&self.store.picture_file(&account.id))?;
-                    open = None;
-                    self.switch(&mut player, account, &picture).await?;
-                    open = Some(account.id.clone());
-                }
-                if let Some(id) = begins {
-                    memory.turn = Some((id, Instant::now()));
-                }
-                self.round(&mut player, config, village(account), memory)
-                    .await
-            };
-            let Err(problem) = round.await else {
+            let played = self.round(&mut open, account, config, memory).await;
+            let Err(problem) = played else {
                 continue;
             };
             let Some(Error::Told(dialog)) = problem.downcast_ref() else {
@@ -174,8 +196,7 @@ impl Game {
             };
             self.log(format!("The game says {dialog}"));
             // The message stays until it's opened again.
-            player.close().await?;
-            opened = Instant::now();
+            open.close().await?;
             match recovery::after(dialog) {
                 Recovery::Reload => self.wait(dialog.title.clone(), RETRY).await,
                 Recovery::Elsewhere => {
@@ -189,32 +210,57 @@ impl Game {
         }
     }
 
-    async fn switch(
-        &self,
-        player: &mut Player,
-        account: &Account,
-        picture: &Frame,
-    ) -> Result<(), Failure> {
-        player.switch_to(picture).await?;
+    /// Opens an account's village. `false` if it isn't signed in any more.
+    async fn switch(&self, open: &mut Open, account: &Account) -> Result<bool, Failure> {
+        let picture = read_picture(&self.store.picture_file(&account.id))?;
+        open.account = None;
+        if !open.player.switch_to(&picture).await? {
+            return Ok(false);
+        }
+        open.account = Some(account.id.clone());
         self.shared.change(&self.serial, |entry| {
             entry.bot.account = Some(account.id.clone());
             entry.bot.stored = None;
         });
-        Ok(())
+        Ok(true)
     }
 
     /// Everything for one village, up to one attack.
     async fn round(
         &self,
-        player: &mut Player,
+        open: &mut Open,
+        account: Option<&Account>,
         config: &Config,
-        village: &str,
+        memory: &mut Memory,
+    ) -> Result<(), Failure> {
+        let village = village(account);
+        if let Some(account) = account.filter(|a| open.account.as_ref() != Some(&a.id))
+            && !self.switch(open, account).await?
+        {
+            self.log("This account isn't signed in any more, trying again in an hour");
+            memory.away.skip(village, GONE);
+            return Ok(());
+        }
+        let mut notes = memory.notes.remove(village).unwrap_or_default();
+        open.player.swap_notes(&mut notes);
+        let done = self
+            .play_village(&mut open.player, account, config, memory)
+            .await;
+        open.player.swap_notes(&mut notes);
+        memory.notes.insert(village.into(), notes);
+        done
+    }
+
+    async fn play_village(
+        &self,
+        player: &mut Player,
+        account: Option<&Account>,
+        config: &Config,
         memory: &mut Memory,
     ) -> Result<(), Failure> {
         player.chores(config).await?;
-        player.builder(config, village, &mut memory.visits).await?;
-        let account = Some(village).filter(|village| !village.is_empty());
-        let today = self.shared.history.today(&self.serial, account);
+        let id = account.map(|account| account.id.as_str());
+        let today = self.shared.history.today(&self.serial, id);
         let Some((limit, why)) = player.limit(config, today).await? else {
             memory.limited = None;
             return player.attack(config).await;
@@ -222,7 +268,7 @@ impl Game {
         let news = match limit.action {
             Action::DontAttack => format!("Not attacking, {why}"),
             Action::Break { minutes } => format!("Away for {minutes} minutes, {why}"),
-            Action::Stop => why.clone(),
+            Action::Stop => why,
         };
         if memory.limited.as_ref() != Some(&news) {
             self.log(news.clone());
@@ -232,9 +278,9 @@ impl Game {
             Action::DontAttack => player.idle().await,
             Action::Break { minutes } => {
                 let time = Duration::from_secs(u64::from(minutes) * 60);
-                memory.away.send(village, limit, Some(time));
+                memory.away.send(village(account), limit, Some(time));
             }
-            Action::Stop => memory.away.send(village, limit, None),
+            Action::Stop => memory.away.send(village(account), limit, None),
         }
         Ok(())
     }
@@ -256,7 +302,7 @@ impl Game {
     }
 
     /// Closes the game, and waits a minute or until someone plays again.
-    async fn rest(&self, player: &mut Player, why: &str, time: Duration) -> Result<(), Failure> {
+    async fn rest(&self, open: &mut Open, why: &str, time: Duration) -> Result<(), Failure> {
         let until = now() + time.as_millis() as u64;
         let rested = self.shared.change(&self.serial, |entry| {
             entry.bot.doing = None;
@@ -267,7 +313,7 @@ impl Game {
         });
         if !rested {
             self.log(format!("{why} until {}", clock(time)));
-            player.close().await?;
+            open.close().await?;
         }
         tokio::time::sleep(time.min(LOOKS)).await;
         Ok(())

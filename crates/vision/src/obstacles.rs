@@ -7,7 +7,7 @@ use coc_game::Frame;
 use crate::bubbles::Resource;
 use crate::lab;
 use crate::lettering::{Lettering, UNITS, gray};
-use crate::upgrades::{pixel, resource, spaced};
+use crate::numbers::spaced;
 
 /// How different from the ground something has to look.
 const DIFFERS: f32 = 40.0;
@@ -123,7 +123,7 @@ pub fn removal(
     if !fits("Remove", REMOVE) {
         return None;
     }
-    let paid = resource(pixel(frame, middle as usize, (PAID * unit) as usize))?;
+    let paid = Resource::of(frame.pixel(middle as usize, (PAID * unit) as usize))?;
     let found = ordinary.iter().find(|one| {
         // Four digits are written without a gap here.
         let price = fits(&one.price.to_string(), PRICE) || fits(&spaced(one.price), PRICE);
@@ -134,7 +134,7 @@ pub fn removal(
     let (left, right) = (middle - 15.0 * unit, middle + 15.0 * unit);
     let white = (((line - 0.8 * size) * unit) as usize..(line * unit) as usize)
         .flat_map(|y| (left as usize..right as usize).map(move |x| (x, y)))
-        .filter(|(x, y)| pixel(frame, *x, *y).iter().all(|v| *v > 225))
+        .filter(|(x, y)| frame.pixel(*x, *y).iter().all(|v| *v > 225))
         .count();
     (white as f64 > 10.0 * unit * unit).then(|| (found.name.clone(), (middle, BUTTON * unit)))
 }

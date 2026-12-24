@@ -4,9 +4,9 @@ use coc_game::Frame;
 
 use crate::Resource;
 use crate::lettering::{Lettering, UNITS, gray};
+use crate::numbers::spaced;
 use crate::plane::Plane;
 use crate::signs;
-use crate::upgrades::{pixel, resource, spaced};
 
 /// Where its sign can be: left, top, right and bottom, in units. The building stands in the
 /// same place in every village, but the map may have moved.
@@ -164,6 +164,7 @@ fn paid(
         return None;
     }
     let at = (middle + drop.0 * unit, drop.1 * unit);
-    let dark = resource(pixel(frame, at.0 as usize, at.1 as usize)) == Some(Resource::DarkElixir);
+    let dark =
+        Resource::of(frame.pixel(at.0 as usize, at.1 as usize)) == Some(Resource::DarkElixir);
     dark.then_some((start + wide / 2.0 * unit, (line - 5.0) * unit))
 }

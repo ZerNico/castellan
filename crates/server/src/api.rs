@@ -28,6 +28,7 @@ use utoipa_axum::routes;
 
 use crate::alerts::{self, Shown, Target, When};
 use crate::history::{Attack, Loot};
+use crate::older;
 use crate::store::{self, Named, Refused, Script, Settings, Setup};
 use crate::{App, live, revive};
 
@@ -498,6 +499,7 @@ pub struct NewConfig {
     pub name: String,
     /// What's in it, like a copy or one that was shared. `None` starts with the defaults.
     #[schema(required)]
+    #[serde(deserialize_with = "older::config")]
     pub config: Option<Config>,
 }
 

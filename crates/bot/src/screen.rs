@@ -10,12 +10,11 @@ use coc_vision::resize::preview;
 use coc_vision::{Seen, Word, Words};
 use humantouch::{Human, Point, Profile, Rect};
 
-use crate::due::Due;
 use crate::home::GAME;
 use crate::known::Known;
+use crate::notes::Notes;
 use crate::recovery;
 use crate::report::{Doing, Event, Report};
-use crate::upgrading::Memory;
 use crate::view::View;
 
 /// How often to look while waiting.
@@ -40,8 +39,8 @@ pub struct Screen {
     unknown: Option<(Instant, Instant)>,
     /// While the game is open.
     pub awake: Option<Awake>,
-    pub upgrades: Memory,
-    pub due: Due,
+    /// About the village that's open.
+    pub notes: Notes,
     /// When the last picture was reported.
     shown: Option<Instant>,
 }
@@ -71,8 +70,7 @@ impl Screen {
             size: (frame.width, frame.height),
             report,
             unknown: None,
-            upgrades: Memory::default(),
-            due: Due::default(),
+            notes: Notes::default(),
             shown: None,
             awake: None,
         })

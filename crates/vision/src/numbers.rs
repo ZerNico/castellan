@@ -129,3 +129,26 @@ impl Lettering {
         Some(value)
     }
 }
+
+/// The game's way to write numbers.
+pub(crate) fn spaced(number: u32) -> String {
+    let digits = number.to_string();
+    let mut out = String::new();
+    for (i, digit) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(' ');
+        }
+        out.push(digit);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn numbers_have_gaps_between_thousands() {
+        assert_eq!(super::spaced(300), "300");
+        assert_eq!(super::spaced(2000), "2 000");
+        assert_eq!(super::spaced(12_345_678), "12 345 678");
+    }
+}

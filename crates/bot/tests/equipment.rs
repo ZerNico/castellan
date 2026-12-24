@@ -66,18 +66,27 @@ fn reads_equipment_and_walls() {
     let all = upgrades::read(&open("list-many-walls"), &lettering, &names);
     let wall = all.iter().find(|offer| offer.name == "Wall").unwrap();
     assert_eq!((wall.price, wall.resource), (1_000_000, Resource::Elixir));
-    let button = |resource| {
-        let offer = Offer {
-            resource,
-            ..wall.clone()
-        };
-        upgrades::button(&open("walls-selected"), &lettering, &offer)
-    };
+    let button = |paid| upgrades::button(&open("walls-selected"), &lettering, paid);
     let ((gold, _), (elixir, _)) = (
         button(Resource::Gold).unwrap(),
         button(Resource::Elixir).unwrap(),
     );
     assert!(gold < elixir, "{gold} {elixir}");
+    let costs = |name: &str, paid, price| {
+        let frame = open(name);
+        let button = upgrades::button(&frame, &lettering, paid).unwrap();
+        walls::costs(&frame, &lettering, button, price)
+    };
+    for (name, paid, price) in [
+        ("walls-three", Resource::Gold, 3000),
+        ("wall-selected", Resource::Gold, 1000),
+        ("walls-selected", Resource::Elixir, 1_000_000),
+    ] {
+        assert!(costs(name, paid, price), "{name}");
+        for other in [price * 2, price * 8, price * 10, price + price / 10] {
+            assert!(!costs(name, paid, other), "{name} {other}");
+        }
+    }
 
     // Several at once.
     let three = open("walls-three");

@@ -21,7 +21,7 @@ pub struct Wanted<'a> {
 /// The same with what there is to pay it.
 pub struct Wish<'a> {
     pub wanted: Wanted<'a>,
-    /// `None` if it isn't known, like in the Builder Base.
+    /// `None` in the Builder Base, where it isn't read.
     pub stored: Option<Stored>,
 }
 
@@ -61,7 +61,7 @@ impl Wish<'_> {
     }
 
     /// Whether there's enough to pay it, also if that changed since it was seen.
-    fn affordable(&self, offer: &Offer) -> bool {
+    pub fn affordable(&self, offer: &Offer) -> bool {
         if offer.name == WALL && !offer.new {
             return !self.wall_resources(offer).is_empty();
         }

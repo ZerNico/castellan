@@ -19,6 +19,25 @@ pub enum Resource {
     ClockTower,
 }
 
+impl Resource {
+    /// Which one a pixel of its picture belongs to.
+    pub(crate) fn of(color: [u8; 3]) -> Option<Self> {
+        let [r, g, b] = color.map(i32::from);
+        // Also where light falls on the drop, which is violet in the Builder Base.
+        if r > 130 && b > 200 && b > g + 60 {
+            Some(Resource::Elixir)
+        } else if r > 200 && g > 150 && b < 100 {
+            Some(Resource::Gold)
+        } else if g > 200 && g > r && b < 180 {
+            Some(Resource::Gems)
+        } else if r < 100 && g < 90 && b < 110 && b >= g {
+            Some(Resource::DarkElixir)
+        } else {
+            None
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bubble {
     pub resource: Resource,

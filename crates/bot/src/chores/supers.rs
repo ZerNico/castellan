@@ -7,8 +7,8 @@ use coc_game::Frame;
 use coc_vision::{Lettering, supers};
 use humantouch::Point;
 
+use super::EVERY_ROUND;
 use crate::config::SuperTroops;
-use crate::due::Chore;
 use crate::report::Doing;
 use crate::screen::Screen;
 
@@ -30,20 +30,19 @@ pub struct Super {
 
 impl Screen {
     /// Activates those that are wanted and aren't yet, as far as the dark elixir goes.
-    pub async fn activate_supers(&mut self, settings: &SuperTroops) -> Result<(), Error> {
-        if settings.active.is_empty() || !self.due.is(Chore::SuperTroops) {
-            return Ok(());
-        }
+    pub(super) async fn activate_supers(
+        &mut self,
+        settings: &SuperTroops,
+    ) -> Result<Duration, Error> {
         self.home().await?;
         for name in settings.active.iter().take(MOST) {
             let known = self.known.supers.iter().find(|one| one.name == *name);
             let Some(Super { price, .. }) = known.cloned() else {
                 continue;
             };
-            // Without enough it's tried again next time, not in an hour.
             let enough = price.saturating_add(settings.keep);
             let Some(before) = self.dark_elixir().await?.filter(|has| *has >= enough) else {
-                return Ok(());
+                return Ok(EVERY_ROUND);
             };
             self.doing(Doing::Upgrading);
             let tapped = self.activate(name, price).await?;
@@ -58,8 +57,7 @@ impl Screen {
                 self.log(format!("{name} wasn't activated, trying again in an hour"));
             }
         }
-        self.due.again(Chore::SuperTroops, AGAIN);
-        Ok(())
+        Ok(AGAIN)
     }
 
     async fn dark_elixir(&mut self) -> Result<Option<u32>, Error> {

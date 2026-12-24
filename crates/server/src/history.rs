@@ -12,8 +12,9 @@ use coc_bot::report::Village;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-/// How many are kept at hand. The file has all of them.
+/// How many are kept at hand, and at least all of the last day. The file has all of them.
 const RECENT: usize = 1000;
+const DAY: u64 = 24 * 60 * 60 * 1000;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Attack {
@@ -121,7 +122,8 @@ impl History {
 }
 
 fn push(recent: &mut VecDeque<Attack>, attack: Attack) {
-    if recent.len() == RECENT {
+    let old = |first: &Attack| first.at + DAY < attack.at;
+    if recent.len() >= RECENT && recent.front().is_some_and(old) {
         recent.pop_front();
     }
     recent.push_back(attack);

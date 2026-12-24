@@ -87,8 +87,11 @@ impl Farm {
             .iter()
             .map(|slot| (slot.name.as_deref().unwrap_or(""), slot.count.unwrap_or(1)))
             .collect();
-        let order = support::order(&named);
-        if settings.spells && !order.is_empty() {
+        let order = match settings.spells {
+            true => support::order(&named),
+            false => Vec::new(),
+        };
+        if !order.is_empty() {
             let calm = self.frames(5).await?;
             let known = &self.screen.known;
             self.sight = Some(Sight::new(known, base, calm, settings.find_units));

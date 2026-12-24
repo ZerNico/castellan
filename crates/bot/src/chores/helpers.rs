@@ -5,7 +5,6 @@ use std::time::Duration;
 use coc_device::Error;
 use coc_vision::windows::{APPRENTICE, LAB_ASSISTANT, SPEED_UP, Window};
 
-use crate::due::Chore;
 use crate::report::Doing;
 use crate::screen::Screen;
 
@@ -17,15 +16,11 @@ const HELPERS: [(&str, &Window, &str); 2] = [
     ("Apprentice", &APPRENTICE, "The Builder's Apprentice"),
 ];
 /// How long until it looks again who has slept enough.
-const AGAIN: Duration = Duration::from_secs(3 * 60 * 60);
+const SLEEPS: Duration = Duration::from_secs(3 * 60 * 60);
 
 impl Screen {
     /// Puts everyone to work who is ready, at the first thing on their list.
-    pub async fn send_helpers(&mut self) -> Result<(), Error> {
-        if !self.due.is(Chore::Helpers) {
-            return Ok(());
-        }
-        self.due.again(Chore::Helpers, AGAIN);
+    pub(super) async fn send_helpers(&mut self) -> Result<Duration, Error> {
         self.doing(Doing::Upgrading);
         for (button, window, who) in HELPERS {
             if !self.select(HUT, HUT).await? {
@@ -38,6 +33,7 @@ impl Screen {
                 self.log(format!("{who} helps"));
             }
         }
-        self.home().await
+        self.home().await?;
+        Ok(SLEEPS)
     }
 }

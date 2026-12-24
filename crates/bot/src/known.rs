@@ -18,10 +18,10 @@ use coc_vision::{
 };
 use humantouch::Profile;
 
+use crate::chores::Super;
 use crate::facts::{self, AllFacts};
 use crate::follow::Walk;
 use crate::order::{Group, Troop};
-use crate::supers::Super;
 
 /// How many processor cores the search for units may use. More hardly make it faster.
 const CORES: usize = 2;

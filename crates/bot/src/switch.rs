@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use coc_device::Error;
 use coc_game::Frame;
+use coc_vision::Word;
 use coc_vision::accounts::{self, Card};
 
 use crate::report::Doing;
@@ -32,17 +33,33 @@ impl Screen {
     }
 
     /// Goes to an account's village. If it's the open one already, the game
-    /// just loads it again, so nobody has to know which one is open.
-    pub async fn switch_to(&mut self, account: &Frame) -> Result<(), Error> {
+    /// just loads it again, so nobody has to know which one is open. `false` if it isn't
+    /// signed in any more.
+    pub async fn switch_to(&mut self, account: &Frame) -> Result<bool, Error> {
         self.doing(Doing::Switching);
         let cards = self.open_accounts().await?;
         let Some(at) = accounts::find(&cards, account) else {
-            return Err(Error::Odd("the account isn't in the game's list".into()));
+            self.home().await?;
+            return Ok(false);
         };
         let (x, y) = cards[at].at;
         self.tap(x, y, 0.3, 0.06).await?;
         tokio::time::sleep(LOADS).await;
-        self.home().await
+        self.home().await?;
+        Ok(true)
+    }
+
+    /// Waits until a word is there, and a moment longer.
+    async fn wait_for(&mut self, word: Word) -> Result<(), Error> {
+        let start = Instant::now();
+        while start.elapsed() < OPENS {
+            let look = self.look().await?;
+            if look.words.iter().any(|seen| seen.word == word && seen.lit) {
+                self.pause(0.4, 0.8).await;
+                return Ok(());
+            }
+        }
+        Err(Error::Odd(format!("there's no {word:?} on the screen")))
     }
 
     async fn open_accounts(&mut self) -> Result<Vec<Card>, Error> {
@@ -50,8 +67,8 @@ impl Screen {
         let (unit, middle) = (self.unit(), self.width() / 2.0);
         self.tap(PROFILE.0 * unit, PROFILE.1 * unit, 0.05, 0.05)
             .await?;
-        self.pause(1.4, 2.0).await;
         for (x, y) in [SETTINGS, SWITCH] {
+            self.wait_for(Word::Settings).await?;
             self.tap(middle + x * unit, y * unit, 0.03, 0.03).await?;
             self.pause(1.0, 1.6).await;
         }

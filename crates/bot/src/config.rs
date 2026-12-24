@@ -243,7 +243,7 @@ pub struct Walls {
 #[serde(default, deny_unknown_fields)]
 pub struct Choice {
     pub on: bool,
-    /// Go first, in this order. Action come new buildings, and the rest as the game
+    /// Go first, in this order. Then come new buildings, and the rest as the game
     /// lists it, which starts with what it suggests.
     pub first: Vec<String>,
     /// Are never upgraded.

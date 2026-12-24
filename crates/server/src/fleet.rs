@@ -162,7 +162,8 @@ impl Fleet {
             runtime.block_on(async {
                 let _awake = NoSleep::new();
                 tokio::select! {
-                    () = stop.notified() => {}
+                    // The user knows why, so its last problem is no news.
+                    () = stop.notified() => shared.change(&serial, |entry| entry.bot.problem = None),
                     () = keep_playing(&game, reviver) => {}
                 }
             });

@@ -6,7 +6,7 @@ use coc_device::Error;
 use coc_vision::rewards::Rewards;
 use humantouch::Point;
 
-use crate::due::Chore;
+use super::EVERY_ROUND;
 use crate::report::Doing;
 use crate::screen::Screen;
 
@@ -15,30 +15,38 @@ const AGAIN: Duration = Duration::from_secs(2 * 60 * 60);
 /// How often the list is dragged at most, and how many are claimed in one go.
 const PAGES: usize = 12;
 const MOST: usize = 60;
+/// How many taps may change nothing.
+const MISSES: usize = 3;
 
 impl Screen {
     /// Claims all there are, if there's a badge at home.
-    pub async fn claim(&mut self, rewards: Rewards) -> Result<(), Error> {
-        let chore = Chore::Rewards(rewards);
-        if !self.due.is(chore) {
-            return Ok(());
-        }
+    pub(super) async fn claim(&mut self, rewards: Rewards) -> Result<Duration, Error> {
         self.home().await?;
         let frame = self.device.frame().await?;
         if !rewards.has_news(&frame) {
-            return Ok(());
+            return Ok(EVERY_ROUND);
         }
         self.doing(Doing::Collecting);
         let (x, y) = rewards.opens(&frame);
         self.tap(x, y, 0.05, 0.05).await?;
         self.pause(1.0, 1.6).await;
         let (mut claimed, mut page) = (0, 0);
-        while page < PAGES && claimed < MOST {
+        // How many were in view before the last tap, which can have hit a message instead.
+        let (mut before, mut missed) = (0, 0);
+        while page < PAGES && claimed < MOST && missed < MISSES {
             let frame = self.device.frame().await?;
-            if let Some(&(x, y)) = rewards.claims(&frame, &self.known.lettering).first() {
+            let claims = rewards.claims(&frame, &self.known.lettering);
+            if before > 0 {
+                if claims.len() < before {
+                    claimed += 1;
+                } else {
+                    missed += 1;
+                }
+            }
+            before = claims.len();
+            if let Some(&(x, y)) = claims.first() {
                 self.tap(x, y, 0.05, 0.02).await?;
                 self.pause(0.8, 1.4).await;
-                claimed += 1;
                 continue;
             }
             // The game often goes to the rewards by itself.
@@ -54,15 +62,15 @@ impl Screen {
             }
             page += 1;
         }
-        if claimed > 0 {
-            let what = if claimed == 1 { "reward" } else { "rewards" };
-            self.log(format!("Claimed {claimed} {what}"));
-        } else {
-            // The badge is there for something else. Otherwise the next round takes what was
-            // behind the game's messages.
-            self.due.again(chore, AGAIN);
+        self.home().await?;
+        if claimed == 0 {
+            // The badge is there for something else.
+            return Ok(AGAIN);
         }
-        self.home().await
+        let what = if claimed == 1 { "reward" } else { "rewards" };
+        self.log(format!("Claimed {claimed} {what}"));
+        // The next round takes what was behind the game's messages.
+        Ok(EVERY_ROUND)
     }
 
     /// From where to where to drag, to see more.
