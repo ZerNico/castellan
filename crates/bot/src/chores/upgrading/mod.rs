@@ -7,9 +7,10 @@ mod wish;
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
-use coc_vision::screens::shop;
 use coc_vision::screens::upgrades::{self, List, Offer};
+use coc_vision::screens::{battle, builder, shop};
 
+use crate::config::Full;
 use crate::known::Known;
 use crate::record;
 use crate::report::Doing;
@@ -18,7 +19,7 @@ use crate::screen::view::View;
 
 pub use list::Memory;
 pub use wish::Wanted;
-use wish::{WALL, Wish};
+use wish::{Saving, WALL, Wish};
 
 /// How many upgrades to start in one go. More than there are builders, because new
 /// walls come one by one and need none for long.
@@ -32,10 +33,7 @@ impl Screen {
         let (list, mut started) = (wanted.list, Vec::new());
         self.doing(Doing::Upgrading);
         self.village(list).await?;
-        let mut wish = Wish {
-            wanted,
-            stored: None,
-        };
+        let mut wish = Wish::new(wanted);
         // Which page the list shows, while it's open.
         let mut open: Option<i32> = None;
         for _ in 0..STARTS {
@@ -44,7 +42,7 @@ impl Screen {
                 None if self.open_for(&mut wish).await? => 0,
                 None => break,
             };
-            let Some(offer) = self.choose(&wish, &mut page).await? else {
+            let Some(offer) = self.choose(&mut wish, &mut page).await? else {
                 break;
             };
             let what = if offer.new { "Building" } else { "Upgrading" };
@@ -96,15 +94,35 @@ impl Screen {
         {
             return Ok(false);
         }
-        // The Builder Base's storages aren't read. At home nothing is spent without knowing
-        // what stays.
-        if !list.is_builder() {
+        // In the Builder Base it's only read whether they're full. At home nothing is spent
+        // without knowing what stays.
+        if list.is_builder() {
+            wish.full = {
+                let [gold, elixir] = builder::full(&look.frame);
+                Full {
+                    gold,
+                    elixir,
+                    dark_elixir: false,
+                }
+            };
+        } else {
+            wish.full = Full::of(&battle::fills(&look.frame));
             wish.stored = self.stored().await?;
             if wish.stored.is_none() {
                 return Ok(false);
             }
         }
-        if !self.notes.upgrades.has(list, wish) {
+        let has = self.notes.upgrades.has(list, wish);
+        if let Some(one) = self.notes.upgrades.saves(list, wish) {
+            let Saving {
+                name,
+                price,
+                resource,
+                ..
+            } = one;
+            self.log(format!("Saving for {name}, {price} {resource:?}"));
+        }
+        if !has {
             return Ok(false);
         }
         Ok(self

@@ -139,13 +139,9 @@ pub struct Full {
 }
 
 impl Full {
-    /// From how full each storage is, from 0 to 1. If all are, it's as if none was: something
-    /// has to count.
+    /// From how full each storage is, from 0 to 1.
     pub fn of(fills: &[f64]) -> Self {
         let full = |storage: usize| fills.get(storage).is_some_and(|fill| *fill >= 1.0);
-        if fills.iter().all(|fill| *fill >= 1.0) {
-            return Self::default();
-        }
         Self {
             gold: full(0),
             elixir: full(1),
@@ -240,7 +236,7 @@ mod tests {
         assert_eq!(fits(rule(None, None, None)), (true, true));
 
         assert_eq!(Full::of(&[1.0, 0.4]), gold);
-        assert_eq!(Full::of(&[1.0, 1.0]), Full::default());
+        assert_eq!(Full::of(&[1.0, 1.0]), both);
     }
 
     #[test]

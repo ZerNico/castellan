@@ -54,6 +54,7 @@ fn main() -> Result<(), Error> {
     say("loot cart", cart::cart(&frame, &signs));
     say("super troops' sign", supers::sign(&frame, &signs));
     say("in the Builder Base", yes(builder::shown(&frame)));
+    say("full gold and elixir there", Some(builder::full(&frame)));
     say(
         "star bonus there",
         yes(builder::has_bonus(&frame, &letters)),

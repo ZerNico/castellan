@@ -4,6 +4,7 @@
 use coc_game::Frame;
 
 use crate::scene::{Area, Place, Scene, Text, color, left, middle, right};
+use crate::screens::battle::fills;
 use crate::screens::bubbles::fit;
 use crate::screens::buttons::{Covered, NEAR_BOAT};
 use crate::text::lettering::{Lettering, UNITS};
@@ -11,6 +12,8 @@ use crate::text::lettering::{Lettering, UNITS};
 /// The elixir's picture next to the storage. It's pink at home and purple here, which has more
 /// green. Red is nearly the same, above all while more elixir flies there.
 const ELIXIR: Place = right(31.1, 77.3);
+/// The end of its bar, which only has that color once it's full.
+const ELIXIR_END: Place = right(236.0, 71.1);
 /// The rim at the bottom of the cards, in units, and how wide it is at least.
 const RIM: f64 = 629.9;
 const RIM_WIDE: f64 = 48.0;
@@ -74,6 +77,12 @@ pub fn has_bonus(frame: &Frame, lettering: &Lettering) -> bool {
 /// Whether a village, or a window over it, is in the Builder Base.
 pub fn shown(frame: &Frame) -> bool {
     is_purple(color(frame, ELIXIR))
+}
+
+/// Whether the gold and the elixir storages are full. Their bars are where the ones at home are.
+pub fn full(frame: &Frame) -> [bool; 2] {
+    let gold = fills(frame).first().is_some_and(|gold| *gold >= 1.0);
+    [gold, is_purple(color(frame, ELIXIR_END))]
 }
 
 /// Not pink, and not gray, which everything is for a moment while it fades in.

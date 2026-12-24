@@ -38,6 +38,17 @@ fn reads_the_builder_base() {
         let frame = open(&format!("builder/{file}"));
         assert_eq!(View::seen(&frame, &words.find(&frame)), view, "{file}");
     }
+    // Its gold is full. For the elixir, the bar's own color goes on to its end.
+    let mut frame = open("builder/village");
+    assert_eq!(builder::full(&frame), [true, false]);
+    for y in 76..88 {
+        let end = (y + 1) * frame.width;
+        let filled = 3 * (end - 200);
+        for x in 200..=280 {
+            frame.pixels.copy_within(filled..filled + 3, 3 * (end - x));
+        }
+    }
+    assert_eq!(builder::full(&frame), [true, true]);
     // The stars for the bonus are counted, but not behind a window or in a battle.
     for (file, counts) in [
         ("arrived", true),

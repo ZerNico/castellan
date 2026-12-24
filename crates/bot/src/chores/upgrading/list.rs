@@ -13,7 +13,7 @@ use coc_vision::screens::upgrades::{self, List, Offer};
 use coc_vision::{Resource, Word};
 
 use super::OPENS;
-use super::wish::{WALL, Wish};
+use super::wish::{Saving, WALL, Wish};
 use crate::known::Known;
 use crate::screen::{Look, Screen};
 
@@ -37,6 +37,8 @@ pub struct Memory {
     refused: Vec<(String, u32, Instant)>,
     /// The lists that were read to their end, and when.
     lists: Vec<(List, Instant, Vec<Row>)>,
+    /// What was said last that a list is saving for.
+    saving: Vec<(List, String)>,
 }
 
 /// A row of a list, and how many pages down it was.
@@ -70,21 +72,38 @@ impl Memory {
     }
 
     /// Whether there's something in a list worth opening it for, as far as it's known.
-    pub fn has(&mut self, list: List, wish: &Wish<'_>) -> bool {
+    pub fn has(&mut self, list: List, wish: &mut Wish<'_>) -> bool {
         let rows = self.list(list).cloned();
         rows.is_none_or(|rows| self.best(&rows, wish).is_some())
     }
 
-    /// The best of some rows that can be paid, and how early it comes.
-    fn best(&self, rows: &[Row], wish: &Wish<'_>) -> Option<(usize, Row)> {
+    /// What a list is saving for, if that's news.
+    pub fn saves(&mut self, list: List, wish: &Wish<'_>) -> Option<Saving> {
+        let now = wish.saving.first();
+        let same = |(which, name): &(List, String)| {
+            *which == list && now.is_some_and(|now| now.name == *name)
+        };
+        if self.saving.iter().any(same) {
+            return None;
+        }
+        self.saving.retain(|(which, _)| *which != list);
+        let now = now?;
+        self.saving.push((list, now.name.clone()));
+        Some(now.clone())
+    }
+
+    /// The best of some rows that can be paid, and how early it comes. Saves for what's better
+    /// than that.
+    fn best(&self, rows: &[Row], wish: &mut Wish<'_>) -> Option<(usize, Row)> {
         let refused = |offer: &Offer| {
             let mut all = self.refused.iter();
             all.any(|(name, price, when)| {
                 (name, price) == (&offer.name, &offer.price) && when.elapsed() < REFUSED
             })
         };
-        let open = rows.iter().filter(|row| !refused(&row.offer));
-        let ranked = open.filter_map(|row| Some((wish.rank(&row.offer)?, row)));
+        let open = || rows.iter().filter(|row| !refused(&row.offer));
+        wish.save(open().map(|row| &row.offer));
+        let ranked = open().filter_map(|row| Some((wish.rank(&row.offer)?, row)));
         // Of equipment and walls the cheapest are the furthest behind.
         let (rank, row) = ranked.min_by_key(|(rank, row)| match row.offer.resource {
             Resource::Ore => (*rank, row.offer.price),
@@ -121,7 +140,7 @@ impl Screen {
     /// list is.
     pub(super) async fn choose(
         &mut self,
-        wish: &Wish<'_>,
+        wish: &mut Wish<'_>,
         page: &mut i32,
     ) -> Result<Option<Offer>, Error> {
         let list = wish.wanted.list;
@@ -296,14 +315,16 @@ mod tests {
         };
         let mut memory = Memory::default();
         let best = |memory: &Memory, gold| {
-            let wish = wish(&settings, &choice, Some((gold, 0)));
-            memory.best(&rows, &wish).map(|(_, row)| row.offer.name)
+            let mut wish = wish(&settings, &choice, Some((gold, 0)));
+            memory.best(&rows, &mut wish).map(|(_, row)| row.offer.name)
         };
         assert_eq!(best(&memory, 599), None);
-        assert_eq!(best(&memory, 600).as_deref(), Some("Cannon"));
+        // It saves for the Town Hall.
+        assert_eq!(best(&memory, 600), None);
         assert_eq!(best(&memory, 9100).as_deref(), Some("Town Hall"));
         let refused = ("Town Hall".into(), 9000, Instant::now());
         memory.refused.push(refused);
+        assert_eq!(best(&memory, 600).as_deref(), Some("Cannon"));
         assert_eq!(best(&memory, 9100).as_deref(), Some("Cannon"));
     }
 
@@ -329,7 +350,7 @@ mod tests {
                 first: first.iter().map(|name| name.to_string()).collect(),
                 ..Choice::default()
             };
-            let best = Memory::default().best(&rows, &wish(&settings, &choice, None));
+            let best = Memory::default().best(&rows, &mut wish(&settings, &choice, None));
             best.unwrap().1.offer.name
         };
         assert_eq!(best(&[]), "Life Gem");

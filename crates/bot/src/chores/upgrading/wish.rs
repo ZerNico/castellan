@@ -4,7 +4,7 @@ use coc_vision::Resource;
 use coc_vision::screens::battle::Stored;
 use coc_vision::screens::upgrades::{List, Offer};
 
-use crate::config::{Choice, Keep, Upgrades, Walls};
+use crate::config::{Choice, Full, Keep, Upgrades, Walls};
 
 /// What the game calls them.
 pub const WALL: &str = "Wall";
@@ -23,11 +23,73 @@ pub struct Wish<'a> {
     pub wanted: Wanted<'a>,
     /// `None` in the Builder Base, where it isn't read.
     pub stored: Option<Stored>,
+    pub full: Full,
+    /// What the user put first but is too expensive yet. See `save`.
+    pub saving: Vec<Saving>,
 }
 
-impl Wish<'_> {
-    /// How early an upgrade comes, or `None` if it shouldn't. Gems are never spent.
+/// Something that comes before others, which leave the resource it costs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Saving {
+    pub name: String,
+    pub price: u32,
+    pub resource: Resource,
+    rank: usize,
+}
+
+impl<'a> Wish<'a> {
+    pub fn new(wanted: Wanted<'a>) -> Self {
+        Self {
+            wanted,
+            stored: None,
+            full: Full::default(),
+            saving: Vec::new(),
+        }
+    }
+
+    /// Saves for those of a list that the user put first. Not with a full storage: more
+    /// doesn't fit, so it would wait forever.
+    pub fn save<'b>(&mut self, offers: impl Iterator<Item = &'b Offer>) {
+        self.saving.clear();
+        let one = |offer: &Offer| {
+            let rank = self.wanted_rank(offer)?;
+            let waits = rank < self.wanted.choice.first.len()
+                && !self.affordable(offer)
+                && !self.is_full(offer.resource);
+            waits.then(|| Saving {
+                name: offer.name.clone(),
+                price: offer.price,
+                resource: offer.resource,
+                rank,
+            })
+        };
+        self.saving = offers.filter_map(one).collect();
+        self.saving.sort_by_key(|one| one.rank);
+    }
+
+    fn is_full(&self, resource: Resource) -> bool {
+        match resource {
+            Resource::Gold | Resource::BuilderGold => self.full.gold,
+            Resource::Elixir | Resource::BuilderElixir => self.full.elixir,
+            Resource::DarkElixir => self.full.dark_elixir,
+            _ => false,
+        }
+    }
+
+    /// Whether nothing that comes before an upgrade needs what it would cost.
+    fn is_spare(&self, offer: &Offer, resource: Resource) -> bool {
+        let rank = self.wanted_rank(offer);
+        let before = |one: &Saving| one.resource == resource && rank.is_none_or(|r| one.rank < r);
+        !self.saving.iter().any(before)
+    }
+
+    /// How early an upgrade comes, or `None` if it shouldn't or can't be paid.
     pub fn rank(&self, offer: &Offer) -> Option<usize> {
+        self.wanted_rank(offer).filter(|_| self.affordable(offer))
+    }
+
+    /// The same whatever it costs. Gems are never spent.
+    fn wanted_rank(&self, offer: &Offer) -> Option<usize> {
         let Wanted {
             choice, settings, ..
         } = self.wanted;
@@ -41,8 +103,8 @@ impl Wish<'_> {
             (_, true) => settings.new_buildings,
             (_, false) => !offer.spare || first.is_some(),
         };
-        let wanted = allowed && !choice.never.contains(&offer.name);
-        let possible = self.affordable(offer) && offer.resource != Resource::Gems;
+        let wanted =
+            allowed && !choice.never.contains(&offer.name) && offer.resource != Resource::Gems;
         // New ones are worth most, and the Town Hall needs them all. Walls take what's
         // left.
         let rest = match (name, offer.new) {
@@ -50,7 +112,7 @@ impl Wish<'_> {
             (WALL, false) => 2,
             (_, false) => 1,
         } + choice.first.len();
-        (wanted && possible).then(|| first.unwrap_or(rest))
+        wanted.then(|| first.unwrap_or(rest))
     }
 
     /// How early anything further down can come. New buildings are at the top of a list,
@@ -64,24 +126,29 @@ impl Wish<'_> {
         usize::from(self.wanted.choice.first.is_empty() && ordinary)
     }
 
-    /// Whether there's enough to pay it, also if that changed since it was seen.
+    /// Whether there's enough to pay it, also if that changed since it was seen, and nothing
+    /// more important needs it.
     pub fn affordable(&self, offer: &Offer) -> bool {
         if offer.name == WALL && !offer.new {
             return !self.wall_resources(offer).is_empty();
         }
-        match self.left(offer.resource) {
+        let enough = match self.left(offer.resource) {
             Some(left) => offer.price <= left,
             None => offer.affordable,
-        }
+        };
+        enough && self.is_spare(offer, offer.resource)
     }
 
     /// What a wall can be paid with, first what there's more of.
     pub fn wall_resources(&self, offer: &Offer) -> Vec<Resource> {
         let Walls { gold, elixir, .. } = self.wanted.settings.walls;
-        let allowed = |resource| match resource {
-            Resource::Gold | Resource::BuilderGold => gold,
-            Resource::Elixir | Resource::BuilderElixir => elixir,
-            _ => false,
+        let allowed = |resource| {
+            let chosen = match resource {
+                Resource::Gold | Resource::BuilderGold => gold,
+                Resource::Elixir | Resource::BuilderElixir => elixir,
+                _ => false,
+            };
+            chosen && self.is_spare(offer, resource)
         };
         if self.stored.is_none() {
             let one = Some(offer.resource).filter(|one| offer.affordable && allowed(*one));
@@ -108,6 +175,12 @@ impl Wish<'_> {
 
     /// Notes that something was paid.
     pub fn spend(&mut self, resource: Resource, price: u32) {
+        match resource {
+            Resource::Gold | Resource::BuilderGold => self.full.gold = false,
+            Resource::Elixir | Resource::BuilderElixir => self.full.elixir = false,
+            Resource::DarkElixir => self.full.dark_elixir = false,
+            _ => {}
+        }
         let Some(stored) = &mut self.stored else {
             return;
         };
@@ -160,7 +233,10 @@ pub mod samples {
             elixir,
             dark_elixir: None,
         });
-        Wish { wanted, stored }
+        Wish {
+            stored,
+            ..Wish::new(wanted)
+        }
     }
 }
 
@@ -285,6 +361,50 @@ mod tests {
         let mut ore = wish(&settings, &choice, None);
         ore.wanted.list = List::Equipment;
         assert_eq!(ore.possible(Some(&offer("Rage Vial"))), 0);
+    }
+
+    #[test]
+    fn saves_for_whats_first() {
+        let settings = Upgrades {
+            town_hall: true,
+            walls: Walls {
+                on: true,
+                ..Walls::default()
+            },
+            ..Upgrades::default()
+        };
+        let choice = Choice {
+            first: vec!["Laboratory".into(), "Town Hall".into()],
+            ..Choice::default()
+        };
+        let hall = Offer {
+            price: 9000,
+            ..offer("Town Hall")
+        };
+        let mut wish = wish(&settings, &choice, Some((5000, 5000)));
+        wish.save([&hall, &offer("Cannon")].into_iter());
+        assert_eq!(wish.saving.len(), 1);
+        assert_eq!(wish.rank(&offer("Cannon")), None);
+        // Something before it, something for elixir, and walls that take elixir.
+        assert_eq!(wish.rank(&offer("Laboratory")), Some(0));
+        let elixir = Offer {
+            resource: Resource::Elixir,
+            ..offer("Barracks")
+        };
+        assert!(wish.rank(&elixir).is_some());
+        assert_eq!(wish.wall_resources(&offer(WALL)), [Resource::Elixir]);
+        // It doesn't fit into a full storage, until something was paid from it.
+        wish.full.gold = true;
+        wish.save([&hall].into_iter());
+        assert!(wish.rank(&offer("Cannon")).is_some());
+        wish.spend(Resource::Gold, 300);
+        wish.save([&hall].into_iter());
+        assert_eq!(wish.rank(&offer("Cannon")), None);
+        // What the user doesn't want isn't waited for, and neither is what's not first.
+        let choice = Choice::default();
+        let mut wish = super::samples::wish(&settings, &choice, Some((5000, 0)));
+        wish.save([&hall].into_iter());
+        assert!(wish.saving.is_empty());
     }
 
     #[test]
