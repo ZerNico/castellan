@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
-use coc_vision::{Base, Loot, Word, base, battle, gray};
+use coc_vision::{Base, Loot, Word, base, battle};
 
 use crate::config::{Farming, Full, Rule, Scouted};
 use crate::record::Recording;
@@ -77,7 +77,7 @@ impl Farm {
                 },
                 View::Scout => {
                     // Two pictures have to agree, clouds can hide a digit.
-                    let loot = self.screen.known.lettering.loot(&gray(&look.frame));
+                    let loot = battle::loot(&self.screen.known.scene(&look.frame));
                     if loot.is_none() || loot != last {
                         last = loot;
                         let since = *unread.get_or_insert_with(Instant::now);

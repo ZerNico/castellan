@@ -27,6 +27,14 @@ Three layers. Each knows only the ones below it.
 - **Pictures** like bubbles, troop cards and building levels are compared with the game's own, which are downloaded, never copied from screenshots.
 - **Buildings** are found by a trained model (`training/`), because there are too many levels, skins and overlaps to compare. It was trained on generated villages. The Builder Base has a model of its own: one for both was slightly worse at home.
 - Everything is measured in units: the screen is 640 units high, whatever its size. The game has to be in English.
+- What's recognized on a screen is made of a few parts with names (`scene.rs`): a `Place` counts from the left, the middle or the right, because that's where the game keeps its buttons. A `Text`, a `Number` or a `Color` belongs to such a place. A `Scene` is one picture, which is asked for them.
+
+      /// The title of the window to donate.
+      const TITLE: Text<'static> = Text::at("Donation Resource", left(595.5, 84.4), 17.75).in_front();
+      ...
+      Scene::new(frame, lettering).shows(&TITLE)
+
+- To teach the bot a new screen: save a picture of it, let `examples/measure` find where its texts are, give them names in a module of their own, or in the table of `windows.rs` if it's just a title and a button. Then add the picture to a test, with one that looks alike and isn't it. `examples/see` tells everything the bot recognizes on a picture.
 - **What's on screen** follows from the words on it (`View`). A look only counts when two pictures in a row agree.
 
 ## Acting

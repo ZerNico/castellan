@@ -6,7 +6,7 @@ use coc_device::Error;
 use coc_game::{Building, Frame};
 use coc_script::{Answer, Place, Request, Village};
 use coc_vision::cards::Kind;
-use coc_vision::{Base, Loot, gray};
+use coc_vision::{Base, Loot, battle};
 use serde_json::{Map, Value, json};
 
 use crate::attack::on_screen;
@@ -285,7 +285,7 @@ impl Farm {
     }
 
     fn loot(&self, frame: &Frame) -> Option<Loot> {
-        self.screen.known.lettering.loot(&gray(frame))
+        battle::loot(&self.screen.known.scene(frame))
     }
 
     /// Looks what changed: the damage, where units are, and whether it's over.
@@ -296,7 +296,7 @@ impl Farm {
         if fight.over {
             return Ok(());
         }
-        let read = self.screen.known.lettering.damage(&gray(&look.frame));
+        let read = battle::damage(&self.screen.known.scene(&look.frame));
         fight.damage = read.unwrap_or(fight.damage);
         fight.loot = self.loot(&look.frame).unwrap_or(fight.loot);
         let frames = self.see_all(fight).await?;

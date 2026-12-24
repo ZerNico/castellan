@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use coc_device::Error;
 use coc_game::Frame;
-use coc_vision::{Base, Loot, Outcome, Word, gray};
+use coc_vision::{Base, Loot, Outcome, Word, battle};
 use serde_json::json;
 
 use crate::attack::on_screen;
@@ -86,8 +86,6 @@ impl Farm {
         let mut ended: Option<Instant> = None;
         while start.elapsed() < BATTLE {
             let look = self.screen.look().await?;
-            let gray = gray(&look.frame);
-            let lettering = &self.screen.known.lettering;
             match look.view {
                 View::Result | View::Home => {
                     let seconds = start.elapsed().as_secs() as u32;
@@ -127,11 +125,12 @@ impl Farm {
                     });
                 }
                 View::Battle => {
-                    let (now, done) = (lettering.loot(&gray), lettering.damage(&gray));
+                    let scene = self.screen.known.scene(&look.frame);
+                    let (now, done) = (battle::loot(&scene), battle::damage(&scene));
                     left = now.unwrap_or(left);
                     damage = done.unwrap_or(damage);
                     if ended.is_none() {
-                        let faster = lettering.faster(&gray).filter(|_| support.is_done());
+                        let faster = battle::faster(&scene).filter(|_| support.is_done());
                         self.help(&mut support, base, &look.frame).await?;
                         if let Some((x, y)) = faster {
                             self.screen.tap(x, y, 0.05, 0.05).await?;
@@ -252,7 +251,7 @@ impl Farm {
         let (start, mut last) = (Instant::now(), None);
         while start.elapsed() < Duration::from_secs(8) {
             let frame = self.screen.device.frame().await?;
-            let now = self.screen.known.lettering.outcome(&gray(&frame));
+            let now = battle::outcome(&self.screen.known.scene(&frame));
             if now.is_some() && now == last {
                 return Ok(now);
             }

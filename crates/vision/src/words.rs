@@ -43,74 +43,89 @@ pub enum Word {
     LiveReplay,
 }
 
-/// What's written, in which sizes, and where on the screen its middle can be:
-/// left, top, right and bottom as parts of it.
-type Look = (Word, &'static str, &'static [f64], [f64; 4]);
+/// How a word looks.
+struct Look {
+    word: Word,
+    text: &'static str,
+    /// A button can be larger in one window than in another.
+    sizes: &'static [f64],
+    /// Where on the screen its middle can be, as parts of it: left, top, right and bottom.
+    area: [f64; 4],
+}
+
+const fn look(word: Word, text: &'static str, sizes: &'static [f64], area: [f64; 4]) -> Look {
+    Look {
+        word,
+        text,
+        sizes,
+        area,
+    }
+}
 
 const LOOKS: [Look; 22] = [
-    (Word::Battle, "Battle", &[15.0], [0.0, 0.88, 0.2, 1.0]),
-    (Word::Build, "Build", &[15.0], [0.8, 0.88, 1.0, 1.0]),
-    (
+    look(Word::Battle, "Battle", &[15.0], [0.0, 0.88, 0.2, 1.0]),
+    look(Word::Build, "Build", &[15.0], [0.8, 0.88, 1.0, 1.0]),
+    look(
         Word::FindMatch,
         "Find a Match",
         &[17.0],
         [0.0, 0.6, 0.5, 0.95],
     ),
-    (Word::Attack, "Attack!", &[18.0], [0.7, 0.8, 1.0, 1.0]),
-    (Word::Next, "Next", &[20.5], [0.75, 0.6, 1.0, 0.8]),
-    (
+    look(Word::Attack, "Attack!", &[18.0], [0.7, 0.8, 1.0, 1.0]),
+    look(Word::Next, "Next", &[20.5], [0.75, 0.6, 1.0, 0.8]),
+    look(
         Word::EndBattle,
         "End Battle",
         &[13.5],
         [0.0, 0.68, 0.2, 0.8],
     ),
-    (Word::Surrender, "Surrender", &[13.0], [0.0, 0.68, 0.2, 0.8]),
-    (Word::Return, "Return", &[14.0], [0.35, 0.78, 0.65, 0.92]),
+    look(Word::Surrender, "Surrender", &[13.0], [0.0, 0.68, 0.2, 0.8]),
+    look(Word::Return, "Return", &[14.0], [0.35, 0.78, 0.65, 0.92]),
     // The same after someone attacked the own village.
-    (Word::Return, "Return", &[17.0], [0.02, 0.85, 0.12, 0.97]),
-    (Word::Settings, "Settings", &[13.5], [0.4, 0.0, 1.0, 0.15]),
-    (
+    look(Word::Return, "Return", &[17.0], [0.02, 0.85, 0.12, 0.97]),
+    look(Word::Settings, "Settings", &[13.5], [0.4, 0.0, 1.0, 0.15]),
+    look(
         Word::Close,
         "X",
         &[14.4, 17.0, 19.0, 21.0, 23.25],
         [0.6, 0.0, 1.0, 0.25],
     ),
-    (Word::Claim, "Claim", &[15.5], [0.35, 0.65, 0.7, 0.95]),
-    (Word::Yes, "Yes", &[22.0], [0.45, 0.5, 0.75, 0.8]),
-    (Word::Skip, "Skip", &[14.0], [0.85, 0.82, 1.0, 0.97]),
-    (Word::Tap, "Tap!", &[18.0], [0.4, 0.12, 0.6, 0.28]),
-    (
+    look(Word::Claim, "Claim", &[15.5], [0.35, 0.65, 0.7, 0.95]),
+    look(Word::Yes, "Yes", &[22.0], [0.45, 0.5, 0.75, 0.8]),
+    look(Word::Skip, "Skip", &[14.0], [0.85, 0.82, 1.0, 0.97]),
+    look(Word::Tap, "Tap!", &[18.0], [0.4, 0.12, 0.6, 0.28]),
+    look(
         Word::Continue,
         "Continue",
         &[18.75, 18.0, 16.25],
         [0.35, 0.8, 0.65, 0.92],
     ),
-    (
+    look(
         Word::FindNow,
         "Find Now!",
         &[20.75],
         [0.62, 0.55, 0.85, 0.75],
     ),
-    (
+    look(
         Word::LiveReplay,
         "Live Replay",
         &[20.5],
         [0.8, 0.72, 1.0, 0.85],
     ),
-    (
+    look(
         Word::ConfirmExit,
         "Confirm Exit",
         &[25.5],
         [0.44, 0.28, 0.56, 0.36],
     ),
-    (
+    look(
         Word::DailyReward,
         "Daily Reward!",
         &[21.25],
         [0.44, 0.12, 0.54, 0.2],
     ),
-    (Word::Collect, "Collect", &[15.5], [0.62, 0.78, 0.85, 0.9]),
-    (
+    look(Word::Collect, "Collect", &[15.5], [0.62, 0.78, 0.85, 0.9]),
+    look(
         Word::Okay,
         "Okay",
         &[16.0, 18.0, 22.0],
@@ -145,7 +160,13 @@ pub struct Words {
 impl Words {
     pub fn new(lettering: &Lettering, height: usize) -> Self {
         let pixel = height as f64 / UNITS;
-        let draw = |(word, text, sizes, area): Look| {
+        let draw = |look: Look| {
+            let Look {
+                word,
+                text,
+                sizes,
+                area,
+            } = look;
             sizes.iter().map(move |size| {
                 let size = size * pixel;
                 let long: f64 = text.chars().map(|c| lettering.advance(c)).sum();

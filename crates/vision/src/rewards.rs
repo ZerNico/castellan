@@ -4,10 +4,8 @@
 
 use coc_game::Frame;
 
-use crate::label::Label;
-use crate::lettering::{Lettering, UNITS, gray};
-use crate::patches::filled;
-use crate::plane::Plane;
+use crate::lettering::Lettering;
+use crate::scene::{Area, Place, Scene, Text, left, middle, right, share};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Rewards {
@@ -17,53 +15,82 @@ pub enum Rewards {
     Journey,
 }
 
-/// Where everything is, in units. In the windows it's from the screen's middle.
+/// Where everything is.
 struct Places {
     news: News,
     /// The tab with the rewards.
-    tab: Label,
+    tab: Text<'static>,
     /// What the buttons say, and their sizes, because some grow and shrink a bit.
     claim: (&'static str, &'static [f64]),
-    /// Where its text's middle and line can be: left, top, right and bottom.
-    area: [f64; 4],
+    /// Where they can be.
+    area: Area,
 }
 
 /// What tells at home that there are some.
 enum News {
-    /// A red badge: its middle, and where to tap to open the window.
-    Badge((f64, f64), (f64, f64)),
+    /// A red badge, and where to tap to open the window.
+    Badge { badge: Place, opens: Place },
     /// A panel that comes for a while, with what it says and its button.
-    Panel(Text, Text),
+    Panel {
+        says: Text<'static>,
+        button: Text<'static>,
+    },
 }
 
-/// A text at the right edge: what it says, from the edge to its middle, its line and size.
-type Text = (&'static str, f64, f64, f64);
+/// A text that only counts in front.
+const fn text(text: &'static str, place: Place, size: f64) -> Text<'static> {
+    Text::at(text, place, size).fit(FIT).in_front()
+}
 
 const ACHIEVEMENTS: Places = Places {
-    news: News::Badge((92.0, 39.0), (60.0, 72.0)),
-    tab: Label::at("My Profile", -376.0, 58.7, 13.5).off(7.0),
+    news: News::Badge {
+        badge: left(92.0, 39.0),
+        opens: left(60.0, 72.0),
+    },
+    tab: text("My Profile", middle(-376.0, 58.7), 13.5).off(3.0, 7.0),
     claim: ("Claim Reward", &[12.25, 11.9, 12.6]),
-    area: [345.0, 100.0, 350.0, 595.0],
+    area: Area {
+        from: middle(345.0, 100.0),
+        to: middle(350.0, 595.0),
+    },
 };
 const SEASON: Places = Places {
-    news: News::Badge((211.5, 572.5), (187.0, 598.0)),
-    tab: Label::at("Rewards", -52.7, 48.9, 17.75).off(7.0),
+    news: News::Badge {
+        badge: left(211.5, 572.5),
+        opens: left(187.0, 598.0),
+    },
+    tab: text("Rewards", middle(-52.7, 48.9), 17.75).off(3.0, 7.0),
     claim: ("Claim", &[15.75]),
-    area: [-440.0, 558.0, 425.0, 564.0],
+    area: Area {
+        from: middle(-440.0, 558.0),
+        to: middle(425.0, 564.0),
+    },
 };
 const JOURNEY: Places = Places {
-    news: News::Panel(
-        ("Completed!", 179.0, 408.9, 12.5),
-        ("Claim!", 179.1, 462.2, 15.25),
-    ),
-    tab: Label::at("Journey", 162.1, 98.7, 13.25),
+    news: News::Panel {
+        says: text("Completed!", right(179.0, 408.9), 12.5),
+        button: text("Claim!", right(179.1, 462.2), 15.25),
+    },
+    tab: text("Journey", middle(162.1, 98.7), 13.25),
     claim: ("Claim!", &[13.25]),
-    area: [-480.0, 175.0, 500.0, 260.0],
+    area: Area {
+        from: middle(-480.0, 175.0),
+        to: middle(500.0, 260.0),
+    },
 };
 /// Half a badge's size.
 const BADGE: f64 = 12.0;
 /// How well a text has to fit, from -1 to 1.
 const FIT: f32 = 0.78;
+
+fn is_badge([r, g, b]: [u8; 3]) -> bool {
+    r > 190 && g < 60 && b < 80
+}
+
+/// The button of a reward that can be claimed. Those that don't fit into the storages are gray.
+fn is_button([r, g, b]: [u8; 3]) -> bool {
+    g > r.saturating_add(30) && g > b.saturating_add(60)
+}
 
 impl Rewards {
     fn places(self) -> &'static Places {
@@ -76,67 +103,44 @@ impl Rewards {
 
     /// Where to tap at home if there's something to claim.
     pub fn news(self, frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
-        let unit = frame.height as f64 / UNITS;
         match &self.places().news {
-            News::Badge((u, v), (x, y)) => {
-                let red = |[r, g, b]: [u8; 3]| r > 190 && g < 60 && b < 80;
-                let there = filled(frame, (u * unit, v * unit), BADGE * unit, red) > 0.1;
-                there.then_some((x * unit, y * unit))
+            News::Badge { badge, opens } => {
+                (share(frame, *badge, BADGE, is_badge) > 0.1).then(|| opens.on(frame))
             }
-            News::Panel(done, button) => {
-                let gray = gray(frame);
-                at_the_right(&gray, lettering, *done)?;
-                at_the_right(&gray, lettering, *button)
+            News::Panel { says, button } => {
+                let scene = Scene::new(frame, lettering);
+                scene.find(says)?;
+                scene.find(button).map(|found| found.at)
             }
         }
     }
 
     /// Where to tap the tab with the rewards, if the window is open.
     pub fn tab(self, frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
-        self.places().tab.find(&gray(frame), lettering)
+        let scene = Scene::new(frame, lettering);
+        scene.find(&self.places().tab).map(|found| found.at)
     }
 
-    /// Where to tap to claim those in view. Gray ones don't fit into the storages.
+    /// Where to tap to claim those in view.
     pub fn claims(self, frame: &Frame, lettering: &Lettering) -> Vec<(f64, f64)> {
-        let (unit, gray) = (frame.height as f64 / UNITS, gray(frame));
+        let scene = Scene::new(frame, lettering);
         let Places { claim, area, .. } = self.places();
-        let [left, top, right, bottom] = area.map(|v| v * unit);
-        let middle = frame.width as f64 / 2.0;
+        let (text, sizes) = claim;
         let mut out: Vec<(f64, f64)> = Vec::new();
-        for size in claim.1 {
-            let (half, size) = (lettering.width(claim.0) * size / 2.0 * unit, size * unit);
-            let shape = lettering.draw(claim.0, 0.0, 0.0, size, unit);
-            let from = ((middle + left - half) as i64, top as i64);
-            let to = ((middle + right - half) as i64, bottom as i64);
-            for (_, u, v) in shape.places(&gray, from, to, FIT, |_, _| true) {
-                let (x, y) = (u as f64 + half, v as f64 - size / 3.0);
+        for size in *sizes {
+            let high = size * scene.unit;
+            let half = lettering.width(text) * high / 2.0;
+            for (x, y) in scene.all(text, *size, *area, FIT).iter().map(|f| f.at) {
                 // Beside the text there's only the button.
-                let [r, g, b] = frame.pixel((x - half - size) as usize, y as usize);
-                let green = g > r.saturating_add(30) && g > b.saturating_add(60);
-                // Several fit at every button.
-                let known = |(a, b): &(f64, f64)| (x - a).abs() < size && (y - b).abs() < size;
-                if green && !out.iter().any(known) {
+                let button = is_button(frame.pixel((x - half - high) as usize, y as usize));
+                // Several sizes can fit at the same one.
+                let known = |(a, b): &(f64, f64)| (x - a).abs() < high && (y - b).abs() < high;
+                if button && !out.iter().any(known) {
                     out.push((x, y));
                 }
             }
         }
-        out.sort_by(|a, b| {
-            (a.1, a.0)
-                .partial_cmp(&(b.1, b.0))
-                .expect("they're numbers")
-        });
+        out.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.total_cmp(&b.0)));
         out
     }
-}
-
-/// Where a text's middle is, unless it's behind a window.
-fn at_the_right(gray: &Plane, lettering: &Lettering, text: Text) -> Option<(f64, f64)> {
-    let (text, right, line, size) = text;
-    let unit = gray.height as f64 / UNITS;
-    let middle = gray.width as f64 - right * unit;
-    let start = middle - lettering.width(text) * size * unit / 2.0;
-    let shape = lettering.draw(text, start, line * unit, size * unit, unit);
-    let (fit, u, v) = shape.best(gray, (-4, -4), (4, 4));
-    let lit = shape.brightness(gray, u, v) > 170.0;
-    (fit > FIT && lit).then_some((middle, (line - size / 3.0) * unit))
 }

@@ -2,38 +2,74 @@
 
 use coc_game::Frame;
 
-use crate::lettering::{Lettering, UNITS};
-use crate::numbers::{Field, Loot};
-use crate::plane::Plane;
+use crate::scene::{Color, Number, Place, Scene, Text, color, left, middle, right};
 
-/// How well a text has to fit, from -1 to 1.
-const FIT: f32 = 0.75;
-/// The damage in a battle: where it ends, from the right, its line and size.
-const DAMAGE: (f64, f64, f64) = (18.7, 488.9, 20.3);
-/// The damage in the result, which is centered: its line and size.
-const TOTAL: (f64, f64) = (112.2, 17.5);
-/// The loot in the result: where it ends, from the middle, the first line, how
-/// far the next ones are, and the size.
-const GAINED: (f64, f64, f64, f64) = (21.8, 323.1, 47.1, 19.0);
-/// The storages: where numbers end, from the right, their lines and size.
-const STORED: (f64, [f64; 3], f64) = (57.4, [40.0, 83.6, 127.1], 14.1);
-/// Where the third one's picture is, from the right and from the top.
-const THIRD: (f64, f64) = (31.0, 121.0);
-/// The left end of each storage's bar, from the right and from the top, and its color
-/// there once it's full.
-const BARS: [((f64, f64), [u8; 3]); 3] = [
-    ((238.0, 24.0), [242, 217, 101]),
-    ((238.0, 71.1), [217, 118, 217]),
-    ((185.0, 113.8), [118, 101, 126]),
+/// The loot of a scouted base: gold, elixir and dark elixir, normally and when an event
+/// multiplies it, which makes the numbers yellow, too.
+const OFFERED: [[Number; 3]; 2] = [
+    [
+        loot_at(60.4, 92.8),
+        loot_at(59.4, 128.8),
+        loot_at(58.8, 164.5),
+    ],
+    [
+        loot_at(59.3, 98.0),
+        loot_at(58.6, 134.1),
+        loot_at(58.6, 169.7),
+    ],
 ];
-/// The battle's speed: its middle from the right, its line and size.
-const SPEED: (f64, f64, f64) = (45.8, 371.0, 22.5);
+/// How much further right, and lower or higher, the dark elixir can be.
+const DARK_OFF: (f64, f64) = (1.4, 2.7);
+
+const fn loot_at(x: f64, line: f64) -> Number {
+    Number::starting(left(x, line), 14.0)
+}
+
+/// The damage in a battle, before its percent sign.
+const DAMAGE: (Place, f64) = (right(18.7, 488.9), 20.3);
+/// The damage in the result.
+const TOTAL: Text<'static> = Text::at("", middle(0.0, 112.2), 17.5).off(2.0, 2.0);
+/// The loot in the result: gold, and how far below it the next ones are.
+const GAINED: Number = Number::ending(middle(21.8, 323.1), 19.0);
+const NEXT: f64 = 47.1;
+/// The battle's speed.
+const SPEED: Text<'static> = Text::at("1x", right(45.8, 371.0), 22.5);
+
+/// A storage at home: its number, and its bar.
+struct Storage {
+    number: Number,
+    /// The left end of the bar, which is filled from the right, and its color there once it's
+    /// full.
+    end: (f64, f64),
+    full: Color,
+}
+
+const fn storage(line: f64, end: (f64, f64), full: [u8; 3]) -> Storage {
+    Storage {
+        number: Number::ending(right(57.4, line), 14.1),
+        end,
+        full: Color::new(full, 14),
+    }
+}
+
+const GOLD: Storage = storage(40.0, (238.0, 24.0), [242, 217, 101]);
+const ELIXIR: Storage = storage(83.6, (238.0, 71.1), [217, 118, 217]);
+const DARK_ELIXIR: Storage = storage(127.1, (185.0, 113.8), [118, 101, 126]);
 /// Where bars are filled from, from the right, and how much further than those ends they
 /// go.
 const EMPTY: f64 = 29.6;
 const BEYOND: f64 = 7.7;
-/// How much a color can be off.
-const SHADE: u8 = 14;
+/// The picture of dark elixir. Villages without it have gems there.
+const DARK_DROP: Place = right(31.0, 121.0);
+
+/// The loot a scouted base offers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Loot {
+    pub gold: u32,
+    pub elixir: u32,
+    /// `None` if the base has none.
+    pub dark_elixir: Option<u32>,
+}
 
 /// How a battle ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,85 +86,63 @@ pub struct Stored {
     pub dark_elixir: Option<u32>,
 }
 
-impl Lettering {
-    /// How much of the base is destroyed, in percent, while attacking.
-    pub fn damage(&self, gray: &Plane) -> Option<u32> {
-        let (right, baseline, size) = DAMAGE;
-        let field = Field {
-            x: width(gray) - right - self.advance('%') * size,
-            baseline,
-            size,
-            from_right: true,
-        };
-        self.number(gray, field).filter(|damage| *damage <= 100)
-    }
-
-    /// Where to tap to play faster, while it runs at the usual speed. The game offers that in
-    /// a battle's last minute.
-    pub fn faster(&self, gray: &Plane) -> Option<(f64, f64)> {
-        let pixel = gray.height as f64 / UNITS;
-        let (right, line, size) = SPEED;
-        let middle = (width(gray) - right) * pixel;
-        let fit = |text: &str| {
-            let x = middle - self.width(text) * size * pixel / 2.0;
-            let shape = self.draw(text, x, line * pixel, size * pixel, pixel);
-            shape.best(gray, (-3, -3), (3, 3)).0
-        };
-        let usual = fit("1x");
-        (usual > 0.75 && usual > fit("4x")).then_some((middle, (line - size / 3.0) * pixel))
-    }
-
-    /// The numbers of a result, once they stopped counting up.
-    pub fn outcome(&self, gray: &Plane) -> Option<Outcome> {
-        let pixel = gray.height as f64 / UNITS;
-        let middle = width(gray) / 2.0;
-        let (line, size) = TOTAL;
-        let fit = |damage: &u32| {
-            let text = format!("{damage}%");
-            let wide: f64 = text.chars().map(|letter| self.advance(letter)).sum();
-            let x = (middle - wide * size / 2.0) * pixel;
-            let shape = self.draw(&text, x, line * pixel, size * pixel, pixel);
-            shape.best(gray, (-2, -2), (2, 2)).0
-        };
-        let all = (0..=100).map(|damage| (fit(&damage), damage));
-        let (best, damage) = all.max_by(|a, b| a.0.total_cmp(&b.0))?;
-        let (right, first, apart, size) = GAINED;
-        let row = |i: f64| {
-            let field = Field {
-                x: middle + right,
-                baseline: first + i * apart,
-                size,
-                from_right: true,
-            };
-            self.number(gray, field)
-        };
-        let loot = Loot {
-            gold: row(0.0)?,
-            elixir: row(1.0)?,
-            dark_elixir: row(2.0),
-        };
-        (best > FIT).then_some(Outcome { damage, loot })
-    }
-
-    /// What's in the storages, at home.
-    pub fn stored(&self, frame: &Frame, gray: &Plane) -> Option<Stored> {
-        let (right, lines, size) = STORED;
-        let row = |baseline| {
-            let field = Field {
-                x: width(gray) - right,
-                baseline,
-                size,
-                from_right: true,
-            };
-            self.number(gray, field)
-        };
-        let dark = has_dark_elixir(frame);
-        Some(Stored {
-            gold: row(lines[0])?,
-            elixir: row(lines[1])?,
-            dark_elixir: if dark { row(lines[2]) } else { None },
+/// The loot of a scouted base, once the clouds are thin enough.
+pub fn loot(scene: &Scene<'_>) -> Option<Loot> {
+    OFFERED.iter().find_map(|[gold, elixir, dark]| {
+        Some(Loot {
+            gold: scene.number(gold)?,
+            elixir: scene.number(elixir)?,
+            dark_elixir: dark_loot(scene, *dark),
         })
-    }
+    })
+}
+
+/// The dark elixir, which is a little higher or lower on some screens. At the wrong place a
+/// single digit can still fit, so the longest one counts.
+fn dark_loot(scene: &Scene<'_>, usual: Number) -> Option<u32> {
+    let (right, down) = DARK_OFF;
+    let places = [usual.plus(right, -down), usual.plus(right, down), usual];
+    let read = places.iter().filter_map(|place| scene.number(place));
+    read.max_by_key(|n| n.checked_ilog10())
+}
+
+/// How much of the base is destroyed, in percent, while attacking.
+pub fn damage(scene: &Scene<'_>) -> Option<u32> {
+    let (place, size) = DAMAGE;
+    let sign = scene.wide(&Text::at("%", place, size));
+    let number = Number::ending(place.plus(-sign, 0.0), size);
+    scene.number(&number).filter(|damage| *damage <= 100)
+}
+
+/// Where to tap to play faster, while it runs at the usual speed. The game offers that in a
+/// battle's last minute.
+pub fn faster(scene: &Scene<'_>) -> Option<(f64, f64)> {
+    let usual = scene.find(&SPEED)?;
+    (usual.fit > scene.look(&SPEED.says("4x")).fit).then_some(usual.at)
+}
+
+/// The numbers of a result, once they stopped counting up.
+pub fn outcome(scene: &Scene<'_>) -> Option<Outcome> {
+    let damages = (0..=100).map(|damage| (damage, format!("{damage}%")));
+    let loot = |row: f64| scene.number(&GAINED.plus(0.0, row * NEXT));
+    Some(Outcome {
+        damage: scene.which(TOTAL, damages)?,
+        loot: Loot {
+            gold: loot(0.0)?,
+            elixir: loot(1.0)?,
+            dark_elixir: loot(2.0),
+        },
+    })
+}
+
+/// What's in the storages, at home.
+pub fn stored(scene: &Scene<'_>) -> Option<Stored> {
+    let dark = has_dark_elixir(scene.frame).then_some(DARK_ELIXIR);
+    Some(Stored {
+        gold: scene.number(&GOLD.number)?,
+        elixir: scene.number(&ELIXIR.number)?,
+        dark_elixir: dark.and_then(|dark| scene.number(&dark.number)),
+    })
 }
 
 /// Whether all storages are full, at home.
@@ -139,37 +153,21 @@ pub fn full(frame: &Frame) -> bool {
 /// How full each storage is at home, from 0 to 1: gold, elixir, and dark elixir if there's
 /// some.
 pub fn fills(frame: &Frame) -> Vec<f64> {
-    let count = if has_dark_elixir(frame) { 3 } else { 2 };
-    let fill = |((left, top), full): &((f64, f64), [u8; 3])| {
-        let mut steps = (0..=(left - EMPTY) as usize).map(|step| left - step as f64);
-        // They're filled from the right. A number can be over the end, but not over all of
-        // the bar's color.
-        let end = steps.find(|right| {
-            let color = color(frame, *right, *top);
-            color.iter().zip(full).all(|(a, b)| a.abs_diff(*b) < SHADE)
-        });
+    let fill = |storage: Storage| {
+        let (full, top) = storage.end;
+        let mut steps = (0..=(full - EMPTY) as usize).map(|step| full - step as f64);
+        // A number can be over the end, but not over all of the bar's color.
+        let end = steps.find(|x| storage.full.is(color(frame, right(*x, top))));
         match end {
-            Some(right) if right < *left => (right - EMPTY) / (left + BEYOND - EMPTY),
+            Some(x) if x < full => (x - EMPTY) / (full + BEYOND - EMPTY),
             Some(_) => 1.0,
             None => 0.0,
         }
     };
-    BARS[..count].iter().map(fill).collect()
+    let dark = has_dark_elixir(frame).then_some(DARK_ELIXIR);
+    [GOLD, ELIXIR].into_iter().chain(dark).map(fill).collect()
 }
 
-/// Without dark elixir there are gems.
 fn has_dark_elixir(frame: &Frame) -> bool {
-    color(frame, THIRD.0, THIRD.1).iter().all(|v| *v < 130)
-}
-
-/// The color at a place from the right and from the top, in units.
-fn color(frame: &Frame, right: f64, top: f64) -> [u8; 3] {
-    let unit = frame.height as f64 / UNITS;
-    let x = frame.width as f64 - right * unit;
-    frame.pixel(x as usize, (top * unit) as usize)
-}
-
-/// The screen's width in units.
-fn width(gray: &Plane) -> f64 {
-    gray.width as f64 * UNITS / gray.height as f64
+    color(frame, DARK_DROP).iter().all(|v| *v < 130)
 }

@@ -2,43 +2,71 @@
 
 use coc_game::Frame;
 
-use crate::label::Label;
-use crate::lettering::{Lettering, UNITS, gray};
-use crate::numbers::Field;
+use crate::lettering::Lettering;
+use crate::scene::{Area, Color, Number, Scene, Text, color, middle};
 
-/// Their title in the list of events: its middle from the screen's, and its size. Then their
-/// button, from there.
-const ENTRY: (&str, f64, f64) = ("Clan Games", -315.0, 14.75);
-const OPEN: (&str, f64, f64, f64) = ("Open", 587.7, 129.8, 12.75);
+/// Their title in the list of events, and their button from there.
+const ENTRY: (&str, f64) = ("Clan Games", 14.75);
+const ENTRIES: Area = Area {
+    from: middle(-318.0, 100.0),
+    to: middle(-312.0, 480.0),
+};
+const OPEN: (&str, f64) = ("Open", 12.75);
+const OPENS: (f64, f64) = (587.7, 135.1);
 
 /// One of the window's tabs.
-const TAB: Label = Label::at("Rewards", 174.9, 45.3, 12.75);
-/// The button of what was tapped: its size, and how far up from there the title is.
-const START: (&str, f64, f64) = ("Start", 15.75, 179.5);
-const TRASH: (&str, f64, f64) = ("Trash", 16.0, 199.1);
+const TAB: Text<'static> = Text::at("Rewards", middle(174.9, 45.3), 12.75)
+    .fit(FIT)
+    .in_front();
+/// How well a text has to fit, from -1 to 1.
 const FIT: f32 = 0.78;
 
-/// The middles of the four columns, from the screen's middle, and how far down they go.
+/// The middles of the four columns of challenges, from the screen's middle, and how far down
+/// they go.
 const COLUMNS: [f64; 4] = [-81.8, 55.6, 192.9, 330.2];
-const ROWS: (f64, f64) = (100.0, 480.0);
-/// From a column's middle to a place in its tiles that's only green, and how high that is.
-const EDGE: f64 = -44.4;
-const BAR: (f64, f64) = (18.0, 32.0);
-/// From the bar's middle up to the tile's, and to the edge that shows which village it is.
-const TILE: f64 = 55.0;
-const SIDE: (f64, f64) = (-54.2, 64.0);
-/// Where the points end, from the column's middle, their line below the bar's, their size.
+const ROWS: std::ops::Range<u32> = 100..480;
+/// The bar at the bottom of a challenge has its points. From a column's middle to where it's
+/// only the bar's color, and how high it is.
+const BAR: f64 = -44.4;
+const BAR_HIGH: std::ops::Range<f64> = 18.0..32.0;
+/// From the middle of the bar to the middle of the challenge, and to its rim.
+const TILE: (f64, f64) = (0.0, -55.0);
+const RIM: (f64, f64) = (-54.2, -64.0);
+/// The points, from the middle of the bar.
 const POINTS: (f64, f64, f64) = (29.0, 5.3, 15.25);
-/// From the middle of the button to the title's, and its size.
-const TITLE: (f64, f64) = (-72.6, 14.0);
-/// How well a title has to fit. The best one counts.
-const TITLE_FIT: f32 = 0.6;
 
-const GREEN: [u8; 3] = [83, 224, 82];
-const HOME: [u8; 3] = [92, 145, 209];
-const RUNNING: [u8; 3] = [238, 204, 68];
-/// How much every part of a color can be off.
-const SHADE: u8 = 12;
+/// A bar's color if the challenge can be started, and the rim's if it's for the home village.
+const CAN_START: Color = Color::new([83, 224, 82], 12);
+const FOR_HOME: Color = Color::new([92, 145, 209], 12);
+/// The rim of the one that's running.
+const IS_RUNNING: Color = Color::new([238, 204, 68], 12);
+
+/// The button that shows after a tap on a challenge: its size, and how far above it the title
+/// is.
+struct Button {
+    text: &'static str,
+    size: f64,
+    title: f64,
+}
+
+const START: Button = Button {
+    text: "Start",
+    size: 15.75,
+    title: 173.8,
+};
+const TRASH: Button = Button {
+    text: "Trash",
+    size: 16.0,
+    title: 193.3,
+};
+const BUTTONS: Area = Area {
+    from: middle(-520.0, 100.0),
+    to: middle(520.0, 480.0),
+};
+/// The title: from the button's middle to its own, and its size. The best one counts, so it
+/// doesn't have to fit as well.
+const TITLE: (f64, f64) = (-72.6, 14.0);
+const TITLE_FIT: f32 = 0.6;
 
 /// A challenge that can be started.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -50,86 +78,62 @@ pub struct Tile {
     pub home: bool,
 }
 
-fn is(color: [u8; 3], other: [u8; 3]) -> bool {
-    color.iter().zip(other).all(|(a, b)| a.abs_diff(b) < SHADE)
-}
-
 /// Where to tap in the list of events to open them, if they run and are in view.
 pub fn entry(frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
-    let (unit, gray) = (frame.height as f64 / UNITS, gray(frame));
-    let find = |text: &str, size: f64, middle: f64, from: f64, to: f64| {
-        let left = middle - lettering.width(text) * size * unit / 2.0;
-        let shape = lettering.draw(text, left, 0.0, size * unit, unit);
-        let (fit, _, line) = shape.best(&gray, (-3, from as i64), (3, to as i64));
-        (fit > FIT).then_some(line as f64)
-    };
-    let (text, middle, size) = ENTRY;
-    let middle = frame.width as f64 / 2.0 + middle * unit;
-    let line = find(text, size, middle, ROWS.0 * unit, ROWS.1 * unit)?;
-    let (text, aside, below, size) = OPEN;
-    let (x, line) = (middle + aside * unit, line + below * unit);
-    let line = find(text, size, x, line - 3.0, line + 3.0)?;
-    Some((x, line - size * unit / 3.0))
+    let scene = Scene::new(frame, lettering);
+    let title = scene.search(ENTRY.0, ENTRY.1, ENTRIES, FIT)?;
+    let button = Text::at(OPEN.0, scene.place(title.at).plus(OPENS.0, OPENS.1), OPEN.1);
+    scene.find(&button.fit(FIT)).map(|found| found.at)
 }
 
 /// Whether their window is open.
 pub fn is_open(frame: &Frame, lettering: &Lettering) -> bool {
-    TAB.find(&gray(frame), lettering).is_some()
+    Scene::new(frame, lettering).shows(&TAB)
 }
 
 /// Where the challenge is that's running. It's always the first one, and golden.
 pub fn running(frame: &Frame) -> Option<(f64, f64)> {
-    let unit = frame.height as f64 / UNITS;
-    let middle = frame.width as f64 / 2.0 + COLUMNS[0] * unit;
-    let edge = (middle + SIDE.0 * unit) as usize;
-    let rows = (ROWS.0 * unit) as usize..(ROWS.1 * unit) as usize;
-    let golden: Vec<usize> = rows
-        .filter(|y| is(frame.pixel(edge, *y), RUNNING))
-        .collect();
+    let rim = |y: &f64| IS_RUNNING.is(color(frame, middle(COLUMNS[0] + RIM.0, *y)));
+    let golden: Vec<f64> = ROWS.map(f64::from).filter(rim).collect();
     let y = golden.get(golden.len() / 2)?;
-    (golden.len() as f64 > 40.0 * unit).then_some((middle, *y as f64))
+    (golden.len() > 40).then(|| middle(COLUMNS[0], *y).on(frame))
 }
 
 /// The challenges in view that can be started. While one is running there are none.
 pub fn tiles(frame: &Frame, lettering: &Lettering) -> Vec<Tile> {
-    let (unit, gray) = (frame.height as f64 / UNITS, gray(frame));
-    let mut out = Vec::new();
-    for column in COLUMNS {
-        let middle = frame.width as f64 / 2.0 + column * unit;
-        let edge = (middle + EDGE * unit) as usize;
-        let rows = (ROWS.0 * unit) as usize..(ROWS.1 * unit) as usize;
-        let mut top = None;
-        for y in rows {
-            let green = is(frame.pixel(edge, y), GREEN);
-            let Some(start) = top else {
-                top = green.then_some(y);
-                continue;
-            };
-            if green {
-                continue;
+    let scene = Scene::new(frame, lettering);
+    let tile = |(column, line): (f64, f64)| {
+        let bar = middle(column, line);
+        let (right, below, size) = POINTS;
+        let points = scene.number(&Number::ending(bar.plus(right, below), size))?;
+        Some(Tile {
+            at: bar.plus(TILE.0, TILE.1).on(frame),
+            points,
+            home: FOR_HOME.is(color(frame, bar.plus(RIM.0, RIM.1))),
+        })
+    };
+    let bars = |column: f64| bars(frame, column).into_iter().map(move |y| (column, y));
+    COLUMNS
+        .into_iter()
+        .flat_map(bars)
+        .filter_map(tile)
+        .collect()
+}
+
+/// The middle lines of the bars in a column whose challenges can be started.
+fn bars(frame: &Frame, column: f64) -> Vec<f64> {
+    let (mut out, mut top) = (Vec::new(), None);
+    for y in ROWS.map(f64::from) {
+        let green = CAN_START.is(color(frame, middle(column + BAR, y)));
+        match top {
+            None if green => top = Some(y),
+            Some(start) if !green => {
+                if BAR_HIGH.contains(&(y - start)) {
+                    out.push((start + y) / 2.0);
+                }
+                top = None;
             }
-            top = None;
-            let high = (y - start) as f64 / unit;
-            if high < BAR.0 || high > BAR.1 {
-                continue;
-            }
-            let bar = (start + y) as f64 / 2.0;
-            let (right, below, size) = POINTS;
-            let field = Field {
-                x: middle / unit + right,
-                baseline: bar / unit + below,
-                size,
-                from_right: true,
-            };
-            let side = (middle + SIDE.0 * unit) as usize;
-            let up = (bar - SIDE.1 * unit).max(0.0) as usize;
-            if let Some(points) = lettering.number(&gray, field) {
-                out.push(Tile {
-                    at: (middle, bar - TILE * unit),
-                    points,
-                    home: is(frame.pixel(side, up), HOME),
-                });
-            }
+            _ => {}
         }
     }
     out
@@ -157,27 +161,14 @@ pub fn run<'a>(
 fn about<'a>(
     frame: &Frame,
     lettering: &Lettering,
-    (button, high, up): (&str, f64, f64),
+    button: Button,
     titles: impl Iterator<Item = &'a str>,
 ) -> Option<(&'a str, (f64, f64))> {
-    let (unit, gray) = (frame.height as f64 / UNITS, gray(frame));
-    let half = lettering.width(button) * high * unit / 2.0;
-    let shape = lettering.draw(button, 0.0, 0.0, high * unit, unit);
-    let to = (
-        (frame.width as f64 - 2.0 * half) as i64,
-        (ROWS.1 * unit) as i64,
-    );
-    let (fit, left, line) = shape.best(&gray, (0, (ROWS.0 * unit) as i64), to);
-    if fit < FIT {
-        return None;
-    }
-    let (x, y) = (left as f64 + half, line as f64);
+    let scene = Scene::new(frame, lettering);
+    let found = scene.search(button.text, button.size, BUTTONS, FIT)?;
     let (aside, size) = TITLE;
-    let fits = titles.map(|title| {
-        let start = x + aside * unit - lettering.width(title) * size * unit / 2.0;
-        let shape = lettering.draw(title, start, y - up * unit, size * unit, unit);
-        (shape.best(&gray, (-5, -4), (5, 4)).0, title)
-    });
-    let (fit, title) = fits.max_by(|a, b| a.0.total_cmp(&b.0))?;
-    (fit > TITLE_FIT).then_some((title, (x, y - high * unit / 3.0)))
+    let place = scene.place(found.at).plus(aside, -button.title);
+    let title = Text::at("", place, size).off(4.5, 3.6).fit(TITLE_FIT);
+    let titles = titles.map(|title| (title, title.to_string()));
+    Some((scene.which(title, titles)?, found.at))
 }

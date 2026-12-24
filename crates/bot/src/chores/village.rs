@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use coc_device::Error;
 use coc_vision::battle::Stored;
-use coc_vision::{battle, cart, gray, obstacles, shop};
+use coc_vision::{battle, cart, obstacles, shop};
 use humantouch::Point;
 
 use crate::report::{Doing, Event};
@@ -29,7 +29,7 @@ impl Screen {
         let mut last = None;
         for _ in 0..6 {
             let frame = self.device.frame().await?;
-            let now = self.known.lettering.stored(&frame, &gray(&frame));
+            let now = battle::stored(&self.known.scene(&frame));
             if let Some(stored) = now
                 && now == last
             {

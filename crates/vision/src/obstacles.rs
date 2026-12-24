@@ -6,9 +6,10 @@ use coc_game::Frame;
 
 use crate::bubbles::Resource;
 use crate::lab;
-use crate::lettering::{Lettering, UNITS, gray};
+use crate::lettering::Lettering;
 use crate::numbers::spaced;
 use crate::patches::{Patch, patches};
+use crate::scene::{Place, Scene, Text, color, middle, right};
 
 /// How different from the ground something has to look.
 const DIFFERS: f32 = 40.0;
@@ -28,17 +29,19 @@ const HIGH: (f64, f64) = (0.014, 0.1);
 const FILLS: f64 = 0.3;
 const CROWDED: f64 = 0.2;
 
-/// How well a text has to fit, from -1 to 1.
-const FIT: f32 = 0.75;
-/// Below the village, in units: the lines and sizes of the name, the price and
-/// "Remove", and the middles of the price's resource and of the button.
-const NAME: (f64, f64) = (434.7, 22.0);
-const PRICE: (f64, f64) = (472.9, 14.1);
-const REMOVE: (f64, f64) = (535.1, 14.1);
-const PAID: f64 = 497.8;
-const BUTTON: f64 = 500.0;
-/// The free builders: from the right, their line and size.
-const BUILDERS: (f64, f64, f64) = (103.1, 499.6, 16.4);
+/// What's below the village once an obstacle is selected: its name, its price and its button.
+const NAME: Text<'static> = Text::at("", middle(0.0, 434.7), 22.0);
+const PRICE: Text<'static> = Text::at("", middle(0.0, 472.9), 14.1);
+const REMOVE: Text<'static> = Text::at("Remove", middle(0.0, 535.1), 14.1);
+/// The picture of what it's paid with, and where to tap.
+const PAID: Place = middle(0.0, 497.8);
+const BUTTON: Place = middle(0.0, 500.0);
+/// The digits of the price: half of what they fill to both sides, and how much of that is
+/// white at least. They're red if there isn't enough.
+const DIGITS: f64 = 15.0;
+const WHITE: f64 = 10.0;
+/// The free builders at home, like 1/2.
+const BUILDERS: Text<'static> = Text::at("", right(103.1, 499.6), 16.4);
 
 /// An obstacle that comes back again and again, from the game's tables.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -122,47 +125,27 @@ pub fn removal(
     lettering: &Lettering,
     ordinary: &[Ordinary],
 ) -> Option<(String, (f64, f64))> {
-    let unit = frame.height as f64 / UNITS;
-    let middle = frame.width as f64 / 2.0;
-    let gray = gray(frame);
-    let fits = |text: &str, (line, size): (f64, f64)| {
-        let x = middle - lettering.width(text) * size * unit / 2.0;
-        let shape = lettering.draw(text, x, line * unit, size * unit, unit);
-        shape.best(&gray, (-3, -3), (3, 3)).0 > FIT
-    };
-    if !fits("Remove", REMOVE) {
-        return None;
-    }
-    let paid = Resource::of(frame.pixel(middle as usize, (PAID * unit) as usize))?;
+    let scene = Scene::new(frame, lettering);
+    scene.find(&REMOVE)?;
+    let paid = Resource::of(color(frame, PAID))?;
+    let costs = |price: &str| scene.shows(&PRICE.says(price));
     let found = ordinary.iter().find(|one| {
         // Four digits are written without a gap here.
-        let price = fits(&one.price.to_string(), PRICE) || fits(&spaced(one.price), PRICE);
-        one.resource == paid && price && fits(&one.name, NAME)
+        let price = costs(&one.price.to_string()) || costs(&spaced(one.price));
+        one.resource == paid && price && scene.shows(&NAME.says(&one.name))
     })?;
-    // The digits are red if there isn't enough.
-    let (line, size) = PRICE;
-    let (left, right) = (middle - 15.0 * unit, middle + 15.0 * unit);
-    let white = (((line - 0.8 * size) * unit) as usize..(line * unit) as usize)
-        .flat_map(|y| (left as usize..right as usize).map(move |x| (x, y)))
-        .filter(|(x, y)| frame.pixel(*x, *y).iter().all(|v| *v > 225))
-        .count();
-    (white as f64 > 10.0 * unit * unit).then(|| (found.name.clone(), (middle, BUTTON * unit)))
+    let white = scene.count_white(&PRICE, DIGITS);
+    (white > WHITE).then(|| (found.name.clone(), BUTTON.on(frame)))
 }
 
 /// How many builders are free, at home.
 pub fn builders(frame: &Frame, lettering: &Lettering) -> Option<u32> {
-    let unit = frame.height as f64 / UNITS;
-    let gray = gray(frame);
-    let (right, line, size) = BUILDERS;
-    let middle = frame.width as f64 - right * unit;
-    let all = (1..=7).flat_map(|all| (0..=all).map(move |free| (free, format!("{free}/{all}"))));
-    let fits = all.map(|(free, text)| {
-        let x = middle - lettering.width(&text) * size * unit / 2.0;
-        let shape = lettering.draw(&text, x, line * unit, size * unit, unit);
-        (shape.best(&gray, (-3, -3), (3, 3)).0, free)
-    });
-    let (fit, free) = fits.max_by(|a, b| a.0.total_cmp(&b.0))?;
-    (fit > FIT).then_some(free)
+    Scene::new(frame, lettering).which(BUILDERS, free_of_all())
+}
+
+/// How many can be free, and how the game writes it.
+pub(crate) fn free_of_all() -> impl Iterator<Item = (u32, String)> {
+    (1..=7).flat_map(|all| (0..=all).map(move |free| (free, format!("{free}/{all}"))))
 }
 
 /// Whether the game's buttons are there, with some room.

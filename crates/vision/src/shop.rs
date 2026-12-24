@@ -5,18 +5,22 @@ use coc_game::Frame;
 use crate::lettering::{Lettering, UNITS, gray};
 use crate::numbers::Field;
 use crate::numbers::spaced;
+use crate::scene::{Area, Scene, Text, left, right};
 use crate::upgrades::Offer;
 
 /// How well a text has to fit, from -1 to 1.
 const FIT: f32 = 0.8;
-/// "Free!" on the shop's button at home, in units: its middle from the right, its
-/// line and size.
-const BUTTON: (f64, f64, f64) = (60.2, 350.2, 15.0);
-/// Where a card's price is: the lines it can stand on, and its sizes.
-const PRICE: (f64, f64) = (550.0, 604.0);
+/// What the shop's button at home says if something in it is free, and from there to its middle.
+const BUTTON: Text<'static> = Text::at("Free!", right(60.2, 350.2), 15.0).fit(FIT);
+const OPENS: f64 = -22.6;
+/// Where a card's price can be, and its sizes.
+const PRICES: Area = Area {
+    from: left(30.0, 550.0),
+    to: right(30.0, 604.0),
+};
 const SIZES: [f64; 2] = [21.0, 22.0];
 /// From the price up to the card's picture.
-const PICTURE: f64 = 130.0;
+const PICTURE: f64 = 122.3;
 /// The line and size of a building's name and price, how far the card goes on to the
 /// right of where the name starts, and the line of its picture's middle.
 const NAME: (f64, f64) = (259.6, 16.75);
@@ -26,30 +30,19 @@ const BUILDING: f64 = 400.0;
 
 /// Where to tap to open the shop, if its button says that something is free.
 pub fn gift(frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
-    let unit = frame.height as f64 / UNITS;
-    let (right, line, size) = BUTTON;
-    let middle = frame.width as f64 - right * unit;
-    let x = middle - lettering.width("Free!") * size * unit / 2.0;
-    let shape = lettering.draw("Free!", x, line * unit, size * unit, unit);
-    let (fit, _, _) = shape.best(&gray(frame), (-3, -3), (3, 3));
-    (fit > FIT).then_some((middle, (line - 28.0) * unit))
+    let scene = Scene::new(frame, lettering);
+    let (x, y) = scene.find(&BUTTON)?.at;
+    Some((x, y + OPENS * scene.unit))
 }
 
 /// Where to tap to take something in the open shop. Only what says "FREE" where
 /// everything else has its price.
 pub fn free(frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
-    let unit = frame.height as f64 / UNITS;
-    let gray = gray(frame);
-    let found = SIZES.map(|size| {
-        let wide = lettering.width("FREE") * size * unit;
-        let shape = lettering.draw("FREE", 0.0, 0.0, size * unit, unit);
-        let (top, bottom) = ((PRICE.0 * unit) as i64, (PRICE.1 * unit) as i64);
-        let right = (frame.width as f64 - wide) as i64;
-        let (fit, u, v) = shape.best(&gray, (0, top), (right, bottom));
-        (fit, u as f64 + wide / 2.0, v as f64 - PICTURE * unit)
-    });
-    let best = found.into_iter().max_by(|a, b| a.0.total_cmp(&b.0));
-    best.filter(|best| best.0 > FIT).map(|(_, x, y)| (x, y))
+    let scene = Scene::new(frame, lettering);
+    let found = SIZES.map(|size| scene.search("FREE", size, PRICES, FIT));
+    let best = found.into_iter().flatten();
+    let (x, y) = best.max_by(|a, b| a.fit.total_cmp(&b.fit))?.at;
+    Some((x, y - PICTURE * scene.unit))
 }
 
 /// Where to tap to place a new building. The first of its kind opens the shop, which

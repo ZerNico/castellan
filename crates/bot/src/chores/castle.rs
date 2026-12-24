@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use coc_device::Error;
-use coc_vision::windows::{REQUEST, REQUEST_TEXT, TREASURY, request_says};
+use coc_vision::windows::{REQUEST, REQUEST_FIELD, TREASURY, request_says};
 use coc_vision::{battle, signs};
 
 use super::EVERY_ROUND;
@@ -75,9 +75,7 @@ impl Screen {
         if self.wait_for_button(open).await?.is_none() {
             return Ok(false);
         }
-        let (x, y) = REQUEST_TEXT;
-        let x = self.width() / 2.0 + x * self.unit();
-        self.tap(x, y * self.unit(), 0.3, 0.04).await?;
+        self.tap_place(REQUEST_FIELD, 0.3, 0.04).await?;
         self.pause(1.2, 1.8).await;
         // The field empties once it's tapped.
         for word in text.split_inclusive(' ') {

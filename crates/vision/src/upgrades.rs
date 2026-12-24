@@ -6,7 +6,9 @@ use coc_game::Frame;
 use crate::bubbles::Resource;
 use crate::lettering::{Lettering, UNITS, gray};
 use crate::numbers::{Field, spaced};
+use crate::obstacles::free_of_all;
 use crate::plane::Plane;
+use crate::scene::{Number, Place, Scene, Text, color, middle, right};
 
 /// How well a text has to fit, from -1 to 1.
 const FIT: f32 = 0.75;
@@ -43,7 +45,7 @@ const TALL_LINES: (f64, f64) = (27.6, 44.4);
 const BUTTON: f64 = 12.8;
 const BUTTON_RESOURCE: (f64, f64) = (39.0, -68.4);
 const BUTTON_MIDDLE: f64 = -34.0;
-/// The line the numbers under the tabs stand on.
+/// The numbers under the tabs, like 1/2.
 const FREE: f64 = 618.0;
 /// The buttons over a new building: how far a square's middle is from where its
 /// color can be seen on all sides, and from the other one's.
@@ -53,39 +55,71 @@ const APART: f64 = 31.6;
 /// many are, up to about four times.
 const ZOOM: f64 = 1.06;
 const ZOOMS: i32 = 24;
-/// The confirmation's title: its line and size, and the price's middle, line
-/// and size. The window is in the screen's middle, distances are from there.
-const TITLE: (f64, f64) = (52.9, 21.2);
-const COST: (f64, f64, f64) = (211.2, 574.7, 14.7);
-const COST_RESOURCE: (f64, f64) = (296.0, 573.0);
-/// The middle, line and size of what confirms equipment.
-const WORN_CONFIRM: (f64, f64, f64) = (320.8, 541.3, 14.0);
+/// The window that asks to confirm an upgrade. Its title is centered, so where it starts depends
+/// on how long it is.
+const TITLE: Text<'static> = Text::at("", middle(0.0, 52.9), 21.2);
+const COST: Cost = Cost {
+    price: (middle(211.2, 574.7), 14.7),
+    paid: middle(296.0, 573.0),
+};
+/// What confirms equipment.
+const WORN_CONFIRM: Text<'static> = Text::at("Confirm", middle(320.8, 541.3), 14.0).off(4.0, 3.0);
+
+/// A centered price, with its line and size, and the picture of what it's paid with.
+struct Cost {
+    price: (Place, f64),
+    paid: Place,
+}
 
 /// The Builder Base's windows to confirm an upgrade: for buildings, heroes and troops.
-/// Middles are from the screen's, then follow lines and sizes.
 struct Window {
-    title: (f64, f64, f64),
-    price: (f64, f64, f64),
-    resource: (f64, f64),
+    title: Text<'static>,
+    cost: Cost,
+}
+
+const fn window(title: (f64, f64, f64), price: (f64, f64, f64), paid: (f64, f64)) -> Window {
+    Window {
+        title: Text::at("", middle(title.0, title.1), title.2).off(5.0, 3.0),
+        cost: Cost {
+            price: (middle(price.0, price.1), price.2),
+            paid: middle(paid.0, paid.1),
+        },
+    }
 }
 
 const WINDOWS: [Window; 3] = [
-    Window {
-        title: (-28.9, 52.7, 25.4),
-        price: (-23.6, 565.8, 18.8),
-        resource: (79.1, 558.2),
-    },
-    Window {
-        title: (-2.7, 45.9, 18.8),
-        price: (280.0, 572.0, 16.1),
-        resource: (367.1, 565.3),
-    },
-    Window {
-        title: (-5.3, 51.9, 18.4),
-        price: (259.6, 561.5, 16.4),
-        resource: (344.0, 553.8),
-    },
+    window((-28.9, 52.7, 25.4), (-23.6, 565.8, 18.8), (79.1, 558.2)),
+    window((-2.7, 45.9, 18.8), (280.0, 572.0, 16.1), (367.1, 565.3)),
+    window((-5.3, 51.9, 18.4), (259.6, 561.5, 16.4), (344.0, 553.8)),
 ];
+
+impl Cost {
+    /// Whether it's just what this one costs. The price is read, not compared, because 300
+    /// looks a lot like 800.
+    fn is_for(&self, scene: &Scene<'_>, offer: &Offer) -> bool {
+        let (place, size) = self.price;
+        let text = spaced(offer.price);
+        let half = scene.wide(&Text::at(&text, place, size)) / 2.0;
+        let price = scene.number(&Number::starting(place.plus(-half, 0.0), size));
+        let paid = Resource::of(color(scene.frame, self.paid));
+        price == Some(offer.price) && paid == Some(offer.resource)
+    }
+
+    /// Where to tap to pay it, so far above the price.
+    fn button(&self, frame: &Frame, above: f64) -> (f64, f64) {
+        self.price.0.plus(0.0, -above).on(frame)
+    }
+}
+
+/// Whether a part of a centered title is there. The title goes on with a level, which can have
+/// one or two digits.
+fn titled(scene: &Scene<'_>, title: Text<'static>, before: &str, part: &str, after: &str) -> bool {
+    [2, 10].iter().any(|level| {
+        let whole = format!("{before}{part}{after}{level}?");
+        let start = scene.wide(&title.says(before)) - scene.wide(&title.says(&whole)) / 2.0;
+        scene.shows(&title.says(part).starts().plus(start, 0.0))
+    })
+}
 
 /// The two lists, each behind a tab at the bottom.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -256,56 +290,18 @@ pub fn read_equipment(frame: &Frame, lettering: &Lettering, names: &[String]) ->
 
 /// How many builders or laboratories are free, while the lists are open.
 pub fn free(frame: &Frame, lettering: &Lettering, list: List) -> Option<u32> {
-    let unit = frame.height as f64 / UNITS;
-    let gray = gray(frame);
-    let middle = frame.width as f64 - list.middle() * unit;
-    let mut best = (FIT, None);
-    for all in 1..=7 {
-        for free in 0..=all {
-            let text = format!("{free}/{all}");
-            let x = middle - lettering.width(&text) * TEXT * unit / 2.0;
-            let shape = lettering.draw(&text, x, FREE * unit, TEXT * unit, unit);
-            let fit = shape.best(&gray, (-2, -2), (2, 2)).0;
-            if fit > best.0 {
-                best = (fit, Some(free));
-            }
-        }
-    }
-    best.1
+    let place = Text::at("", right(list.middle(), FREE), TEXT).off(2.0, 2.0);
+    Scene::new(frame, lettering).which(place, free_of_all())
 }
 
 /// Where to tap to confirm an upgrade. `None` unless the window asks for just
 /// this one, for the same price.
 pub fn confirm(frame: &Frame, lettering: &Lettering, offer: &Offer) -> Option<(f64, f64)> {
-    let unit = frame.height as f64 / UNITS;
-    let middle = frame.width as f64 / 2.0;
-    let gray = gray(frame);
-    let fits = |text: &str, x: f64, line: f64, size: f64| {
-        let shape = lettering.draw(text, x, line * unit, size * unit, unit);
-        shape.best(&gray, (-3, -3), (3, 3)).0 > FIT
-    };
-    let (line, size) = TITLE;
-    // The title is centered, so where it starts depends on how long it is.
-    let start = format!("Upgrade {} to ", offer.name);
-    let title = [2, 10].iter().any(|level| {
-        let whole = lettering.width(&format!("{start}Level {level}?"));
-        let x = middle - whole * size * unit / 2.0;
-        let name = x + lettering.width("Upgrade ") * size * unit;
-        fits("Upgrade", x, line, size) && fits(&offer.name, name, line, size)
-    });
-    let (x, line, size) = COST;
-    let price = spaced(offer.price);
-    // Read, not compared, because 300 looks a lot like 800.
-    let field = Field {
-        x: middle / unit + x - lettering.width(&price) * size / 2.0,
-        baseline: line,
-        size,
-        from_right: false,
-    };
-    let price = lettering.number(&gray, field) == Some(offer.price);
-    let paid = (middle + COST_RESOURCE.0 * unit, COST_RESOURCE.1 * unit);
-    let same = Resource::of(frame.pixel(paid.0 as usize, paid.1 as usize)) == Some(offer.resource);
-    (title && same && price).then_some((middle + x * unit, (line - 15.0) * unit))
+    let scene = Scene::new(frame, lettering);
+    let after = format!("{} to Level ", offer.name);
+    let title = titled(&scene, TITLE, "", "Upgrade", &format!(" {after}"))
+        && titled(&scene, TITLE, "Upgrade ", &offer.name, " to Level ");
+    (title && COST.is_for(&scene, offer)).then(|| COST.button(frame, 15.0))
 }
 
 /// The same for equipment, which costs up to three kinds of ore. So it's only the name that
@@ -315,54 +311,22 @@ pub fn confirm_equipment(
     lettering: &Lettering,
     offer: &Offer,
 ) -> Option<(f64, f64)> {
-    let (unit, gray) = (frame.height as f64 / UNITS, gray(frame));
-    let middle = frame.width as f64 / 2.0;
-    let fits = |text: &str, x: f64, (line, size): (f64, f64)| {
-        let shape = lettering.draw(text, x, line * unit, size * unit, unit);
-        shape.best(&gray, (-4, -3), (4, 3)).0 > FIT
-    };
-    let start = format!("Upgrade {} to ", offer.name);
-    let title = [2, 10].iter().any(|level| {
-        let whole = lettering.width(&format!("{start}Level {level}?"));
-        let x = middle - whole * TITLE.1 * unit / 2.0;
-        fits(start.trim_end(), x, TITLE)
-    });
-    let (x, line, size) = WORN_CONFIRM;
-    let half = lettering.width("Confirm") * size / 2.0;
-    let confirm = fits("Confirm", middle + (x - half) * unit, (line, size));
-    (title && confirm).then_some((middle + x * unit, (line + 12.0) * unit))
+    let scene = Scene::new(frame, lettering);
+    let start = format!("Upgrade {} to", offer.name);
+    let title = titled(&scene, TITLE.off(4.0, 3.0), "", &start, " Level ");
+    let (x, y) = scene.find(&WORN_CONFIRM)?.at;
+    title.then_some((x, y + 17.0 * scene.unit))
 }
 
 /// The same for the Builder Base. Its windows only name some things, so there it's
 /// the title and the price, which is the one that was tapped.
 pub fn confirm_builder(frame: &Frame, lettering: &Lettering, offer: &Offer) -> Option<(f64, f64)> {
-    let unit = frame.height as f64 / UNITS;
-    let middle = frame.width as f64 / 2.0;
-    let gray = gray(frame);
-    WINDOWS.iter().find_map(|window| {
-        let (x, line, size) = window.title;
-        let start = "Upgrade to level ";
-        let title = [1, 2, 10].iter().any(|level| {
-            let whole = lettering.width(&format!("{start}{level}?"));
-            let left = middle + (x - whole * size / 2.0) * unit;
-            let shape = lettering.draw(start.trim(), left, line * unit, size * unit, unit);
-            shape.best(&gray, (-5, -3), (5, 3)).0 > FIT
-        });
-        let (x, line, size) = window.price;
-        let field = Field {
-            x: middle / unit + x - lettering.width(&spaced(offer.price)) * size / 2.0,
-            baseline: line,
-            size,
-            from_right: false,
-        };
-        let price = lettering.number(&gray, field) == Some(offer.price);
-        let paid = frame.pixel(
-            (middle + window.resource.0 * unit) as usize,
-            (window.resource.1 * unit) as usize,
-        );
-        let same = Resource::of(paid) == Some(offer.resource);
-        (title && price && same).then_some((middle + x * unit, (line - 6.0) * unit))
-    })
+    let scene = Scene::new(frame, lettering);
+    let window = WINDOWS.iter().find(|window| {
+        titled(&scene, window.title, "", "Upgrade to level", " ")
+            && window.cost.is_for(&scene, offer)
+    })?;
+    Some(window.cost.button(frame, 6.0))
 }
 
 /// Where to tap to upgrade what's selected, while the list is open. Walls need

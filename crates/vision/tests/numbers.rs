@@ -2,7 +2,7 @@
 
 mod common;
 
-use coc_vision::{Lettering, gray};
+use coc_vision::{Lettering, Scene, battle};
 
 #[test]
 fn reads_loot_like_the_prototype() {
@@ -16,8 +16,7 @@ fn reads_loot_like_the_prototype() {
         let file = base["file"].as_str().unwrap();
         let frame = common::read(&common::root().join(file));
         let start = std::time::Instant::now();
-        let gray = gray(&frame);
-        let loot = numbers.loot(&gray);
+        let loot = battle::loot(&Scene::new(&frame, &numbers));
         let (gold, elixir) = (loot.map(|l| l.gold), loot.map(|l| l.elixir));
         time += start.elapsed().as_secs_f64();
         for (kind, found) in [("gold", gold), ("elixir", elixir)] {
@@ -44,7 +43,8 @@ fn reads_dark_elixir_a_little_lower() {
     }
     let font = std::fs::read(common::root().join("data/assets/font/Supercell-Magic.ttf"));
     let numbers = Lettering::new(font.unwrap()).unwrap();
-    let loot = numbers.loot(&gray(&common::read(&file))).unwrap();
+    let frame = common::read(&file);
+    let loot = battle::loot(&Scene::new(&frame, &numbers)).unwrap();
     assert_eq!((loot.gold, loot.elixir), (187_152, 265_238));
     assert_eq!(loot.dark_elixir, Some(8557));
 }

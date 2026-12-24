@@ -14,7 +14,8 @@ use coc_vision::looks::{Look, Looks};
 use coc_vision::obstacles::Ordinary;
 use coc_vision::upgrades::List;
 use coc_vision::{
-    Bubbles, Detector, Fighters, Found, Image, Kind, Lettering, Picture, Resource, Units, cards,
+    Bubbles, Detector, Fighters, Found, Image, Kind, Lettering, Picture, Resource, Scene, Units,
+    cards,
 };
 use humantouch::Profile;
 
@@ -145,6 +146,11 @@ impl Known {
             folders: folders.clone(),
             builder: None,
         })
+    }
+
+    /// A picture to ask for what's written on it.
+    pub fn scene<'a>(&'a self, frame: &'a Frame) -> Scene<'a> {
+        Scene::new(frame, &self.lettering)
     }
 
     /// Finds buildings in the Builder Base. It's a model of its own, which is only

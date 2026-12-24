@@ -2,7 +2,7 @@
 
 mod common;
 
-use coc_vision::{Lettering, Loot, Outcome, Stored, gray};
+use coc_vision::{Lettering, Loot, Outcome, Scene, Stored, battle};
 
 #[test]
 fn reads_battles_results_and_storages() {
@@ -12,11 +12,7 @@ fn reads_battles_results_and_storages() {
     }
     let font = std::fs::read(common::root().join("data/assets/font/Supercell-Magic.ttf"));
     let lettering = Lettering::new(font.unwrap()).unwrap();
-    let open = |file: &str| {
-        let frame = common::read(&screens.join(format!("{file}.png")));
-        let gray = gray(&frame);
-        (frame, gray)
-    };
+    let open = |file: &str| common::read(&screens.join(format!("{file}.png")));
     let loot = |gold, elixir| Loot {
         gold,
         elixir,
@@ -27,24 +23,25 @@ fn reads_battles_results_and_storages() {
         ("early", loot(19541, 23840), 5),
         ("other", loot(15532, 6327), 0),
     ] {
-        let (_, gray) = open(&format!("battle/{file}"));
-        assert_eq!(lettering.loot(&gray), Some(left), "{file}");
-        assert_eq!(lettering.damage(&gray), Some(damage), "{file}");
-        assert_eq!(lettering.outcome(&gray), None, "{file}");
+        let frame = open(&format!("battle/{file}"));
+        let scene = Scene::new(&frame, &lettering);
+        assert_eq!(battle::loot(&scene), Some(left), "{file}");
+        assert_eq!(battle::damage(&scene), Some(damage), "{file}");
+        assert_eq!(battle::outcome(&scene), None, "{file}");
     }
-    let (_, result) = open("battle/result");
+    let result = open("battle/result");
     let outcome = Outcome {
         damage: 100,
         loot: loot(30541, 31985),
     };
-    assert_eq!(lettering.outcome(&result), Some(outcome));
-    let bonus = lettering.loot(&open("bonus/loot-4x").1).unwrap();
+    assert_eq!(
+        battle::outcome(&Scene::new(&result, &lettering)),
+        Some(outcome)
+    );
+    let bonus = battle::loot(&Scene::new(&open("bonus/loot-4x"), &lettering)).unwrap();
     assert_eq!(bonus.dark_elixir, Some(28160));
 
-    let stored = |file: &str| {
-        let (frame, gray) = open(file);
-        lettering.stored(&frame, &gray)
-    };
+    let stored = |file: &str| battle::stored(&Scene::new(&open(file), &lettering));
     let small = Stored {
         gold: 17500,
         elixir: 23500,
@@ -67,7 +64,7 @@ fn knows_when_the_storages_are_full() {
     }
     let full = |file: &str| {
         let frame = common::read(&screens.join(format!("{file}.png")));
-        coc_vision::battle::full(&frame)
+        battle::full(&frame)
     };
     assert!(full("home/storages-full"));
     // Only elixir is, and dark elixir isn't.
@@ -85,7 +82,7 @@ fn plays_faster_only_once() {
     let lettering = Lettering::new(std::fs::read(font).unwrap()).unwrap();
     let faster = |file: &str| {
         let frame = common::read(&screens.join(format!("{file}.png")));
-        lettering.faster(&gray(&frame))
+        battle::faster(&Scene::new(&frame, &lettering))
     };
     let (x, y) = faster("speed/1x").unwrap();
     assert!(

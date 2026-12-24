@@ -4,14 +4,12 @@
 use coc_game::Frame;
 
 use crate::bubbles::fit;
-use crate::lettering::{Lettering, UNITS, gray};
-use crate::plane::Plane;
+use crate::lettering::{Lettering, UNITS};
+use crate::scene::{Area, Place, Scene, Text, color, left, middle, right};
 
-/// The elixir's picture next to the storage: from the right and the top, in
-/// units. It's pink at home and purple here, which has more green. Red is nearly the same, above
-/// all while more elixir flies there.
-const ELIXIR: (f64, f64) = (31.1, 77.3);
-const GREEN: f32 = 0.26;
+/// The elixir's picture next to the storage. It's pink at home and purple here, which has more
+/// green. Red is nearly the same, above all while more elixir flies there.
+const ELIXIR: Place = right(31.1, 77.3);
 /// The rim at the bottom of the cards, in units, and how wide it is at least.
 const RIM: f64 = 629.9;
 const RIM_WIDE: f64 = 48.0;
@@ -38,17 +36,23 @@ const CHARGES: [(f64, f64); 3] = [(-23.1, 500.4), (-1.8, 496.9), (18.7, 493.3)];
 /// sides of the card's middle, in units.
 const HERO_BAR: (f64, f64, f64) = (511.1, -30.0, 30.0);
 const TROOP_BAR: (f64, f64, f64) = (540.4, -36.0, 37.0);
-/// The damage and the gold in the result: their middle, from the screen's, their
-/// lines and sizes.
-const TOTAL: (f64, f64, f64) = (0.0, 297.8, 36.8);
-const GOLD: (f64, f64, f64) = (148.2, 403.3, 14.7);
-/// The damage while fighting: where it ends, from the right, its line and size.
-const DAMAGE: (f64, f64, f64) = (22.6, 489.8, 20.3);
-/// The line and size of "Free" on the clock tower's button.
-const FREE: (f64, f64) = (526.0, 14.1);
-/// The stars for the bonus: where the slash can start, its line and size, and how many stars it
-/// can take.
-const STARS: (f64, f64, f64, f64) = (50.0, 90.0, 499.6, 16.75);
+/// The damage and the gold in the result, and the damage while fighting.
+const TOTAL: Text<'static> = Text::at("", middle(0.0, 297.8), 36.8).off(2.0, 2.0);
+const GOLD: Text<'static> = Text::at("", middle(148.2, 403.3), 14.7).off(2.0, 2.0);
+const DAMAGE: Text<'static> = Text::at("", right(22.6, 489.8), 20.3).ends().off(2.0, 2.0);
+/// What the clock tower's button says when its boost is ready. Next to it is one that uses up
+/// a potion.
+const FREE: (&str, f64) = ("Free", 14.1);
+const FREES: Area = Area {
+    from: middle(-270.0, 524.0),
+    to: middle(270.0, 528.0),
+};
+/// The stars for the bonus are counted over Battle, like 6/10. How many it can take.
+const STARS: f64 = 16.75;
+const COUNTED: Area = Area {
+    from: left(60.0, 497.0),
+    to: left(105.0, 502.0),
+};
 const WANTED: std::ops::RangeInclusive<u32> = 3..=15;
 /// How well a text has to fit, from -1 to 1.
 const FIT: f32 = 0.75;
@@ -61,25 +65,24 @@ const LOWEST: f64 = 0.865;
 const SIDES: f64 = 0.17;
 const BUTTONS: (f64, f64) = (0.24, 0.73);
 
-/// Whether there's a star bonus to battle for: its stars are counted over Battle then, like
-/// 6/10.
+/// Whether there's a star bonus to battle for. Once it's collected nothing is counted until the
+/// next one.
 pub fn has_bonus(frame: &Frame, lettering: &Lettering) -> bool {
-    let (unit, gray) = (frame.height as f64 / UNITS, gray(frame));
-    let (left, right, line, size) = STARS;
+    let scene = Scene::new(frame, lettering);
     WANTED.into_iter().any(|stars| {
-        let shape = lettering.draw(&format!("/{stars}"), 0.0, line * unit, size * unit, unit);
-        let (from, to) = ((left * unit) as i64, (right * unit) as i64);
-        let (fit, u, v) = shape.best(&gray, (from, -3), (to, 3));
-        fit > FIT && shape.brightness(&gray, u, v) > 170.0
+        let text = format!("/{stars}");
+        let found = scene.search(&text, STARS, COUNTED, FIT);
+        found.is_some_and(|found| scene.is_white(&text, STARS, found))
     })
 }
 
 /// Whether a village, or a window over it, is in the Builder Base.
 pub fn shown(frame: &Frame) -> bool {
-    let unit = frame.height as f64 / UNITS;
-    let x = frame.width.saturating_sub((ELIXIR.0 * unit) as usize);
-    let [_, g, b] = frame.pixel(x, (ELIXIR.1 * unit) as usize).map(f32::from);
-    g > GREEN * b
+    is_purple(color(frame, ELIXIR))
+}
+
+fn is_purple([_, g, b]: [u8; 3]) -> bool {
+    f32::from(g) > 0.26 * f32::from(b)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -242,15 +245,10 @@ pub struct Outcome {
 
 /// How much of both villages is destroyed, in percent, while fighting.
 pub fn damage(frame: &Frame, lettering: &Lettering) -> Option<u32> {
-    let unit = frame.height as f64 / UNITS;
-    let (right, line, size) = DAMAGE;
-    let gray = gray(frame);
+    let scene = Scene::new(frame, lettering);
     let fits = (0..=200).map(|damage| {
         let text = format!("{damage}%");
-        let left = right + lettering.width(&text) * size;
-        let x = frame.width as f64 - left * unit;
-        let shape = lettering.draw(&text, x, line * unit, size * unit, unit);
-        (shape.best(&gray, (-2, -2), (2, 2)).0, damage)
+        (scene.look(&DAMAGE.says(&text)).fit, damage)
     });
     let mut fits: Vec<_> = fits.filter(|(fit, _)| *fit > FIT).collect();
     // 7% fits just as well into 97%, so of those that are about as good, longer ones go
@@ -266,50 +264,27 @@ pub fn damage(frame: &Frame, lettering: &Lettering) -> Option<u32> {
 
 /// The numbers of a result, once they stopped counting up.
 pub fn outcome(frame: &Frame, lettering: &Lettering) -> Option<Outcome> {
-    let gray = gray(frame);
+    let scene = Scene::new(frame, lettering);
+    // A single 0 also fits in the middle of 76000, so it only counts if nothing else does.
+    let written = |place, texts: Vec<(u32, String)>| {
+        let (zero, others): (Vec<_>, Vec<_>) = texts.into_iter().partition(|(v, _)| *v == 0);
+        let some = scene.which(place, others.into_iter());
+        some.or_else(|| scene.which(place, zero.into_iter()))
+    };
     let damages = (0..=200).map(|damage| (damage, format!("{damage}%")));
     // It's always thousands.
     let golds = (0..=999).map(|gold| (gold * 1000, (gold * 1000).to_string()));
     Some(Outcome {
-        damage: centered(&gray, lettering, TOTAL, damages)?,
-        gold: centered(&gray, lettering, GOLD, golds)?,
+        damage: written(TOTAL, damages.collect())?,
+        gold: written(GOLD, golds.collect())?,
     })
 }
 
-/// Which of some texts is written around a place. A single 0 also fits in the middle
-/// of 76000, so it only counts if nothing else does.
-fn centered(
-    gray: &Plane,
-    lettering: &Lettering,
-    (right, line, size): (f64, f64, f64),
-    texts: impl Iterator<Item = (u32, String)>,
-) -> Option<u32> {
-    let unit = gray.height as f64 / UNITS;
-    let middle = gray.width as f64 / 2.0 + right * unit;
-    let fits = texts.map(|(value, text)| {
-        let x = middle - lettering.width(&text) * size * unit / 2.0;
-        let shape = lettering.draw(&text, x, line * unit, size * unit, unit);
-        (shape.best(gray, (-2, -2), (2, 2)).0, value)
-    });
-    let fits: Vec<_> = fits.filter(|(fit, _)| *fit > FIT).collect();
-    let best = |zero: bool| {
-        let same = fits.iter().filter(|(_, value)| (*value == 0) == zero);
-        same.max_by(|a, b| a.0.total_cmp(&b.0))
-    };
-    let (_, value) = best(false).or(best(true))?;
-    Some(*value)
-}
-
-/// Where to tap for the free boost of the selected clock tower. Next to it is a
-/// button that uses up a potion, so only the word "Free" counts.
+/// Where to tap for the free boost of the selected clock tower.
 pub fn free_boost(frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
-    let unit = frame.height as f64 / UNITS;
-    let (line, size) = FREE;
-    let text = lettering.draw("Free", 0.0, line * unit, size * unit, unit);
-    let half = lettering.width("Free") * size * unit / 2.0;
-    let (from, to) = (0.25 * frame.width as f64, 0.75 * frame.width as f64);
-    let (fit, x, _) = text.best(&gray(frame), (from as i64, -2), (to as i64, 2));
-    (fit > FIT).then_some((x as f64 + half, (line - 12.0) * unit))
+    let scene = Scene::new(frame, lettering);
+    let (x, y) = scene.search(FREE.0, FREE.1, FREES, FIT)?.at;
+    Some((x, y - 7.0 * scene.unit))
 }
 
 /// Where the bubble over the boat is, in pixels, with the village zoomed out.

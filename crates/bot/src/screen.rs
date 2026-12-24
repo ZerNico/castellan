@@ -7,6 +7,7 @@ use coc_device::{Awake, Device, Error};
 use coc_game::Frame;
 use coc_vision::lettering::UNITS;
 use coc_vision::resize::preview;
+use coc_vision::scene::Place;
 use coc_vision::{Seen, Word, Words};
 use humantouch::{Human, Point, Profile, Rect};
 
@@ -184,6 +185,13 @@ impl Screen {
         };
         let gesture = self.human.tap(area);
         self.device.play(&gesture).await
+    }
+
+    /// Taps where something always is.
+    pub async fn tap_place(&mut self, place: Place, w: f64, h: f64) -> Result<(), Error> {
+        let (width, height) = self.size;
+        let (x, y) = place.within(width, height);
+        self.tap(x, y, w, h).await
     }
 
     /// Taps a word that was seen. `false` if it wasn't.
