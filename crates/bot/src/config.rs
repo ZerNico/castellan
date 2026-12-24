@@ -152,8 +152,8 @@ pub struct Collect {
     pub on: bool,
     /// What the shop gives away for free.
     pub gifts: bool,
-    /// What achievements give.
-    pub achievements: bool,
+    /// What achievements and the season's challenges give.
+    pub rewards: bool,
     /// From the treasury, once gold and elixir are both below this percent of what fits.
     #[schema(minimum = 1, maximum = 100)]
     pub treasury: Option<u32>,
@@ -440,7 +440,7 @@ impl Default for Collect {
         Self {
             on: true,
             gifts: true,
-            achievements: true,
+            rewards: true,
             treasury: None,
         }
     }

@@ -3,6 +3,8 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
+use coc_vision::rewards::Rewards;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Chore {
     /// Collecting, gifts and obstacles, which hardly change from one attack to the next.
@@ -12,7 +14,7 @@ pub enum Chore {
     Request,
     Helpers,
     Equipment,
-    Achievements,
+    Rewards(Rewards),
 }
 
 /// Everything is due that isn't in here.

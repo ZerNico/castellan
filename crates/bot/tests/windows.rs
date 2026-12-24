@@ -42,4 +42,7 @@ fn knows_windows_that_come_by_themselves() {
     let home = read(&screens.join("home/loot-cart.png"));
     assert_eq!(View::seen(&home, &words.find(&home)), View::Home);
     assert_eq!(daily::claim(&home), None);
+    // It has buttons to claim something, but also an X.
+    let season = read(&screens.join("profile/season-one.png"));
+    assert_eq!(View::seen(&season, &words.find(&season)), View::Popup);
 }

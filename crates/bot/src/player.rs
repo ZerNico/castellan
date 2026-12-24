@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use coc_device::{Device, Server};
 use coc_game::Frame;
+use coc_vision::rewards::Rewards;
 use coc_vision::upgrades::List;
 
 use crate::config::{Config, Range};
@@ -130,8 +131,9 @@ impl Player {
         if village && config.collect.gifts {
             screen.take_gifts().await?;
         }
-        if config.collect.achievements {
-            screen.claim_achievements().await?;
+        if config.collect.rewards {
+            screen.claim(Rewards::Achievements).await?;
+            screen.claim(Rewards::Season).await?;
         }
         if let Some(below) = config.collect.treasury {
             screen.collect_treasury(below).await?;

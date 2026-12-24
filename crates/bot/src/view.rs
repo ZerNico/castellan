@@ -85,7 +85,11 @@ impl View {
             (Word::Close, Self::Popup),
         ];
         if let Some((_, view)) = telling.into_iter().find(|(word, _)| lit(*word)) {
-            return view;
+            // The season's rewards say Claim, too, but can be closed.
+            return match view {
+                Self::StarBonus if lit(Word::Close) => Self::Popup,
+                view => view,
+            };
         }
         if lit(Word::Battle) && lit(Word::Build) {
             Self::Home
@@ -120,6 +124,14 @@ mod tests {
             View::Popup
         );
         assert_eq!(seen(&[battle]), View::Unknown);
+    }
+
+    #[test]
+    fn only_the_star_bonus_has_to_be_claimed() {
+        let claim = (Word::Claim, true);
+        assert_eq!(seen(&[claim]), View::StarBonus);
+        assert_eq!(seen(&[claim, (Word::Close, true)]), View::Popup);
+        assert_eq!(seen(&[claim, (Word::Close, false)]), View::StarBonus);
     }
 
     #[test]

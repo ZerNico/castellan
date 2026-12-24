@@ -185,10 +185,6 @@ export type Choices = {
 
 export type Collect = {
     /**
-     * What achievements give.
-     */
-    achievements: boolean;
-    /**
      * What the shop gives away for free.
      */
     gifts: boolean;
@@ -196,6 +192,10 @@ export type Collect = {
      * From mines, collectors, drills and the loot cart.
      */
     on: boolean;
+    /**
+     * What achievements and the season's challenges give.
+     */
+    rewards: boolean;
     /**
      * From the treasury, once gold and elixir are both below this percent of what fits.
      */
