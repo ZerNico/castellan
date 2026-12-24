@@ -709,7 +709,7 @@ pub fn groups(assets: &Path) -> Result<HashMap<String, Group>, Error> {
             let number = |key| text(key).parse::<f64>().unwrap_or(0.0);
             let siege = text("IconExportName").contains("siege");
             let group = if kind == cards::Kind::Hero {
-                Group::Heroes
+                Group::of_hero(number("AttackRange"))
             } else if siege {
                 Group::Sieges
             } else {

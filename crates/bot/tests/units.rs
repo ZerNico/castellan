@@ -66,7 +66,14 @@ fn groups_units_by_their_stats() {
     assert_eq!(of(Group::WallBreakers), ["Wall Breaker"]);
     assert_eq!(of(Group::Healers), ["Healer"]);
     assert_eq!(of(Group::Sieges), ["Stone Slammer"]);
-    assert_eq!(of(Group::Heroes), ["Royal Champion"]);
+    assert_eq!(of(Group::Shooters), ["Royal Champion"]);
+    for (hero, group) in [
+        ("Barbarian King", Group::Fighters),
+        ("Archer Queen", Group::Shooters),
+        ("Grand Warden", Group::Shooters),
+    ] {
+        assert_eq!(groups.get(hero), Some(&group), "{hero}");
+    }
     for tank in [
         "Golem",
         "Lava Hound",

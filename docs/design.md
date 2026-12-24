@@ -41,7 +41,7 @@ Three layers. Each knows only the ones below it.
 
 A base is attacked by the first rule it fits. A rule has the least loot, from how many sides troops come, and when to leave early: after a time without new loot or damage, or at some damage. The bot reads the loot that's left and the damage all through the battle, and the result once its numbers stand still. What can't be read never ends a battle.
 
-What a rule goes for decides where troops land: loot close to an edge, dark elixir, or the Town Hall for stars. Defenses that reach a place push away. Units are placed by what they're for, tanks first and healers last, unless the user wants some before all others. Every card is picked once and its units go to all sides, because picking takes longer than placing.
+What a rule goes for decides where troops land: loot close to an edge, dark elixir, or the Town Hall for stars. Defenses that reach a place push away. Units are placed by what they're for, tanks first, heroes who fight up close with them, and healers last, unless the user wants some before all others. Every card is picked once and its units go to all sides, because picking takes longer than placing.
 
 A dead base is one with full elixir collectors: nobody has emptied them. The bot compares each collector with the game's own pictures of every level from empty to full. It does that only if the loot is enough, because reading the whole base takes a second or two.
 

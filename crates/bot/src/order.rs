@@ -10,15 +10,21 @@ pub enum Group {
     Tanks,
     WallBreakers,
     Sieges,
+    /// Heroes who fight up close.
+    Fighters,
     /// Everyone else.
     Damage,
-    Heroes,
+    /// Heroes who shoot from behind.
+    Shooters,
     /// Heal others.
     Healers,
 }
 
 /// Tanks have many hitpoints for the damage they do and the space they need.
 const TANK: (f64, f64) = (20.0, 80.0);
+
+/// The furthest that still is up close, in hundredths of a tile.
+const CLOSE: f64 = 150.0;
 
 /// A troop's first level in the game's tables.
 pub struct Troop<'a> {
@@ -30,6 +36,14 @@ pub struct Troop<'a> {
 }
 
 impl Group {
+    pub fn of_hero(range: f64) -> Self {
+        if range <= CLOSE {
+            Self::Fighters
+        } else {
+            Self::Shooters
+        }
+    }
+
     pub fn of_troop(troop: &Troop) -> Self {
         if troop.damage < 0.0 {
             Self::Healers
@@ -71,7 +85,8 @@ mod tests {
             ("Healer", Group::Healers),
             ("Goblin", Group::Damage),
             ("Giant", Group::Tanks),
-            ("Archer Queen", Group::Heroes),
+            ("Archer Queen", Group::Shooters),
+            ("Barbarian King", Group::Fighters),
             ("Wall Breaker", Group::WallBreakers),
         ];
         let groups = units.map(|(name, group)| (name.to_string(), group)).into();
@@ -86,6 +101,7 @@ mod tests {
         let expected = [
             "Giant",
             "Wall Breaker",
+            "Barbarian King",
             "Archer",
             "Goblin",
             "Archer Queen",
@@ -98,6 +114,6 @@ mod tests {
     fn the_users_come_before_all_others() {
         let names = sorted(&["Healer", "Dragon", "Goblin"]);
         assert_eq!(names[..3], ["Healer", "Goblin", "Giant"]);
-        assert_eq!(names.len(), 6);
+        assert_eq!(names.len(), 7);
     }
 }
