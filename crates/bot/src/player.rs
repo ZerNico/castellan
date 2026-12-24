@@ -137,6 +137,7 @@ impl Player {
         for (list, choice, due) in [
             (List::Buildings, &config.upgrades.buildings, true),
             (List::Army, &config.upgrades.research, true),
+            (List::Pets, &config.pets, true),
             (List::Equipment, &config.equipment, equipment),
         ] {
             if due {

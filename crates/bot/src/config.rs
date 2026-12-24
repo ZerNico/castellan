@@ -15,6 +15,8 @@ pub struct Config {
     pub upgrades: Upgrades,
     /// What heroes wear, for ore. What nobody wears only if it's named.
     pub equipment: Choice,
+    /// In the Pet House.
+    pub pets: Choice,
     /// How much loot upgrades at home always leave.
     pub keep: Keep,
     /// Whether the Lab Assistant and the Builder's Apprentice work every day.
@@ -253,6 +255,7 @@ impl Default for Config {
             collect: Collect::default(),
             upgrades: Upgrades::default(),
             equipment: Choice::default(),
+            pets: Choice::default(),
             keep: Keep::default(),
             helpers: false,
             super_troops: SuperTroops::default(),

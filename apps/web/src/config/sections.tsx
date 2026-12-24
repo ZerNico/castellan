@@ -35,7 +35,12 @@ type Section = {
   state: (config: Config) => string | null;
 };
 
-const list = (...parts: (string | false)[]) => parts.filter(Boolean).join(", ") || null;
+/** Names what's on, or counts it if that gets long. */
+const list = (...parts: (string | false)[]) => {
+  const on = parts.filter(Boolean);
+  if (!on.length) return null;
+  return on.length > 2 ? `${on.length} on` : on.join(", ");
+};
 
 export const SECTIONS: Section[] = [
   {
@@ -74,11 +79,12 @@ export const SECTIONS: Section[] = [
     name: "Upgrades",
     Icon: UpgradeIcon,
     Page: Upgrades,
-    state: ({ upgrades, equipment, helpers }) =>
+    state: ({ upgrades, equipment, pets, helpers }) =>
       list(
         upgrades.buildings.on && "Builders",
         upgrades.research.on && "Lab",
         equipment.on && "Equipment",
+        pets.on && "Pets",
         helpers && "Helpers",
       ),
   },

@@ -1,6 +1,6 @@
 // What builders and the laboratory do, in either village.
 
-import type { Keep, Upgrades as Settings, Walls } from "../generated";
+import type { Choice, Keep, Upgrades as Settings, Walls } from "../generated";
 import { Card, SwitchCard } from "../ui/card";
 import { NumberField, Row, Segments, Switch } from "../ui/controls";
 import { Names } from "./names";
@@ -16,29 +16,30 @@ type Props = {
 };
 
 export function Upgrades({ config, choices, save }: SectionProps) {
-  const { upgrades, equipment, helpers, keep } = config;
+  const { upgrades, equipment, pets, helpers, keep } = config;
   const set = (next: Settings) => save({ upgrades: next });
   return (
     <>
       <Builders hall="Town Hall" upgrades={upgrades} names={choices.buildings} save={set} />
       <Laboratory upgrades={upgrades} names={choices.army} save={set} />
-      <SwitchCard
+      <Chosen
         title="Upgrade what heroes wear"
-        on={equipment.on}
-        onChange={(on) => save({ equipment: { ...equipment, on } })}
-      >
-        <Names
-          choice={equipment}
-          names={choices.equipment}
-          onChange={(next) => save({ equipment: next })}
-        />
-      </SwitchCard>
+        choice={equipment}
+        names={choices.equipment}
+        onChange={(next) => save({ equipment: next })}
+      />
+      <Chosen
+        title="Upgrade pets"
+        choice={pets}
+        names={choices.pets}
+        onChange={(next) => save({ pets: next })}
+      />
       <SwitchCard
         title="Send the Lab Assistant and Builder's Apprentice to work"
         on={helpers}
         onChange={(on) => save({ helpers: on })}
       />
-      {(upgrades.buildings.on || upgrades.research.on) && (
+      {(upgrades.buildings.on || upgrades.research.on || pets.on) && (
         <Kept keep={keep} onChange={(next) => save({ keep: next })} />
       )}
     </>
@@ -98,7 +99,7 @@ function WallRows({ walls, onChange }: { walls: Walls; onChange: (walls: Walls) 
               }}
             />
           </div>
-          <Row label="Walls up to a level">
+          <Row label="Only up to a level">
             <Switch
               checked={walls.level !== null}
               onChange={(on) => set({ level: on ? LEVEL : null })}
@@ -121,15 +122,31 @@ function WallRows({ walls, onChange }: { walls: Walls; onChange: (walls: Walls) 
 }
 
 export function Laboratory({ upgrades, names, save }: Props) {
-  const { research } = upgrades;
-  const set = (next: typeof research) => save({ ...upgrades, research: next });
   return (
-    <SwitchCard
+    <Chosen
       title="Upgrade in the laboratory"
-      on={research.on}
-      onChange={(on) => set({ ...research, on })}
-    >
-      <Names choice={research} names={names} onChange={set} />
+      choice={upgrades.research}
+      names={names}
+      onChange={(research) => save({ ...upgrades, research })}
+    />
+  );
+}
+
+/** A list of upgrades that has nothing else to set. */
+function Chosen({
+  title,
+  choice,
+  names,
+  onChange,
+}: {
+  title: string;
+  choice: Choice;
+  names: string[];
+  onChange: (choice: Choice) => void;
+}) {
+  return (
+    <SwitchCard title={title} on={choice.on} onChange={(on) => onChange({ ...choice, on })}>
+      <Names choice={choice} names={names} onChange={onChange} />
     </SwitchCard>
   );
 }

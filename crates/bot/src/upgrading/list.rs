@@ -219,6 +219,7 @@ impl Screen {
                 List::BuilderBuildings => &known.builder_buildings,
                 List::BuilderArmy => &known.builder_army,
                 List::Equipment => &known.equipment,
+                List::Pets => &known.pets,
             };
             let read = match list {
                 List::Equipment => upgrades::read_equipment,

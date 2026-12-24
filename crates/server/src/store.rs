@@ -179,7 +179,9 @@ impl Store {
     pub fn open(folder: PathBuf, events: broadcast::Sender<Event>) -> io::Result<Self> {
         std::fs::create_dir_all(folder.join("accounts"))?;
         let settings = match std::fs::read(folder.join("settings.json")) {
-            Ok(text) => serde_json::from_value(older::update(serde_json::from_slice(&text)?))?,
+            Ok(text) => serde_json::from_slice(&text)
+                .and_then(|settings| serde_json::from_value(older::update(settings)))
+                .map_err(|e| io::Error::other(format!("settings.json: {e}")))?,
             Err(e) if e.kind() == io::ErrorKind::NotFound => Settings {
                 configs: vec![Named {
                     id: id(),

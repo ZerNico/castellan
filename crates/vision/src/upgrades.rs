@@ -99,6 +99,8 @@ pub enum List {
     BuilderArmy,
     /// What heroes wear, by the Blacksmith.
     Equipment,
+    /// Heroes' pets, in the Pet House.
+    Pets,
 }
 
 impl List {
@@ -110,6 +112,7 @@ impl List {
             Self::BuilderBuildings => 229.3,
             Self::BuilderArmy => 75.6,
             Self::Equipment => 115.6,
+            Self::Pets => 39.2,
         }
     }
 

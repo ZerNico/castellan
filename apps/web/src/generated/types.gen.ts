@@ -175,6 +175,7 @@ export type Choices = {
      * What heroes can wear.
      */
     equipment: Array<string>;
+    pets: Array<string>;
     /**
      * Those that can be activated.
      */
@@ -216,6 +217,10 @@ export type Config = {
     keep: Keep;
     limits: Array<Limit>;
     obstacles: Obstacles;
+    /**
+     * In the Pet House.
+     */
+    pets: Choice;
     /**
      * When it plays. Always if there are none.
      */
