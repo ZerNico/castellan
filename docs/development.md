@@ -35,6 +35,8 @@ pnpm dev
 - `tools/touchd.sh`: builds `touchd` for the four kinds of processors. Needed once before the bot can touch a device, and after changes to it.
 - `cargo run --release -p coc-device --example device -- list`: devices adb knows. With a serial it also takes screenshots and taps.
 - `cargo run --release -p coc-bot --bin farm -- SERIAL 3 config.json`: three attacks on a device, with chores in between. The config is optional, `{"upgrades": {"buildings": {"on": true}, "research": {"on": true}}}` turns on upgrades.
+- `cargo run --release -p coc-bot --example select -- SERIAL "Clan Castle" "Clan Castle" out.png Treasury`: selects a building in the open village, taps its buttons and saves the screen.
+- `cargo run --release -p coc-vision --example measure -- FONT PICTURE.png TEXT...`: where a text is on a picture and how large, to teach the bot a new window.
 - `cargo run --release -p coc-bot --example bar -- SERIAL 0 12`: during an attack, reads the army and selects units 0 and 12 without placing any.
 
 `data/` isn't in git, because it's made of the game's files and screenshots. Tests that need it are skipped without it.

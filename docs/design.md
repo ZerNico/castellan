@@ -63,11 +63,21 @@ A rule can name a script, and then it plays the attack instead of the bot. It's 
 
 ## Chores
 
+Collecting, gifts and obstacles are only done every few minutes, others every few hours (`due.rs`), so there's little time between two attacks.
+
 ### Upgrades
 
-Builders and the laboratory have a list each on the right of the screen, with the same rows and the same window to confirm. The bot takes what the user put first, then whatever the game lists first, and skips what's never wanted. Before it confirms, the window has to show the same name, price and resource. Gems are never spent, and the user can say how much of the rest always stays.
+Builders, the laboratory, the Blacksmith and the Pet House have a list each on the right of the screen, with nearly the same rows. The bot takes what the user put first, then whatever the game lists first, and skips what's never wanted (`upgrading/wish.rs`). A list is read to its end once and remembered for half an hour (`upgrading/list.rs`). Before it confirms, the window has to show the same name, price and resource. Gems are never spent, and the user can say how much of the rest always stays.
 
 New buildings are in the same list. The game finds a free place and the bot taps the check. New walls stand anywhere then, so they're only placed if the Town Hall may be upgraded: the game wants all new buildings before that, walls too. What the game refuses isn't tried again for an hour.
+
+Walls take what's left, the lowest ones first. The game can select several, and the bot reads how many it are before it confirms them. The list only shows one resource for them, so whether gold or elixir pays is up to what there's more of.
+
+Equipment costs ore, which nothing else needs. The cheapest is the furthest behind and goes first. What no hero wears is left out, unless the user names it.
+
+### Buildings with a menu
+
+The treasury, troop requests and the helpers are behind a building's buttons. The detector finds the building in the own village, the bot moves the map if the game's buttons are over it, and goes on only if the name below the village is the right one (`building.rs`). The windows after that are a table: a title, a button and where both are (`windows.rs` in `crates/vision`). `examples/measure` tells the numbers for a new one.
 
 ### Super troops
 
