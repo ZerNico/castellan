@@ -101,7 +101,8 @@ impl Default for End {
 
 impl Rule {
     /// Whether the loot is enough, which can be told right away. What's full doesn't count, and
-    /// its minimum doesn't matter, but there has to be one that does.
+    /// its minimum doesn't matter. If all that's asked for is full it counts anyway, because no
+    /// base would ever fit.
     pub fn fits(&self, loot: &Loot, full: Full) -> bool {
         let room = |has: u32, full: bool| (!full).then_some(has);
         let gold = room(loot.gold, full.gold);
@@ -120,15 +121,12 @@ impl Rule {
         let wanted = wanted
             .into_iter()
             .filter_map(|(least, has)| Some((least?, has)));
-        let (mut any, mut left, mut enough) = (false, false, true);
-        for (least, has) in wanted {
-            any = true;
-            if let Some(has) = has {
-                left = true;
-                enough &= has >= least;
-            }
+        let wanted: Vec<(u32, Option<u32>)> = wanted.collect();
+        if full != Full::default() && wanted.iter().all(|(_, has)| has.is_none()) {
+            return self.fits(loot, Full::default());
         }
-        self.on && enough && (left || !any)
+        let enough = |(least, has): &(u32, Option<u32>)| has.is_none_or(|has| has >= *least);
+        self.on && wanted.iter().all(enough)
     }
 }
 
@@ -230,8 +228,15 @@ mod tests {
         assert_eq!(fits(rule(None, None, Some(40))), (true, true));
         // Only elixir matters then.
         assert_eq!(fits(rule(Some(1000), Some(40), None)), (false, true));
-        // Nothing is left that would make it worth it.
-        assert_eq!(fits(rule(Some(100), None, None)), (true, false));
+        // Otherwise it would search forever.
+        assert_eq!(fits(rule(Some(100), None, None)), (true, true));
+        assert_eq!(fits(rule(Some(1000), None, None)), (false, false));
+        let both = Full {
+            elixir: true,
+            ..gold
+        };
+        assert!(Rule::default().fits(&Loot { gold: 9000, ..loot }, both));
+        assert!(!Rule::default().fits(&loot, both));
         assert_eq!(fits(rule(None, None, None)), (true, true));
 
         assert_eq!(Full::of(&[1.0, 0.4]), gold);
