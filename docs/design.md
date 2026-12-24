@@ -65,7 +65,7 @@ A rule can name a script, and then it plays the attack instead of the bot. It's 
 
 ### Upgrades
 
-Builders and the laboratory have a list each on the right of the screen, with the same rows and the same window to confirm. The bot takes what the user put first, then whatever the game lists first, and skips what's never wanted. Before it confirms, the window has to show the same name, price and resource. Gems are never spent.
+Builders and the laboratory have a list each on the right of the screen, with the same rows and the same window to confirm. The bot takes what the user put first, then whatever the game lists first, and skips what's never wanted. Before it confirms, the window has to show the same name, price and resource. Gems are never spent, and the user can say how much of the rest always stays.
 
 New buildings are in the same list. The game finds a free place and the bot taps the check. New walls stand anywhere then, so they're only placed if the Town Hall may be upgraded: the game wants all new buildings before that, walls too. What the game refuses isn't tried again for an hour.
 
@@ -95,11 +95,15 @@ One task per device:
 
     whose turn is it -> switch if needed -> chores -> Builder Base -> search and attack -> repeat
 
+- A message of the game, like a lost connection, says how long to wait or that only the user can help (`recovery.rs`). Questions, like whether to rate the game, are answered.
 - If a device is gone, the bot connects it again. If that doesn't help and it's an emulator on the same computer, it's started, and stopped first if it hangs. It gets longer to start each time that didn't help (`revive.rs`). Phones and devices elsewhere can only be waited for.
 - `crates/device/src/emulators` has a file for each brand: where its program is, how it lists its instances, and the commands to start and stop one. LDPlayer, BlueStacks, MuMu, MEmu and Nox on Windows, BlueStacks Air and MuMuPlayer Pro on Macs. Brands share ports, so what's behind a device is the one that runs.
 - Anything else, like a container on a server, can have commands in `emulators.json` next to the settings. The bot only reads it: whoever can use the web page shouldn't be able to run programs.
 - The computer doesn't go to sleep while a bot plays.
-- An account belongs to one device. They take turns for as long as the user sets.
+- An account belongs to one device. They take turns for as long as the user sets (`turns.rs`).
+- After the chores the bot looks at the config's limits. A limit holds if everything in it is reached, like full storages, busy builders or a number of attacks since midnight. Then the bot only looks after the village, takes a break, or stops. If several hold, the strictest counts. During an account's break the others play, and without one the game is closed. A break ends early if its limit is changed.
+- Breaks now and then are for the whole device, after a random time and for a random time.
+- Which devices play is kept in `playing.json`, so they go on after a restart of the server or the computer.
 - Accounts are recognized by the picture of their card in the game's list. Names can be in any language and aren't in the game's font, so they aren't read. A card has to be alike and clearly more so than any other, otherwise nothing is tapped. Lists longer than the screen aren't scrolled yet.
 - Accounts that were found are switched off at first. If a device has accounts and none is on, the bot refuses to play, instead of playing whichever village is open.
 - The bot never enters an age, places a building to get past an introduction, or signs in by itself.
@@ -116,6 +120,7 @@ A config is everything the user can choose, for both villages. Devices have one,
 
 - Every setting has a default in `crates/bot/src/config.rs`, and a file only needs what's different. A typo is an error, not ignored.
 - It's a file that can be passed on. It holds no accounts, addresses or tokens.
+- What older versions saved is brought up to date by `crates/server/src/older.rs` when the server starts.
 - Changes are saved at once, there's no Save button. Bots follow them from their next round on.
 
 In the web app a new setting goes on the page it belongs to. A page has cards, a card with a switch only shows its details while it's on, and the menu says in a word or two what's set. Only what the bot really does is in there.

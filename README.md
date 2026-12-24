@@ -12,8 +12,8 @@ A castellan keeps the castle while its lord is away. This one is a Clash of Clan
 - **Farms.** Searches for bases with enough loot or full collectors, attacks from the sides you choose, uses spells and heroes, and leaves when there's nothing more to get.
 - **Keeps the village going.** Collects, clears obstacles, upgrades buildings, heroes and the lab in the order you want, and plays the Builder Base. It never spends gems.
 - **Runs your attacks.** Write them in TypeScript in the built-in editor and try them in a simulator first.
-- **Plays several accounts and devices,** each with its own config and schedule.
-- **Starts emulators again** when they stop or hang, and sends alerts to Discord and others.
+- **Plays several accounts and devices,** each with its own config, playing times and breaks. It stops when you want it to: at full storages, after so many attacks or so much loot.
+- **Runs by itself:** starts emulators again when they stop or hang, goes on after a restart, and sends alerts to Discord, Telegram or ntfy.
 
 It runs on your own computer. There's no account, no telemetry and no license server.
 

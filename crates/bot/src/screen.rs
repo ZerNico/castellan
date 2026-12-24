@@ -132,6 +132,8 @@ impl Screen {
                 };
                 self.log(format!("Never to \"{}\"", dialog.title));
                 self.tap(x, y, 0.03, 0.02).await?;
+                self.pause(0.8, 1.2).await;
+                return self.steady().await;
             }
         }
         Ok(look)
