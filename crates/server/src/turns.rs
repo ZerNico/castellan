@@ -85,7 +85,7 @@ impl Away {
         self.0.insert(village.into(), Reason { limit, until });
     }
 
-    /// For how long someone can't play, also because of the time of the day. A limit that
+    /// For how long someone can't play, also because of the time of the week. A limit that
     /// was changed doesn't count any more.
     pub fn time(&self, village: &str, config: &Config, second: u32) -> Option<Duration> {
         let hours = Duration::from_secs(config.starts_in(second).into());
@@ -104,7 +104,7 @@ impl Away {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use coc_bot::config::Hours;
+    use coc_bot::config::{Hours, every_day};
 
     fn account(id: &str, on: bool) -> Account {
         Account {
@@ -176,7 +176,11 @@ mod tests {
         assert!(away.time("a", &config, 0).unwrap() > Duration::from_secs(590));
         assert_eq!(away.time("b", &config, 0), Some(Duration::ZERO));
         // The playing times still count.
-        config.playing = vec![Hours { from: 60, to: 120 }];
+        config.playing = vec![Hours {
+            from: 60,
+            to: 120,
+            days: every_day(),
+        }];
         assert_eq!(away.time("a", &config, 0), Some(Duration::from_secs(3600)));
         away.send("a", &limit, None);
         assert_eq!(away.time("a", &config, 3600), None);

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use chrono::{Local, Timelike};
+use chrono::{Datelike, Local, Timelike};
 use coc_bot::config::Config;
 use coc_bot::known::Folders;
 use coc_bot::limits::Action;
@@ -166,7 +166,9 @@ impl Game {
             }
             let current = memory.turn.as_ref();
             let current = current.map(|(id, since)| (id.as_str(), since.elapsed()));
-            let second = Local::now().num_seconds_from_midnight();
+            let now = Local::now();
+            let days = now.weekday().num_days_from_monday();
+            let second = days * 24 * 60 * 60 + now.num_seconds_from_midnight();
             let away = |account: Option<&Account>| {
                 let village = village(account);
                 memory.away.time(village, config(account), second)

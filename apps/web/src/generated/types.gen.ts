@@ -404,9 +404,13 @@ export type Farming = {
 export type Goal = 'loot' | 'dark_elixir' | 'stars';
 
 /**
- * A part of the day, in minutes after midnight. It can go past midnight.
+ * A part of some days, in minutes after midnight. It can go into the next one.
  */
 export type Hours = {
+    /**
+     * On which days it begins.
+     */
+    days: Array<Weekday>;
     from: number;
     to: number;
 };
@@ -974,6 +978,8 @@ export type Walls = {
     level: number | null;
     on: boolean;
 };
+
+export type Weekday = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
 
 /**
  * When to write.
