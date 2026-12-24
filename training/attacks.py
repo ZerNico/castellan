@@ -311,7 +311,7 @@ def read(folder: Path) -> str:
 
     # Each moment gets the building that looks best as standing until then and as
     # ruins from then on, compared with standing to the end, and what happens
-    # right around it counts once more. Against 13 attacks read by eye 20 of 169
+    # right around it counts most. Against 13 attacks read by eye 15 of 169
     # are wrong, and times are 0.13 s off.
     times, paces = np.array(at), speeds()
     low = [grid.screen(a + n / 2, b + n / 2)[1] + 0.21 * grid.t * n for a, b, n in ((*t, kinds[v[0]].size) for t, v in buildings.items())]
@@ -321,10 +321,18 @@ def read(folder: Path) -> str:
         if i < count:
             sight[i] = stands(looks, times, k, max(covered[i], shows.get(list(buildings)[i], 0)))
     # A hidden one takes a moment when nothing in sight falls.
+    # Ruins look more or less like the building did, so everything is measured
+    # between how it was and how it ends, 1 is standing and 0 fallen.
+    fallen_look = np.minimum(np.median(sight[:, -12:], 1), 1.15)[:, None]
+    up = np.clip((sight - fallen_look) / (1.5 - fallen_look), -0.3, 1.2)
     cost = np.zeros((len(marks), total))
     for n, mark in enumerate(marks):
-        after, near = times >= mark - 60, abs(times - mark) < 1500
-        cost[n, :count] = (sight * np.where(after, 2, 0)).mean(1) + (sight * np.where(after, 1, -1) * near).sum(1) / max(1, near.sum())
+        after, near = times >= mark - 60, abs(times - mark)
+        around = lambda look, far: (look * (near < far)).sum(1) / max(1, (near < far).sum())
+        scaled = np.where(after, 2 * up - 1, 0).mean(1) + around(np.where(after, 4 * up - 2, 2 - 4 * up), 700)
+        # What never falls only shows in the plain look.
+        plain = np.where(after, 2 * sight, 0).mean(1) + around(np.where(after, sight, -sight), 1500)
+        cost[n, :count] = scaled + plain / 2
     # Who gets hit by lightning still stands, and often falls from it.
     bolts = json.loads((out / "bolts.json").read_text()) if (out / "bolts.json").exists() else {"order": [], "hits": []}
     ids = list(buildings)
