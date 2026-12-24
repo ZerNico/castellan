@@ -10,7 +10,10 @@ uses "default". "items" has the heroes' equipment, {hero: [{"name", "level"}]}:
 how long a button glows says its level. `data/sim/<recording>/fix.json` corrects the base: {"remove":
 [[a, b]], "add": [[type, level, a, b]]}, walls have the type "Wall". "left": true
 says that the bot ended the battle while its army still fought, "skip": [unit] that
-a unit never landed, and "clock": false that the base covers the clock. "crafted"
+a unit never landed, and "clock": false that the base covers the clock. "until" leaves
+out everything later than that many ms, because the bot can speed up the end of a
+battle. "items" replaces the ones in armies.json, and "attacker"
+is the attacker's Town Hall, because below 7 heroes are weaker. "crafted"
 names the crafted defense, "empty": [[a, b]] defenses without ammunition and "hall" the Town Hall's level if they're out of sight.
 
 Several recordings of one base can share it: "base" in `fix.json` names the one
@@ -283,6 +286,8 @@ def read(folder: Path) -> str:
     # Goblin maps have no clock. There it's over when the percentage is gone.
     timed = len(stops) < 0.7 * len(seen["running"]) and fix.get("clock", True)
     end = stops[0] if stops and timed else max(t for t, p in seen["percent"] if p is not None)
+    if "until" in fix:
+        end = min(end, zero + fix["until"])
     # Before the battle the price of the next base stands there. It says 0% first.
     begins = next((t for t, p in seen["percent"] if p == 0 and t > zero - 500), zero)
     percent = steady([(t, p if p is not None and p <= 100 else None) for t, p in seen["percent"] if begins <= t <= end], True)
@@ -427,9 +432,11 @@ def read(folder: Path) -> str:
             actions.append({"at": ms, "do": "deploy", "unit": unit, **dict(zip("xy", to_map(a, b)))})
     used = lambda name: sum(name == a.get("unit", a.get("spell")) and a["do"] != "ability" for a in actions)
     army = {"troops": [], "spells": [], "heroes": [], "siege": []}
+    if "attacker" in fix:
+        army["town_hall"] = fix["attacker"]
     for kind, name, level, *_ in cards:
         if kind == "hero" and used(name):
-            items = armies.get("items", {}).get(name)
+            items = (fix.get("items") or armies.get("items", {})).get(name)
             army["heroes"].append({"name": name, "level": level} | ({"items": items} if items else {}))
         elif used(name):
             army[{"troop": "troops", "spell": "spells", "siege": "siege"}[kind]].append({"name": name, "level": level, "count": used(name)})
@@ -440,7 +447,7 @@ def read(folder: Path) -> str:
         "hidden": total - count,
         "unseen": unseen,
         "end": end - zero,
-        "left": fix.get("left", False),
+        "left": fix.get("left", False) or end == zero + fix.get("until", -1),
         "taken": {k: [[t - zero, first(s) - v] for t, v in s] for k, s in zip(seen["rows"], amounts)},
         "destroyed": [[t - zero, j] for t, j in destroyed],
         "walls": sorted([t - zero, i] for t, i in broken),
