@@ -22,6 +22,12 @@ fn only_what_says_free_is_free() {
     // Two are, and it's the one that's easier to read.
     near(shop::free(&read("play/shop-offers"), &font), 1152.0, 487.0);
     near(shop::free(&read("play/shop-gift"), &font), 835.0, 487.0);
+    // There are offers for money beside it.
+    near(
+        shop::free(&read("home/shop-gift-later"), &font),
+        1016.0,
+        480.0,
+    );
     for file in ["home/shop-nothing", "upgrades/list-top", "play/s1"] {
         assert_eq!(shop::gift(&read(file), &font), None, "{file}");
     }

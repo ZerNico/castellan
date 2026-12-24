@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use coc_device::Error;
 use coc_vision::battle::Stored;
 use coc_vision::{battle, cart, gray, obstacles, shop};
+use humantouch::Point;
 
 use crate::report::{Doing, Event};
 use crate::screen::Screen;
@@ -14,8 +15,10 @@ use crate::view::View;
 const THINGS: usize = 6;
 /// A bubble floats, so it can be this far from where it was, in screen heights.
 const NEAR: f64 = 0.02;
-/// How long a window may take to open.
-const OPENS: Duration = Duration::from_secs(5);
+/// How long the shop may take to open, and its offers to come to rest.
+const OPENS: Duration = Duration::from_millis(2500);
+/// How far to the right it looks in the shop, in screens.
+const PAGES: usize = 6;
 /// How many free gifts to take in one go. There's rarely more than one.
 const GIFTS: usize = 4;
 
@@ -92,9 +95,10 @@ impl Screen {
         Ok(())
     }
 
-    /// Takes what's free in the shop, while its button says that something is.
-    pub(super) async fn take_gifts(&mut self) -> Result<(), Error> {
-        let mut taken = 0;
+    /// Takes what's free in the shop, while its button says that something is. `false` if it
+    /// isn't found.
+    pub(super) async fn take_gifts(&mut self) -> Result<bool, Error> {
+        let (mut taken, mut found) = (0, true);
         while taken < GIFTS {
             self.home().await?;
             let frame = self.device.frame().await?;
@@ -103,17 +107,9 @@ impl Screen {
             };
             self.doing(Doing::Collecting);
             self.tap(x, y, 0.05, 0.05).await?;
-            let start = Instant::now();
-            let found = loop {
-                self.pause(0.5, 0.9).await;
-                let frame = self.device.frame().await?;
-                let found = shop::free(&frame, &self.known.lettering);
-                if found.is_some() || start.elapsed() > OPENS {
-                    break found;
-                }
-            };
-            let Some((x, y)) = found else {
+            let Some((x, y)) = self.find_gift().await? else {
                 self.log("Can't find the free gift in the shop");
+                found = false;
                 break;
             };
             self.tap(x, y, 0.08, 0.08).await?;
@@ -122,7 +118,29 @@ impl Screen {
             // The shop closes by itself then.
             self.pause(3.0, 4.0).await;
         }
-        self.home().await
+        self.home().await?;
+        Ok(found)
+    }
+
+    /// Looks for what's free in the shop that was just opened. Other offers can be before it.
+    async fn find_gift(&mut self) -> Result<Option<(f64, f64)>, Error> {
+        for page in 0..PAGES {
+            if page > 0 {
+                let at = |x: f64| Point::new(self.width() * x, self.height() * 0.55);
+                let (from, to) = (at(0.82), at(0.2));
+                self.pull(from, to).await?;
+            }
+            let start = Instant::now();
+            while start.elapsed() < OPENS {
+                self.pause(0.5, 0.9).await;
+                let frame = self.device.frame().await?;
+                let found = shop::free(&frame, &self.known.lettering);
+                if found.is_some() {
+                    return Ok(found);
+                }
+            }
+        }
+        Ok(None)
     }
 
     /// Removes a few ordinary obstacles, while a builder is free.

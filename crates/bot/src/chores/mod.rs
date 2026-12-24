@@ -27,7 +27,7 @@ const EVERY_ROUND: Duration = Duration::ZERO;
 const SOMETIMES: Range = Range { from: 5, to: 9 };
 /// How often to look for ore, which mostly comes once a day.
 const ORE: Duration = Duration::from_secs(60 * 60);
-/// How long one that failed is put off.
+/// How long one that failed, or found nothing, is put off.
 const FAILED: Duration = Duration::from_secs(60 * 60);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -130,7 +130,11 @@ impl Player {
         let sometimes = self.minutes(SOMETIMES);
         match chore {
             Chore::Collect => self.screen().collect().await?,
-            Chore::Gifts => self.screen().take_gifts().await?,
+            Chore::Gifts => {
+                if !self.screen().take_gifts().await? {
+                    return Ok(FAILED);
+                }
+            }
             Chore::Rewards(rewards) => {
                 let sell = config.collect.sell_extras;
                 return self.screen().claim_news(rewards, sell).await;
