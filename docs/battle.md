@@ -319,6 +319,21 @@ What mattered most was reading the walls right. With the walls as they were firs
 
 A count per wall level (6 plus 4.5 per level) was tried and dropped. It fits `1797986129` too, but `1797983139`, held out until then, went from 3 to 11 points off: Giants break the stronger level 4 wall there and walk around the weaker level 3 one in the other.
 
+### Challenges
+
+An account can attack its own base: in a Global Chat group that's invite only, start a challenge and tap Attack on it. It costs nothing, three attempts each, and traps, heroes and levels of the base are known. `farm SERIAL here CONFIG` with a script plays one. Tiles are numbered differently in every battle, so a script has to count its places from the Town Hall. Until the countdown is over the boost buttons cover the lower left.
+
+Three similar attacks with 7 Electro Dragons, 6 Balloons and 3 heroes on a base of Town Hall 13, percentages of the buildings in sight:
+
+| | real | base alone | with its heroes | and 32 traps |
+| --- | --- | --- | --- | --- |
+| `1798104542` | 65 | 72 | 66 | 62 |
+| `1798104740` | 62 | 74 | 66 | 62 |
+| `1798105341` | 68 | 77 | 64 | 60 |
+| mean error | | 10.6 | 5.8 | 5.9 |
+
+So its heroes matter most here, and traps can't be seen to matter in three attacks. No rule was changed for them. The real battles are 40 s longer only because the bot waits that long without new damage.
+
 ### Experiments
 
 7 attacks played by `training/probe.ts`, an attack script for the bot: 15 Goblins on one spot, then 6 Giants and Barbarians one by one all around the base, everything at level 2. `1798060531`, `1798060963` and `1798061418` were held out. They need `CASTELLAN_RECORD`, no rule that ends the battle, and `pause_when_full` off.
@@ -343,6 +358,8 @@ Comparing spots around a building, before and after, over 100 runs:
 | 10 open farm attacks, held out, after | 0.9 | 0.3 | 2.0 s | 1.2 s | 1.2 s |
 | 4 older, held out, before | 4.5 | 1.0 | 1.3 s | 1.4 s | 2.5 s |
 | 4 older, held out, after | 3.5 | 0.8 | 1.2 s | 1.3 s | 1.4 s |
+
+These tables are from before a fix of the reader: battles that lasted to the end were cut off at 9 s left. Read again, the 12 with single troops and groups are 3.6 instead of 5.1 points off in the percentage and 1.5 instead of 2.0 in wrong buildings, and the same 3.2 s per destruction.
 
 The 72.5 s are one collector in `1798060963` that mostly stands. One that never falls counts as falling at the end.
 
