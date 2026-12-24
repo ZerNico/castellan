@@ -103,6 +103,12 @@ impl Player {
         Ok(self.farm.screen.switch_to(account).await?)
     }
 
+    /// See `Screen::name`.
+    pub async fn name(&mut self) -> Result<Option<Frame>, Error> {
+        self.farm.screen.wake().await?;
+        Ok(self.farm.screen.name().await?)
+    }
+
     /// Trades what's remembered about the village that's open for `notes`.
     pub fn swap_notes(&mut self, notes: &mut Notes) {
         std::mem::swap(&mut self.farm.screen.notes, notes);

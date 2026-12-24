@@ -432,7 +432,30 @@ impl Store {
     }
 
     pub fn picture_file(&self, account: &str) -> PathBuf {
-        self.folder.join("accounts").join(format!("{account}.png"))
+        self.account_file(account, ".png")
+    }
+
+    /// Ids of open villages have an address in them, which can't be in every file's name.
+    fn account_file(&self, account: &str, end: &str) -> PathBuf {
+        let name = account.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
+        self.folder.join("accounts").join(name + end)
+    }
+
+    /// How the village's name looked when it was sure whose it was.
+    pub fn name(&self, account: &str) -> Option<Frame> {
+        read_picture(&self.account_file(account, "-name.png")).ok()
+    }
+
+    pub fn save_name(&self, account: &str, name: &Frame) -> io::Result<()> {
+        write(&self.account_file(account, "-name.png"), &png(name)?)
+    }
+
+    /// Whichever village is open next is the right one then.
+    pub fn forget_name(&self, account: &str) -> io::Result<()> {
+        match std::fs::remove_file(self.account_file(account, "-name.png")) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
     }
 
     /// Adds the accounts that aren't known yet, switched off and with default settings.

@@ -12,6 +12,7 @@ pub mod clan_games;
 pub mod daily;
 pub mod donations;
 pub mod menu;
+pub mod name;
 pub mod obstacles;
 pub mod recipes;
 pub mod rewards;

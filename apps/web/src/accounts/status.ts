@@ -9,7 +9,8 @@ export function accountStatus({ id, on }: Account, device: Device): string | nul
   if (state === "stopped") return null;
   const why = waits[id];
   if (account === id) return why ? `${deviceStatus(device)}, ${why}` : deviceStatus(device);
-  return why ?? (state === "playing" ? "Waiting for its turn" : null);
+  if (why) return why[0]!.toUpperCase() + why.slice(1);
+  return state === "playing" ? "Waiting for its turn" : null;
 }
 
 /** What an account won today, on all devices. */

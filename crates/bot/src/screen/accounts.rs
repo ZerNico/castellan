@@ -7,6 +7,7 @@ use coc_game::Frame;
 use coc_vision::Word;
 use coc_vision::scene::{Place, left, middle};
 use coc_vision::screens::accounts::{self, Card};
+use coc_vision::screens::name::{self, Match};
 
 use crate::report::Doing;
 use crate::screen::Screen;
@@ -29,6 +30,16 @@ impl Screen {
         self.pause(0.5, 1.0).await;
         self.home().await?;
         Ok(cards.into_iter().map(|card| card.picture).collect())
+    }
+
+    /// The name of the village that's open, as a picture. `None` if two looks don't agree.
+    pub async fn name(&mut self) -> Result<Option<Frame>, Error> {
+        self.home().await?;
+        let first = name::read(&self.device.frame().await?);
+        self.pause(0.3, 0.6).await;
+        let second = name::read(&self.device.frame().await?);
+        let agree = |a: &Frame, b: &Frame| name::compare(a, b) == Match::Same;
+        Ok(first.filter(|first| second.is_some_and(|second| agree(first, &second))))
     }
 
     /// Goes to an account's village. If it's the open one already, the game

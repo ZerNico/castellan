@@ -14,6 +14,8 @@ use coc_bot::notes::Notes;
 use coc_bot::player::Player;
 use coc_bot::screen::recovery::{self, Recovery};
 use coc_device::{Device, Error, Server as Adb};
+use coc_game::Frame;
+use coc_vision::screens::name::{self, Match};
 
 use crate::api::State;
 use crate::content::{Content, Library};
@@ -303,14 +305,71 @@ impl Game {
         }
     }
 
-    /// Opens an account's village. `false` if it isn't signed in any more.
-    async fn switch(&self, open: &mut Open, account: &Account) -> Result<bool, Failure> {
-        let picture = read_picture(&self.store.picture_file(&account.id))?;
-        open.account = None;
-        if !open.player.switch_to(&picture).await? {
-            return Ok(false);
+    /// Opens an account's village, or says why that's not possible.
+    async fn reach(
+        &self,
+        open: &mut Open,
+        account: &Account,
+    ) -> Result<Option<&'static str>, Failure> {
+        let known = self.store.name(&account.id);
+        let fits = |seen: &Option<Frame>| match (&known, seen) {
+            (Some(known), Some(seen)) => name::compare(known, seen),
+            _ => Match::Unclear,
+        };
+        // Whose village it is right now is only known if nothing was switched since it was opened.
+        let is_fresh = open.account.take().is_none();
+        if account.open {
+            let mut seen = open.player.name().await?;
+            if fits(&seen) == Match::Other {
+                // Maybe something was in front of it.
+                open.close().await?;
+                seen = open.player.name().await?;
+                if fits(&seen) == Match::Other {
+                    return Ok(Some("Another village is open"));
+                }
+            }
+            if let (None, Some(seen)) = (&known, &seen) {
+                self.store.save_name(&account.id, seen)?;
+            }
+            return Ok(None);
         }
-        Ok(true)
+        if is_fresh
+            && known
+                .as_ref()
+                .is_some_and(|name| self.is_unique(account, name))
+        {
+            let seen = open.player.name().await?;
+            if fits(&seen) == Match::Same {
+                return Ok(None);
+            }
+        }
+        let picture = read_picture(&self.store.picture_file(&account.id))?;
+        if !open.player.switch_to(&picture).await? {
+            return Ok(Some("Not signed in any more"));
+        }
+        self.log(format!("Switched to {}", self.called(account)));
+        if let Some(seen) = open.player.name().await? {
+            self.store.save_name(&account.id, &seen)?;
+        }
+        Ok(None)
+    }
+
+    /// Whether no other account on the device can have the same name, as far as they're known.
+    fn is_unique(&self, account: &Account, name: &Frame) -> bool {
+        let accounts = self.store.settings().setup(&self.serial).accounts;
+        let mut others = accounts.iter().filter(|other| other.id != account.id);
+        others.all(|other| {
+            let other = self.store.name(&other.id);
+            other.is_some_and(|other| name::compare(&other, name) == Match::Other)
+        })
+    }
+
+    /// What the user knows an account as.
+    fn called(&self, account: &Account) -> String {
+        let accounts = self.store.settings().setup(&self.serial).accounts;
+        let at = accounts.iter().position(|other| other.id == account.id);
+        let place = || format!("account {}", at.map_or(1, |at| at + 1));
+        account.name.clone().unwrap_or_else(place)
     }
 
     /// Tells who doesn't play for now, and why.
@@ -344,10 +403,10 @@ impl Game {
     ) -> Result<Round, Failure> {
         let village = &account.id;
         if open.account.as_ref() != Some(village) {
-            if !account.open && !self.switch(open, account).await? {
-                self.log("This account isn't signed in any more, trying again in an hour");
-                let why = "Not signed in any more";
+            if let Some(why) = self.reach(open, account).await? {
                 memory.away.skip(village, why, Some(GONE));
+                self.shared
+                    .limit(&self.serial, format!("{why}, trying again in an hour"));
                 return Ok(Round::Played);
             }
             open.account = Some(village.clone());

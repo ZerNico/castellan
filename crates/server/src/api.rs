@@ -266,6 +266,10 @@ async fn start(
     if !app.store.settings().devices.contains_key(&serial) {
         return Err(Refused::Wrong("Add this device first".into()).into());
     }
+    // Whoever starts it means the village that's open now.
+    app.store
+        .forget_name(&store::open_id(&serial))
+        .map_err(Refused::from)?;
     app.fleet.start(&serial);
     Ok(StatusCode::NO_CONTENT)
 }
