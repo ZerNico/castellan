@@ -187,11 +187,11 @@ impl Human {
         let (mu, sigma) = (d.mu, d.sigma);
         let mu = self.rng.gauss(mu.mean, mu.sd);
         let sigma = self.normal(sigma, 0.2, 4.0);
-        self.shaped(start, a, b, k, mu, sigma)
+        self.shaped(start, a, b, k, (mu, sigma))
     }
 
     /// A stroke whose speed over time follows `mu` and `sigma`.
-    fn shaped(&mut self, start: f64, a: Point, b: Point, k: f64, mu: f64, sigma: f64) -> Touch {
+    fn shaped(&mut self, start: f64, a: Point, b: Point, k: f64, (mu, sigma): (f64, f64)) -> Touch {
         let d = self.profile.drag.clone();
         let length = (a.dist(b) / self.h).max(1e-3);
         let dl = d.duration;
@@ -249,13 +249,21 @@ impl Human {
         }
     }
 
-    /// A slow drag that gets even slower before it lets go, for lists that
-    /// would roll on. The game goes by the last speed, resting doesn't help.
+    /// A drag that slows down and rests before it lets go, for lists that would roll on. After a
+    /// fifth of a second they stay where they are. With less, one drag goes twice as far as the
+    /// next.
     pub fn pull(&mut self, from: Point, to: Point) -> Gesture {
-        let k = self.step_tempo() * self.rng.range(2.0, 2.8);
+        let k = self.step_tempo() * self.rng.range(1.2, 1.7);
         let (mu, sigma) = (self.rng.range(-1.35, -1.15), self.rng.range(0.4, 0.5));
+        let mut finger = self.shaped(0.0, from, to, k, (mu, sigma));
+        // Only its end is told again. With anything in between, even the pressure, the game keeps
+        // the last speed.
+        if let Some(last) = finger.samples.last().copied() {
+            let t = last.t + self.rng.range(0.22, 0.34);
+            finger.samples.push(Sample { t, ..last });
+        }
         Gesture {
-            fingers: vec![self.shaped(0.0, from, to, k, mu, sigma)],
+            fingers: vec![finger],
         }
     }
 
