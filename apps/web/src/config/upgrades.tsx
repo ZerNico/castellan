@@ -1,10 +1,13 @@
 // What builders and the laboratory do, in either village.
 
-import type { Keep, Upgrades as Settings } from "../generated";
+import type { Keep, Upgrades as Settings, Walls } from "../generated";
 import { Card, SwitchCard } from "../ui/card";
-import { NumberField, Row, Switch } from "../ui/controls";
+import { NumberField, Row, Segments, Switch } from "../ui/controls";
 import { Names } from "./names";
 import type { SectionProps } from "./sections";
+
+/** Where walls end if that's switched on. */
+const LEVEL = 10;
 
 type Props = {
   upgrades: Settings;
@@ -12,19 +15,31 @@ type Props = {
   save: (next: Settings) => void;
 };
 
-export function Upgrades({ config: { upgrades }, choices, save }: SectionProps) {
+export function Upgrades({ config, choices, save }: SectionProps) {
+  const { upgrades, equipment, helpers, keep } = config;
   const set = (next: Settings) => save({ upgrades: next });
   return (
     <>
       <Builders hall="Town Hall" upgrades={upgrades} names={choices.buildings} save={set} />
       <Laboratory upgrades={upgrades} names={choices.army} save={set} />
       <SwitchCard
+        title="Upgrade what heroes wear"
+        on={equipment.on}
+        onChange={(on) => save({ equipment: { ...equipment, on } })}
+      >
+        <Names
+          choice={equipment}
+          names={choices.equipment}
+          onChange={(next) => save({ equipment: next })}
+        />
+      </SwitchCard>
+      <SwitchCard
         title="Send the Lab Assistant and Builder's Apprentice to work"
-        on={upgrades.helpers}
-        onChange={(helpers) => set({ ...upgrades, helpers })}
+        on={helpers}
+        onChange={(on) => save({ helpers: on })}
       />
       {(upgrades.buildings.on || upgrades.research.on) && (
-        <Kept keep={upgrades.keep} onChange={(keep) => set({ ...upgrades, keep })} />
+        <Kept keep={keep} onChange={(next) => save({ keep: next })} />
       )}
     </>
   );
@@ -45,14 +60,63 @@ export function Builders({ upgrades, names, save, hall }: Props & { hall: string
           onChange={(new_buildings) => set({ new_buildings })}
         />
       </Row>
-      <Row label="Walls, when nothing else is left">
-        <Switch checked={upgrades.walls} onChange={(walls) => set({ walls })} />
-      </Row>
       <Row label={`${hall}, with all the walls it needs`}>
         <Switch checked={upgrades.town_hall} onChange={(town_hall) => set({ town_hall })} />
       </Row>
+      <WallRows walls={upgrades.walls} onChange={(walls) => set({ walls })} />
       <Names choice={buildings} names={names} onChange={(next) => set({ buildings: next })} />
     </SwitchCard>
+  );
+}
+
+/** What walls can be paid with. */
+const PAID = [
+  { value: "both", label: "Both", gold: true, elixir: true },
+  { value: "gold", label: "Gold", gold: true, elixir: false },
+  { value: "elixir", label: "Elixir", gold: false, elixir: true },
+];
+
+function WallRows({ walls, onChange }: { walls: Walls; onChange: (walls: Walls) => void }) {
+  const set = (change: Partial<Walls>) => onChange({ ...walls, ...change });
+  const paid = PAID.find(({ gold, elixir }) => gold === walls.gold && elixir === walls.elixir);
+  return (
+    <>
+      <Row label="Walls, when nothing else is left">
+        <Switch checked={walls.on} onChange={(on) => set({ on })} />
+      </Row>
+      {walls.on && (
+        <>
+          <div className="flex min-h-12 items-center justify-between gap-3 border-t border-line">
+            Pay walls with
+            <Segments
+              label="Pay walls with"
+              value={paid?.value ?? "both"}
+              options={PAID}
+              onChange={(value) => {
+                const next = PAID.find((one) => one.value === value);
+                if (next) set({ gold: next.gold, elixir: next.elixir });
+              }}
+            />
+          </div>
+          <Row label="Walls up to a level">
+            <Switch
+              checked={walls.level !== null}
+              onChange={(on) => set({ level: on ? LEVEL : null })}
+            />
+          </Row>
+          {walls.level !== null && (
+            <Row label="Highest level">
+              <NumberField
+                value={walls.level}
+                min={2}
+                max={30}
+                onChange={(level) => set({ level })}
+              />
+            </Row>
+          )}
+        </>
+      )}
+    </>
   );
 }
 

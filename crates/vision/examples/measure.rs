@@ -22,8 +22,8 @@ fn main() {
     let (w, h) = (frame.width as i64, frame.height as i64);
     for text in texts {
         let mut best = (0.0, 0.0, 0.0, 0.0);
-        for step in 0..100 {
-            let size = 8.0 + 0.25 * f64::from(step);
+        for step in 0..112 {
+            let size = 5.0 + 0.25 * f64::from(step);
             let wide = lettering.width(text) * size * unit;
             let shape = lettering.draw(text, 0.0, 0.0, size * unit, unit);
             let from = (0, (size * unit) as i64);

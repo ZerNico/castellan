@@ -76,6 +76,7 @@ pub struct Known {
     pub army: Vec<String>,
     pub builder_buildings: Vec<String>,
     pub builder_army: Vec<String>,
+    pub equipment: Vec<String>,
     pub collectors: Looks,
     pub halls: Looks,
     pub detector: Detector,
@@ -120,6 +121,7 @@ impl Known {
             army: upgrades(assets, List::Army)?,
             builder_buildings: upgrades(assets, List::BuilderBuildings)?,
             builder_army: upgrades(assets, List::BuilderArmy)?,
+            equipment: upgrades(assets, List::Equipment)?,
             collectors: collectors(assets)?,
             halls: halls(assets)?,
             detector: Detector::open(&models::HOME.file(&folders.models))?,
@@ -396,6 +398,7 @@ pub fn upgrades(assets: &Path, list: List) -> Result<Vec<String>, Error> {
     let files: &[&str] = match list {
         List::Buildings | List::BuilderBuildings => &["buildings", "traps", "heroes"],
         List::Army | List::BuilderArmy => &["characters", "spells"],
+        List::Equipment => &["character_items"],
     };
     let mut names = Vec::new();
     for file in files {
@@ -514,6 +517,8 @@ pub struct Choices {
     /// The same two for the Builder Base.
     pub builder_buildings: Vec<String>,
     pub builder_army: Vec<String>,
+    /// What heroes can wear.
+    pub equipment: Vec<String>,
     /// Those that can be activated.
     pub super_troops: Vec<String>,
 }
@@ -608,6 +613,7 @@ pub fn choices(assets: &Path) -> Result<Choices, Error> {
         army,
         builder_buildings,
         builder_army,
+        equipment: upgrades(assets, List::Equipment)?,
         super_troops: supers(assets)?.into_iter().map(|one| one.name).collect(),
     })
 }

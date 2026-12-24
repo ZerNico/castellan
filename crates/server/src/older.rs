@@ -7,6 +7,7 @@ pub fn update(mut settings: Value) -> Value {
     for named in configs.into_iter().flatten() {
         if let Some(config) = named.get_mut("config") {
             pause_when_full(config);
+            walls(config);
         }
     }
     settings
@@ -18,6 +19,17 @@ fn pause_when_full(config: &mut Value) {
     let paused = farming.and_then(|farming| farming.remove("pause_when_full"));
     if paused == Some(json!(false)) {
         config["limits"] = json!([]);
+    }
+}
+
+/// Walls were only on or off until 0.2.
+fn walls(config: &mut Value) {
+    for upgrades in ["/upgrades", "/builder/upgrades"] {
+        if let Some(walls) = config.pointer_mut(&format!("{upgrades}/walls"))
+            && walls.is_boolean()
+        {
+            *walls = json!({ "on": walls });
+        }
     }
 }
 
@@ -38,5 +50,16 @@ mod tests {
         assert_eq!(limits(json!({ "on": true })), usual);
         assert!(limits(json!({ "pause_when_full": false })).is_empty());
         assert_eq!(update(json!({})), json!({}));
+    }
+
+    #[test]
+    fn walls_stay_on() {
+        let old = json!({ "configs": [{ "config": {
+            "upgrades": { "walls": true }, "builder": { "upgrades": { "walls": false } }
+        } }] });
+        let new = update(old)["configs"][0]["config"].take();
+        let config: Config = serde_json::from_value(new).unwrap();
+        assert!(config.upgrades.walls.on && config.upgrades.walls.gold);
+        assert!(!config.builder.upgrades.walls.on);
     }
 }

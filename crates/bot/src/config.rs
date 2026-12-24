@@ -13,6 +13,12 @@ pub struct Config {
     pub farming: Farming,
     pub collect: Collect,
     pub upgrades: Upgrades,
+    /// What heroes wear, for ore. What nobody wears only if it's named.
+    pub equipment: Choice,
+    /// How much loot upgrades at home always leave.
+    pub keep: Keep,
+    /// Whether the Lab Assistant and the Builder's Apprentice work every day.
+    pub helpers: bool,
     pub super_troops: SuperTroops,
     pub obstacles: Obstacles,
     pub builder: Builder,
@@ -129,7 +135,6 @@ pub struct Breaks {
     pub rest: Range,
 }
 
-/// How much loot upgrades always leave.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Keep {
@@ -206,8 +211,8 @@ pub struct Builder {
 #[serde(default, deny_unknown_fields)]
 pub struct Upgrades {
     pub buildings: Choice,
-    /// Whether walls are upgraded, once nothing else can be.
-    pub walls: bool,
+    /// Upgraded once nothing else can be.
+    pub walls: Walls,
     /// Whether buildings that aren't there yet are placed, too. The game picks
     /// the place. New walls only if the Town Hall may be upgraded, which needs them.
     pub new_buildings: bool,
@@ -215,10 +220,19 @@ pub struct Upgrades {
     pub town_hall: bool,
     /// Troops, spells and sieges.
     pub research: Choice,
-    /// Not in the Builder Base, where storages aren't read.
-    pub keep: Keep,
-    /// Whether the Lab Assistant and the Builder's Apprentice work every day, at home.
-    pub helpers: bool,
+}
+
+/// Walls that are there already.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Walls {
+    pub on: bool,
+    /// The level they end at. `None` is as far as the game lets them.
+    #[schema(minimum = 2, maximum = 30)]
+    pub level: Option<u32>,
+    /// What they're paid with.
+    pub gold: bool,
+    pub elixir: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -238,6 +252,9 @@ impl Default for Config {
             farming: Farming::default(),
             collect: Collect::default(),
             upgrades: Upgrades::default(),
+            equipment: Choice::default(),
+            keep: Keep::default(),
+            helpers: false,
             super_troops: SuperTroops::default(),
             obstacles: Obstacles::default(),
             builder: Builder::default(),
@@ -384,6 +401,12 @@ impl Config {
                 "A break takes at least a minute, and there's a minute between two",
             ),
             (
+                [self.upgrades.walls, builder.upgrades.walls]
+                    .iter()
+                    .all(|walls| walls.gold || walls.elixir),
+                "Walls cost gold or elixir",
+            ),
+            (
                 self.limits.iter().all(minutes),
                 "A limit's break takes 5 minutes to a day",
             ),
@@ -440,16 +463,25 @@ impl Default for Builder {
     }
 }
 
+impl Default for Walls {
+    fn default() -> Self {
+        Self {
+            on: false,
+            level: None,
+            gold: true,
+            elixir: true,
+        }
+    }
+}
+
 impl Default for Upgrades {
     fn default() -> Self {
         Self {
             buildings: Choice::default(),
-            walls: false,
+            walls: Walls::default(),
             new_buildings: true,
             town_hall: false,
             research: Choice::default(),
-            keep: Keep::default(),
-            helpers: false,
         }
     }
 }

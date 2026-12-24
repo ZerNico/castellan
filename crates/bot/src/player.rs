@@ -16,7 +16,7 @@ use crate::limits::{Limit, Standing, Today, strictest};
 use crate::report::{Doing, Report};
 use crate::rng::Rng;
 use crate::screen::Screen;
-use crate::upgrading::Memory;
+use crate::upgrading::{Memory, Wanted};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -25,6 +25,8 @@ const BASES: usize = 15;
 /// How often to do the chores without attacking.
 const IDLE: Duration = Duration::from_secs(5 * 60);
 
+/// How often to look for ore, which mostly comes once a day.
+const EQUIPMENT: Duration = Duration::from_secs(60 * 60);
 /// How many minutes until collecting again.
 const VILLAGE: Range = Range { from: 5, to: 9 };
 
@@ -131,16 +133,29 @@ impl Player {
         if let Some(below) = config.collect.treasury {
             screen.collect_treasury(below).await?;
         }
-        for (list, on) in [
-            (List::Buildings, config.upgrades.buildings.on),
-            (List::Army, config.upgrades.research.on),
+        let equipment = screen.due.is(Chore::Equipment);
+        for (list, choice, due) in [
+            (List::Buildings, &config.upgrades.buildings, true),
+            (List::Army, &config.upgrades.research, true),
+            (List::Equipment, &config.equipment, equipment),
         ] {
-            if on {
-                screen.upgrade(&config.upgrades, list).await?;
+            if due {
+                let (settings, keep) = (&config.upgrades, config.keep);
+                screen
+                    .upgrade(Wanted {
+                        list,
+                        choice,
+                        settings,
+                        keep,
+                    })
+                    .await?;
             }
         }
+        if equipment {
+            screen.due.again(Chore::Equipment, EQUIPMENT);
+        }
         // After upgrades, which they speed up.
-        if config.upgrades.helpers {
+        if config.helpers {
             screen.send_helpers().await?;
         }
         screen.activate_supers(&config.super_troops).await?;

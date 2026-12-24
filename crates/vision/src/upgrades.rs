@@ -23,6 +23,14 @@ const ROW: f64 = 43.5;
 /// The lines a name and a price stand on, below the row's top.
 const LINES: (f64, f64) = (16.2, 31.6);
 const TEXT: f64 = 10.1;
+/// The same for rows of equipment: the column, where names start and their sizes, because long
+/// ones are smaller. Then the hero's picture: its left side and how wide it is.
+const WORN_COLUMN: f64 = 223.0;
+const WORN_TEXT: [f64; 3] = [TEXT, 9.6, 9.1];
+const WORN_NAME: f64 = 220.4;
+/// Where the first price ends, its line and size, if there are three, two or one.
+const ORE: [(f64, f64, f64); 3] = [(30.0, 10.6, 8.6), (27.5, 15.2, 9.8), (27.0, 31.8, 10.0)];
+const HERO: (f64, f64) = (290.0, 22.0);
 /// The Town Hall's row is taller. A column that's free in it, how much lower it
 /// starts there than the row, its height there, where the name starts and the
 /// lines.
@@ -50,6 +58,9 @@ const ZOOMS: i32 = 24;
 const TITLE: (f64, f64) = (52.9, 21.2);
 const COST: (f64, f64, f64) = (211.2, 574.7, 14.7);
 const COST_RESOURCE: (f64, f64) = (296.0, 573.0);
+/// The middle, line and size of what confirms equipment, and of a selected wall's name.
+const WORN_CONFIRM: (f64, f64, f64) = (320.8, 541.3, 14.0);
+const WALL: (f64, f64, f64) = (-153.8, 377.8, 22.0);
 
 /// The Builder Base's windows to confirm an upgrade: for buildings, heroes and troops.
 /// Middles are from the screen's, then follow lines and sizes.
@@ -87,6 +98,8 @@ pub enum List {
     /// The same two in the Builder Base.
     BuilderBuildings,
     BuilderArmy,
+    /// What heroes wear, by the Blacksmith.
+    Equipment,
 }
 
 impl List {
@@ -97,6 +110,7 @@ impl List {
             Self::Army => 191.1,
             Self::BuilderBuildings => 229.3,
             Self::BuilderArmy => 75.6,
+            Self::Equipment => 115.6,
         }
     }
 
@@ -124,6 +138,8 @@ pub struct Offer {
     pub resource: Resource,
     /// A building that isn't there yet and has to be placed.
     pub new: bool,
+    /// Equipment that no hero wears.
+    pub spare: bool,
     /// Whether there's enough to pay it. The game writes others in red.
     pub affordable: bool,
     /// Where to tap it, in pixels.
@@ -144,7 +160,7 @@ pub fn read(frame: &Frame, lettering: &Lettering, names: &[String]) -> Vec<Offer
             (NAME, LINES)
         };
         let (x, y) = (w - start * unit, top + lines.0 * unit);
-        let Some(name) = name(&gray, lettering, names, x, y) else {
+        let Some(name) = name(&gray, lettering, names, (x, y), TEXT) else {
             continue;
         };
         let line = top + lines.1 * unit;
@@ -186,11 +202,59 @@ pub fn read(frame: &Frame, lettering: &Lettering, names: &[String]) -> Vec<Offer
             price,
             resource,
             new,
+            spare: false,
             affordable: free || white as f64 > 10.0 * unit * unit,
             at: (w - MIDDLE * unit, top + ROW / 2.0 * unit),
         });
     }
     out
+}
+
+/// The same for equipment. Its price is its first kind of ore, and the others only count for
+/// whether there's enough.
+pub fn read_equipment(frame: &Frame, lettering: &Lettering, names: &[String]) -> Vec<Offer> {
+    let (w, unit) = (frame.width as f64, frame.height as f64 / UNITS);
+    let gray = gray(frame);
+    let offer = |(top, _): (f64, bool)| {
+        let line = top + LINES.0 * unit;
+        let x = w - WORN_NAME * unit;
+        let mut sizes = WORN_TEXT.iter();
+        let name = sizes.find_map(|size| name(&gray, lettering, names, (x, line), *size))?;
+        let price = |(end, line, size): &(f64, f64, f64)| {
+            let field = Field {
+                x: w / unit - end,
+                baseline: top / unit + line,
+                size: *size,
+                from_right: true,
+            };
+            lettering.number(&gray, field)
+        };
+        let price = ORE.iter().find_map(price)?;
+        let area = |right: f64, wide: f64| {
+            let (left, wide) = ((w - right * unit) as usize, (wide * unit) as usize);
+            let (top, high) = (top as usize, (ROW * unit) as usize);
+            (top..top + high)
+                .flat_map(move |y| (left..left + wide).map(move |x| pixel(frame, x, y)))
+        };
+        let is_red = |[r, g, b]: &[u8; 3]| *r > 200 && *g < 130 && *b < 130;
+        let red = area(PRICE + 45.0, 45.0).filter(is_red).count();
+        // The hero beside it is gray.
+        let colored = |[r, g, b]: &[u8; 3]| r.max(g).max(b) - r.min(g).min(b) > 40;
+        let hero = area(HERO.0, HERO.1);
+        let (all, colored) = hero.fold((0, 0), |(all, some), color| {
+            (all + 1, some + usize::from(colored(&color)))
+        });
+        Some(Offer {
+            name: name.clone(),
+            price,
+            resource: Resource::Ore,
+            new: false,
+            spare: colored * 2 < all,
+            affordable: (red as f64) < 5.0 * unit * unit,
+            at: (w - MIDDLE * unit, top + ROW / 2.0 * unit),
+        })
+    };
+    runs(frame, WORN_COLUMN, ROW).filter_map(offer).collect()
 }
 
 /// How many builders or laboratories are free, while the lists are open.
@@ -245,6 +309,46 @@ pub fn confirm(frame: &Frame, lettering: &Lettering, offer: &Offer) -> Option<(f
     let paid = (middle + COST_RESOURCE.0 * unit, COST_RESOURCE.1 * unit);
     let same = resource(pixel(frame, paid.0 as usize, paid.1 as usize)) == Some(offer.resource);
     (title && same && price).then_some((middle + x * unit, (line - 15.0) * unit))
+}
+
+/// The same for equipment, which costs up to three kinds of ore. So it's only the name that
+/// has to be right, and this window never takes anything else.
+pub fn confirm_equipment(
+    frame: &Frame,
+    lettering: &Lettering,
+    offer: &Offer,
+) -> Option<(f64, f64)> {
+    let (unit, gray) = (frame.height as f64 / UNITS, gray(frame));
+    let middle = frame.width as f64 / 2.0;
+    let fits = |text: &str, x: f64, (line, size): (f64, f64)| {
+        let shape = lettering.draw(text, x, line * unit, size * unit, unit);
+        shape.best(&gray, (-4, -3), (4, 3)).0 > FIT
+    };
+    let start = format!("Upgrade {} to ", offer.name);
+    let title = [2, 10].iter().any(|level| {
+        let whole = lettering.width(&format!("{start}Level {level}?"));
+        let x = middle - whole * TITLE.1 * unit / 2.0;
+        fits(start.trim_end(), x, TITLE)
+    });
+    let (x, line, size) = WORN_CONFIRM;
+    let half = lettering.width("Confirm") * size / 2.0;
+    let confirm = fits("Confirm", middle + (x - half) * unit, (line, size));
+    (title && confirm).then_some((middle + x * unit, (line + 12.0) * unit))
+}
+
+/// The level of the wall that's selected, while the list is open.
+pub fn wall_level(frame: &Frame, lettering: &Lettering) -> Option<u32> {
+    let (unit, gray) = (frame.height as f64 / UNITS, gray(frame));
+    let (x, line, size) = WALL;
+    let middle = frame.width as f64 / 2.0 + x * unit;
+    let fits = (1..=30).map(|level| {
+        let text = format!("Wall (Level {level})");
+        let x = middle - lettering.width(&text) * size * unit / 2.0;
+        let shape = lettering.draw(&text, x, line * unit, size * unit, unit);
+        (shape.best(&gray, (-3, -3), (3, 3)).0, level)
+    });
+    let (fit, level) = fits.max_by(|a, b| a.0.total_cmp(&b.0))?;
+    (fit > FIT).then_some(level)
 }
 
 /// The same for the Builder Base. Its windows only name some things, so there it's
@@ -453,12 +557,12 @@ fn name<'a>(
     gray: &Plane,
     lettering: &Lettering,
     names: &'a [String],
-    x: f64,
-    y: f64,
+    (x, y): (f64, f64),
+    size: f64,
 ) -> Option<&'a String> {
     let unit = gray.height as f64 / UNITS;
     let fits = |name: &&String| {
-        let shape = lettering.draw(name, x, y, TEXT * unit, unit);
+        let shape = lettering.draw(name, x, y, size * unit, unit);
         shape.best(gray, (-2, -2), (2, 2)).0 > FIT
     };
     names.iter().filter(fits).max_by_key(|name| name.len())

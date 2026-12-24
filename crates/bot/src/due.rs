@@ -11,6 +11,7 @@ pub enum Chore {
     Treasury,
     Request,
     Helpers,
+    Equipment,
 }
 
 /// Everything is due that isn't in here.

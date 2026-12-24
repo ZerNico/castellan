@@ -8,9 +8,10 @@ use coc_vision::builder;
 use coc_vision::upgrades::List;
 use humantouch::Point;
 
-use crate::config::Builder;
+use crate::config::{Builder, Keep};
 use crate::report::Doing;
 use crate::screen::Screen;
+use crate::upgrading::Wanted;
 use crate::view::View;
 
 impl Screen {
@@ -36,13 +37,19 @@ impl Screen {
             self.builder_battle(script).await?;
         }
         // Last, with what the battles brought.
-        for (list, on) in [
-            (List::BuilderBuildings, settings.upgrades.buildings.on),
-            (List::BuilderArmy, settings.upgrades.research.on),
+        let upgrades = &settings.upgrades;
+        for (list, choice) in [
+            (List::BuilderBuildings, &upgrades.buildings),
+            (List::BuilderArmy, &upgrades.research),
         ] {
-            if on {
-                self.upgrade(&settings.upgrades, list).await?;
-            }
+            self.upgrade(Wanted {
+                list,
+                choice,
+                settings: upgrades,
+                // Storages aren't read there.
+                keep: Keep::default(),
+            })
+            .await?;
         }
         self.known.leave_builder_base();
         self.home().await

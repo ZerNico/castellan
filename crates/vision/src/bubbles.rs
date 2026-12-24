@@ -13,6 +13,8 @@ pub enum Resource {
     Gems,
     BuilderGold,
     BuilderElixir,
+    /// What the Blacksmith takes, any kind of it.
+    Ore,
     /// Not a resource: the clock tower's free boost.
     ClockTower,
 }

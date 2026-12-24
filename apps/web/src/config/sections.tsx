@@ -74,11 +74,12 @@ export const SECTIONS: Section[] = [
     name: "Upgrades",
     Icon: UpgradeIcon,
     Page: Upgrades,
-    state: ({ upgrades }) =>
+    state: ({ upgrades, equipment, helpers }) =>
       list(
         upgrades.buildings.on && "Builders",
         upgrades.research.on && "Lab",
-        upgrades.helpers && "Helpers",
+        equipment.on && "Equipment",
+        helpers && "Helpers",
       ),
   },
   {

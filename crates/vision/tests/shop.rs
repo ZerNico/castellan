@@ -44,6 +44,7 @@ fn finds_the_card_of_a_new_building() {
             name: name.into(),
             price,
             resource: Resource::Gold,
+            spare: false,
             new: true,
             affordable: true,
             at: (0.0, 0.0),

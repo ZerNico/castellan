@@ -172,6 +172,10 @@ export type Choices = {
      */
     buildings: Array<string>;
     /**
+     * What heroes can wear.
+     */
+    equipment: Array<string>;
+    /**
      * Those that can be activated.
      */
     super_troops: Array<string>;
@@ -197,7 +201,19 @@ export type Config = {
     breaks: Breaks | null;
     builder: Builder;
     collect: Collect;
+    /**
+     * What heroes wear, for ore. What nobody wears only if it's named.
+     */
+    equipment: Choice;
     farming: Farming;
+    /**
+     * Whether the Lab Assistant and the Builder's Apprentice work every day.
+     */
+    helpers: boolean;
+    /**
+     * How much loot upgrades at home always leave.
+     */
+    keep: Keep;
     limits: Array<Limit>;
     obstacles: Obstacles;
     /**
@@ -341,9 +357,6 @@ export type Hours = {
     to: number;
 };
 
-/**
- * How much loot upgrades always leave.
- */
 export type Keep = {
     dark_elixir: number;
     elixir: number;
@@ -852,14 +865,6 @@ export type Unit = {
 export type Upgrades = {
     buildings: Choice;
     /**
-     * Whether the Lab Assistant and the Builder's Apprentice work every day, at home.
-     */
-    helpers: boolean;
-    /**
-     * Not in the Builder Base, where storages aren't read.
-     */
-    keep: Keep;
-    /**
      * Whether buildings that aren't there yet are placed, too. The game picks
      * the place. New walls only if the Town Hall may be upgraded, which needs them.
      */
@@ -873,15 +878,31 @@ export type Upgrades = {
      */
     town_hall: boolean;
     /**
-     * Whether walls are upgraded, once nothing else can be.
+     * Upgraded once nothing else can be.
      */
-    walls: boolean;
+    walls: Walls;
 };
 
 /**
  * Where a script fights. They're too different for the same script.
  */
 export type Village = 'home' | 'builder';
+
+/**
+ * Walls that are there already.
+ */
+export type Walls = {
+    elixir: boolean;
+    /**
+     * What they're paid with.
+     */
+    gold: boolean;
+    /**
+     * The level they end at. `None` is as far as the game lets them.
+     */
+    level: number | null;
+    on: boolean;
+};
 
 /**
  * When to write.
