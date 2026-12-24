@@ -2,6 +2,7 @@
 //! After a problem it tries again.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -16,7 +17,7 @@ use coc_device::{Error, Server as Adb};
 
 use crate::api::State;
 use crate::fleet::{Shared, now, reporter};
-use crate::revive::Reviver;
+use crate::revive::{self, Reviver};
 use crate::store::{Account, Settings, Setup, Store, read_picture};
 use crate::turns::{Away, Next, next};
 
@@ -38,6 +39,8 @@ pub struct Game {
     pub adb: Adb,
     pub serial: String,
     pub folders: Folders,
+    /// The user's own commands to start emulators.
+    pub own: PathBuf,
     pub store: Arc<Store>,
     pub shared: Arc<Shared>,
 }
@@ -138,6 +141,12 @@ impl Game {
     }
 
     async fn open(&self) -> Result<Open, Failure> {
+        // It may just have been started.
+        if self.store.settings().setup(&self.serial).hide_emulator
+            && let Err(e) = revive::hide(&self.own, &self.serial, true).await
+        {
+            self.log(e.to_string());
+        }
         let report = reporter(&self.shared, &self.serial);
         let player = Player::open(self.adb.clone(), &self.serial, &self.folders, report);
         Ok(Open {

@@ -99,6 +99,14 @@ impl Reviver {
     }
 }
 
+/// Hides or shows the window of the emulator behind a device, if there's one.
+pub async fn hide(own: &Path, serial: &str, hide: bool) -> Result<(), coc_device::Error> {
+    match behind(serial, emulators(own).await?) {
+        Some(emulator) => emulator.hide(hide).await,
+        None => Ok(()),
+    }
+}
+
 /// The emulator behind a device. Brands share ports, so there can be more than one. Then
 /// it's the one that runs, and without that it isn't clear.
 pub fn behind(serial: &str, all: Vec<Emulator>) -> Option<Emulator> {

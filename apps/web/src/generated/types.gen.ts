@@ -301,6 +301,10 @@ export type Donate = {
 export type EmulatorInfo = {
     brand: string;
     /**
+     * Whether its window can be hidden.
+     */
+    can_hide: boolean;
+    /**
      * Whether its adb and screen size can be set while it's off.
      */
     can_set_up: boolean;
@@ -821,6 +825,10 @@ export type Setup = {
      * The config of accounts that don't have their own. `None` is the first.
      */
     config: string | null;
+    /**
+     * Whether the emulator's window is hidden while it runs.
+     */
+    hide_emulator: boolean;
     /**
      * How long each account plays before it's the next one's turn.
      */

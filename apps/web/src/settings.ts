@@ -25,6 +25,7 @@ const NEW_SETUP: Setup = {
   accounts: [],
   minutes: 60,
   start_emulator: true,
+  hide_emulator: false,
 };
 
 export function useSettings() {

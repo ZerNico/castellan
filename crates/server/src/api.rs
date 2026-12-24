@@ -371,6 +371,8 @@ pub struct EmulatorInfo {
     pub can_stop: bool,
     /// Whether its adb and screen size can be set while it's off.
     pub can_set_up: bool,
+    /// Whether its window can be hidden.
+    pub can_hide: bool,
     /// The serial of the device it is, if adb knows it or a bot plays it.
     #[schema(required)]
     pub device: Option<String>,
@@ -398,6 +400,7 @@ async fn list_emulators(Shared(app): Shared<Arc<App>>) -> Result<Json<Vec<Emulat
         running: emulator.running,
         can_stop: emulator.can_stop,
         can_set_up: emulator.can_set_up(),
+        can_hide: emulator.can_hide(),
         device: device(emulator),
     };
     Ok(Json(all.iter().map(info).collect()))
@@ -581,6 +584,9 @@ async fn save_setup(
     Path(serial): Path<String>,
     Json(setup): Json<Setup>,
 ) -> Result<Json<Settings>, Failure> {
+    let hide = setup.hide_emulator;
+    let before = app.store.settings().setup(&serial).hide_emulator;
+    let device = serial.clone();
     app.store.change(|settings| {
         let known = settings.setup(&serial).accounts;
         let mut ids: Vec<_> = setup.accounts.iter().map(|account| &account.id).collect();
@@ -595,6 +601,12 @@ async fn save_setup(
         settings.devices.insert(serial, setup);
         Ok(())
     })?;
+    // Right away, and not only once the bot starts.
+    if hide != before
+        && let Err(e) = app.fleet.hide(&device, hide).await
+    {
+        app.fleet.note(&device, e.to_string());
+    }
     Ok(Json(app.store.settings()))
 }
 

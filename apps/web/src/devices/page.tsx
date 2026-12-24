@@ -176,6 +176,14 @@ function Details({
               onChange={(start_emulator) => onChange({ ...setup, start_emulator })}
             />
           </Row>
+          {emulator.can_hide && (
+            <Row label="Hide the emulator's window">
+              <Switch
+                checked={setup.hide_emulator}
+                onChange={(hide_emulator) => onChange({ ...setup, hide_emulator })}
+              />
+            </Row>
+          )}
         </>
       )}
       {accounts.filter((account) => account.on).length > 1 && (

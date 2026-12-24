@@ -66,6 +66,8 @@ pub struct Setup {
     /// Whether the bot starts the device's emulator if it's off or hangs, as far as this
     /// computer can.
     pub start_emulator: bool,
+    /// Whether the emulator's window is hidden while it runs.
+    pub hide_emulator: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -86,6 +88,7 @@ impl Default for Setup {
             accounts: Vec::new(),
             minutes: 60,
             start_emulator: true,
+            hide_emulator: false,
         }
     }
 }

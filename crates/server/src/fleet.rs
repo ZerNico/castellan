@@ -20,7 +20,7 @@ use crate::api::{Bot, Event, Line, State};
 use crate::history::{Attack, History};
 use crate::play::{Game, keep_playing};
 use crate::resume::Resume;
-use crate::revive::Reviver;
+use crate::revive::{self, Reviver};
 use crate::store::Store;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -116,6 +116,11 @@ impl Fleet {
         emulators(&self.own).await
     }
 
+    /// Hides or shows the window of a device's emulator.
+    pub async fn hide(&self, serial: &str, hide: bool) -> Result<(), coc_device::Error> {
+        revive::hide(&self.own, serial, hide).await
+    }
+
     pub fn note(&self, serial: &str, text: String) {
         self.shared.log(serial, text);
     }
@@ -150,6 +155,7 @@ impl Fleet {
             adb: self.adb.clone(),
             serial: serial.clone(),
             folders: self.folders.clone(),
+            own: self.own.clone(),
             store: self.store.clone(),
             shared: shared.clone(),
         };

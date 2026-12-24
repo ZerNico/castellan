@@ -20,6 +20,7 @@ mod mumu_mac;
 mod nox;
 mod own;
 mod processes;
+mod window;
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -270,6 +271,27 @@ impl Emulator {
         matches!(&self.kind, Kind::Instance { brand, .. } if !brand.set_up.is_empty())
     }
 
+    /// Whether its window can be hidden. Brands with a process for each instance are the ones where
+    /// it's clear whose window it is.
+    pub fn can_hide(&self) -> bool {
+        matches!(&self.kind, Kind::Instance { brand, .. } if matches!(brand.stop, Stop::Ends))
+    }
+
+    /// Hides or shows its window, if it runs.
+    pub async fn hide(&self, hide: bool) -> Result<()> {
+        let Kind::Instance { program, key, .. } = &self.kind else {
+            return Ok(());
+        };
+        if !self.can_hide() {
+            return Ok(());
+        }
+        let (all, main) = (processes::of(program).await, self.main().await);
+        for process in processes::playing(&all, key, &main) {
+            window::set(process, hide).await?;
+        }
+        Ok(())
+    }
+
     /// How it is now. Its address can change with every start.
     async fn now(&self) -> Option<Self> {
         match &self.kind {
@@ -361,6 +383,8 @@ impl Emulator {
                 Stop::Ends => (program, key),
             },
         };
+        // On Windows only one with a window can be asked to close.
+        let _ = self.hide(false).await;
         let main = self.main().await;
         for force in [false, true] {
             let all = processes::of(program).await;

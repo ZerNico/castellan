@@ -6,7 +6,7 @@ use super::{ask, words};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Process {
-    id: u32,
+    pub id: u32,
     /// The command it was started with. Windows keeps it to itself if the process belongs
     /// to an administrator.
     line: String,
