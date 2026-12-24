@@ -3,6 +3,7 @@
 
 mod castle;
 mod clan_games;
+mod donate;
 mod helpers;
 mod rewards;
 mod supers;
@@ -14,7 +15,7 @@ use coc_device::Error;
 use coc_vision::rewards::Rewards;
 use coc_vision::upgrades::List;
 
-use crate::config::{Config, Range};
+use crate::config::{Config, Give, Range};
 use crate::player::Player;
 use crate::upgrading::Wanted;
 
@@ -44,6 +45,7 @@ pub enum Chore {
     Helpers,
     SuperTroops,
     Request,
+    Donate,
     ClanGames,
     Obstacles,
     BuilderBase,
@@ -52,7 +54,7 @@ pub enum Chore {
 impl Chore {
     /// In the order they're done: what brings loot, what spends it, and what speeds that up.
     /// Obstacles come after upgrades, which need builders more.
-    const ALL: [Self; 17] = [
+    const ALL: [Self; 18] = [
         Self::Collect,
         Self::Gifts,
         Self::Rewards(Rewards::Achievements),
@@ -67,6 +69,7 @@ impl Chore {
         Self::Helpers,
         Self::SuperTroops,
         Self::Request,
+        Self::Donate,
         Self::ClanGames,
         Self::Obstacles,
         Self::BuilderBase,
@@ -85,6 +88,7 @@ impl Chore {
             Self::Helpers => config.helpers,
             Self::SuperTroops => !config.super_troops.active.is_empty(),
             Self::Request => config.farming.request,
+            Self::Donate => config.farming.donate.give != Give::Nothing,
             Self::ClanGames => config.farming.clan_games,
             Self::Obstacles => config.obstacles.on,
             Self::BuilderBase => config.builder.on,
@@ -148,6 +152,7 @@ impl Player {
                 return self.screen().activate_supers(&config.super_troops).await;
             }
             Chore::Request => return self.screen().request_troops().await,
+            Chore::Donate => self.screen().donate(&config.farming.donate).await?,
             Chore::ClanGames => return self.screen().take_challenge().await,
             Chore::Obstacles => self.screen().clear_obstacles().await?,
             Chore::BuilderBase => {

@@ -12,6 +12,7 @@ pub mod clan_games;
 mod cut;
 pub mod daily;
 pub mod detector;
+pub mod donations;
 pub mod fighters;
 pub mod grid;
 mod lab;

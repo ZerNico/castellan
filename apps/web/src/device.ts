@@ -67,6 +67,7 @@ const DOING: Record<Doing, string> = {
   collecting: "Collecting",
   upgrading: "Upgrading",
   clearing: "Removing obstacles",
+  donating: "Donating troops",
   searching: "Searching",
   attacking: "Attacking",
   switching: "Switching accounts",

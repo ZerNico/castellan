@@ -44,6 +44,7 @@ pub struct Farming {
     pub army: Option<u32>,
     /// Whether the clan is asked for troops while the castle has room.
     pub request: bool,
+    pub donate: Donate,
     /// Whether it takes on challenges of the Clan Games that attacks fulfill anyway.
     pub clan_games: bool,
     /// Units that are placed before all others, in this order.
@@ -58,6 +59,49 @@ pub struct Farming {
     pub ability_health: Option<u32>,
     /// Seconds to rest at home after an attack, at least and at most.
     pub rest: Range,
+}
+
+/// What clan mates get of the troops, spells and sieges they ask for. It costs elixir or dark
+/// elixir, never gems.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Donate {
+    pub give: Give,
+    /// The ones that are meant by `give`. If someone asks for nothing in particular, only
+    /// `Give::Only` gives any, in this order.
+    pub units: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Give {
+    #[default]
+    Nothing,
+    Everything,
+    Only,
+    Except,
+}
+
+impl Donate {
+    /// Whether this one may be given away. One without a name isn't in any list.
+    pub fn gives(&self, unit: Option<&str>) -> bool {
+        match self.give {
+            Give::Nothing => false,
+            Give::Everything => true,
+            Give::Only => unit.is_some_and(|unit| self.names(unit)),
+            Give::Except => unit.is_some_and(|unit| !self.names(unit)),
+        }
+    }
+
+    fn names(&self, unit: &str) -> bool {
+        self.units.iter().any(|name| name == unit)
+    }
+
+    /// Which one goes first, the lowest.
+    pub fn rank(&self, unit: Option<&str>) -> usize {
+        let place = |unit| self.units.iter().position(|name| name == unit);
+        unit.and_then(place).unwrap_or(self.units.len())
+    }
 }
 
 /// Which bases to attack, and how. `None` doesn't matter.
@@ -317,6 +361,7 @@ impl Default for Farming {
             rules: vec![Rule::default()],
             army: None,
             request: false,
+            donate: Donate::default(),
             clan_games: false,
             first: Vec::new(),
             spells: true,
@@ -548,6 +593,19 @@ impl Default for Upgrades {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_what_may_be_given_is() {
+        let gives = |give| {
+            let units = vec!["Wizard".into()];
+            let donate = Donate { give, units };
+            [Some("Wizard"), Some("Witch"), None].map(|unit| donate.gives(unit))
+        };
+        assert_eq!(gives(Give::Nothing), [false, false, false]);
+        assert_eq!(gives(Give::Everything), [true, true, true]);
+        assert_eq!(gives(Give::Only), [true, false, false]);
+        assert_eq!(gives(Give::Except), [false, true, false]);
+    }
 
     #[test]
     fn a_file_only_needs_whats_different() {

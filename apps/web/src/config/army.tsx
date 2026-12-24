@@ -1,8 +1,8 @@
 // The army: which one, and how it's used.
 
-import type { Farming } from "../generated";
+import type { Farming, Give } from "../generated";
 import { Card, SwitchCard } from "../ui/card";
-import { NumberField, Row, Switch } from "../ui/controls";
+import { Choice, NumberField, Row, Switch } from "../ui/controls";
 import { useLast } from "../ui/remember";
 import { FirstUnits } from "./first-units";
 import type { SectionProps } from "./sections";
@@ -13,8 +13,16 @@ const HEALTH = 50;
 /** The game allows two at a time. */
 const SUPERS = 2;
 
+const GIVE: { value: Give; label: string }[] = [
+  { value: "nothing", label: "Off" },
+  { value: "everything", label: "Everything asked for" },
+  { value: "only", label: "Only these" },
+  { value: "except", label: "All except these" },
+];
+
 export function Army({ config: { farming, super_troops: supers }, choices, save }: SectionProps) {
   const set = (change: Partial<Farming>) => save({ farming: { ...farming, ...change } });
+  const { donate } = farming;
   const army = useLast(farming.army, 1);
   const health = useLast(farming.ability_health, HEALTH);
   return (
@@ -57,6 +65,21 @@ export function Army({ config: { farming, super_troops: supers }, choices, save 
         <Row label="Take on Clan Games challenges">
           <Switch checked={farming.clan_games} onChange={(clan_games) => set({ clan_games })} />
         </Row>
+        <Row label="Donate">
+          <Choice
+            value={donate.give}
+            options={GIVE}
+            onChange={(give) => set({ donate: { ...donate, give: give as Give } })}
+          />
+        </Row>
+        {(donate.give === "only" || donate.give === "except") && (
+          <FirstUnits
+            label={donate.give === "only" ? "Only donate" : "Never donate"}
+            first={donate.units}
+            units={choices.units}
+            onChange={(units) => set({ donate: { ...donate, units } })}
+          />
+        )}
       </Card>
       <Card title="Place first">
         <FirstUnits

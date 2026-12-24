@@ -12,6 +12,8 @@ pub enum Doing {
     Upgrading,
     /// Removes obstacles.
     Clearing,
+    /// Gives clan mates what they ask for.
+    Donating,
     Searching,
     Attacking,
     Switching,

@@ -272,7 +272,20 @@ export type Device = {
     status: string;
 };
 
-export type Doing = 'collecting' | 'upgrading' | 'clearing' | 'searching' | 'attacking' | 'switching' | 'resting';
+export type Doing = 'collecting' | 'upgrading' | 'clearing' | 'donating' | 'searching' | 'attacking' | 'switching' | 'resting';
+
+/**
+ * What clan mates get of the troops, spells and sieges they ask for. It costs elixir or dark
+ * elixir, never gems.
+ */
+export type Donate = {
+    give: Give;
+    /**
+     * The ones that are meant by `give`. If someone asks for nothing in particular, only
+     * `Give::Only` gives any, in this order.
+     */
+    units: Array<string>;
+};
 
 /**
  * An emulator on the server's computer.
@@ -373,6 +386,7 @@ export type Farming = {
      * Whether it takes on challenges of the Clan Games that attacks fulfill anyway.
      */
     clan_games: boolean;
+    donate: Donate;
     /**
      * Whether a model finds every unit, so spells land where most of the army is. It needs
      * more of the processor. Otherwise it's only what moves.
@@ -400,6 +414,8 @@ export type Farming = {
      */
     spells: boolean;
 };
+
+export type Give = 'nothing' | 'everything' | 'only' | 'except';
 
 export type Goal = 'loot' | 'dark_elixir' | 'stars';
 

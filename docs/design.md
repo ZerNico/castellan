@@ -91,6 +91,10 @@ A red badge or a panel at home says that achievements, the season or a hero's ch
 
 The list of events leads to them while they run. The bot starts the challenge with the most points that attacks fulfill anyway, like destroying buildings or looting gold. The game's tables say what each one wants, and its title on the screen tells which one it is (`clan_games.rs`). Which reward to take in the end is up to the user.
 
+### Donating
+
+The bot looks into the clan's chat every few minutes. Donate shows which requests it can help with, and the window behind it has what was asked for in color and all else in gray. The user's list says which of those it may give. If someone asks for nothing in particular it only gives what the user named for that. A card's foot is blue or purple if it costs elixir or dark elixir, and green for gems, so the bot never sees one for gems (`donations.rs`). It looks again after every unit, and stops as soon as something is over the window.
+
 ### Super troops
 
 The user names up to two that stay active, and how much dark elixir always stays. Their building has a sign while none is active and a timer afterwards, so without a sign the bot taps where the building stands in every village, and goes on only if the list opened. It pays with dark elixir only: name, price and the drop have to fit on the troop's page, and the price again in the window that asks once more. It looks once an hour whether one has run out.

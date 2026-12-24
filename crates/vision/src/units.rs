@@ -80,6 +80,21 @@ impl Units {
             .map(|(name, _)| name)
     }
 
+    /// The name of a unit of the home village whose picture has its middle at a place, `scale`
+    /// times as large as on a card.
+    pub fn at(
+        &self,
+        frame: &Frame,
+        middle: (f64, f64),
+        scale: f64,
+        can_be: impl Fn(Kind) -> bool,
+    ) -> Option<&str> {
+        self.closest(frame, middle, scale, |kind, name| {
+            can_be(kind) && !name.starts_with(BUILDER)
+        })
+        .map(|(name, _)| name)
+    }
+
     /// The most similar picture around a place, of those that can be there.
     fn closest(
         &self,
