@@ -30,12 +30,9 @@ fn finds_things_and_removes_ordinary_ones() {
     let ordinary = known::obstacles(&data.join("assets")).unwrap();
     println!("{ordinary:?}");
     let open = |file: &str| read(&screens.join(format!("{file}.png")));
-    let village = open("obstacles/th3-winter");
-    let start = std::time::Instant::now();
-    let things = obstacles::things(&village);
-    println!("{} in {:?}: {things:.0?}", things.len(), start.elapsed());
-    // Looked at by eye: trees, stones, trunks and mushrooms all around.
-    let real = [
+    // Trees, stones, trunks and mushrooms all around, looked at by eye. Then the map's middle
+    // and half its size.
+    let winter = [
         (482, 112),
         (407, 165),
         (417, 212),
@@ -64,18 +61,47 @@ fn finds_things_and_removes_ordinary_ones() {
         (1024, 377),
         (809, 290),
     ];
-    let near = |(x, y): (i32, i32)| {
-        let apart = |t: &(f64, f64)| (t.0 - f64::from(x)).hypot(t.1 - f64::from(y)) < 22.0;
-        things.iter().any(apart)
-    };
-    let found = real.iter().filter(|place| near(**place)).count();
-    println!("{found} of {}", real.len());
-    assert!(found * 10 >= real.len() * 8);
-    // Hardly any outside of the map, where a tap does nothing.
-    let outside =
-        |(x, y): &&(f64, f64)| ((x - 645.0) / 510.0).abs() + ((y - 315.0) / 350.0).abs() > 1.0;
-    let outside = things.iter().filter(outside).count();
-    assert!(outside * 10 <= things.len(), "{outside}");
+    // Here more things stand outside of the map.
+    let grown = [
+        (700, 135),
+        (708, 212),
+        (833, 208),
+        (408, 283),
+        (512, 285),
+        (293, 366),
+        (366, 362),
+        (243, 378),
+        (293, 423),
+        (356, 445),
+        (367, 481),
+        (946, 312),
+        (1018, 377),
+        (977, 386),
+        (1060, 383),
+        (926, 436),
+        (988, 439),
+    ];
+    let villages = [
+        ("obstacles/th3-winter", &winter[..], (645.0, 315.0)),
+        ("obstacles/winter-th5", &grown[..], (640.0, 370.0)),
+    ];
+    for (file, real, middle) in villages {
+        let things = obstacles::things(&open(file));
+        println!("{file}: {} {things:.0?}", things.len());
+        let near = |(x, y): (i32, i32)| {
+            let apart = |t: &(f64, f64)| (t.0 - f64::from(x)).hypot(t.1 - f64::from(y)) < 22.0;
+            things.iter().any(apart)
+        };
+        let found = real.iter().filter(|place| near(**place)).count();
+        println!("{found} of {}", real.len());
+        assert!(found * 10 >= real.len() * 8, "{file}");
+        // Hardly any outside of the map, where a tap does nothing.
+        let outside = |(x, y): &&(f64, f64)| {
+            ((x - middle.0) / 510.0).abs() + ((y - middle.1) / 350.0).abs() > 1.0
+        };
+        let outside = things.iter().filter(outside).count();
+        assert!(outside * 10 <= things.len(), "{file}: {outside}");
+    }
 
     let removal = |file: &str| obstacles::removal(&open(file), &lettering, &ordinary);
     for (file, name) in [

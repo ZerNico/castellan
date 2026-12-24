@@ -497,7 +497,8 @@ fn runs(frame: &Frame, column: f64, high: f64) -> impl Iterator<Item = (f64, boo
     out.into_iter()
 }
 
-/// The longest name that fits, because "Wall" also fits a "Wall Breaker".
+/// The longest name that fits, because "Wall" also fits a "Wall Breaker". Its last word has to
+/// fit by itself, because most of a "Wall Breaker Squad" is there, too.
 fn name<'a>(
     gray: &Plane,
     lettering: &Lettering,
@@ -507,8 +508,13 @@ fn name<'a>(
 ) -> Option<&'a String> {
     let unit = gray.height as f64 / UNITS;
     let fits = |name: &&String| {
-        let shape = lettering.draw(name, x, y, size * unit, unit);
-        shape.best(gray, (-2, -2), (2, 2)).0 > FIT
+        let fits = |text: &str, x: f64| {
+            let shape = lettering.draw(text, x, y, size * unit, unit);
+            shape.best(gray, (-2, -2), (2, 2)).0 > FIT
+        };
+        let last = name.rfind(' ').map_or(0, |space| space + 1);
+        let before = lettering.width(&name[..last]) * size * unit;
+        fits(name, x) && (last == 0 || fits(&name[last..], x + before))
     };
     names.iter().filter(fits).max_by_key(|name| name.len())
 }

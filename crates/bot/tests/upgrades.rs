@@ -142,6 +142,10 @@ fn reads_offers_and_confirmations() {
         ("Goblin", 45000, false),
     ];
     assert_eq!(short, expected);
+    // There's also a "Wall Breaker Squad".
+    let breaker = upgrades::read(&open("lab-wall-breaker"), &lettering, &names);
+    let breaker: Vec<_> = breaker.iter().map(|o| (&*o.name, o.price)).collect();
+    assert_eq!(breaker, [("Wall Breaker", 80000)]);
     let window = open("confirm-barbarian");
     assert!(upgrades::confirm(&window, &lettering, &army[0]).is_some());
     assert!(upgrades::confirm(&window, &lettering, &army[1]).is_none());

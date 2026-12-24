@@ -94,11 +94,20 @@ pub fn things(frame: &Frame) -> Vec<(f64, f64)> {
             found.push((place, at(place.0 as usize, place.1 as usize)));
         }
     }
-    if found.is_empty() {
-        return Vec::new();
-    }
+    // The middle of the screen is always within the map.
+    let columns = w.div_ceil(COARSE);
+    let middle = |i: usize| {
+        let (x, y) = (i % columns * COARSE, i / columns * COARSE);
+        (w / 4..w * 3 / 4).contains(&x) && (h / 5..h * 3 / 4).contains(&y)
+    };
+    let grass: Vec<[f32; 3]> = ground
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| middle(*i))
+        .map(|(_, color)| *color)
+        .collect();
     let usual = [0, 1, 2].map(|i| {
-        let mut all: Vec<f32> = found.iter().map(|(_, ground)| ground[i]).collect();
+        let mut all: Vec<f32> = grass.iter().map(|color| color[i]).collect();
         all.sort_by(f32::total_cmp);
         all[all.len() / 2]
     });
