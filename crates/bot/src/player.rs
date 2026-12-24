@@ -7,6 +7,7 @@ use coc_device::{Device, Server};
 use coc_game::Frame;
 
 use crate::attack::farm::Farm;
+use crate::check;
 use crate::config::limits::{Limit, Standing, Today, strictest};
 use crate::config::{Builder, Config, Range};
 use crate::known::{Folders, Known};
@@ -38,6 +39,7 @@ impl Player {
         if !device.wake().await? {
             return Err("The device is locked with a code".into());
         }
+        check::size(&device.frame().await?)?;
         prepare_touch(&device).await?;
         let closed = !device.is_running(GAME).await?;
         if closed {
