@@ -14,10 +14,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use utoipa::ToSchema;
 
-use crate::facts::{self, AllFacts};
-use crate::follow::{Unit, Walk, groups};
-use crate::playing::Playing;
-use crate::scripted::{fighter, group, place};
+use crate::attack::follow::{Unit, Walk, groups};
+use crate::attack::playing::Playing;
+use crate::attack::scripted::{fighter, group, place};
+use crate::known::facts::{self, AllFacts};
 
 const BASES: &str = include_str!("trial/bases.json");
 

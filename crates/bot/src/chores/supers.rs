@@ -4,8 +4,9 @@ use std::time::Duration;
 
 use coc_device::Error;
 use coc_game::Frame;
+use coc_vision::Lettering;
 use coc_vision::scene::{Place, middle};
-use coc_vision::{Lettering, supers};
+use coc_vision::screens::supers;
 
 use super::EVERY_ROUND;
 use crate::config::SuperTroops;

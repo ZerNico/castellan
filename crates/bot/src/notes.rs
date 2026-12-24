@@ -4,9 +4,9 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use crate::chores::Chore;
+use crate::chores::upgrading::Memory;
 use crate::config::Config;
 use crate::report::Village;
-use crate::upgrading::Memory;
 
 #[derive(Default)]
 pub struct Notes {

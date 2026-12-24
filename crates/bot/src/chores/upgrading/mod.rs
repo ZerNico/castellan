@@ -1,0 +1,181 @@
+//! Starts upgrades, new buildings, research and equipment.
+
+mod list;
+mod walls;
+mod wish;
+
+use std::time::{Duration, Instant};
+
+use coc_device::Error;
+use coc_vision::screens::shop;
+use coc_vision::screens::upgrades::{self, List, Offer};
+
+use crate::known::Known;
+use crate::record;
+use crate::report::Doing;
+use crate::screen::Screen;
+use crate::screen::view::View;
+
+pub use list::Memory;
+pub use wish::Wanted;
+use wish::{WALL, Wish};
+
+/// How many upgrades to start in one go. More than there are builders, because new
+/// walls come one by one and need none for long.
+const STARTS: usize = 12;
+/// How long a window may take to open.
+const OPENS: Duration = Duration::from_secs(5);
+
+impl Screen {
+    /// Starts upgrades until nobody is free or nothing fits. What was started.
+    pub async fn upgrade(&mut self, wanted: Wanted<'_>) -> Result<Vec<Offer>, Error> {
+        let (list, mut started) = (wanted.list, Vec::new());
+        self.doing(Doing::Upgrading);
+        self.village(list).await?;
+        let mut wish = Wish {
+            wanted,
+            stored: None,
+        };
+        // Which page the list shows, while it's open.
+        let mut open: Option<i32> = None;
+        for _ in 0..STARTS {
+            let mut page = match open.take() {
+                Some(page) => page,
+                None if self.open_for(&mut wish).await? => 0,
+                None => break,
+            };
+            let Some(offer) = self.choose(&wish, &mut page).await? else {
+                break;
+            };
+            let what = if offer.new { "Building" } else { "Upgrading" };
+            let Offer {
+                name,
+                price,
+                resource,
+                ..
+            } = &offer;
+            self.log(format!("{what} {name} for {price} {resource:?}"));
+            self.tap(offer.at.0, offer.at.1, 0.1, 0.03).await?;
+            let price = (*resource, *price);
+            let paid = if offer.new {
+                self.place(&offer).await?.then_some(price)
+            } else if offer.name == WALL {
+                self.upgrade_walls(&offer, &wish).await?
+            } else {
+                self.confirm(&offer, list).await?.then_some(price)
+            };
+            let Some((resource, price)) = paid else {
+                self.log("Not possible now, trying again in an hour");
+                self.notes.upgrades.refuse(offer);
+                self.village(list).await?;
+                continue;
+            };
+            wish.spend(resource, price);
+            started.push(offer);
+            // It stays open, except after placing something.
+            match self.free(list).await? {
+                Some(0) => break,
+                Some(_) => open = Some(page),
+                None => self.village(list).await?,
+            }
+        }
+        // The Town Hall may only have been waiting for them.
+        if started.iter().any(|offer| offer.new) {
+            self.notes.upgrades.forget_refused();
+        }
+        self.village(list).await?;
+        Ok(started)
+    }
+
+    /// Opens the list if someone is free and there may be something to pay for.
+    async fn open_for(&mut self, wish: &mut Wish<'_>) -> Result<bool, Error> {
+        let list = wish.wanted.list;
+        let look = self.look().await?;
+        if ![View::Home, View::BuilderHome].contains(&look.view)
+            || list == List::Buildings && self.free_builders().await? == Some(0)
+        {
+            return Ok(false);
+        }
+        // The Builder Base's storages aren't read. At home nothing is spent without knowing
+        // what stays.
+        if !list.is_builder() {
+            wish.stored = self.stored().await?;
+            if wish.stored.is_none() {
+                return Ok(false);
+            }
+        }
+        if !self.notes.upgrades.has(list, wish) {
+            return Ok(false);
+        }
+        Ok(self
+            .open_list(&look, list)
+            .await?
+            .is_some_and(|free| free > 0))
+    }
+
+    /// Back to the village a list belongs to.
+    async fn village(&mut self, list: List) -> Result<(), Error> {
+        if list.is_builder() {
+            self.builder_home().await
+        } else {
+            self.home().await
+        }
+    }
+
+    /// Confirms an upgrade, once the window asks for just this one.
+    async fn confirm(&mut self, offer: &Offer, list: List) -> Result<bool, Error> {
+        let confirm = match list {
+            List::Equipment => upgrades::confirm_equipment,
+            _ if list.is_builder() => upgrades::confirm_builder,
+            _ => upgrades::confirm,
+        };
+        let asks = |frame: &_, known: &Known| confirm(frame, &known.lettering, offer);
+        let Some((x, y)) = self.until(OPENS, asks).await? else {
+            return Ok(false);
+        };
+        self.pause(0.4, 1.2).await;
+        self.tap(x, y, 0.12, 0.05).await?;
+        self.pause(1.0, 1.8).await;
+        Ok(true)
+    }
+
+    /// Places a new building where the game suggests.
+    async fn place(&mut self, offer: &Offer) -> Result<bool, Error> {
+        // The view moves there first, so the buttons have to stand still.
+        let (mut start, mut last) = (Instant::now(), None);
+        let mut chosen = false;
+        while start.elapsed() < OPENS {
+            let frame = self.device.frame().await?;
+            let found = upgrades::place(&frame);
+            if !chosen
+                && found.is_none()
+                && let Some((x, y)) = shop::building(&frame, &self.known.lettering, offer)
+            {
+                self.pause(0.4, 1.0).await;
+                self.tap(x, y, 0.1, 0.1).await?;
+                (chosen, start) = (true, Instant::now());
+                continue;
+            }
+            if let Some((yes, no)) = found
+                && found == last
+            {
+                self.pause(0.3, 0.9).await;
+                self.tap(yes.0, yes.1, 0.02, 0.02).await?;
+                self.pause(1.0, 1.5).await;
+                if offer.name == WALL {
+                    self.extend_wall(yes, no).await?;
+                }
+                // If there can be more of it, the next one follows. It's taken
+                // from the list again, to see what it costs.
+                if let Some((_, (x, y))) = upgrades::place(&self.device.frame().await?) {
+                    self.tap(x, y, 0.02, 0.02).await?;
+                    self.pause(0.4, 0.8).await;
+                }
+                return Ok(true);
+            }
+            last = found;
+        }
+        record::keep("unplaced", &self.device.frame().await?);
+        Ok(false)
+    }
+}

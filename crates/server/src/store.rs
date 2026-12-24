@@ -254,7 +254,7 @@ impl Store {
             for picture in pictures {
                 if known
                     .iter()
-                    .any(|known| coc_vision::accounts::same(known, picture))
+                    .any(|known| coc_vision::screens::accounts::same(known, picture))
                 {
                     continue;
                 }

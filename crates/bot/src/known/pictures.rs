@@ -3,8 +3,9 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use coc_vision::looks::{Look, Looks};
-use coc_vision::{Bubbles, Image, Picture, Resource, Units, cards};
+use coc_vision::base::looks::{Look, Looks};
+use coc_vision::screens::cards;
+use coc_vision::{Bubbles, Image, Picture, Resource, Units};
 
 use super::Error;
 use super::stats::table;

@@ -1,22 +1,30 @@
 //! Plays the game on a device: looks until the picture is steady, and taps
 //! what was found on it.
 
+mod accounts;
+mod army;
+pub mod building;
+pub mod home;
+pub mod recovery;
+pub mod view;
+mod waiting;
+
 use std::time::{Duration, Instant};
 
 use coc_device::{Awake, Device, Error};
 use coc_game::Frame;
-use coc_vision::lettering::UNITS;
-use coc_vision::resize::preview;
+use coc_vision::pixels::resize::preview;
 use coc_vision::scene::Place;
+use coc_vision::text::lettering::UNITS;
 use coc_vision::{Seen, Word, Words};
 use humantouch::{Human, Point, Profile, Rect};
 
-use crate::home::GAME;
 use crate::known::Known;
 use crate::notes::Notes;
-use crate::recovery;
 use crate::report::{Doing, Event, Report};
-use crate::view::View;
+use crate::screen::home::GAME;
+
+use crate::screen::view::View;
 
 /// How often to look while waiting.
 const LOOK: Duration = Duration::from_millis(150);

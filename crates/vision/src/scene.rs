@@ -8,10 +8,10 @@
 
 use coc_game::Frame;
 
-use crate::lettering::{Lettering, Shape, UNITS, gray};
-use crate::numbers::Field;
-use crate::patches::filled;
-use crate::plane::Plane;
+use crate::pixels::patches::filled;
+use crate::pixels::plane::Plane;
+use crate::text::lettering::{Lettering, Shape, UNITS, gray};
+use crate::text::numbers::Field;
 
 /// How well a text has to fit, from -1 to 1.
 const FIT: f32 = 0.75;

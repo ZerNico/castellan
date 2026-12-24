@@ -2,7 +2,7 @@
 
 mod common;
 
-use coc_vision::speech::answer;
+use coc_vision::screens::speech::answer;
 
 #[test]
 fn only_an_introduction_wants_an_answer() {

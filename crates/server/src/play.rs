@@ -7,11 +7,11 @@ use std::time::{Duration, Instant};
 
 use chrono::{Datelike, Local, Timelike};
 use coc_bot::config::Config;
+use coc_bot::config::limits::Action;
 use coc_bot::known::Folders;
-use coc_bot::limits::Action;
 use coc_bot::notes::Notes;
 use coc_bot::player::Player;
-use coc_bot::recovery::{self, Recovery};
+use coc_bot::screen::recovery::{self, Recovery};
 use coc_device::{Error, Server as Adb};
 
 use crate::api::State;

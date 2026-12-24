@@ -1,13 +1,14 @@
 //! What the user can choose. Everything has a default, and a file only needs
 //! what's different.
 
+pub mod limits;
 mod rules;
 mod schedule;
 
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::limits::{Action, Limit};
+use crate::config::limits::{Action, Limit};
 
 pub use rules::*;
 pub use schedule::*;

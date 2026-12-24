@@ -26,8 +26,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use axum::{Router, middleware};
-use coc_bot::facts::AllFacts;
-use coc_bot::follow::Walk;
+use coc_bot::attack::follow::Walk;
+use coc_bot::known::facts::AllFacts;
 use coc_bot::known::{self, Choices, Folders, Names};
 use coc_device::Server as Adb;
 use coc_script::Village;

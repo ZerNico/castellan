@@ -2,7 +2,8 @@
 
 mod common;
 
-use coc_vision::{Lettering, Loot, Outcome, Scene, Stored, battle};
+use coc_vision::screens::battle;
+use coc_vision::{Lettering, Loot, Outcome, Scene, Stored};
 
 #[test]
 fn reads_battles_results_and_storages() {

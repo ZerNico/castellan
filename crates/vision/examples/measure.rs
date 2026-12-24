@@ -6,7 +6,7 @@
 //! screen: from the left, from the middle and from the right.
 
 use coc_vision::Lettering;
-use coc_vision::lettering::{UNITS, gray};
+use coc_vision::text::lettering::{UNITS, gray};
 
 #[path = "../tests/common/mod.rs"]
 mod common;

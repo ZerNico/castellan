@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use coc_bot::config::Config;
-use coc_bot::limits::Limit;
+use coc_bot::config::limits::Limit;
 
 use crate::store::{Account, Setup};
 

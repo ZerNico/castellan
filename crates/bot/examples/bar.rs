@@ -5,11 +5,9 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use coc_bot::{
-    bar::Bar,
-    known::{Folders, Known},
-    screen::Screen,
-};
+use coc_bot::attack::bar::Bar;
+use coc_bot::known::{Folders, Known};
+use coc_bot::screen::Screen;
 use coc_device::{Device, Server};
 
 #[tokio::main]

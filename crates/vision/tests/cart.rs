@@ -3,8 +3,8 @@
 mod common;
 
 use coc_vision::Lettering;
-use coc_vision::cart::cart;
-use coc_vision::menu;
+use coc_vision::screens::cart::cart;
+use coc_vision::screens::menu;
 
 #[test]
 fn finds_the_loot_cart() {

@@ -5,10 +5,12 @@ mod common;
 
 use std::collections::{HashMap, HashSet};
 
+use coc_bot::attack::plan;
 use coc_bot::config::Goal;
-use coc_bot::{plan, rng::Rng};
 use coc_game::{Building, Grid};
-use coc_vision::{Base, Ground, line, zone};
+use coc_vision::base::{line, zone};
+use coc_vision::{Base, Ground};
+use humantouch::math::Rng;
 use serde_json::Value;
 
 fn base(answer: &Value) -> Base {

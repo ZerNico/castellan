@@ -6,15 +6,15 @@ use std::time::Duration;
 use coc_device::{Device, Server};
 use coc_game::Frame;
 
+use crate::attack::farm::Farm;
+use crate::config::limits::{Limit, Standing, Today, strictest};
 use crate::config::{Builder, Config, Range};
-use crate::farm::Farm;
-use crate::home::GAME;
 use crate::known::{Folders, Known};
-use crate::limits::{Limit, Standing, Today, strictest};
 use crate::notes::Notes;
 use crate::report::{Doing, Report};
-use crate::rng::Rng;
 use crate::screen::Screen;
+use crate::screen::home::GAME;
+use humantouch::math::Rng;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 

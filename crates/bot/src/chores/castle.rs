@@ -3,8 +3,9 @@
 use std::time::Duration;
 
 use coc_device::Error;
-use coc_vision::windows::{REQUEST, REQUEST_FIELD, TREASURY, request_says};
-use coc_vision::{battle, signs};
+use coc_vision::screens::battle;
+use coc_vision::screens::windows::{REQUEST, REQUEST_FIELD, TREASURY, request_says};
+use coc_vision::text::signs;
 
 use super::EVERY_ROUND;
 use crate::report::Doing;

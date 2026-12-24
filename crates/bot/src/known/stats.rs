@@ -4,15 +4,16 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use coc_assets::tables;
-use coc_vision::obstacles::Ordinary;
-use coc_vision::upgrades::List;
-use coc_vision::{Resource, cards};
+use coc_vision::Resource;
+use coc_vision::screens::cards;
+use coc_vision::screens::obstacles::Ordinary;
+use coc_vision::screens::upgrades::List;
 
 use super::Error;
+use crate::attack::follow::Walk;
+use crate::attack::order::{Group, Troop};
 use crate::chores::Super;
-use crate::facts::{self, AllFacts};
-use crate::follow::Walk;
-use crate::order::{Group, Troop};
+use crate::known::facts::{self, AllFacts};
 use crate::report;
 
 /// Buildings from this Town Hall on aren't in most bases.

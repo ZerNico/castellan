@@ -1,22 +1,34 @@
 //! Plays an attack: decides where units go, places them, and follows the battle.
 
+pub mod bar;
+pub mod battle;
+pub mod end;
+pub mod farm;
+pub mod follow;
+pub mod order;
+pub mod plan;
+pub mod playing;
+pub mod scripted;
+pub mod sight;
+pub mod support;
+pub mod track;
+
 use std::time::Instant;
 
 use coc_device::Error;
-use coc_vision::cards::Kind;
+use coc_vision::screens::cards::Kind;
 use coc_vision::{Base, Loot};
 use serde_json::json;
 
-use crate::bar::{Bar, Slot};
-use crate::battle::{FIRST_SPELL, Support};
+use crate::attack::bar::{Bar, Slot};
+use crate::attack::battle::{FIRST_SPELL, Support};
+use crate::attack::farm::Farm;
+
+use crate::attack::sight::Sight;
+
 use crate::config::{Farming, Goal, Rule};
-use crate::farm::Farm;
-use crate::order;
-use crate::plan;
 use crate::record::Recording;
 use crate::report::{Attack, Doing};
-use crate::sight::Sight;
-use crate::support;
 
 /// How many places to try on every side.
 const PROBES: usize = 5;

@@ -7,10 +7,10 @@ use humantouch::{Gesture, Sample, Touch};
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::home::GAME;
 use crate::known::Folders;
 use crate::player::{Player, prepare_touch};
 use crate::report::Report;
+use crate::screen::home::GAME;
 
 /// The screen's least height in pixels. Texts can't be read on smaller ones.
 const HEIGHT: usize = 700;

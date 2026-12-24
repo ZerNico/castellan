@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use coc_device::Error;
-use coc_vision::windows::{APPRENTICE, LAB_ASSISTANT, SPEED_UP, Window};
+use coc_vision::screens::windows::{APPRENTICE, LAB_ASSISTANT, SPEED_UP, Window};
 
 use crate::report::Doing;
 use crate::screen::Screen;

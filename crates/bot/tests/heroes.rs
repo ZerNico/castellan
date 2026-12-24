@@ -7,10 +7,10 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::time::Duration;
 
-use coc_bot::follow::Follow;
+use coc_bot::attack::follow::Follow;
 use coc_game::Grid;
 use coc_vision::Lettering;
-use coc_vision::fighters::{Fighter, Finds, Kind, Shown};
+use coc_vision::models::fighters::{Fighter, Finds, Kind, Shown};
 
 /// Finds nothing, like in Rage.
 struct Blind(Vec<Kind>);

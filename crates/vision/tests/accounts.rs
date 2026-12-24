@@ -2,7 +2,7 @@
 
 mod common;
 
-use coc_vision::accounts;
+use coc_vision::screens::accounts;
 
 #[test]
 fn finds_accounts_by_their_pictures() {

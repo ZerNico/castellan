@@ -2,7 +2,8 @@
 
 mod common;
 
-use coc_vision::{Lettering, supers};
+use coc_vision::Lettering;
+use coc_vision::screens::supers;
 
 #[test]
 fn finds_the_way_to_a_super_troop() {

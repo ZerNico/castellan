@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use coc_script::Village;
-use coc_vision::upgrades::List;
+use coc_vision::screens::upgrades::List;
 use serde::Serialize;
 use utoipa::ToSchema;
 

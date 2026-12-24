@@ -2,8 +2,9 @@
 
 mod common;
 
-use coc_vision::upgrades::Offer;
-use coc_vision::{Lettering, Resource, shop};
+use coc_vision::screens::shop;
+use coc_vision::screens::upgrades::Offer;
+use coc_vision::{Lettering, Resource};
 
 #[test]
 fn only_what_says_free_is_free() {

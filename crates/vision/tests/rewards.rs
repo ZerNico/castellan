@@ -3,7 +3,7 @@
 mod common;
 
 use coc_vision::Lettering;
-use coc_vision::rewards::Rewards::{self, Achievements, Journey, Season};
+use coc_vision::screens::rewards::Rewards::{self, Achievements, Journey, Season};
 
 #[test]
 fn finds_rewards_to_claim() {

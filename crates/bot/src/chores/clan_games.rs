@@ -4,8 +4,8 @@ use std::cmp::Reverse;
 use std::time::Duration;
 
 use coc_device::Error;
-use coc_vision::clan_games;
 use coc_vision::scene::{Place, left, middle};
+use coc_vision::screens::clan_games;
 use humantouch::Point;
 
 use super::{Chore, EVERY_ROUND};

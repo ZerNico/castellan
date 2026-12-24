@@ -13,7 +13,7 @@ use coc_bot::report::Event as Report;
 use coc_bot::screen::PREVIEW;
 use coc_device::{Device, Emulator, NoSleep, Server as Adb, emulators};
 use coc_game::Frame;
-use coc_vision::resize::preview;
+use coc_vision::pixels::resize::preview;
 use tokio::sync::{Notify, broadcast};
 
 use crate::api::{Bot, Event, Line, State};

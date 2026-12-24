@@ -6,9 +6,10 @@ mod common;
 use std::path::Path;
 
 use coc_bot::known;
-use coc_vision::upgrades::{self, List, Offer};
-use coc_vision::windows::FREE_BOOST;
-use coc_vision::{Lettering, Resource, builder};
+use coc_vision::screens::builder;
+use coc_vision::screens::upgrades::{self, List, Offer};
+use coc_vision::screens::windows::FREE_BOOST;
+use coc_vision::{Lettering, Resource};
 
 #[test]
 fn reads_the_builder_bases_upgrades() {

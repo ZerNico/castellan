@@ -3,8 +3,8 @@
 mod common;
 
 use coc_game::Frame;
-use coc_vision::cards::{self, Kind};
-use coc_vision::tags::Tag;
+use coc_vision::screens::cards::{self, Kind};
+use coc_vision::text::tags::Tag;
 use coc_vision::{Lettering, gray};
 
 fn screen(name: &str) -> Option<Frame> {

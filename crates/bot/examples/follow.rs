@@ -14,11 +14,12 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use coc_bot::follow::Follow;
+use coc_bot::attack::follow::Follow;
 use coc_bot::known;
 use coc_game::{Frame, Grid};
-use coc_vision::fighters::Finds;
-use coc_vision::{Fighters, Lettering, cards, gray};
+use coc_vision::models::fighters::Finds;
+use coc_vision::screens::cards;
+use coc_vision::{Fighters, Lettering, gray};
 use serde_json::{Value, json};
 
 /// Taps of one group follow each other after about this long.

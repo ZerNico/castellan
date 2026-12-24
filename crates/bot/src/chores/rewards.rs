@@ -5,16 +5,16 @@ use std::time::{Duration, Instant};
 use coc_device::Error;
 use coc_game::Frame;
 use coc_vision::Word;
-use coc_vision::resize::preview;
-use coc_vision::rewards::Rewards;
-use coc_vision::windows::{ORE_FULL, STORAGE_FULL};
+use coc_vision::pixels::resize::preview;
+use coc_vision::screens::rewards::Rewards;
+use coc_vision::screens::windows::{ORE_FULL, STORAGE_FULL};
 use humantouch::Point;
 
 use super::EVERY_ROUND;
-use crate::home::PATIENCE;
 use crate::report::Doing;
 use crate::screen::Screen;
-use crate::view::View;
+use crate::screen::home::PATIENCE;
+use crate::screen::view::View;
 
 /// How long until it looks again if there was nothing to claim.
 const AGAIN: Duration = Duration::from_secs(2 * 60 * 60);

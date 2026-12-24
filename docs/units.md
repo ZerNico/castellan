@@ -4,7 +4,7 @@ Attack scripts need to know where which units are: "when the Healers are within 
 
 ## In the bot
 
-`Follow` in `crates/bot/src/follow.rs` follows our units through a battle. Attack scripts see it as `battle.fighting()` and `battle.groups`, through `scripted.rs`:
+`Follow` in `crates/bot/src/attack/follow.rs` follows our units through a battle. Attack scripts see it as `battle.fighting()` and `battle.groups`, through `scripted.rs`:
 
     let mut fighters = Fighters::open(model, cores)?;
     let mut follow = Follow::new(grid, &before, fighters.kinds(), known::walks(assets)?);

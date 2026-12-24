@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use coc_device::Error;
-use coc_vision::donations::{self, Request};
 use coc_vision::scene::{Place, left};
+use coc_vision::screens::donations::{self, Request};
 
 use crate::config::{Donate, Give};
 use crate::report::Doing;

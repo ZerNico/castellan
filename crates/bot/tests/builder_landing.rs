@@ -5,9 +5,9 @@ mod common;
 
 use std::path::Path;
 
-use coc_bot::farm::{LEAST, SIDE};
+use coc_bot::attack::farm::{LEAST, SIDE};
+use coc_bot::builder::landing::Ground;
 use coc_bot::known::{Folders, Known};
-use coc_bot::landing::Ground;
 
 #[test]
 fn lands_next_to_real_bases() {

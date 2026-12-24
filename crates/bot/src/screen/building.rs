@@ -1,0 +1,148 @@
+//! Selects a building of the own village, and uses its buttons and their windows.
+
+use std::time::{Duration, Instant};
+
+use coc_device::Error;
+use coc_game::Frame;
+use coc_vision::Lettering;
+use coc_vision::models::detector::Found;
+use coc_vision::screens::menu;
+use coc_vision::screens::obstacles::covered;
+use coc_vision::screens::windows::Window;
+use humantouch::Point;
+
+use crate::attack::farm::{LEAST, SIDE};
+use crate::known::Known;
+use crate::record;
+use crate::screen::Screen;
+
+/// How long buttons and windows may take to come.
+const OPENS: Duration = Duration::from_secs(4);
+/// How long a building may take to be selected.
+const SELECTS: Duration = Duration::from_millis(1500);
+/// How often it's looked for.
+const TRIES: usize = 4;
+/// How far the map is moved at most, in parts of the screen.
+const MOST: f64 = 0.3;
+/// Closer than this to the upper edge it's moved, too.
+const TOP: f64 = 0.15;
+/// Where nothing can be tapped, neither in the village nor of the game's buttons.
+const BESIDE: (f64, f64) = (0.93, 0.64);
+
+impl Screen {
+    /// Selects a building by its name in the game. `class` is what the detector calls it.
+    /// `false` if there's none, or it isn't found.
+    pub async fn select(&mut self, class: &str, name: &str) -> Result<bool, Error> {
+        self.home().await?;
+        // Another tap would let go of it.
+        if self.is_selected(name).await? {
+            return Ok(true);
+        }
+        self.zoom_out().await?;
+        let (w, h) = (self.width(), self.height());
+        // The game's buttons can be over it, and at the upper edge taps go past it.
+        let hard = |(x, y)| covered((x, y), w, h) || y < h * TOP;
+        // The map can still move, and something else can stand in front.
+        for attempt in 0..TRIES {
+            let Some((x, y)) = self.find_building(class).await? else {
+                if attempt > 0 {
+                    break;
+                }
+                // Another one's buttons can be over it, and go away with a tap beside the
+                // village.
+                self.let_go().await?;
+                continue;
+            };
+            if hard((x, y)) {
+                let part = |at: f64, of: f64| at.clamp(of * (0.5 - MOST), of * (0.5 + MOST));
+                let from = Point::new(part(x, w), part(y, h));
+                self.pull(from, Point::new(w / 2.0, h / 2.0)).await?;
+                self.pause(0.6, 1.0).await;
+                continue;
+            }
+            self.tap(x, y, 0.01, 0.01).await?;
+            let start = Instant::now();
+            while start.elapsed() < SELECTS {
+                self.pause(0.2, 0.4).await;
+                if self.is_selected(name).await? {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    /// Lets go of whatever is selected.
+    pub async fn let_go(&mut self) -> Result<(), Error> {
+        let (x, y) = (self.width() * BESIDE.0, self.height() * BESIDE.1);
+        self.tap(x, y, 0.02, 0.02).await?;
+        self.pause(0.6, 1.0).await;
+        Ok(())
+    }
+
+    pub async fn is_selected(&mut self, name: &str) -> Result<bool, Error> {
+        let frame = self.device.frame().await?;
+        Ok(menu::is_selected(&frame, &self.known.lettering, name))
+    }
+
+    /// Taps a button of the building that's selected. `false` if it isn't there.
+    pub async fn choose_button(&mut self, text: &str) -> Result<bool, Error> {
+        let button = |frame: &_, known: &Known| menu::button(frame, &known.lettering, text);
+        let Some((x, y)) = self.until_still(OPENS, button).await? else {
+            return Ok(false);
+        };
+        self.tap(x, y, 0.04, 0.04).await?;
+        self.pause(0.8, 1.3).await;
+        Ok(true)
+    }
+
+    /// Taps a window's button once it's open. `false` if it doesn't come.
+    pub async fn use_window(&mut self, window: &Window) -> Result<bool, Error> {
+        self.press_button(|frame, lettering| window.button(frame, lettering))
+            .await
+    }
+
+    /// Taps a button once it shows up. `false` if it doesn't.
+    pub async fn press_button(
+        &mut self,
+        find: impl Fn(&Frame, &Lettering) -> Option<(f64, f64)>,
+    ) -> Result<bool, Error> {
+        let Some((x, y)) = self.wait_for_button(find).await? else {
+            record::keep("button", &self.device.frame().await?);
+            return Ok(false);
+        };
+        self.tap(x, y, 0.06, 0.03).await?;
+        self.pause(1.0, 1.5).await;
+        Ok(true)
+    }
+
+    /// Where a button is once it shows up, and someone would tap it.
+    pub async fn wait_for_button(
+        &mut self,
+        find: impl Fn(&Frame, &Lettering) -> Option<(f64, f64)>,
+    ) -> Result<Option<(f64, f64)>, Error> {
+        self.pause(0.4, 0.8).await;
+        let found = self.until(OPENS, |frame, known| find(frame, &known.lettering));
+        let found = found.await?;
+        self.pause(0.4, 1.0).await;
+        Ok(found)
+    }
+
+    /// Where a building of a kind is, the surest one if there are several.
+    async fn find_building(&mut self, class: &str) -> Result<Option<(f64, f64)>, Error> {
+        let frame = self.device.frame().await?;
+        let known = &mut self.known;
+        let found = known.detector.find(&frame, LEAST, SIDE);
+        let found = found.map_err(|e| Error::Odd(format!("no detector: {e}")))?;
+        let is_one = |one: &&Found| {
+            let kind = known.kinds.get(one.class);
+            kind.is_some_and(|kind| kind.name == class)
+        };
+        let best = found.iter().filter(is_one);
+        let best = best.max_by(|a, b| a.score.total_cmp(&b.score));
+        Ok(best.map(|one| {
+            let [left, top, right, bottom] = one.area.map(f64::from);
+            (f64::midpoint(left, right), f64::midpoint(top, bottom))
+        }))
+    }
+}

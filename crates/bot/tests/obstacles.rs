@@ -7,7 +7,8 @@ mod common;
 use std::path::Path;
 
 use coc_bot::known;
-use coc_vision::{Lettering, obstacles};
+use coc_vision::Lettering;
+use coc_vision::screens::obstacles;
 
 #[test]
 fn finds_things_and_removes_ordinary_ones() {

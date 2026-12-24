@@ -9,12 +9,14 @@ use std::fmt::Debug;
 use std::path::{Path, PathBuf};
 
 use coc_bot::known;
-use coc_bot::view::View;
+use coc_bot::screen::view::View;
 use coc_game::Frame;
-use coc_vision::rewards::Rewards;
-use coc_vision::windows::ALL;
+use coc_vision::screens::rewards::Rewards;
+use coc_vision::screens::windows::ALL;
+use coc_vision::screens::{
+    battle, builder, cart, clan_games, daily, donations, shop, speech, supers,
+};
 use coc_vision::{Lettering, Scene, Words};
-use coc_vision::{battle, builder, cart, clan_games, daily, donations, shop, speech, supers};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 

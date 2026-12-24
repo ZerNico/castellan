@@ -2,6 +2,7 @@
 //! unit pictures, and the detector with its list of buildings.
 
 mod choices;
+pub mod facts;
 mod pictures;
 mod stats;
 
@@ -10,16 +11,16 @@ use std::path::{Path, PathBuf};
 
 use coc_assets::models;
 use coc_game::Frame;
-use coc_vision::looks::Looks;
-use coc_vision::obstacles::Ordinary;
-use coc_vision::upgrades::List;
+use coc_vision::base::looks::Looks;
+use coc_vision::screens::obstacles::Ordinary;
+use coc_vision::screens::upgrades::List;
 use coc_vision::{Bubbles, Detector, Fighters, Found, Kind, Lettering, Scene, Units};
 use humantouch::Profile;
 
+use crate::attack::follow::Walk;
+use crate::attack::order::Group;
 use crate::chores::Super;
-use crate::facts::{self, AllFacts};
-use crate::follow::Walk;
-use crate::order::Group;
+use crate::known::facts::AllFacts;
 use crate::report;
 
 pub use choices::*;

@@ -2,7 +2,8 @@
 
 mod common;
 
-use coc_vision::{Lettering, Scene, battle};
+use coc_vision::screens::battle;
+use coc_vision::{Lettering, Scene};
 
 #[test]
 fn reads_loot_like_the_prototype() {

@@ -6,10 +6,11 @@ mod common;
 use std::path::Path;
 
 use coc_bot::known;
-use coc_bot::view::View;
+use coc_bot::screen::view::View;
 use coc_vision::Resource::{Elixir, Gems, Gold};
-use coc_vision::upgrades::List;
-use coc_vision::{Lettering, Words, upgrades};
+use coc_vision::screens::upgrades;
+use coc_vision::screens::upgrades::List;
+use coc_vision::{Lettering, Words};
 
 #[test]
 fn reads_offers_and_confirmations() {

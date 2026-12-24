@@ -2,7 +2,8 @@
 
 mod common;
 
-use coc_vision::{Lettering, cards};
+use coc_vision::Lettering;
+use coc_vision::screens::cards;
 
 #[test]
 fn reads_the_troops_left() {

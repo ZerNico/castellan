@@ -6,8 +6,8 @@ mod common;
 use std::path::Path;
 
 use coc_bot::known::{self, Ability};
-use coc_bot::view::View;
-use coc_vision::builder::{self, Outcome, State};
+use coc_bot::screen::view::View;
+use coc_vision::screens::builder::{self, Outcome, State};
 use coc_vision::{Lettering, Resource, Words};
 
 #[test]

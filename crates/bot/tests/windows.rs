@@ -5,8 +5,9 @@ mod common;
 
 use std::path::Path;
 
-use coc_bot::view::View;
-use coc_vision::{Lettering, Words, daily};
+use coc_bot::screen::view::View;
+use coc_vision::screens::daily;
+use coc_vision::{Lettering, Words};
 
 #[test]
 fn knows_windows_that_come_by_themselves() {

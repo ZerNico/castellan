@@ -8,7 +8,7 @@ use std::path::Path;
 
 use coc_bot::known;
 use coc_vision::Lettering;
-use coc_vision::donations::{gifts, is_open, requests};
+use coc_vision::screens::donations::{gifts, is_open, requests};
 
 #[test]
 fn sees_what_clan_mates_ask_for() {

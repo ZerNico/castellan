@@ -3,14 +3,14 @@
 use std::time::Duration;
 
 use coc_device::Error;
-use coc_vision::battle::Stored;
-use coc_vision::{battle, cart, obstacles, shop};
+use coc_vision::screens::battle::Stored;
+use coc_vision::screens::{battle, cart, obstacles, shop};
 use humantouch::Point;
 
 use crate::known::Known;
 use crate::report::{Doing, Event};
 use crate::screen::Screen;
-use crate::view::View;
+use crate::screen::view::View;
 
 /// How many things to tap in one go when looking for obstacles.
 const THINGS: usize = 6;

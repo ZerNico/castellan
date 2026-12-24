@@ -3,10 +3,9 @@
 
 mod common;
 
-use coc_vision::{
-    Lettering, Resource, upgrades,
-    walls::{self, More},
-};
+use coc_vision::screens::upgrades;
+use coc_vision::screens::walls::{self, More};
+use coc_vision::{Lettering, Resource};
 
 #[test]
 fn reads_how_many_and_what_they_cost() {

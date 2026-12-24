@@ -3,7 +3,7 @@
 mod common;
 
 use coc_vision::Lettering;
-use coc_vision::clan_games::{chosen, entry, is_open, run, running, tiles};
+use coc_vision::screens::clan_games::{chosen, entry, is_open, run, running, tiles};
 
 #[test]
 fn reads_challenges() {

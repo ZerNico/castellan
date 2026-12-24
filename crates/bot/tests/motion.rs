@@ -8,7 +8,8 @@ use std::path::Path;
 
 use coc_bot::known::{Folders, Known};
 use coc_game::Frame;
-use coc_vision::{base, motion::Before};
+use coc_vision::base;
+use coc_vision::pixels::motion::Before;
 
 #[test]
 fn finds_units_and_what_still_stands() {

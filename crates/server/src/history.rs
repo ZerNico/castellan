@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
 use chrono::{Local, TimeZone};
-use coc_bot::limits::Today;
+use coc_bot::config::limits::Today;
 use coc_bot::report::Village;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;

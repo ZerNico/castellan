@@ -7,18 +7,19 @@ mod donate;
 mod helpers;
 mod rewards;
 mod supers;
+pub(crate) mod upgrading;
 mod village;
 
 use std::time::Duration;
 
 use coc_device::Error;
-use coc_vision::rewards::Rewards;
-use coc_vision::upgrades::List;
+use coc_vision::screens::rewards::Rewards;
+use coc_vision::screens::upgrades::List;
 
+use crate::chores::upgrading::Wanted;
 use crate::config::{Config, Give, Range};
 use crate::player::Player;
 use crate::report::Village;
-use crate::upgrading::Wanted;
 
 pub use supers::Super;
 

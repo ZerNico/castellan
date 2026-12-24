@@ -1,19 +1,23 @@
 //! Visits the Builder Base: collects in both of its villages and plays battles.
 
+mod battle;
+pub mod landing;
+mod script;
+
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
 use coc_vision::Resource;
-use coc_vision::builder;
-use coc_vision::upgrades::List;
-use coc_vision::windows::FREE_BOOST;
+use coc_vision::screens::builder;
+use coc_vision::screens::upgrades::List;
+use coc_vision::screens::windows::FREE_BOOST;
 use humantouch::Point;
 
+use crate::chores::upgrading::Wanted;
 use crate::config::{Builder, Keep};
 use crate::report::{Doing, Village};
 use crate::screen::Screen;
-use crate::upgrading::Wanted;
-use crate::view::View;
+use crate::screen::view::View;
 
 /// After how many battles for the Clan Games to look whether the challenge is done.
 const LOOK: u32 = 3;

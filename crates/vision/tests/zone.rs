@@ -3,7 +3,8 @@
 
 mod common;
 
-use coc_vision::{Footprint, Ground, grid, line, zone};
+use coc_vision::base::{grid, line, zone};
+use coc_vision::{Footprint, Ground};
 use serde_json::Value;
 
 #[test]

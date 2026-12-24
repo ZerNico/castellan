@@ -1,56 +1,25 @@
 //! From a frame to facts about it. Nothing in here waits, remembers or does I/O.
+//!
+//! `screens` has everything the game shows, made of the texts and colors in `scene`. `base`
+//! reads a village that can be attacked, `models` finds buildings and units.
 
-pub mod accounts;
 pub mod base;
-pub mod battle;
-pub mod bubbles;
-pub mod builder;
-pub mod cards;
-pub mod cart;
-pub mod changes;
-pub mod clan_games;
-mod cut;
-pub mod daily;
-pub mod detector;
-pub mod donations;
-pub mod fighters;
-pub mod grid;
-mod lab;
-pub mod lettering;
-pub mod line;
-pub mod looks;
-pub mod menu;
-pub mod motion;
-pub mod numbers;
-pub mod obstacles;
-mod patches;
-mod plane;
-pub mod recipes;
-pub mod resize;
-pub mod rewards;
+pub mod models;
+pub mod pixels;
 pub mod scene;
-pub mod shop;
-pub mod signs;
-pub mod speech;
-pub mod supers;
-pub mod tags;
-pub mod units;
-pub mod upgrades;
-pub mod walls;
-pub mod windows;
-pub mod words;
-pub mod zone;
+pub mod screens;
+pub mod text;
 
+pub use base::grid::Footprint;
+pub use base::zone::{Ground, Zone};
 pub use base::{Base, Kind};
-pub use battle::{Loot, Outcome, Stored};
-pub use bubbles::{Bubble, Bubbles, Resource};
-pub use cards::Card;
-pub use detector::{Detector, Found};
-pub use fighters::Fighters;
-pub use grid::Footprint;
-pub use lettering::{Lettering, gray};
-pub use numbers::Field;
+pub use models::detector::{Detector, Found};
+pub use models::fighters::Fighters;
 pub use scene::Scene;
-pub use units::{Image, Picture, Units};
-pub use words::{Seen, Word, Words};
-pub use zone::{Ground, Zone};
+pub use screens::battle::{Loot, Outcome, Stored};
+pub use screens::bubbles::{Bubble, Bubbles, Resource};
+pub use screens::cards::Card;
+pub use screens::units::{Image, Picture, Units};
+pub use text::lettering::{Lettering, gray};
+pub use text::numbers::Field;
+pub use text::words::{Seen, Word, Words};

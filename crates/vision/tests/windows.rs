@@ -3,11 +3,13 @@
 mod common;
 
 use coc_game::Frame;
-use coc_vision::windows::{
+use coc_vision::Lettering;
+use coc_vision::screens::windows::{
     APPRENTICE, LAB_ASSISTANT, ORE_FULL, REQUEST, SPEED_UP, STORAGE_FULL, TREASURY, Window,
     request_says,
 };
-use coc_vision::{Lettering, battle, menu, signs};
+use coc_vision::screens::{battle, menu};
+use coc_vision::text::signs;
 
 /// `None` without `data/`.
 fn font(file: &str) -> Option<Lettering> {

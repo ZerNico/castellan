@@ -3,9 +3,9 @@
 use std::path::Path;
 
 use coc_bot::known;
-use coc_vision::upgrades::{self, List, Offer};
-use coc_vision::walls::{self, More};
-use coc_vision::windows::UPGRADE_WALLS;
+use coc_vision::screens::upgrades::{self, List, Offer};
+use coc_vision::screens::walls::{self, More};
+use coc_vision::screens::windows::UPGRADE_WALLS;
 use coc_vision::{Lettering, Resource};
 
 #[path = "../../vision/tests/common/mod.rs"]

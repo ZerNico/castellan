@@ -1,11 +1,16 @@
 //! A scouted base: its buildings on the map and where troops can land.
 
+pub mod grid;
+pub mod line;
+pub mod looks;
+pub mod zone;
+
 use coc_game::{Building, Frame, Grid};
 
-use crate::detector::Found;
-use crate::grid::{self, Footprint};
-use crate::line;
-use crate::zone::{self, Ground, Zone};
+use crate::base::grid::Footprint;
+
+use crate::base::zone::{Ground, Zone};
+use crate::models::detector::Found;
 
 /// How sure the detector has to be, and under the hint text, which hides most
 /// of what's there.
