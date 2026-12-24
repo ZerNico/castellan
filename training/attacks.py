@@ -249,6 +249,14 @@ def read(folder: Path) -> str:
     # their note as the last of a group.
     lands, late = {}, []
     over = max((t for t, p in seen["percent"] if p is not None), default=0)
+    # Buildings hide walls behind them, but not once they're ruins. One missing
+    # tile opens a ring, so look again at the end where walls could go on.
+    stamps = [int(t) for t in (folder / "pictures.txt").read_text().split()]
+    ends = pictures(folder, {int(np.searchsorted(stamps, over - before)) for before in (3000, 2000, 1000)}).values()
+    taken = {(a + i, b + j) for (a, b), v in buildings.items() for i in range(kinds[v[0]].size) for j in range(kinds[v[0]].size)}
+    for t, v in verify.more_walls(list(ends), grid, walls, taken | removed).items():
+        walls[t] = v
+        notes.append(f"{t[0]},{t[1]} wall seen at the end")
     for n, (kind, name, _, _) in enumerate(cards):
         if kind in ("troop", "spell"):
             series = [(row[0], row[n + 1]) for row in seen["counts"] if row[0] <= over]

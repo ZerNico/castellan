@@ -274,20 +274,20 @@ Seconds a destruction is off, everything read the same way. "Before" are the rul
 
 | | before | now | by chance |
 | --- | --- | --- | --- |
-| 6 large bases, tuning | 8.2 | 6.7 | 4.8 |
+| 6 large bases, tuning | 7.9 | 6.6 | 5.0 |
 | 13 on the goblin map, tuning | 1.0 | 0.9 | 0.5 |
 | 13 open farm attacks, tuning | 2.0 | 1.8 | 0.9 |
 | 10 open farm attacks, held out | 1.4 | 1.4 | 0.8 |
 | 7 walled farm attacks, tuning | 8.3 | 8.2 | 5.0 |
 | 2 walled farm attacks, held out | 1.1 | 1.1 | 0.7 |
-| 7 with groups or single troops, tuning | 4.8 | 2.8 | 1.5 |
-| 6 with groups or single troops, held out | 4.5 | 4.4 | 4.1 |
+| 7 with groups or single troops, tuning | 4.4 | 2.5 | 1.5 |
+| 6 with groups or single troops, held out | 4.6 | 4.4 | 4.0 |
 | 8 older, tuning | 1.1 | 1.1 | 0.8 |
 | 4 older, held out | 1.2 | 0.9 | 0.7 |
-| 12 fresh farm attacks, looked into | 3.2 | 3.3 | 1.5 |
-| 11 fresh farm attacks, untouched | 3.6 | 3.6 | 1.9 |
+| 12 fresh farm attacks, looked into | 3.3 | 3.4 | 1.6 |
+| 11 fresh farm attacks, untouched by rules | 3.7 | 3.8 | 2.2 |
 
-The last two rows were recorded after the rules were frozen, with a level 1 King. In the 11 untouched ones the percentage is 0.7 points off on average. In the two that didn't get everything it's 39 and 46 really, 35 and 47 simulated. So on farm attacks the new rules for ground troops neither help nor hurt, and there are no fresh large bases yet that could confirm the ones for flying troops.
+The last two rows were recorded after the rules were frozen, with a level 1 King. The 11 were first compared once, before anything about them was looked at: 3.6 s with both. After that walls hidden behind buildings were read from the end of the videos, for all recordings alike. In the 11 untouched ones the percentage is 0.7 points off on average. In the two that didn't get everything it's 39 and 46 really, 35 and 47 simulated. So on farm attacks the new rules for ground troops neither help nor hurt, and there are no fresh large bases yet that could confirm the ones for flying troops.
 
 Overall, the held-out ones got no worse, and only a little better. The tables below are from before that, with other readings.
 
@@ -373,14 +373,14 @@ The lowest corner of such a base is below the troops' cards, so 9 to 23 building
 
 | | percent, real and simulated (range) | time of a destruction | by chance | half | last |
 | --- | --- | --- | --- | --- | --- |
-| `1798068247` | 84, 84 (59 to 100) | 6.2 s | 3.4 s | +2.8 s | -19.6 s |
-| `1798068414` | 95, 93 (76 to 100) | 7.7 s | 5.1 s | +1.4 s | -6.6 s |
-| `1798068543` | 97, 98 (85 to 100) | 6.3 s | 5.2 s | +0.1 s | -28.9 s |
-| `1798068712` | 88, 91 (75 to 100) | 7.9 s | 5.4 s | -2.0 s | +1.9 s |
-| `1798068820` | 98, 96 (87 to 100) | 5.4 s | 3.8 s | +0.3 s | -2.5 s |
-| `1798044273` | 95, 99 (85 to 100) | 7.0 s | 5.7 s | +2.0 s | -27.4 s |
+| `1798068247` | 84, 82 (59 to 100) | 6.2 s | 3.7 s | +2.8 s | -23.1 s |
+| `1798068414` | 95, 91 (73 to 100) | 7.2 s | 4.5 s | +1.3 s | -5.8 s |
+| `1798068543` | 97, 98 (88 to 100) | 6.6 s | 5.8 s | +0.2 s | -28.2 s |
+| `1798068712` | 88, 87 (66 to 100) | 7.6 s | 5.8 s | -1.7 s | +3.5 s |
+| `1798068820` | 98, 95 (86 to 100) | 5.2 s | 3.6 s | +0.5 s | -2.6 s |
+| `1798044273` | 95, 96 (78 to 100) | 7.2 s | 6.4 s | +2.6 s | -20.1 s |
 
-On average 6.8 s, and 8.2 s with the rules from before on the same input. Which building fell when is hard to read behind dragons and spells, so part of that is the reader's: two ways to read it that are equally good elsewhere differ by 0.6 s here. In `1798068414` the first 18 buildings fall within about a second of the real ones.
+On average 6.7 s, and 7.9 s with the rules from before on the same input. Which building fell when is hard to read behind dragons and spells, so part of that is the reader's: two ways to read it that are equally good elsewhere differ by 0.6 s here. In `1798068414` the first 18 buildings fall within about a second of the real ones.
 
 Health of the attacking heroes, read from their cards, follows the simulated one for a minute and more, though nothing was fitted to it. Seconds at full health it adds up to, real and simulated: King 36 and 34, Queen 41 and 49, Royal Champion 16 and 15.
 

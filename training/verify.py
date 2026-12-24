@@ -405,3 +405,31 @@ def ring(image: np.ndarray, grid, buildings, matches, state: np.ndarray, origin:
         if joins >= 2 and rest < 1.2:
             why[t] = "no"
     return out, why
+
+
+def more_walls(images: list[np.ndarray], grid, known: dict, skip: set) -> dict[tuple[int, int], tuple[int, float]]:
+    """Walls that go on from the `known` ones, seen in most of the pictures. For
+    pictures from the end of a battle, when nothing stands in front anymore."""
+    levels_used = {level for level, _ in known.values()}
+    looks = {name: level for level, name in _wall_sprites() if level in levels_used}
+    graves = [g for g in GRAVES if g in sprites()]
+    images = [image.astype(np.float32) for image in images]
+    out, tried, last = {}, set(known) | skip, set(known)
+    line = lambda a, b: any(all(t in known or t in out for t in pair) for pair in (((a - 1, b), (a + 1, b)), ((a, b - 1), (a, b + 1))))
+    while last:
+        next_to = {(a + i, b + j) for a, b in last for i, j in ((0, 1), (1, 0), (0, -1), (-1, 0))} - tried
+        tried |= next_to
+        last = set()
+        for t in next_to:
+            seen = []
+            for image in images:
+                rest, name, _, flat = seen_part(image, grid, looks, t, [])
+                # Between two walls in a line it's likely one, like at a junction.
+                most, ground = (0.75, 1.1) if line(*t) else (0.35, 0.85)
+                if rest < min(most, 0.8 * seen_part(image, grid, graves, t, [])[0], ground * flat):
+                    seen.append((rest, looks[name]))
+            if len(seen) * 2 > len(images):
+                rest, level = min(seen)
+                out[t] = (level, round(rest, 2))
+                last.add(t)
+    return out
