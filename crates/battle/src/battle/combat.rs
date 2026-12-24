@@ -301,11 +301,8 @@ impl Battle<'_> {
                     && !skip.contains(&Target::Building(i))
                 {
                     let d = s.footprint().dist(at);
-                    // Of equally near ones the one that comes first in the
-                    // game's table wins, in all 6 recorded choices.
-                    let rank = |s: &Site| (s.stats.place, s.corner[0]);
                     let wins = match best.1 {
-                        Some(Target::Building(b)) => rank(s) < rank(&self.sites[b]),
+                        Some(Target::Building(b)) => s.order < self.sites[b].order,
                         Some(_) => false,
                         None => true,
                     };

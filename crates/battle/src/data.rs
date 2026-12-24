@@ -13,8 +13,6 @@ type Named = HashMap<String, Vec<Row>>;
 /// The tables a battle needs. Load it once, then share it between battles.
 pub struct GameData {
     tables: HashMap<&'static str, Named>,
-    /// Where each building comes in its table.
-    places: HashMap<String, usize>,
     globals: HashMap<String, Vec<f32>>,
     pub(crate) rules: Rules,
     pub(crate) cache: crate::stats::Cache,
@@ -82,7 +80,6 @@ impl GameData {
     /// `read` returns the CSV text of a table by its name.
     pub fn new(mut read: impl FnMut(&str) -> std::io::Result<Vec<u8>>) -> Result<Self, Error> {
         let mut tables = HashMap::new();
-        let mut places = HashMap::new();
         for file in Self::FILES {
             let bad = |e: String| Error(format!("table {file}: {e}"));
             let text = read(file).map_err(|e| bad(e.to_string()))?;
@@ -90,10 +87,6 @@ impl GameData {
             let mut named = Named::new();
             for row in rows {
                 let name = row.text("Name").to_string();
-                if file == "buildings" {
-                    let next = places.len();
-                    places.entry(name.clone()).or_insert(next);
-                }
                 named.entry(name).or_default().push(row);
             }
             tables.insert(file, named);
@@ -112,7 +105,6 @@ impl GameData {
             .collect();
         let mut data = Self {
             tables,
-            places,
             globals,
             rules: Rules {
                 targets: 0,
@@ -143,11 +135,6 @@ impl GameData {
     /// Reads `<dir>/<table>.csv`.
     pub fn load(dir: &std::path::Path) -> Result<Self, Error> {
         Self::new(|name| std::fs::read(dir.join(format!("{name}.csv"))))
-    }
-
-    /// Where a building comes in the game's table.
-    pub(crate) fn place(&self, building: &str) -> usize {
-        self.places.get(building).copied().unwrap_or(usize::MAX)
     }
 
     /// Levels count from 1.

@@ -111,6 +111,13 @@ fn at(name: &str, x: i32, y: i32) -> Placed {
     }
 }
 
+fn ordered(placed: Placed, order: f32) -> Placed {
+    Placed {
+        order: Some(order),
+        ..placed
+    }
+}
+
 fn squad(name: &str, count: u32) -> Squad {
     Squad {
         name: name.into(),
@@ -581,7 +588,7 @@ fn slammer_takes_its_time_and_flattens_walls_around() {
 #[test]
 fn lightning_jumps_from_middle_to_middle_one_by_one() {
     let data = data();
-    let b = base(vec![
+    let row = [
         at("Storage", 17, 11),
         at("Cannon", 17, 15),
         at("Town Hall", 18, 19),
@@ -591,7 +598,9 @@ fn lightning_jumps_from_middle_to_middle_one_by_one() {
         at("Air Defense", 21, 12),
         at("Mortar", 23, 20),
         at("Mortar", 14, 19),
-    ]);
+    ];
+    let first = |(n, b)| ordered(b, n as f32 / 10.0);
+    let b = base((0..).zip(row).map(first).collect());
     let mut battle = Battle::new(&data, &b, &troops(&[("Spark", 1)]), 1).unwrap();
     battle.act(&deploy("Spark", 15.5, 9.5)).unwrap();
     let hurt = |b: &Battle, id: usize| {
@@ -615,13 +624,13 @@ fn lightning_jumps_from_middle_to_middle_one_by_one() {
 }
 
 #[test]
-fn lightning_prefers_what_comes_first_in_the_table() {
+fn lightning_keeps_to_an_order_between_equally_near_buildings() {
     let data = data();
     let b = base(vec![
         at("Storage", 17, 28),
         // Both 2.5 tiles from the middle of the Storage.
-        at("Air Defense", 21, 27),
-        at("Cannon", 17, 24),
+        ordered(at("Air Defense", 21, 27), 0.2),
+        ordered(at("Cannon", 17, 24), 0.1),
         at("Town Hall", 18, 19),
     ]);
     let mut battle = Battle::new(&data, &b, &troops(&[("Spark", 1)]), 1).unwrap();

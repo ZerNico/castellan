@@ -65,6 +65,11 @@ pub struct Placed {
     /// What a Spell Tower casts, by its name in the weapons table.
     #[serde(default)]
     pub mode: Option<String>,
+    /// Lightning jumps to the lowest of equally near buildings, 0 to 1. On
+    /// goblin maps they're in the order of the game's table. A player's order
+    /// never shows before the attack, so it's drawn by chance if it's missing.
+    #[serde(default)]
+    pub order: Option<f32>,
     /// Loot in this building, if known. Otherwise the base's is shared out.
     #[serde(default)]
     pub loot: Option<Loot>,

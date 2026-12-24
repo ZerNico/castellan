@@ -342,6 +342,17 @@ def read(folder: Path) -> str:
     placed += [{"type": "Wall", "level": level, **dict(zip("xy", to_map(*t)))} for t, (level, _) in walls.items() if inside(t)]
     for p in placed:
         p["x"], p["y"] = int(p["x"]), int(p["y"])
+    # Lightning takes buildings in the table's order on goblin maps. In other
+    # bases it's what `bolts.py` saw.
+    if not timed and fix.get("clock", True):
+        table = list(kinds)
+        ranks = {(p["x"], p["y"]): (table.index(p["type"]) + p["x"] / 100) / len(table) for p in placed[:count] if p["type"] in kinds}
+    else:
+        saw = json.loads((out / "order.json").read_text()) if (out / "order.json").exists() else []
+        ranks = {tuple(at): (n + 0.5) / len(saw) for n, at in enumerate(saw)}
+    for p in placed[:count]:
+        if (p["x"], p["y"]) in ranks:
+            p["order"] = round(ranks[p["x"], p["y"]], 4)
     actions = []
     for t, what, unit, spot in plan:
         ms = max(0, t - zero)

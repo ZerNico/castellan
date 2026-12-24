@@ -303,8 +303,6 @@ pub(crate) enum Since {
 pub(crate) struct Building {
     pub name: String,
     pub level: u32,
-    /// Where it comes in the game's table.
-    pub place: usize,
     pub size: f32,
     pub solid: f32,
     pub hp: f32,
@@ -1187,7 +1185,6 @@ impl GameData {
         Ok(Building {
             name: name.into(),
             level,
-            place: self.place(name),
             size,
             solid: if solid > 0.0 && kind != Class::Wall {
                 solid

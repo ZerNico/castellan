@@ -218,6 +218,8 @@ struct Body {
 struct Site {
     stats: Arc<Building>,
     corner: P,
+    /// Of equally near ones lightning takes the lowest.
+    order: f32,
     center: P,
     /// The part troops can't walk through.
     solid: Square,
@@ -555,9 +557,12 @@ impl<'a> Battle<'a> {
         };
         self.count += u32::from(!is_wall);
         let noise = self.random() * tuning::WALL_NOISE;
+        let chance = self.random();
+        let order = placed.order.unwrap_or(chance);
         let angle = placed.facing.to_radians();
         self.sites.push(Site {
             corner,
+            order,
             center,
             solid,
             hp: stats.hp,
