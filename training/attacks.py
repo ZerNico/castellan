@@ -17,7 +17,8 @@ Several recordings of one base can share it: "base" in `fix.json` names the one
 it's read from, and the pictures are laid over each other.
 
 Large bases reach below the troops' cards. "hidden" in the truth says how many
-buildings nobody sees, and its percentage is of those in sight.
+buildings nobody sees, "unseen" which of the known ones never show when they fall,
+and its percentage is of those in sight.
 
 Always look at `sim.png`: one wall too few opens the whole base.
 """
@@ -45,6 +46,9 @@ CALM = 3
 LOOT, PATCHES = 8, 2
 # Buttons and hints cover the base from here down until this long after landing.
 BUTTONS, GONE = 495, 5000
+# On large bases some have their middle behind the cards, the heroes' abilities
+# above them or the clock, and are never seen falling.
+CARDS, CLOCK = 545, (575, 40, 710, 90)
 # How far from where it stands a unit destroys something, with lightning that jumps on.
 REACH = 10
 
@@ -306,11 +310,16 @@ def read(folder: Path) -> str:
             half = kinds[buildings[a, b][0]].size / 2
             if all(np.hypot(x - a - half, y - b - half) > pace * (mark - t) / 1000 + REACH for t, (x, y), pace in landed if t < mark):
                 cost[n, j] += 5
+    # What nobody sees is like a hidden one.
+    middles = [grid.screen(a + kinds[v[0]].size / 2, b + kinds[v[0]].size / 2) for (a, b), v in buildings.items()]
+    clock = lambda x, y: CLOCK[0] < x < CLOCK[2] and CLOCK[1] < y < CLOCK[3]
+    unseen = [j for j, at in enumerate(middles) if at[1] > CARDS or clock(*at)] if total > count else []
+    cost[:, unseen] = 0
     rows, columns = linear_sum_assignment(cost)
-    destroyed = [(marks[i], int(j)) for i, j in zip(rows, columns) if j < count]
+    destroyed = [(marks[i], int(j)) for i, j in zip(rows, columns) if j < count and j not in unseen]
     ids = list(buildings)
     for i, j in zip(rows, columns):
-        if j < count and cost[i, j] > 0:
+        if j < count and j not in unseen and cost[i, j] > 0:
             notes.append(f"unsure: {buildings[ids[j]][0]} {ids[j]} at {since(marks[i]):.1f}")
     if "fell" in fix:
         destroyed = [(t, ids.index(tuple(k))) for t, k in zip(marks, fix["fell"])]
@@ -377,8 +386,9 @@ def read(folder: Path) -> str:
     first = lambda s: s[0][1] if s else 0
     truth = {
         # Of the buildings in sight, because the simulator knows no others.
-        "percent": -(-100 * len(destroyed) // count) if total > count else percent[-1][1] if percent else 0,
+        "percent": -(-100 * len(destroyed) // (count - len(unseen))) if total > count else percent[-1][1] if percent else 0,
         "hidden": total - count,
+        "unseen": unseen,
         "end": end - zero,
         "left": fix.get("left", False),
         "taken": {k: [[t - zero, first(s) - v] for t, v in s] for k, s in zip(seen["rows"], amounts)},

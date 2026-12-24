@@ -18,6 +18,10 @@ struct Truth {
     taken: Taken,
     /// When, and which building of the base's list.
     destroyed: Vec<(i32, usize)>,
+    /// Buildings behind the cards. When they fell isn't known, so they don't
+    /// count, not even in the percentage.
+    #[serde(default)]
+    unseen: Vec<usize>,
 }
 
 #[derive(Default, Deserialize)]
@@ -36,7 +40,6 @@ struct Recording {
 
 /// One simulated battle.
 struct Run {
-    percent: f32,
     end: f32,
     loot: Loot,
     /// When each building fell, in seconds.
@@ -127,7 +130,6 @@ fn play(data: &GameData, s: &Scenario, seed: u64, end: i32) -> Result<Run, Fail>
     }
     let loot = battle.loot();
     Ok(Run {
-        percent: battle.percent() as f32,
         end: seconds(battle.time()),
         loot,
         fell,
@@ -157,6 +159,14 @@ fn recording(data: &GameData, folder: &str, runs: u64, brief: bool) -> Result<Er
         hit.map(|d| seconds(d.0))
     };
 
+    let counts =
+        |&id: &usize| scenario.base.buildings[id].name != "Wall" && !truth.unseen.contains(&id);
+    let ids: Vec<usize> = (0..scenario.base.buildings.len()).filter(counts).collect();
+    let percent = |r: &Run| {
+        let fell = ids.iter().filter(|&&id| r.fell[id].is_some()).count();
+        (100 * fell).div_ceil(ids.len().max(1)) as f32
+    };
+
     let name = folder
         .trim_end_matches('/')
         .rsplit('/')
@@ -169,17 +179,13 @@ fn recording(data: &GameData, folder: &str, runs: u64, brief: bool) -> Result<Er
     };
     if !brief {
         println!("{name}   real | simulated, mean and range");
-        println!("  percent  {real_percent} | {}", span(&|r| r.percent));
+        println!("  percent  {real_percent} | {}", span(&percent));
         println!("  gold     {gold} | {}", span(&|r| r.loot.gold));
         println!("  elixir   {elixir} | {}", span(&|r| r.loot.elixir));
         println!("  length   {real_end:.1} s | {}", span(&|r| r.end));
     }
 
     // A run agrees on a building if it falls in both or in neither.
-    let walls = |id: usize| scenario.base.buildings[id].name == "Wall";
-    let ids: Vec<usize> = (0..scenario.base.buildings.len())
-        .filter(|&id| !walls(id))
-        .collect();
     let mut order: Vec<usize> = ids.clone();
     order.sort_by_key(|&id| real_at(id).map_or(i32::MAX, |t| (t * 1000.0) as i32));
     let (mut off, mut among) = (Vec::new(), Vec::new());
@@ -253,7 +259,7 @@ fn recording(data: &GameData, folder: &str, runs: u64, brief: bool) -> Result<Er
     let errors = Errors {
         half: real.len().checked_sub(1).map_or(0.0, |n| middle(n / 2)),
         last: real.len().checked_sub(1).map_or(0.0, middle),
-        percent: mean(played.iter().map(|r| (r.percent - real_percent).abs())),
+        percent: mean(played.iter().map(|r| (percent(r) - real_percent).abs())),
         loot: mean(played.iter().map(|r| {
             ((r.loot.gold - gold).abs() + (r.loot.elixir - elixir).abs()) / offered * 100.0
         })),
