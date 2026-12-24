@@ -6,6 +6,7 @@ use coc_device::Error;
 use coc_vision::Resource;
 use coc_vision::builder;
 use coc_vision::upgrades::List;
+use coc_vision::windows::FREE_BOOST;
 use humantouch::Point;
 
 use crate::config::{Builder, Keep};
@@ -94,11 +95,7 @@ impl Screen {
             let frame = self.device.frame().await?;
             if let Some((x, y)) = builder::free_boost(&frame, &self.known.lettering) {
                 self.tap(x, y, 0.06, 0.05).await?;
-                self.pause(1.0, 1.6).await;
-                let frame = self.device.frame().await?;
-                if let Some((x, y)) = builder::confirm_boost(&frame, &self.known.lettering) {
-                    self.tap(x, y, 0.1, 0.05).await?;
-                    self.pause(1.0, 1.6).await;
+                if self.use_window(&FREE_BOOST).await? {
                     self.log("Started the clock tower's boost");
                 }
             }

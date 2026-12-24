@@ -44,6 +44,8 @@ pub struct Farming {
     pub army: Option<u32>,
     /// Whether the clan is asked for troops while the castle has room.
     pub request: bool,
+    /// Whether it takes on challenges of the Clan Games that attacks fulfill anyway.
+    pub clan_games: bool,
     /// Units that are placed before all others, in this order.
     pub first: Vec<String>,
     /// Whether spells that help while farming are cast.
@@ -292,6 +294,7 @@ impl Default for Farming {
             rules: vec![Rule::default()],
             army: None,
             request: false,
+            clan_games: false,
             first: Vec::new(),
             spells: true,
             find_units: true,

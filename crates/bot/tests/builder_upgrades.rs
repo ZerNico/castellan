@@ -5,6 +5,7 @@ use std::path::Path;
 use coc_bot::known;
 use coc_game::Frame;
 use coc_vision::upgrades::{self, List, Offer};
+use coc_vision::windows::FREE_BOOST;
 use coc_vision::{Lettering, Resource, builder};
 
 fn read(path: &Path) -> Frame {
@@ -107,13 +108,15 @@ fn reads_the_builder_bases_upgrades() {
         (x - 710.0).abs() < 5.0 && (520.0..610.0).contains(&y),
         "{x} {y}"
     );
-    let (x, y) = builder::confirm_boost(&open("boost-window"), &lettering).unwrap();
+    let (x, y) = FREE_BOOST
+        .button(&open("boost-window"), &lettering)
+        .unwrap();
     assert!(
         (x - 641.0).abs() < 8.0 && (y - 481.0).abs() < 10.0,
         "{x} {y}"
     );
     for file in ["clock-tapped", "confirm-cannon", "village"] {
-        let found = builder::confirm_boost(&open(file), &lettering);
+        let found = FREE_BOOST.button(&open(file), &lettering);
         assert_eq!(found, None, "{file}");
     }
     for file in ["clock", "after-close", "village"] {

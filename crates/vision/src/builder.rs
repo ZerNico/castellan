@@ -42,10 +42,6 @@ const TOTAL: (f64, f64, f64) = (0.0, 297.8, 36.8);
 const GOLD: (f64, f64, f64) = (148.2, 403.3, 14.7);
 /// The damage while fighting: where it ends, from the right, its line and size.
 const DAMAGE: (f64, f64, f64) = (22.6, 489.8, 20.3);
-/// The window that asks whether to start it: its title and its button. Middles
-/// from the screen's, lines and sizes.
-const ASKS: (f64, f64, f64) = (-6.2, 165.3, 22.2);
-const BOOST: (f64, f64, f64) = (2.7, 441.2, 25.5);
 /// The line and size of "Free" on the clock tower's button.
 const FREE: (f64, f64) = (526.0, 14.1);
 /// How well a text has to fit, from -1 to 1.
@@ -295,22 +291,6 @@ pub fn free_boost(frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
     let (from, to) = (0.25 * frame.width as f64, 0.75 * frame.width as f64);
     let (fit, x, _) = text.best(&gray(frame), (from as i64, -2), (to as i64, 2));
     (fit > FIT).then_some((x as f64 + half, (line - 12.0) * unit))
-}
-
-/// Where to tap in the window that asks whether to start it.
-pub fn confirm_boost(frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
-    let unit = frame.height as f64 / UNITS;
-    let gray = gray(frame);
-    let fits = |text: &str, (right, line, size): (f64, f64, f64)| {
-        let left = right - lettering.width(text) * size / 2.0;
-        let x = frame.width as f64 / 2.0 + left * unit;
-        let shape = lettering.draw(text, x, line * unit, size * unit, unit);
-        shape.best(&gray, (-3, -3), (3, 3)).0 > FIT
-    };
-    let (right, line, size) = BOOST;
-    let asks = fits("Free Boost!", ASKS) && fits("Boost", BOOST);
-    let middle = frame.width as f64 / 2.0 + right * unit;
-    asks.then_some((middle, (line - 0.36 * size) * unit))
 }
 
 /// Where the bubble over the boat is, in pixels, with the village zoomed out.

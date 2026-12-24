@@ -161,6 +161,7 @@ impl Bar {
                 return Ok(true);
             }
         }
+        screen.still_open().await?;
         let name = slot.name.as_deref().unwrap_or("a unit");
         screen.log(format!("Can't select {name}"));
         Ok(false)

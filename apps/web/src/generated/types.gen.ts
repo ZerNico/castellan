@@ -370,6 +370,10 @@ export type Farming = {
      */
     army: number | null;
     /**
+     * Whether it takes on challenges of the Clan Games that attacks fulfill anyway.
+     */
+    clan_games: boolean;
+    /**
      * Whether a model finds every unit, so spells land where most of the army is. It needs
      * more of the processor. Otherwise it's only what moves.
      */

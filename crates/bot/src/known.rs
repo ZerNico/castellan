@@ -26,6 +26,9 @@ use crate::order::{Group, Troop};
 /// How many processor cores the search for units may use. More hardly make it faster.
 const CORES: usize = 2;
 
+/// Buildings from this Town Hall on aren't in most bases.
+const LATE: u32 = 10;
+
 /// The classes of the two models that find buildings, in the order they were trained with.
 const HOME: &str = include_str!("classes/home.json");
 const BUILDER: &str = include_str!("classes/builder.json");
@@ -78,6 +81,8 @@ pub struct Known {
     pub builder_army: Vec<String>,
     pub equipment: Vec<String>,
     pub pets: Vec<String>,
+    /// The Clan Games' challenges by their titles, and whether farming fulfills them.
+    pub challenges: HashMap<String, bool>,
     pub collectors: Looks,
     pub halls: Looks,
     pub detector: Detector,
@@ -124,6 +129,7 @@ impl Known {
             builder_army: upgrades(assets, List::BuilderArmy)?,
             equipment: upgrades(assets, List::Equipment)?,
             pets: upgrades(assets, List::Pets)?,
+            challenges: challenges(assets)?,
             collectors: collectors(assets)?,
             halls: halls(assets)?,
             detector: Detector::open(&models::HOME.file(&folders.models))?,
@@ -415,6 +421,36 @@ pub fn upgrades(assets: &Path, list: List) -> Result<Vec<String>, Error> {
         }
     }
     Ok(names)
+}
+
+/// The Clan Games' challenges that aren't switched off.
+pub fn challenges(assets: &Path) -> Result<HashMap<String, bool>, Error> {
+    let texts = texts(assets)?;
+    let mut challenges = HashMap::new();
+    for row in table(assets, "tasks")? {
+        let text = |key: &str| row.get(key).map_or("", String::as_str);
+        let Some(title) = texts.get(text("TID")) else {
+            continue;
+        };
+        if text("Disabled").eq_ignore_ascii_case("true") {
+            continue;
+        }
+        let fits = match text("TaskType") {
+            "DestroyHomeBuildings"
+            | "DestroyHomeWalls"
+            | "GetHomeBattleStars"
+            | "GetHomeBattleDestruction" => true,
+            "LootResources" => text("ProgressType") == "Accumulative",
+            // Not every base has what comes late.
+            "DestroyBuilding" => {
+                let hall = text("MinTHLevel").parse::<u32>().unwrap_or(0);
+                !text("Data1").starts_with("BB ") && hall < LATE
+            }
+            _ => false,
+        };
+        challenges.insert(title.clone(), fits);
+    }
+    Ok(challenges)
 }
 
 /// What scripts get to know about buildings.

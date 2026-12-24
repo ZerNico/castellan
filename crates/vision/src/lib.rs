@@ -8,6 +8,7 @@ pub mod builder;
 pub mod cards;
 pub mod cart;
 pub mod changes;
+pub mod clan_games;
 mod cut;
 pub mod daily;
 pub mod detector;

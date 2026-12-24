@@ -108,19 +108,31 @@ impl Screen {
         &mut self,
         find: impl Fn(&Frame, &Lettering) -> Option<(f64, f64)>,
     ) -> Result<bool, Error> {
+        let Some((x, y)) = self.wait_for_button(find).await? else {
+            record::keep("button", &self.device.frame().await?);
+            return Ok(false);
+        };
+        self.tap(x, y, 0.06, 0.03).await?;
+        self.pause(1.0, 1.5).await;
+        Ok(true)
+    }
+
+    /// Where a button is once it shows up, and someone would tap it.
+    pub async fn wait_for_button(
+        &mut self,
+        find: impl Fn(&Frame, &Lettering) -> Option<(f64, f64)>,
+    ) -> Result<Option<(f64, f64)>, Error> {
         let start = Instant::now();
         while start.elapsed() < OPENS {
             self.pause(0.4, 0.8).await;
             let frame = self.device.frame().await?;
-            if let Some((x, y)) = find(&frame, &self.known.lettering) {
+            let found = find(&frame, &self.known.lettering);
+            if found.is_some() {
                 self.pause(0.4, 1.0).await;
-                self.tap(x, y, 0.06, 0.03).await?;
-                self.pause(1.0, 1.5).await;
-                return Ok(true);
+                return Ok(found);
             }
         }
-        record::keep("button", &self.device.frame().await?);
-        Ok(false)
+        Ok(None)
     }
 
     /// Where a building of a kind is, the surest one if there are several.

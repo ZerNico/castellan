@@ -48,6 +48,12 @@ pub const ORE_FULL: Window = Window {
     button: Label::at("Cancel", -126.1, 418.7, 22.0),
 };
 
+/// Asks whether to start the Clock Tower's free boost.
+pub const FREE_BOOST: Window = Window {
+    title: Label::at("Free Boost!", -6.2, 165.3, 22.2),
+    button: Label::at("Boost", 2.7, 441.2, 25.5),
+};
+
 /// Asks whether to upgrade all walls that are selected.
 pub const UPGRADE_WALLS: Window = Window {
     title: Label::at("Upgrade Walls", 0.8, 208.0, 25.5),

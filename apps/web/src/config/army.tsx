@@ -50,9 +50,12 @@ export function Army({ config: { farming, super_troops: supers }, choices, save 
           </Row>
         )}
       </Card>
-      <Card title="Clan castle">
+      <Card title="Clan">
         <Row label="Ask the clan for troops">
           <Switch checked={farming.request} onChange={(request) => set({ request })} />
+        </Row>
+        <Row label="Take on Clan Games challenges">
+          <Switch checked={farming.clan_games} onChange={(clan_games) => set({ clan_games })} />
         </Row>
       </Card>
       <Card title="Place first">

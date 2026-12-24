@@ -16,6 +16,10 @@ Castellan finds these on its computer, starts and stops them, and starts them ag
 
 **None of these brands has been tried on a real installation yet,** only the commands below. If something doesn't work, please open an issue.
 
+## Memory
+
+The game takes about 2.5 GB in a large village and more over time, until Android ends it. Give a device 4 GB at least, better 6, and a container's host some swap. Castellan opens the game again between two attacks when less than 6% are left.
+
 ## Two emulators at once
 
 BlueStacks, LDPlayer 9, LDPlayer 14 and MuMu all want port 5555 for their first instance, and the one that starts first gets it. Castellan doesn't start one whose port is taken, because it would play on the wrong one. Use second instances or a single brand.

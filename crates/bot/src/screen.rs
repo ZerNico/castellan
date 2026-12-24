@@ -121,10 +121,9 @@ impl Screen {
         let ask = since.elapsed() > UNKNOWN && (asked == since || asked.elapsed() > UNKNOWN);
         self.unknown = Some((since, if ask { now } else { asked }));
         if ask {
-            // Android ends it when memory runs out, like after hours of playing.
-            if !self.device.is_running(GAME).await? {
+            if let Err(e) = self.still_open().await {
                 self.unknown = None;
-                return Err(Error::Odd("The game closed by itself".into()));
+                return Err(e);
             }
             if let Some(dialog) = self.device.dialog(GAME).await? {
                 self.unknown = None;
@@ -138,6 +137,14 @@ impl Screen {
             }
         }
         Ok(look)
+    }
+
+    /// An error if the game isn't running any more. Android ends it when memory runs out.
+    pub async fn still_open(&self) -> Result<(), Error> {
+        if self.device.is_running(GAME).await? {
+            return Ok(());
+        }
+        Err(Error::Odd("The game closed by itself".into()))
     }
 
     async fn steady(&self) -> Result<Look, Error> {

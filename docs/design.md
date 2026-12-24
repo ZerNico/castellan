@@ -37,6 +37,8 @@ Three layers. Each knows only the ones below it.
 
 **If something unknown is on the screen**, the bot closes windows it knows, goes back, and starts the game again at last. The game's own messages, like a lost connection or a maintenance break, are Android dialogs, so Android tells their exact text (`recovery`). The bot starts the game again, waits as long as it takes, or stops if only the user can help.
 
+**Someone from the game explains something** now and then, and holds up everything else. All of them talk in the same white bubble with golden corners (`speech.rs`). The bot taps its button, or the bubble if it has none.
+
 ## Farming
 
 A base is attacked by the first rule it fits. A rule has the least loot, from how many sides troops come, and when to leave early: after a time without new loot or damage, or at some damage. The bot reads the loot that's left and the damage all through the battle, and the result once its numbers stand still. What can't be read never ends a battle.
@@ -80,6 +82,14 @@ Equipment costs ore, which nothing else needs. The cheapest is the furthest behi
 ### Buildings with a menu
 
 The treasury, troop requests and the helpers are behind a building's buttons. The detector finds the building in the own village, the bot moves the map if the game's buttons are over it, and goes on only if the name below the village is the right one (`building.rs`). The windows after that are a table: a title, a button and where both are (`windows.rs` in `crates/vision`). `examples/measure` tells the numbers for a new one.
+
+### Rewards
+
+A red badge or a panel at home says that achievements, the season or a hero's challenge give something. The Hero Hall's journey also has rewards that show nowhere else, so the bot looks there twice a day. `rewards.rs` knows where each window has its buttons, and only taps those. If a reward doesn't fit into the storages the game asks whether to sell the rest for gems. The user can allow that, otherwise it waits. Ore above the limit would be lost, so it always waits.
+
+### Clan Games
+
+The list of events leads to them while they run. The bot starts the challenge with the most points that attacks fulfill anyway, like destroying buildings or looting gold. The game's tables say what each one wants, and its title on the screen tells which one it is (`clan_games.rs`). Which reward to take in the end is up to the user.
 
 ### Super troops
 

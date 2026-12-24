@@ -31,8 +31,8 @@ const LOOKS: Duration = Duration::from_secs(60);
 
 /// How much memory has to be free, in parts of all, and how long the game is open at least
 /// before it's closed for that.
-const SCARCE: f64 = 0.05;
-const FRESH: Duration = Duration::from_secs(30 * 60);
+const SCARCE: f64 = 0.06;
+const FRESH: Duration = Duration::from_secs(20 * 60);
 
 pub struct Game {
     pub adb: Adb,
