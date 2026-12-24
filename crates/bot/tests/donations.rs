@@ -1,22 +1,14 @@
 //! Requests in the clan's chat and the window to donate, on real screens. Skipped without
 //! `data/`.
 
+#[path = "../../vision/tests/common/mod.rs"]
+mod common;
+
 use std::path::Path;
 
 use coc_bot::known;
-use coc_game::Frame;
 use coc_vision::Lettering;
 use coc_vision::donations::{gifts, is_open, requests};
-
-fn read(path: &Path) -> Frame {
-    let file = std::io::BufReader::new(std::fs::File::open(path).unwrap());
-    let mut reader = png::Decoder::new(file).read_info().unwrap();
-    let mut data = vec![0; reader.output_buffer_size().unwrap()];
-    let info = reader.next_frame(&mut data).unwrap();
-    let channels = info.color_type.samples();
-    let pixels = data.chunks_exact(channels).flat_map(|p| [p[0], p[1], p[2]]);
-    Frame::new(info.width as usize, info.height as usize, pixels.collect())
-}
 
 #[test]
 fn sees_what_clan_mates_ask_for() {
@@ -31,7 +23,7 @@ fn sees_what_clan_mates_ask_for() {
     };
     let (lettering, signs) = (font("Supercell-Magic.ttf"), font("CCBackBeat-Light.ttf"));
     let units = known::units(&data.join("assets")).unwrap();
-    let read = |name: &str| read(&screens.join(format!("{name}.png")));
+    let read = |name: &str| common::read(&screens.join(format!("{name}.png")));
 
     let asked = requests(&read("asked"), &lettering, &signs);
     let [request] = asked[..] else {

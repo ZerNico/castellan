@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use coc_device::Error;
 use coc_game::Frame;
+use coc_vision::scene::{Place, middle};
 use coc_vision::{Lettering, supers};
-use humantouch::Point;
 
 use super::EVERY_ROUND;
 use crate::config::SuperTroops;
@@ -16,9 +16,10 @@ use crate::screen::Screen;
 const MOST: usize = 2;
 /// How long until it looks again whether one has run out.
 const AGAIN: Duration = Duration::from_secs(60 * 60);
-/// How often the list is dragged at most, and from where to where, in units.
+/// How often the list is dragged at most, and from where to where.
 const PAGES: usize = 5;
-const DRAG: (f64, f64) = (540.0, 290.0);
+const LOW: Place = middle(0.0, 540.0);
+const HIGH: Place = middle(0.0, 290.0);
 
 /// A super troop there is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -88,9 +89,7 @@ impl Screen {
                 return Ok(false);
             }
             page += 1;
-            let (x, unit) = (self.width() / 2.0, self.unit());
-            let (from, to) = (Point::new(x, DRAG.0 * unit), Point::new(x, DRAG.1 * unit));
-            self.pull(from, to).await?;
+            self.pull_places(LOW, HIGH).await?;
             self.pause(0.5, 0.9).await;
         };
         self.tap(x, y, 0.08, 0.06).await?;

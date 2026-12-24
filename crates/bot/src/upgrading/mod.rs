@@ -10,6 +10,7 @@ use coc_device::Error;
 use coc_vision::shop;
 use coc_vision::upgrades::{self, List, Offer};
 
+use crate::known::Known;
 use crate::record;
 use crate::report::Doing;
 use crate::screen::Screen;
@@ -123,22 +124,19 @@ impl Screen {
 
     /// Confirms an upgrade, once the window asks for just this one.
     async fn confirm(&mut self, offer: &Offer, list: List) -> Result<bool, Error> {
-        let start = Instant::now();
-        while start.elapsed() < OPENS {
-            let frame = self.device.frame().await?;
-            let confirm = match list {
-                List::Equipment => upgrades::confirm_equipment,
-                _ if list.is_builder() => upgrades::confirm_builder,
-                _ => upgrades::confirm,
-            };
-            if let Some((x, y)) = confirm(&frame, &self.known.lettering, offer) {
-                self.pause(0.4, 1.2).await;
-                self.tap(x, y, 0.12, 0.05).await?;
-                self.pause(1.0, 1.8).await;
-                return Ok(true);
-            }
-        }
-        Ok(false)
+        let confirm = match list {
+            List::Equipment => upgrades::confirm_equipment,
+            _ if list.is_builder() => upgrades::confirm_builder,
+            _ => upgrades::confirm,
+        };
+        let asks = |frame: &_, known: &Known| confirm(frame, &known.lettering, offer);
+        let Some((x, y)) = self.until(OPENS, asks).await? else {
+            return Ok(false);
+        };
+        self.pause(0.4, 1.2).await;
+        self.tap(x, y, 0.12, 0.05).await?;
+        self.pause(1.0, 1.8).await;
+        Ok(true)
     }
 
     /// Places a new building where the game suggests.

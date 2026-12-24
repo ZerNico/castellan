@@ -1,11 +1,13 @@
 //! Names the units on the bar of a Town Hall 13 army with one of nearly
 //! everything. Skipped without `data/`.
 
+#[path = "../../vision/tests/common/mod.rs"]
+mod common;
+
 use std::path::Path;
 
 use coc_bot::known;
 use coc_bot::order::Group;
-use coc_game::Frame;
 use coc_vision::{Lettering, cards, recipes};
 
 const BAR: [&str; 30] = [
@@ -40,16 +42,6 @@ const BAR: [&str; 30] = [
     "Skeleton Spell",
     "Bat Spell",
 ];
-
-fn read(path: &Path) -> Frame {
-    let file = std::io::BufReader::new(std::fs::File::open(path).unwrap());
-    let mut reader = png::Decoder::new(file).read_info().unwrap();
-    let mut data = vec![0; reader.output_buffer_size().unwrap()];
-    let info = reader.next_frame(&mut data).unwrap();
-    let pixels = data.chunks_exact(info.color_type.samples());
-    let pixels = pixels.flat_map(|p| [p[0], p[1], p[2]]).collect();
-    Frame::new(info.width as usize, info.height as usize, pixels)
-}
 
 #[test]
 fn groups_units_by_their_stats() {
@@ -106,7 +98,7 @@ fn names_every_unit() {
     ];
     files.extend(["selected-1", "selected-2", "selected-3", "selected-4"].map(|f| (f, 18)));
     for (file, first) in files {
-        let frame = read(&screens.join(format!("{file}.png")));
+        let frame = common::read(&screens.join(format!("{file}.png")));
         let whole =
             |c: &cards::Card| c.left > if first == 0 { 0 } else { 30 } && c.left + 86 < frame.width;
         let found = cards::read(&frame, &lettering).into_iter().filter(whole);
@@ -157,7 +149,7 @@ fn ground_isnt_a_unit() {
     let units = known::units(&data.join("assets")).unwrap();
     let font = std::fs::read(data.join("assets/font/Supercell-Magic.ttf")).unwrap();
     let lettering = Lettering::new(font).unwrap();
-    let frame = read(&file);
+    let frame = common::read(&file);
     let cards = cards::read(&frame, &lettering);
     let named = cards.iter().filter_map(|card| units.name(&frame, card));
     let names: Vec<&str> = named.map(|(name, _)| name).collect();
@@ -193,7 +185,7 @@ fn reads_a_heros_health() {
         ("later", Some((72, false))),
         ("before", None),
     ] {
-        let frame = read(&folder.join(format!("{name}.png")));
+        let frame = common::read(&folder.join(format!("{name}.png")));
         let found = cards::health(&frame, 408);
         println!("{name}: {found:?}");
         match (found, truth) {
@@ -214,7 +206,7 @@ fn finds_saved_armies() {
     }
     let font = std::fs::read(data.join("assets/font/Supercell-Magic.ttf")).unwrap();
     let lettering = Lettering::new(font).unwrap();
-    let open = |file: &str| read(&data.join(format!("screens/{file}.png")));
+    let open = |file: &str| common::read(&data.join(format!("screens/{file}.png")));
     let uses = |file: &str| recipes::uses(&open(file), &lettering);
     let list = uses("recipes/list-two");
     assert_eq!(list.len(), 2, "{list:?}");

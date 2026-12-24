@@ -38,3 +38,4 @@ pub mod track;
 pub mod trial;
 mod upgrading;
 pub mod view;
+mod waiting;

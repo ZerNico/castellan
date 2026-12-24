@@ -1,23 +1,15 @@
 //! Reads the list of upgrades and its confirmations. Skipped without `data/`.
 
+#[path = "../../vision/tests/common/mod.rs"]
+mod common;
+
 use std::path::Path;
 
 use coc_bot::known;
 use coc_bot::view::View;
-use coc_game::Frame;
 use coc_vision::Resource::{Elixir, Gems, Gold};
 use coc_vision::upgrades::List;
 use coc_vision::{Lettering, Words, upgrades};
-
-fn read(path: &Path) -> Frame {
-    let file = std::io::BufReader::new(std::fs::File::open(path).unwrap());
-    let mut reader = png::Decoder::new(file).read_info().unwrap();
-    let mut data = vec![0; reader.output_buffer_size().unwrap()];
-    let info = reader.next_frame(&mut data).unwrap();
-    let pixels = data.chunks_exact(info.color_type.samples());
-    let pixels = pixels.flat_map(|p| [p[0], p[1], p[2]]).collect();
-    Frame::new(info.width as usize, info.height as usize, pixels)
-}
 
 #[test]
 fn reads_offers_and_confirmations() {
@@ -32,7 +24,7 @@ fn reads_offers_and_confirmations() {
     let names = known::upgrades(&data.join("assets"), List::Buildings).unwrap();
     let words = Words::new(&lettering, 720);
     let open = |file: &str| {
-        let frame = read(&screens.join(format!("{file}.png")));
+        let frame = common::read(&screens.join(format!("{file}.png")));
         assert_eq!(View::of(&words.find(&frame)), View::Popup, "{file}");
         frame
     };
@@ -157,7 +149,7 @@ fn finds_the_buttons_over_a_new_building() {
     if !screens.join("upgrades").exists() {
         return;
     }
-    let place = |file: &str| upgrades::place(&read(&screens.join(file)));
+    let place = |file: &str| upgrades::place(&common::read(&screens.join(file)));
     for (file, x, y, apart) in [
         ("place-bomb", 702.0, 353.0, 35.0),
         ("placed-bomb", 701.0, 353.0, 35.0),
@@ -191,7 +183,7 @@ fn reads_free_walls() {
     let font = std::fs::read(data.join("assets/font/Supercell-Magic.ttf")).unwrap();
     let lettering = Lettering::new(font).unwrap();
     let names = known::upgrades(&data.join("assets"), List::Buildings).unwrap();
-    let offers = upgrades::read(&read(&file), &lettering, &names);
+    let offers = upgrades::read(&common::read(&file), &lettering, &names);
     let wall = offers.iter().find(|offer| offer.name == "Wall").unwrap();
     assert_eq!((wall.price, wall.new, wall.affordable), (0, true, true));
     let free = offers.iter().filter(|offer| offer.price == 0).count();

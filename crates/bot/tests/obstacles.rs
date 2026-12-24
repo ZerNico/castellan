@@ -1,21 +1,13 @@
 //! Finds obstacles in villages, and only removes ordinary ones. Skipped without
 //! `data/`.
 
+#[path = "../../vision/tests/common/mod.rs"]
+mod common;
+
 use std::path::Path;
 
 use coc_bot::known;
-use coc_game::Frame;
 use coc_vision::{Lettering, obstacles};
-
-fn read(path: &Path) -> Frame {
-    let file = std::io::BufReader::new(std::fs::File::open(path).unwrap());
-    let mut reader = png::Decoder::new(file).read_info().unwrap();
-    let mut data = vec![0; reader.output_buffer_size().unwrap()];
-    let info = reader.next_frame(&mut data).unwrap();
-    let pixels = data.chunks_exact(info.color_type.samples());
-    let pixels = pixels.flat_map(|p| [p[0], p[1], p[2]]).collect();
-    Frame::new(info.width as usize, info.height as usize, pixels)
-}
 
 #[test]
 fn finds_things_and_removes_ordinary_ones() {
@@ -29,7 +21,7 @@ fn finds_things_and_removes_ordinary_ones() {
     let lettering = Lettering::new(font).unwrap();
     let ordinary = known::obstacles(&data.join("assets")).unwrap();
     println!("{ordinary:?}");
-    let open = |file: &str| read(&screens.join(format!("{file}.png")));
+    let open = |file: &str| common::read(&screens.join(format!("{file}.png")));
     // Trees, stones, trunks and mushrooms all around, looked at by eye. Then the map's middle
     // and half its size.
     let winter = [

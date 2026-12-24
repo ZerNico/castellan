@@ -1,20 +1,12 @@
 //! Finds the bubbles over mines, collectors and drills. Skipped without `data/`.
 
+#[path = "../../vision/tests/common/mod.rs"]
+mod common;
+
 use std::path::Path;
 
 use coc_bot::known;
-use coc_game::Frame;
 use coc_vision::Resource::{DarkElixir, Elixir, Gold};
-
-fn read(path: &Path) -> Frame {
-    let file = std::io::BufReader::new(std::fs::File::open(path).unwrap());
-    let mut reader = png::Decoder::new(file).read_info().unwrap();
-    let mut data = vec![0; reader.output_buffer_size().unwrap()];
-    let info = reader.next_frame(&mut data).unwrap();
-    let pixels = data.chunks_exact(info.color_type.samples());
-    let pixels = pixels.flat_map(|p| [p[0], p[1], p[2]]).collect();
-    Frame::new(info.width as usize, info.height as usize, pixels)
-}
 
 #[test]
 fn finds_every_bubble() {
@@ -27,7 +19,7 @@ fn finds_every_bubble() {
     let bubbles = known::bubbles(&data.join("assets"), 720).unwrap();
     let count = |file: &str| {
         let start = std::time::Instant::now();
-        let found = bubbles.find(&read(&screens.join(file)));
+        let found = bubbles.find(&common::read(&screens.join(file)));
         println!("{file}: {} in {:?}", found.len(), start.elapsed());
         [Gold, Elixir, DarkElixir].map(|resource| {
             let of = |full| {

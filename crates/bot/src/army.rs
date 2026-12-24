@@ -6,6 +6,7 @@ use coc_device::Error;
 use coc_vision::recipes;
 use humantouch::Point;
 
+use crate::known::Known;
 use crate::screen::Screen;
 
 /// How far to scroll at once, in parts of the screen's height. Less than one
@@ -24,16 +25,9 @@ impl Screen {
     /// army.
     pub async fn load_army(&mut self, place: usize) -> Result<bool, Error> {
         // The window may still be opening.
-        let (start, mut frame) = (Instant::now(), self.device.frame().await?);
-        let (x, y) = loop {
-            if let Some(tab) = recipes::tab(&frame, &self.known.lettering) {
-                break tab;
-            }
-            if start.elapsed() > OPENS {
-                return Ok(false);
-            }
-            self.pause(0.2, 0.4).await;
-            frame = self.device.frame().await?;
+        let tab = |frame: &_, known: &Known| recipes::tab(frame, &known.lettering);
+        let Some((x, y)) = self.until(OPENS, tab).await? else {
+            return Ok(false);
         };
         self.tap(x, y, 0.1, 0.03).await?;
         self.pause(0.8, 1.3).await;
@@ -45,7 +39,7 @@ impl Screen {
         }
         let mut scrolled = 0.0;
         for _ in 0..MOST {
-            let height = frame.height;
+            let height = self.height() as usize;
             let found = buttons
                 .iter()
                 .find(|(_, y)| recipes::place(*y, scrolled, height) == place);

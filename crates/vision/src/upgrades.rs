@@ -155,10 +155,9 @@ impl List {
         matches!(self, Self::BuilderBuildings | Self::BuilderArmy)
     }
 
-    /// Where to tap to open it, in pixels.
-    pub fn tab(self, frame: &Frame) -> (f64, f64) {
-        let unit = frame.height as f64 / UNITS;
-        (frame.width as f64 - self.middle() * unit, 597.0 * unit)
+    /// Where to tap to open it.
+    pub fn tab(self) -> Place {
+        right(self.middle(), 597.0)
     }
 }
 

@@ -7,21 +7,26 @@
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
+use coc_game::Frame;
+use coc_vision::scene::{Place, right};
 use coc_vision::upgrades::{self, List, Offer};
 use coc_vision::{Resource, Word};
-use humantouch::Point;
 
 use super::OPENS;
 use super::wish::{WALL, Wish};
+use crate::known::Known;
 use crate::screen::{Look, Screen};
 
 /// How long something the game refused isn't tried again.
 const REFUSED: Duration = Duration::from_secs(60 * 60);
 /// How long a list is remembered. Upgrades that finish change it.
 const REMEMBERED: Duration = Duration::from_secs(30 * 60);
-/// Where to drag the list, in units from the right and from the top. It can roll on by two
-/// rows, and still none may be missed.
-const DRAG: (f64, f64, f64) = (150.0, 495.0, 165.0);
+/// From where to where to drag the list, and back. It can roll on by two rows, and still none
+/// may be missed.
+const LOW: Place = right(150.0, 495.0);
+const HIGH: Place = right(150.0, 165.0);
+/// At its end the list moves by less than this, in units.
+const HARDLY: f64 = 165.0;
 /// The longest list has about this many pages.
 const PAGES: i32 = 16;
 
@@ -98,30 +103,18 @@ impl Screen {
         list: List,
     ) -> Result<Option<u32>, Error> {
         self.go(look, Word::Build).await?;
-        let start = Instant::now();
-        while start.elapsed() < OPENS {
-            let Some(free) = self.free(list).await? else {
-                continue;
-            };
-            if free > 0 && ![List::Buildings, List::BuilderBuildings].contains(&list) {
-                let (x, y) = list.tab(&self.device.frame().await?);
-                self.tap(x, y, 0.05, 0.05).await?;
-                self.pause(0.5, 1.0).await;
-            }
-            return Ok(Some(free));
+        let free = self.until(OPENS, |frame, known| free(frame, known, list));
+        let free = free.await?;
+        if free > Some(0) && ![List::Buildings, List::BuilderBuildings].contains(&list) {
+            self.tap_place(list.tab(), 0.05, 0.05).await?;
+            self.pause(0.5, 1.0).await;
         }
-        Ok(None)
+        Ok(free)
     }
 
     /// How many builders or laboratories are free, while a list is open.
     pub(super) async fn free(&mut self, list: List) -> Result<Option<u32>, Error> {
-        let frame = self.device.frame().await?;
-        let free = |list| upgrades::free(&frame, &self.known.lettering, list);
-        Ok(match list {
-            // Nobody has to be for equipment.
-            List::Equipment => free(List::Buildings).map(|_| 1),
-            _ => free(list),
-        })
+        Ok(free(&self.device.frame().await?, &self.known, list))
     }
 
     /// Finds what to upgrade next in the open list, and leaves it in view. `page` is where the
@@ -203,8 +196,7 @@ impl Screen {
 
     /// Whether the list hardly moved from one page to the next, or has nothing.
     fn is_end(&self, last: &[Offer], now: &[Offer]) -> bool {
-        let (_, low, high) = DRAG;
-        now.is_empty() || moved(last, now).is_some_and(|by| by < (low - high) / 2.0 * self.unit())
+        now.is_empty() || moved(last, now).is_some_and(|by| by < HARDLY * self.unit())
     }
 
     /// The rows in view, once the list stands still.
@@ -237,14 +229,20 @@ impl Screen {
 
     /// Drags the list by most of a page.
     async fn turn(&mut self, down: bool) -> Result<(), Error> {
-        let unit = self.unit();
-        let (right, low, high) = DRAG;
-        let x = self.width() - right * unit;
-        let (low, high) = (Point::new(x, low * unit), Point::new(x, high * unit));
-        let (from, to) = if down { (low, high) } else { (high, low) };
-        self.pull(from, to).await?;
+        let (from, to) = if down { (LOW, HIGH) } else { (HIGH, LOW) };
+        self.pull_places(from, to).await?;
         self.pause(0.3, 0.6).await;
         Ok(())
+    }
+}
+
+/// See `Screen::free`.
+fn free(frame: &Frame, known: &Known, list: List) -> Option<u32> {
+    let free = |list| upgrades::free(frame, &known.lettering, list);
+    match list {
+        // Nobody has to be for equipment.
+        List::Equipment => free(List::Buildings).map(|_| 1),
+        _ => free(list),
     }
 }
 

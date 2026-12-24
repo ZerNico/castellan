@@ -1,6 +1,6 @@
 //! Upgrades walls, several at once if there's enough for them.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use coc_device::Error;
 use coc_vision::Resource;
@@ -11,6 +11,7 @@ use humantouch::Point;
 
 use super::OPENS;
 use super::wish::Wish;
+use crate::known::Known;
 use crate::screen::Screen;
 
 /// How many are upgraded in one go. More can follow.
@@ -71,15 +72,8 @@ impl Screen {
     }
 
     async fn wall_level(&mut self) -> Result<Option<u32>, Error> {
-        let start = Instant::now();
-        while start.elapsed() < OPENS {
-            let frame = self.device.frame().await?;
-            let level = walls::level(&frame, &self.known.lettering);
-            if level.is_some() {
-                return Ok(level);
-            }
-        }
-        Ok(None)
+        let level = |frame: &_, known: &Known| walls::level(frame, &known.lettering);
+        self.until(OPENS, level).await
     }
 
     /// Selects more of the same level. How many it are in the end, which is fewer if there
@@ -124,16 +118,12 @@ impl Screen {
         yes: (f64, f64),
         no: (f64, f64),
     ) -> Result<(), Error> {
-        let start = Instant::now();
         // Its arrows glow, so they aren't always bright enough.
-        while start.elapsed() < GLOWS {
-            let frame = self.device.frame().await?;
-            if let Some((from, to)) = walls::extend(&frame, yes, no) {
-                let point = |(x, y)| Point::new(x, y);
-                self.pull(point(from), point(to)).await?;
-                self.pause(0.8, 1.2).await;
-                break;
-            }
+        let arrows = |frame: &_, _: &Known| walls::extend(frame, yes, no);
+        if let Some((from, to)) = self.until(GLOWS, arrows).await? {
+            let point = |(x, y)| Point::new(x, y);
+            self.pull(point(from), point(to)).await?;
+            self.pause(0.8, 1.2).await;
         }
         Ok(())
     }

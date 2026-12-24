@@ -6,17 +6,17 @@ use coc_device::Error;
 use coc_game::Frame;
 use coc_vision::Word;
 use coc_vision::accounts::{self, Card};
+use coc_vision::scene::{Place, left, middle};
 
 use crate::report::Doing;
 use crate::screen::Screen;
 
-/// Where to tap, in units: the profile from the top left corner, and the tab
-/// with the settings and the button to switch from the top middle.
-const PROFILE: (f64, f64) = (60.0, 71.0);
-const SETTINGS: (f64, f64) = (330.7, 53.0);
-const SWITCH: (f64, f64) = (180.4, 121.8);
-/// Closes the list of accounts, from the top left corner.
-const CLOSE: (f64, f64) = (37.5, 42.0);
+/// The profile at home, its tab with the settings, and the button there to switch.
+const PROFILE: Place = left(60.0, 71.0);
+const SETTINGS: Place = middle(330.7, 53.0);
+const SWITCH: Place = middle(180.4, 121.8);
+/// Closes the list of accounts.
+const CLOSE: Place = left(37.5, 42.0);
 /// How long the list may take to open, and the other village to load.
 const OPENS: Duration = Duration::from_secs(12);
 const LOADS: Duration = Duration::from_secs(5);
@@ -25,8 +25,7 @@ impl Screen {
     /// What the signed in accounts look like in the game's list.
     pub async fn accounts(&mut self) -> Result<Vec<Frame>, Error> {
         let cards = self.open_accounts().await?;
-        let unit = self.unit();
-        self.tap(CLOSE.0 * unit, CLOSE.1 * unit, 0.03, 0.03).await?;
+        self.tap_place(CLOSE, 0.03, 0.03).await?;
         self.pause(0.5, 1.0).await;
         self.home().await?;
         Ok(cards.into_iter().map(|card| card.picture).collect())
@@ -64,12 +63,10 @@ impl Screen {
 
     async fn open_accounts(&mut self) -> Result<Vec<Card>, Error> {
         self.home().await?;
-        let (unit, middle) = (self.unit(), self.width() / 2.0);
-        self.tap(PROFILE.0 * unit, PROFILE.1 * unit, 0.05, 0.05)
-            .await?;
-        for (x, y) in [SETTINGS, SWITCH] {
+        self.tap_place(PROFILE, 0.05, 0.05).await?;
+        for place in [SETTINGS, SWITCH] {
             self.wait_for(Word::Settings).await?;
-            self.tap(middle + x * unit, y * unit, 0.03, 0.03).await?;
+            self.tap_place(place, 0.03, 0.03).await?;
             self.pause(1.0, 1.6).await;
         }
         // It's loaded from the internet and slides in, so it has to stand still.

@@ -2,20 +2,13 @@
 //! Collectors are compared with the answers of the
 //! Python version, corrected where Rust's fit much better. Skipped without `data/`.
 
+#[path = "../../vision/tests/common/mod.rs"]
+mod common;
+
 use std::path::Path;
 
 use coc_bot::known;
-use coc_game::{Building, Frame, Grid};
-
-fn read(path: &Path) -> Frame {
-    let file = std::io::BufReader::new(std::fs::File::open(path).unwrap());
-    let mut reader = png::Decoder::new(file).read_info().unwrap();
-    let mut data = vec![0; reader.output_buffer_size().unwrap()];
-    let info = reader.next_frame(&mut data).unwrap();
-    let pixels = data.chunks_exact(info.color_type.samples());
-    let pixels = pixels.flat_map(|p| [p[0], p[1], p[2]]).collect();
-    Frame::new(info.width as usize, info.height as usize, pixels)
-}
+use coc_game::{Building, Grid};
 
 #[test]
 fn reads_how_full_collectors_are() {
@@ -28,7 +21,7 @@ fn reads_how_full_collectors_are() {
     let collectors = known::collectors(&root.join("data/assets")).unwrap();
     let (mut same, mut all, mut time) = (0, 0, 0.0);
     for base in &answers {
-        let frame = read(&root.join(base["file"].as_str().unwrap()));
+        let frame = common::read(&root.join(base["file"].as_str().unwrap()));
         let number = |i: usize| base["grid"][i].as_f64().unwrap();
         let grid = Grid {
             x: number(0),
@@ -76,7 +69,7 @@ fn reads_town_halls_levels() {
     let halls = known::halls(&root.join("data/assets")).unwrap();
     let (mut right, mut wrong, mut time) = (0, 0, 0.0);
     for answer in &answers {
-        let frame = read(&root.join(answer["file"].as_str().unwrap()));
+        let frame = common::read(&root.join(answer["file"].as_str().unwrap()));
         let number = |i: usize| answer["grid"][i].as_f64().unwrap();
         let grid = Grid {
             x: number(0),

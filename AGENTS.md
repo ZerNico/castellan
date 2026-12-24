@@ -15,6 +15,7 @@ Castellan is a Clash of Clans bot that plays through the screen. `docs/design.md
 - Never spend gems. Nothing is tapped that wasn't recognized, and a price is read again right before it's paid.
 - `vision` has no I/O, clock or memory. Taps go through `Screen`, adb only through `device`.
 - What's recognized on a screen is built from `Place`, `Text`, `Number` and `Color` in `crates/vision/src/scene.rs`, each with a name that says what it is. No bare numbers. `cargo run --release -p coc-bot --example see PICTURE.png` tells what the bot sees.
+- What the bot waits for goes through `Screen::until` or `until_still` (`crates/bot/src/waiting.rs`), not through a loop of its own.
 - Screens, buttons and numbers are recognized with templates and anchors. A trained model is used only where that can't work, like finding buildings.
 - Attack scripts get no files, network or processes. Commands of the user's own are read from a file and never come through the API.
 

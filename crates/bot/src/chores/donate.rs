@@ -4,16 +4,17 @@ use std::collections::BTreeMap;
 
 use coc_device::Error;
 use coc_vision::donations::{self, Request};
+use coc_vision::scene::{Place, left};
 
 use crate::config::{Donate, Give};
 use crate::report::Doing;
 use crate::screen::Screen;
 
-/// The chat's button at home, and the one that closes it, in units.
-const CHAT: (f64, f64) = (60.0, 320.0);
-const CLOSE: (f64, f64) = (466.0, 291.0);
+/// The chat's button at home, and the one that closes it.
+const CHAT: Place = left(60.0, 320.0);
+const CLOSE: Place = left(466.0, 291.0);
 /// The edge beside the window with the units, which closes it.
-const BESIDE: (f64, f64) = (7.0, 300.0);
+const BESIDE: Place = left(7.0, 300.0);
 /// More than fits in any castle.
 const MOST: usize = 60;
 
@@ -22,7 +23,7 @@ impl Screen {
     pub(super) async fn donate(&mut self, donate: &Donate) -> Result<(), Error> {
         self.home().await?;
         self.doing(Doing::Donating);
-        self.tap_at(CHAT, 0.05).await?;
+        self.tap_place(CHAT, 0.05, 0.05).await?;
         self.pause(1.5, 2.2).await;
         // Those that stay, because the bot can't give all of it.
         let mut done = 0;
@@ -38,7 +39,7 @@ impl Screen {
                 done += 1;
             }
         }
-        self.tap_at(CLOSE, 0.02).await?;
+        self.tap_place(CLOSE, 0.02, 0.02).await?;
         self.pause(0.8, 1.3).await;
         self.home().await
     }
@@ -80,15 +81,9 @@ impl Screen {
         }
         let frame = self.device.frame().await?;
         if donations::is_open(&frame, &self.known.lettering) {
-            self.tap_at(BESIDE, 0.005).await?;
+            self.tap_place(BESIDE, 0.005, 0.005).await?;
             self.pause(0.6, 1.0).await;
         }
         Ok(())
-    }
-
-    /// Taps a place at the screen's left, in units.
-    async fn tap_at(&mut self, (x, y): (f64, f64), size: f64) -> Result<(), Error> {
-        let unit = self.unit();
-        self.tap(x * unit, y * unit, size, size).await
     }
 }

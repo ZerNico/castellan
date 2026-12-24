@@ -1,21 +1,14 @@
 //! Finds units and standing buildings in a recorded battle with nine Electro
 //! Dragons and some Balloons. Skipped without `data/`.
 
+#[path = "../../vision/tests/common/mod.rs"]
+mod common;
+
 use std::path::Path;
 
 use coc_bot::known::{Folders, Known};
 use coc_game::Frame;
 use coc_vision::{base, motion::Before};
-
-fn read(path: &Path) -> Frame {
-    let file = std::io::BufReader::new(std::fs::File::open(path).unwrap());
-    let mut reader = png::Decoder::new(file).read_info().unwrap();
-    let mut data = vec![0; reader.output_buffer_size().unwrap()];
-    let info = reader.next_frame(&mut data).unwrap();
-    let pixels = data.chunks_exact(info.color_type.samples());
-    let pixels = pixels.flat_map(|p| [p[0], p[1], p[2]]).collect();
-    Frame::new(info.width as usize, info.height as usize, pixels)
-}
 
 #[test]
 fn finds_units_and_what_still_stands() {
@@ -25,7 +18,7 @@ fn finds_units_and_what_still_stands() {
         eprintln!("skipped: no {}", folder.display());
         return;
     }
-    let open = |name: &str| read(&folder.join(format!("{name}.png")));
+    let open = |name: &str| common::read(&folder.join(format!("{name}.png")));
     let calm: Vec<Frame> = (0..6).map(|i| open(&format!("calm-{i}"))).collect();
     let mut known = Known::load(&Folders::within(&data), 720).unwrap();
     let found = known.detector.find(&calm[0], 0.5, 0.6).unwrap();

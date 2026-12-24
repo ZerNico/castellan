@@ -219,6 +219,16 @@ impl Screen {
         self.device.play(&gesture).await
     }
 
+    /// The same between two places.
+    pub async fn pull_places(&mut self, from: Place, to: Place) -> Result<(), Error> {
+        let (width, height) = self.size;
+        let point = |place: Place| {
+            let (x, y) = place.within(width, height);
+            Point::new(x, y)
+        };
+        self.pull(point(from), point(to)).await
+    }
+
     /// Zooms out as far as the game goes.
     pub async fn zoom_out(&mut self) -> Result<(), Error> {
         let center = Point::new(self.size.0 as f64 / 2.0, self.height() * 0.45);

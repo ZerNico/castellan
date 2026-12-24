@@ -11,6 +11,7 @@ use coc_vision::{Lettering, menu};
 use humantouch::Point;
 
 use crate::farm::{LEAST, SIDE};
+use crate::known::Known;
 use crate::record;
 use crate::screen::Screen;
 
@@ -85,23 +86,13 @@ impl Screen {
 
     /// Taps a button of the building that's selected. `false` if it isn't there.
     pub async fn choose_button(&mut self, text: &str) -> Result<bool, Error> {
-        let start = Instant::now();
-        // They slide in, so two looks have to agree.
-        let mut last = None;
-        while start.elapsed() < OPENS {
-            let frame = self.device.frame().await?;
-            let found = menu::button(&frame, &self.known.lettering, text);
-            if let Some((x, y)) = found
-                && last == found
-            {
-                self.tap(x, y, 0.04, 0.04).await?;
-                self.pause(0.8, 1.3).await;
-                return Ok(true);
-            }
-            last = found;
-            self.pause(0.1, 0.2).await;
-        }
-        Ok(false)
+        let button = |frame: &_, known: &Known| menu::button(frame, &known.lettering, text);
+        let Some((x, y)) = self.until_still(OPENS, button).await? else {
+            return Ok(false);
+        };
+        self.tap(x, y, 0.04, 0.04).await?;
+        self.pause(0.8, 1.3).await;
+        Ok(true)
     }
 
     /// Taps a window's button once it's open. `false` if it doesn't come.
@@ -129,17 +120,11 @@ impl Screen {
         &mut self,
         find: impl Fn(&Frame, &Lettering) -> Option<(f64, f64)>,
     ) -> Result<Option<(f64, f64)>, Error> {
-        let start = Instant::now();
-        while start.elapsed() < OPENS {
-            self.pause(0.4, 0.8).await;
-            let frame = self.device.frame().await?;
-            let found = find(&frame, &self.known.lettering);
-            if found.is_some() {
-                self.pause(0.4, 1.0).await;
-                return Ok(found);
-            }
-        }
-        Ok(None)
+        self.pause(0.4, 0.8).await;
+        let found = self.until(OPENS, |frame, known| find(frame, &known.lettering));
+        let found = found.await?;
+        self.pause(0.4, 1.0).await;
+        Ok(found)
     }
 
     /// Where a building of a kind is, the surest one if there are several.

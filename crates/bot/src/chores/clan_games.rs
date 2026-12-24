@@ -5,16 +5,17 @@ use std::time::Duration;
 
 use coc_device::Error;
 use coc_vision::clan_games;
+use coc_vision::scene::{Place, left, middle};
 use humantouch::Point;
 
 use super::{Chore, EVERY_ROUND};
 use crate::report::{Doing, Village};
 use crate::screen::Screen;
 
-/// What opens the list of events at home, from the lower left corner, in units.
-const EVENTS: (f64, f64) = (281.0, 46.0);
-/// Beside the challenges, from the middle of the window, which closes what one is about.
-const BESIDE: (f64, f64) = (426.0, -27.0);
+/// What opens the list of events at home.
+const EVENTS: Place = left(281.0, 594.0);
+/// Beside the challenges, which closes what one is about.
+const BESIDE: Place = middle(426.0, 293.0);
 /// How often to look whether one is done, and how long to wait if none is suitable, or if
 /// there are no games.
 const AGAIN: Duration = Duration::from_secs(10 * 60);
@@ -29,10 +30,7 @@ impl Screen {
     pub(super) async fn take_challenge(&mut self, builder: bool) -> Result<Duration, Error> {
         self.home().await?;
         self.doing(Doing::Collecting);
-        let (x, below) = EVENTS;
-        let (unit, height) = (self.unit(), self.height());
-        self.tap(x * unit, height - below * unit, 0.03, 0.03)
-            .await?;
+        self.tap_place(EVENTS, 0.03, 0.03).await?;
         let mut entry = self.wait_for_button(clan_games::entry).await?;
         if entry.is_none() {
             // Other events can be above it.
@@ -117,10 +115,7 @@ impl Screen {
 
     /// Closes what a challenge is about.
     async fn close_challenge(&mut self) -> Result<(), Error> {
-        let (x, y) = BESIDE;
-        let (middle, half) = (self.width() / 2.0, self.height() / 2.0);
-        let (x, y) = (middle + x * self.unit(), half + y * self.unit());
-        self.tap(x, y, 0.02, 0.05).await?;
+        self.tap_place(BESIDE, 0.02, 0.05).await?;
         self.pause(0.4, 0.8).await;
         Ok(())
     }

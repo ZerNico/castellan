@@ -1,12 +1,13 @@
 //! What's done at home between attacks: collecting, gifts and obstacles.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use coc_device::Error;
 use coc_vision::battle::Stored;
 use coc_vision::{battle, cart, obstacles, shop};
 use humantouch::Point;
 
+use crate::known::Known;
 use crate::report::{Doing, Event};
 use crate::screen::Screen;
 use crate::view::View;
@@ -130,14 +131,11 @@ impl Screen {
                 let (from, to) = (at(0.82), at(0.2));
                 self.pull(from, to).await?;
             }
-            let start = Instant::now();
-            while start.elapsed() < OPENS {
-                self.pause(0.5, 0.9).await;
-                let frame = self.device.frame().await?;
-                let found = shop::free(&frame, &self.known.lettering);
-                if found.is_some() {
-                    return Ok(found);
-                }
+            self.pause(0.5, 0.9).await;
+            let free = |frame: &_, known: &Known| shop::free(frame, &known.lettering);
+            let found = self.until_still(OPENS, free).await?;
+            if found.is_some() {
+                return Ok(found);
             }
         }
         Ok(None)

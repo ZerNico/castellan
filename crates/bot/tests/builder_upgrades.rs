@@ -1,22 +1,14 @@
 //! Upgrades in the Builder Base and its clock tower. Skipped without `data/`.
 
+#[path = "../../vision/tests/common/mod.rs"]
+mod common;
+
 use std::path::Path;
 
 use coc_bot::known;
-use coc_game::Frame;
 use coc_vision::upgrades::{self, List, Offer};
 use coc_vision::windows::FREE_BOOST;
 use coc_vision::{Lettering, Resource, builder};
-
-fn read(path: &Path) -> Frame {
-    let file = std::io::BufReader::new(std::fs::File::open(path).unwrap());
-    let mut reader = png::Decoder::new(file).read_info().unwrap();
-    let mut data = vec![0; reader.output_buffer_size().unwrap()];
-    let info = reader.next_frame(&mut data).unwrap();
-    let pixels = data.chunks_exact(info.color_type.samples());
-    let pixels = pixels.flat_map(|p| [p[0], p[1], p[2]]).collect();
-    Frame::new(info.width as usize, info.height as usize, pixels)
-}
 
 #[test]
 fn reads_the_builder_bases_upgrades() {
@@ -28,7 +20,7 @@ fn reads_the_builder_bases_upgrades() {
     }
     let font = std::fs::read(assets.join("font/Supercell-Magic.ttf")).unwrap();
     let lettering = Lettering::new(font).unwrap();
-    let open = |file: &str| read(&screens.join(format!("{file}.png")));
+    let open = |file: &str| common::read(&screens.join(format!("{file}.png")));
     let offers = |file: &str, list: List| {
         let frame = open(file);
         let names = known::upgrades(&assets, list).unwrap();
@@ -92,7 +84,7 @@ fn reads_the_builder_bases_upgrades() {
     // The clock over the tower, and the button for its free boost.
     let bubbles = known::bubbles(&assets, 720).unwrap();
     let clocks = |file: &str| {
-        let frame = read(&data.join("screens/builder").join(format!("{file}.png")));
+        let frame = common::read(&data.join("screens/builder").join(format!("{file}.png")));
         let found = bubbles.find(&frame);
         let clocks = found.iter().filter(|b| b.resource == Resource::ClockTower);
         clocks.map(|b| b.at).collect::<Vec<_>>()

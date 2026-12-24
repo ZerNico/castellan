@@ -1,21 +1,13 @@
 //! Where to land on real Builder Bases. Skipped without `data/`.
 
+#[path = "../../vision/tests/common/mod.rs"]
+mod common;
+
 use std::path::Path;
 
 use coc_bot::farm::{LEAST, SIDE};
 use coc_bot::known::{Folders, Known};
 use coc_bot::landing::Ground;
-use coc_game::Frame;
-
-fn read(path: &Path) -> Frame {
-    let file = std::io::BufReader::new(std::fs::File::open(path).unwrap());
-    let mut reader = png::Decoder::new(file).read_info().unwrap();
-    let mut data = vec![0; reader.output_buffer_size().unwrap()];
-    let info = reader.next_frame(&mut data).unwrap();
-    let pixels = data.chunks_exact(info.color_type.samples());
-    let pixels = pixels.flat_map(|p| [p[0], p[1], p[2]]).collect();
-    Frame::new(info.width as usize, info.height as usize, pixels)
-}
 
 #[test]
 fn lands_next_to_real_bases() {
@@ -32,7 +24,7 @@ fn lands_next_to_real_bases() {
         ("bb5part-002-07", 25),
         ("bb5part-003-07", 28),
     ] {
-        let frame = read(&bases.join(format!("{file}.png")));
+        let frame = common::read(&bases.join(format!("{file}.png")));
         let (found, kinds) = known.find_in_builder_base(&frame, LEAST, SIDE).unwrap();
         assert!(
             found.len().abs_diff(buildings) <= 2,

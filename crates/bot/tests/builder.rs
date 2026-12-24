@@ -1,22 +1,14 @@
 //! Screens of the Builder Base. Skipped without `data/`.
 
+#[path = "../../vision/tests/common/mod.rs"]
+mod common;
+
 use std::path::Path;
 
 use coc_bot::known::{self, Ability};
 use coc_bot::view::View;
-use coc_game::Frame;
 use coc_vision::builder::{self, Outcome, State};
 use coc_vision::{Lettering, Resource, Words};
-
-fn read(path: &Path) -> Frame {
-    let file = std::io::BufReader::new(std::fs::File::open(path).unwrap());
-    let mut reader = png::Decoder::new(file).read_info().unwrap();
-    let mut data = vec![0; reader.output_buffer_size().unwrap()];
-    let info = reader.next_frame(&mut data).unwrap();
-    let pixels = data.chunks_exact(info.color_type.samples());
-    let pixels = pixels.flat_map(|p| [p[0], p[1], p[2]]).collect();
-    Frame::new(info.width as usize, info.height as usize, pixels)
-}
 
 #[test]
 fn reads_the_builder_base() {
@@ -26,7 +18,7 @@ fn reads_the_builder_base() {
         eprintln!("skipped: no {}", screens.display());
         return;
     }
-    let open = |file: &str| read(&screens.join(format!("{file}.png")));
+    let open = |file: &str| common::read(&screens.join(format!("{file}.png")));
     let font = std::fs::read(data.join("assets/font/Supercell-Magic.ttf")).unwrap();
     let lettering = Lettering::new(font).unwrap();
     let words = Words::new(&lettering, 720);
@@ -183,7 +175,7 @@ fn reads_what_fighting_cards_say() {
         ("hero-used", 0, 0.2, vec![]),
         ("hero-machine", 0, 0.7, vec![]),
     ] {
-        let frame = read(&screens.join(format!("{file}.png")));
+        let frame = common::read(&screens.join(format!("{file}.png")));
         let cards = builder::cards(&frame);
         let hero = &cards[0];
         println!(
@@ -233,7 +225,7 @@ fn reads_the_damage_while_fighting() {
     let font = std::fs::read(data.join("assets/font/Supercell-Magic.ttf")).unwrap();
     let lettering = Lettering::new(font).unwrap();
     for damage in [8, 22, 25, 47, 54, 65, 97, 100] {
-        let frame = read(&screens.join(format!("{damage}.png")));
+        let frame = common::read(&screens.join(format!("{damage}.png")));
         assert_eq!(builder::damage(&frame, &lettering), Some(damage));
     }
 }
@@ -246,7 +238,7 @@ fn names_troops_of_the_builder_base() {
         return;
     }
     let units = known::units(&data.join("assets")).unwrap();
-    let frame = read(&file);
+    let frame = common::read(&file);
     let cards = builder::cards(&frame);
     let names = cards[1..]
         .iter()
@@ -269,7 +261,7 @@ fn used_abilities_dont_hide_that_troops_fight() {
     if !screens.join("mixed-used.png").exists() {
         return;
     }
-    let read = |file: &str| builder::cards(&read(&screens.join(format!("{file}.png"))));
+    let read = |file: &str| builder::cards(&common::read(&screens.join(format!("{file}.png"))));
     let fighting = |cards: &[builder::Card]| -> Vec<bool> {
         let fights = |card: &builder::Card| card.state == State::Fighting;
         cards[1..].iter().map(fights).collect()
