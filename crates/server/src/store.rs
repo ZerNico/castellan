@@ -1,7 +1,7 @@
 //! What's kept over a restart: configs, devices with their accounts, and the
 //! accounts' pictures.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
@@ -15,6 +15,8 @@ use utoipa::ToSchema;
 
 use crate::api::Event;
 use crate::older;
+
+const TURNS: &str = "turns.json";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -60,6 +62,9 @@ pub struct Setup {
     /// Those signed in on the device. Without any the bot plays the village that's
     /// open. If there are some and none is on, it refuses to play.
     pub accounts: Vec<Account>,
+    /// Without accounts, whether it plays the village that's open. Not after the last one was
+    /// removed: any other could be open by then.
+    pub open: bool,
     /// How long each account plays before it's the next one's turn.
     #[schema(minimum = 5, maximum = 1440)]
     pub minutes: u32,
@@ -86,6 +91,7 @@ impl Default for Setup {
             name: None,
             config: None,
             accounts: Vec::new(),
+            open: true,
             minutes: 60,
             start_emulator: true,
             hide_emulator: false,
@@ -284,9 +290,25 @@ impl Store {
                 };
                 write(&self.picture_file(&account.id), &png(picture)?)?;
                 setup.accounts.push(account);
+                setup.open = false;
             }
             Ok(())
         })
+    }
+
+    /// When each account played last, in milliseconds since 1970. If that can't be read, all
+    /// have waited as long.
+    pub fn turns(&self) -> HashMap<String, u64> {
+        let text = std::fs::read(self.folder.join(TURNS)).unwrap_or_default();
+        serde_json::from_slice(&text).unwrap_or_default()
+    }
+
+    pub fn save_turn(&self, account: &str, at: u64) -> io::Result<()> {
+        // Devices can do it at the same time.
+        let _own = self.lock();
+        let mut all = self.turns();
+        all.insert(account.into(), at);
+        write(&self.folder.join(TURNS), &serde_json::to_vec(&all)?)
     }
 
     /// An empty folder for something large, which is gone once it's dropped.

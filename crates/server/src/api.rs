@@ -618,6 +618,8 @@ async fn forget_device(
     Shared(app): Shared<Arc<App>>,
     Path(serial): Path<String>,
 ) -> Result<Json<Settings>, Failure> {
+    // Without its setup the bot would go on with whatever is open.
+    app.fleet.stop(&serial);
     app.store.change(|settings| {
         settings.devices.remove(&serial);
         Ok(())

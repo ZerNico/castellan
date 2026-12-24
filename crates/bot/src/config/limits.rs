@@ -38,6 +38,8 @@ pub enum Action {
         #[schema(minimum = 5, maximum = 1440)]
         minutes: u32,
     },
+    /// The same until midnight.
+    Tomorrow,
     /// Until the bot is started again.
     Stop,
 }

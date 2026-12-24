@@ -323,6 +323,12 @@ impl Default for Farming {
 }
 
 impl Config {
+    /// Whether there's something to attack for. Every base that's skipped costs gold, and without
+    /// a rule it would skip them all.
+    pub fn attacks(&self) -> bool {
+        self.farming.on && self.farming.rules.iter().any(|rule| rule.on)
+    }
+
     /// What's wrong, if it can't be used.
     pub fn problem(&self) -> Option<&'static str> {
         let Self {
@@ -334,7 +340,7 @@ impl Config {
         let ordered = |range: Range| 0 < range.from && range.from <= range.to;
         let minutes = |limit: &Limit| match limit.action {
             Action::Break { minutes } => (5..=1440).contains(&minutes),
-            Action::DontAttack | Action::Stop => true,
+            Action::DontAttack | Action::Tomorrow | Action::Stop => true,
         };
         let checks = [
             (farming.army.is_fine(), "That isn't an army"),

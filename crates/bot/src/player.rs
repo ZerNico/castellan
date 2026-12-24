@@ -182,22 +182,14 @@ impl Player {
         tokio::time::sleep(IDLE).await;
     }
 
+    /// Whether a challenge wants battles in the Builder Base, whatever else there is.
+    pub fn is_busy(&self) -> bool {
+        self.farm.screen.notes.stays_in_builder_base()
+    }
+
     /// One search and its attack, and a rest.
     pub async fn attack(&mut self, config: &Config) -> Result<(), Error> {
         let farming = &config.farming;
-        if !farming.on {
-            self.idle().await;
-            return Ok(());
-        }
-        // Every base it skips costs gold, and it would skip them all.
-        if !farming.rules.iter().any(|rule| rule.on) {
-            self.farm.screen.log("Not attacking, no rule is on");
-            self.idle().await;
-            return Ok(());
-        }
-        if self.farm.screen.notes.stays_in_builder_base() {
-            return Ok(());
-        }
         if self.farm.once(farming, BASES).await?.is_none() {
             self.farm.screen.log("Nothing worth attacking");
         }

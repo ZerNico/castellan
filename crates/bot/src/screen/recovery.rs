@@ -13,6 +13,8 @@ pub enum Recovery {
     Elsewhere,
     /// Nobody can play for so long.
     Break(Duration),
+    /// This village can't be played any more.
+    Banned(String),
     /// Only the user can do something about it.
     Stop(String),
 }
@@ -34,7 +36,7 @@ pub fn after(dialog: &Dialog) -> Recovery {
     } else if has("Update is available") || has("new version of the game is available") {
         Recovery::Stop("The game needs an update".into())
     } else if has("banned") {
-        Recovery::Stop(dialog.to_string())
+        Recovery::Banned(dialog.to_string())
     } else {
         Recovery::Reload
     }
