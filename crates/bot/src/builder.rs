@@ -155,10 +155,17 @@ impl Screen {
             &[(0.35, -0.3), (0.2, 0.2)]
         };
         let (mut left, mut again) = (drags.iter(), true);
-        let here = if back { View::BuilderHome } else { View::Home };
+        let (here, there) = if back {
+            (View::BuilderHome, View::Home)
+        } else {
+            (View::Home, View::BuilderHome)
+        };
         for _ in 0..24 {
             // Nothing is tapped or dragged on any other page.
             let look = self.look().await?;
+            if look.view == there {
+                return Ok(true);
+            }
             if look.view != here {
                 if look.view != View::Unknown {
                     self.clear(&look).await?;

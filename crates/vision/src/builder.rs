@@ -81,8 +81,9 @@ pub fn shown(frame: &Frame) -> bool {
     is_purple(color(frame, ELIXIR))
 }
 
+/// Not pink, and not gray, which everything is for a moment while it fades in.
 fn is_purple([_, g, b]: [u8; 3]) -> bool {
-    f32::from(g) > 0.26 * f32::from(b)
+    (0.26..0.6).contains(&(f32::from(g) / f32::from(b)))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

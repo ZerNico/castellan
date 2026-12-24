@@ -92,7 +92,10 @@ fn same_tiles_and_values_as_the_prototype() {
         let base = base(answer);
         let truth: Vec<(i32, i32, f64)> = serde_json::from_value(answer["edge"].clone()).unwrap();
         let found: HashSet<(i32, i32)> = base.edge().into_iter().collect();
-        let tiles: HashSet<(i32, i32)> = truth.iter().map(|t| (t.0, t.1)).collect();
+        // It didn't know about the buttons that boost the army.
+        let reached = |(a, b): &(i32, i32)| base.in_reach(f64::from(*a) + 0.5, f64::from(*b) + 0.5);
+        let tiles = truth.iter().map(|t| (t.0, t.1));
+        let tiles: HashSet<(i32, i32)> = tiles.filter(reached).collect();
         all += tiles.len();
         other += found.symmetric_difference(&tiles).count();
         for (a, b, value) in &truth {
@@ -115,4 +118,20 @@ fn same_tiles_and_values_as_the_prototype() {
         bases.len()
     );
     assert!(other * 200 < all && worst < 0.001);
+}
+
+#[test]
+fn nothing_lands_on_a_button() {
+    let picture = common::root().join("data/screens/battle/boosts.png");
+    if !picture.exists() {
+        return;
+    }
+    let frame = common::read(&picture);
+    let hud = line::hud(frame.width, frame.height);
+    let covers = |x: usize, y: usize| hud[y * frame.width + x];
+    // End Battle, Boost Army, Boost Heroes and Next. The village is above and between them.
+    for x in [90, 280, 500, 1160] {
+        assert!(covers(x, 537), "{x}");
+    }
+    assert!(!covers(280, 480) && !covers(800, 537));
 }

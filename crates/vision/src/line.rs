@@ -4,21 +4,27 @@
 use coc_game::{Frame, Grid};
 
 use crate::plane::Plane;
+use crate::scene::{Area, Place, left, middle, right};
 
-/// Where the attack HUD can cover the village: left, top, right and bottom as
-/// parts of the screen.
-const HUD: [[f32; 4]; 6] = [
-    [0.0, 0.8, 1.0, 1.0],    // troop bar
-    [0.0, 0.0, 0.24, 0.34],  // loot
-    [0.75, 0.0, 1.0, 0.23],  // resources
-    [0.8, 0.63, 1.0, 1.0],   // Next
-    [0.0, 0.7, 0.15, 1.0],   // End Battle
-    [0.43, 0.0, 0.57, 0.11], // timer
-];
+/// Where numbers and buttons cover the village during an attack, from one corner to the other.
+const HUD: [Area; 6] = [TROOPS, LOOT, STORAGES, NEXT, END_BATTLE, TIMER];
+const TROOPS: Area = area(left(0.0, 512.0), right(0.0, 640.0));
+const LOOT: Area = area(left(0.0, 0.0), left(273.1, 217.6));
+const STORAGES: Area = area(right(284.4, 0.0), right(0.0, 147.2));
+const NEXT: Area = area(right(227.5, 403.2), right(0.0, 640.0));
+const END_BATTLE: Area = area(left(0.0, 448.0), left(170.7, 640.0));
+/// "Boost Army" and "Boost Heroes", which use up potions. Not everyone has them, so the ground
+/// is still read there, but no unit is placed.
+const BOOSTS: Area = area(left(155.0, 448.0), left(540.0, 512.0));
+const TIMER: Area = area(middle(-79.6, 0.0), middle(79.6, 70.4));
+
+const fn area(from: Place, to: Place) -> Area {
+    Area { from, to }
+}
 
 /// Pixels that don't show the ground: the HUD and the hint text.
 pub fn hidden(frame: &Frame) -> Vec<bool> {
-    let hud = hud(frame.width, frame.height);
+    let hud = covered(frame.width, frame.height, &HUD);
     let text = text(frame);
     hud.iter()
         .zip(text)
@@ -26,14 +32,21 @@ pub fn hidden(frame: &Frame) -> Vec<bool> {
         .collect()
 }
 
-/// Where buttons and numbers are during an attack.
+/// Where a tap could hit a button instead of the village during an attack.
 pub fn hud(w: usize, h: usize) -> Vec<bool> {
+    let mut out = covered(w, h, &HUD);
+    let boosts = covered(w, h, &[BOOSTS]);
+    out.iter_mut().zip(boosts).for_each(|(a, b)| *a |= b);
+    out
+}
+
+/// The pixels in some areas.
+fn covered(w: usize, h: usize, areas: &[Area]) -> Vec<bool> {
     let mut out = vec![false; w * h];
-    for area in HUD {
-        let [x0, y0, x1, y1] = area;
-        let (x0, x1) = ((x0 * w as f32) as usize, (x1 * w as f32) as usize);
-        for y in (y0 * h as f32) as usize..(y1 * h as f32) as usize {
-            out[y * w + x0..y * w + x1].fill(true);
+    for area in areas {
+        let ((x0, y0), (x1, y1)) = (area.from.within(w, h), area.to.within(w, h));
+        for y in y0 as usize..y1 as usize {
+            out[y * w + x0 as usize..y * w + x1 as usize].fill(true);
         }
     }
     out
