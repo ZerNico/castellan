@@ -159,8 +159,10 @@ fn recording(data: &GameData, folder: &str, runs: u64, brief: bool) -> Result<Er
         hit.map(|d| seconds(d.0))
     };
 
-    let counts =
-        |&id: &usize| scenario.base.buildings[id].name != "Wall" && !truth.unseen.contains(&id);
+    let counts = |&id: &usize| {
+        let name = &scenario.base.buildings[id].name;
+        name != "Wall" && data.levels("traps", name) == 0 && !truth.unseen.contains(&id)
+    };
     let ids: Vec<usize> = (0..scenario.base.buildings.len()).filter(counts).collect();
     let percent = |r: &Run| {
         let fell = ids.iter().filter(|&&id| r.fell[id].is_some()).count();
