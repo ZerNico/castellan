@@ -37,12 +37,20 @@ fn same(a: &Frame, b: &Frame) -> bool {
     changed * 50 < a.pixels.len()
 }
 
+/// What came of claiming.
+#[derive(Default)]
+struct Claimed {
+    count: usize,
+    /// Something is left that doesn't fit into the storages.
+    waits: bool,
+}
+
 /// How often a list is dragged at most.
 fn pages(rewards: Rewards) -> usize {
     match rewards {
         Rewards::Achievements | Rewards::Season => 12,
         // It opens at the newest ones, and there are four in view.
-        Rewards::Journey => 3,
+        Rewards::Journey => 2,
     }
 }
 
@@ -79,68 +87,81 @@ impl Screen {
     /// Claims all in the window that's open, and tells how many.
     async fn claim_all(&mut self, rewards: Rewards, sell: bool) -> Result<usize, Error> {
         self.doing(Doing::Collecting);
-        let (mut claimed, mut page) = (0, 0);
-        // How many were in view before the last tap, which can have hit a message instead.
-        let (mut before, mut missed) = (0, 0);
-        // Those in view that don't fit into the storages.
-        let mut full: Vec<(f64, f64)> = Vec::new();
-        let mut waits = false;
+        let mut claimed = Claimed::default();
+        self.claim_in_view(rewards, sell, &mut claimed).await?;
+        // The game often goes to the rewards by itself.
+        if claimed.count == 0 && !claimed.waits {
+            let tab = |frame: &_, lettering: &_| rewards.tab(frame, lettering);
+            if !self.press_button(tab).await? {
+                self.home().await?;
+                return Ok(0);
+            }
+            // Something new can be explained first.
+            self.receive(sell).await?;
+            self.claim_in_view(rewards, sell, &mut claimed).await?;
+        }
         let mut last = None;
-        while page < pages(rewards) && claimed < MOST && missed < MISSES {
-            let frame = self.device.frame().await?;
-            let mut claims = rewards.claims(&frame, &self.known.lettering);
-            let near = 0.03 * self.height();
-            claims.retain(|(x, y)| !full.iter().any(|(a, b)| (x - a).hypot(y - b) < near));
-            if before > 0 {
-                if claims.len() < before {
-                    claimed += 1;
-                } else {
-                    missed += 1;
-                }
+        for _ in 0..pages(rewards) {
+            // It doesn't move any further at the end.
+            let view = preview(&self.device.frame().await?, SMALL);
+            if claimed.count >= MOST || last.as_ref().is_some_and(|last| same(last, &view)) {
+                break;
             }
-            before = claims.len();
-            if let Some(&(x, y)) = claims.first() {
-                self.tap(x, y, 0.05, 0.02).await?;
-                self.pause(0.8, 1.4).await;
-                if !self.receive(sell).await? {
-                    full.push((x, y));
-                    waits = true;
-                    before = 0;
-                }
-                continue;
-            }
-            // The game often goes to the rewards by itself.
-            if page == 0 && claimed == 0 && !waits {
-                let tab = |frame: &_, lettering: &_| rewards.tab(frame, lettering);
-                if !self.press_button(tab).await? {
-                    break;
-                }
-                // Something new can be explained first.
-                self.receive(sell).await?;
-            } else {
-                // It doesn't move any further at the end.
-                let view = preview(&frame, SMALL);
-                if last.as_ref().is_some_and(|last| same(last, &view)) {
-                    break;
-                }
-                last = Some(view);
-                let (from, to) = self.more_rewards(rewards);
-                self.pull(from, to).await?;
-                // At the end it springs back.
-                self.pause(0.9, 1.3).await;
-                full.clear();
-            }
-            page += 1;
+            last = Some(view);
+            let (from, to) = self.more_rewards(rewards);
+            self.pull(from, to).await?;
+            // There it springs back.
+            self.pause(0.9, 1.3).await;
+            self.claim_in_view(rewards, sell, &mut claimed).await?;
         }
         self.home().await?;
-        if claimed > 0 {
-            let what = if claimed == 1 { "reward" } else { "rewards" };
-            self.log(format!("Claimed {claimed} {what}"));
+        let count = claimed.count;
+        if count > 0 {
+            let what = if count == 1 { "reward" } else { "rewards" };
+            self.log(format!("Claimed {count} {what}"));
         }
-        if waits {
+        if claimed.waits {
             self.log("A reward waits for room in the storages");
         }
-        Ok(claimed)
+        Ok(count)
+    }
+
+    /// Claims one after the other until there are none left in view, or only some that don't
+    /// fit into the storages.
+    async fn claim_in_view(
+        &mut self,
+        rewards: Rewards,
+        sell: bool,
+        claimed: &mut Claimed,
+    ) -> Result<(), Error> {
+        let near = 0.03 * self.height();
+        let mut full: Vec<(f64, f64)> = Vec::new();
+        // How many were in view before the last tap, which can have hit a message instead.
+        let (mut before, mut missed) = (0, 0);
+        loop {
+            let frame = self.device.frame().await?;
+            let mut claims = rewards.claims(&frame, &self.known.lettering);
+            claims.retain(|(x, y)| !full.iter().any(|(a, b)| (x - a).hypot(y - b) < near));
+            if claims.len() < before {
+                claimed.count += 1;
+            } else if before > 0 {
+                missed += 1;
+            }
+            let Some(&(x, y)) = claims.first() else {
+                return Ok(());
+            };
+            if missed == MISSES || claimed.count >= MOST {
+                return Ok(());
+            }
+            before = claims.len();
+            self.tap(x, y, 0.05, 0.02).await?;
+            self.pause(0.8, 1.4).await;
+            if !self.receive(sell).await? {
+                full.push((x, y));
+                claimed.waits = true;
+                before = 0;
+            }
+        }
     }
 
     /// Opens chests and closes what else comes with a reward, until its window is back.
