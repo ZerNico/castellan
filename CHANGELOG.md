@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.2.1](https://github.com/byzeni/castellan/compare/v0.2.0...v0.2.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* a super troop that's too expensive doesn't hold up the other ([451ce4a](https://github.com/byzeni/castellan/commit/451ce4a43f89f5bbecf30973c9374255d04436ee))
+* doesn't search forever once gold and elixir are full ([3b99895](https://github.com/byzeni/castellan/commit/3b99895b79974d65adf9f3c6be14554be081adc4))
+* doesn't skip bases forever without a rule ([7205ae9](https://github.com/byzeni/castellan/commit/7205ae900dcea508c7d2164e1f796a0d573dafc9))
+* heroes that land late still use their ability ([df11aee](https://github.com/byzeni/castellan/commit/df11aee0f47859d1dadac979b691a638e333d12e))
+* loads the saved army again if that was interrupted ([94a267f](https://github.com/byzeni/castellan/commit/94a267fe8d7ce2b7f15322a8d6b93cba31ddd516))
+* ore goes to the cheapest equipment of the whole list ([e86e204](https://github.com/byzeni/castellan/commit/e86e2044130a9b75408b497ac703a790c084e594))
+* saves for upgrades that go first ([ebfe31b](https://github.com/byzeni/castellan/commit/ebfe31bd0ad46cd1c741e7bd520f9db74e45fa34))
+* siege machines that didn't land are placed again ([bfa8985](https://github.com/byzeni/castellan/commit/bfa89856a5d0da3e1a22a49e5f5334abbd54cf87))
+* the game isn't opened outside of playing times ([b70d0a9](https://github.com/byzeni/castellan/commit/b70d0a9b12e716970aab3b1587e4f4414e4364e4))
+
 ## [0.2.0](https://github.com/byzeni/castellan/compare/v0.1.0...v0.2.0) (2026-12-24)
 
 

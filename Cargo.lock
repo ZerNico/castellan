@@ -490,7 +490,7 @@ dependencies = [
 
 [[package]]
 name = "coc-assets"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "astc-decode",
  "csv",
@@ -507,7 +507,7 @@ dependencies = [
 
 [[package]]
 name = "coc-battle"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "coc-assets",
  "serde",
@@ -517,7 +517,7 @@ dependencies = [
 
 [[package]]
 name = "coc-bot"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "coc-assets",
  "coc-battle",
@@ -537,7 +537,7 @@ dependencies = [
 
 [[package]]
 name = "coc-desktop"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "coc-device",
  "coc-server",
@@ -548,7 +548,7 @@ dependencies = [
 
 [[package]]
 name = "coc-device"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "coc-game",
  "humantouch",
@@ -561,11 +561,11 @@ dependencies = [
 
 [[package]]
 name = "coc-game"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "coc-script"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "oxc",
  "rquickjs",
@@ -576,7 +576,7 @@ dependencies = [
 
 [[package]]
 name = "coc-server"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "chrono",
@@ -604,7 +604,7 @@ dependencies = [
 
 [[package]]
 name = "coc-vision"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ab_glyph",
  "coc-game",
@@ -1745,7 +1745,7 @@ checksum = "62d75c6c4b2ce8385bdbe2bd2355b3df6a50f75d42b18d460d05c6e094c025b3"
 
 [[package]]
 name = "humantouch"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -4814,7 +4814,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "touchd"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "libc",
 ]
