@@ -11,7 +11,7 @@ Any Android device adb can reach, with Clash of Clans in English and a screen of
 
 ## Desktop app
 
-Get it from the [latest release](https://github.com/ZerNico/castellan/releases/latest). It isn't signed by a registered developer, so the system asks once:
+Get it from the [latest release](https://github.com/byzeni/castellan/releases/latest). It isn't signed by a registered developer, so the system asks once:
 
 - **macOS** (Apple processors): after the first try, choose *Open Anyway* in System Settings under Privacy & Security.
 - **Windows:** *More info*, then *Run anyway*.
