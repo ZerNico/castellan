@@ -39,9 +39,55 @@ impl Turn {
     }
 }
 
+/// The panel, the way it's built in, in pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Panel {
+    pub built: (u32, u32),
+    /// The size of the picture it shows. If that has another shape there are black bars around it.
+    pub shown: (u32, u32),
+}
+
+impl Panel {
+    /// The size of the picture as it's turned now.
+    pub fn picture(self, turn: Turn) -> (f64, f64) {
+        turn.picture((self.shown.0.into(), self.shown.1.into()))
+    }
+
+    /// Where a place in the picture is on the panel.
+    pub fn place(self, turn: Turn, at: (f64, f64)) -> (f64, f64) {
+        let (w, h) = (f64::from(self.shown.0), f64::from(self.shown.1));
+        let (x, y) = turn.on_panel(at, (w, h));
+        let (wide, high) = (f64::from(self.built.0), f64::from(self.built.1));
+        let scale = (wide / w).min(high / h);
+        let bars = ((wide - w * scale) / 2.0, (high - h * scale) / 2.0);
+        (bars.0 + x * scale, bars.1 + y * scale)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn touches_skip_black_bars() {
+        let tablet = Panel {
+            built: (1200, 1920),
+            shown: (1080, 1920),
+        };
+        // Held sideways the bars are above and below.
+        assert_eq!(tablet.picture(Turn::Quarter), (1920.0, 1080.0));
+        assert_eq!(tablet.place(Turn::Quarter, (0.0, 0.0)), (1140.0, 0.0));
+        assert_eq!(
+            tablet.place(Turn::Quarter, (1920.0, 1080.0)),
+            (60.0, 1920.0)
+        );
+        let small = Panel {
+            built: (960, 720),
+            shown: (1280, 720),
+        };
+        assert_eq!(small.place(Turn::None, (640.0, 360.0)), (480.0, 360.0));
+        assert_eq!(small.place(Turn::None, (0.0, 0.0)), (0.0, 90.0));
+    }
 
     #[test]
     fn corners_of_a_phone_held_sideways() {

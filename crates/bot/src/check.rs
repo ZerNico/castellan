@@ -15,9 +15,6 @@ use crate::screen::home::GAME;
 
 /// The screen's least height in pixels. Texts can't be read on smaller ones.
 const HEIGHT: usize = 700;
-/// How much wider than high it is at least. 16:9 is fine. On tablets with 16:10 or 4:3 the game
-/// draws everything smaller and in other places.
-const WIDER: f64 = 1.75;
 
 /// How large the screen is, or why it can't be played on.
 pub fn size(frame: &Frame) -> Result<String, String> {
@@ -25,9 +22,6 @@ pub fn size(frame: &Frame) -> Result<String, String> {
     let size = format!("{long} × {short}");
     if short < HEIGHT {
         return Err(format!("{size} is too small, 1280 × 720 is enough"));
-    }
-    if (long as f64) < WIDER * short as f64 {
-        return Err(format!("{size} isn't wide enough, set it to 1280 × 720"));
     }
     Ok(size)
 }
@@ -137,22 +131,5 @@ fn nothing() -> Gesture {
             samples: vec![sample(0.0), sample(0.03)],
             palm: false,
         }],
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_wide_screens_are_played_on() {
-        let fits = |width, height| {
-            let frame = Frame::new(width, height, vec![0; width * height * 3]);
-            size(&frame).is_ok()
-        };
-        assert!(fits(1280, 720) && fits(1366, 768) && fits(1600, 720));
-        // A phone that isn't turned yet.
-        assert!(fits(1080, 2424));
-        assert!(!fits(1152, 720) && !fits(960, 720) && !fits(960, 540));
     }
 }

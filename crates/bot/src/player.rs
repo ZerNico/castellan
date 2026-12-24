@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use coc_device::{Device, Server};
+use coc_device::{Device, Server, Wide};
 use coc_game::Frame;
 
 use crate::attack::farm::Farm;
@@ -26,6 +26,8 @@ const IDLE: Duration = Duration::from_secs(5 * 60);
 
 pub struct Player {
     farm: Farm,
+    /// While the screen is shown wider than it is.
+    _wide: Option<Wide>,
 }
 
 impl Player {
@@ -35,9 +37,14 @@ impl Player {
         folders: &Folders,
         report: Report,
     ) -> Result<Self, Error> {
-        let device = Device::open(server, serial).await?;
+        let mut device = Device::open(server, serial).await?;
         if !device.wake().await? {
             return Err("The device is locked with a code".into());
+        }
+        let wide = device.widen().await?;
+        if wide.is_some() {
+            // It has to begin with the new size.
+            device.stop(GAME).await?;
         }
         check::size(&device.frame().await?)?;
         prepare_touch(&device).await?;
@@ -68,6 +75,7 @@ impl Player {
                 sight: None,
                 scripts: HashMap::new(),
             },
+            _wide: wide,
         })
     }
 

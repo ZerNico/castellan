@@ -8,6 +8,7 @@ mod dialog;
 mod emulators;
 mod live;
 mod turn;
+mod wide;
 
 pub use adb::{Listed, Server, program};
 pub use awake::NoSleep;
@@ -16,6 +17,7 @@ pub use dialog::Dialog;
 pub use emulators::{Emulator, emulators};
 pub use live::{Hand, Move, Unit, Video};
 pub use turn::Turn;
+pub use wide::Wide;
 
 use std::fmt;
 

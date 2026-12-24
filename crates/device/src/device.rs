@@ -6,6 +6,7 @@ use humantouch::Gesture;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
+use crate::turn::Panel;
 use crate::{Dialog, Error, Result, Server, Turn};
 
 pub(crate) const FOLDER: &str = "/data/local/tmp";
@@ -28,8 +29,7 @@ const AWAKE: Duration = Duration::from_secs(60);
 pub struct Device {
     server: Server,
     serial: String,
-    /// The panel as it's built in, in pixels.
-    panel: (u32, u32),
+    pub(crate) panel: Panel,
     /// How far the game moves its buttons in, once someone found out. Every picture gets it, see
     /// `coc_game::Layout`.
     pub inset: usize,
@@ -40,19 +40,24 @@ impl Device {
         let mut device = Self {
             server,
             serial: serial.into(),
-            panel: (0, 0),
+            panel: Panel::default(),
             inset: 0,
         };
         let text = device.text("wm size").await?;
-        // An override comes after the physical size, but touches use the panel.
-        let size = text.lines().find_map(|l| l.strip_prefix("Physical size: "));
-        let size = size.and_then(|s| s.trim().split_once('x'));
-        let size = size.and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
-        device.panel = size.ok_or(Error::Odd(text))?;
+        let size = |name: &str| {
+            let size = text.lines().find_map(|line| line.strip_prefix(name))?;
+            let (w, h) = size.trim().split_once('x')?;
+            Some((w.parse().ok()?, h.parse().ok()?))
+        };
+        let Some(built) = size("Physical size: ") else {
+            return Err(Error::Odd(text));
+        };
+        let shown = size("Override size: ").unwrap_or(built);
+        device.panel = Panel { built, shown };
         Ok(device)
     }
 
-    async fn run(&self, command: &str) -> Result<Vec<u8>> {
+    pub(crate) async fn run(&self, command: &str) -> Result<Vec<u8>> {
         self.server.run(&self.serial, command).await
     }
 
@@ -217,7 +222,7 @@ impl Device {
         self.server
             .push(&self.serial, daemon, &format!("{FOLDER}/touchd"))
             .await?;
-        let (w, h) = self.panel;
+        let (w, h) = self.panel.built;
         // Android ends what a command started together with it, so it gets a session
         // of its own, and a moment to do so.
         self.run(&format!(
@@ -238,10 +243,6 @@ impl Device {
 
     pub(crate) async fn stream(&self, service: &str) -> Result<TcpStream> {
         self.server.service(&self.serial, service).await
-    }
-
-    pub(crate) fn panel(&self) -> (f64, f64) {
-        (self.panel.0.into(), self.panel.1.into())
     }
 
     /// Plays a gesture and waits until it's over. After an error nobody knows
@@ -284,11 +285,11 @@ fn frame(raw: &[u8]) -> Option<Frame> {
 
 /// A gesture in the touch daemon's words. The finger's own direction stays as
 /// it is: it was measured against the panel, too.
-fn lines(gesture: &Gesture, turn: Turn, (w, h): (u32, u32)) -> String {
+fn lines(gesture: &Gesture, turn: Turn, panel: Panel) -> String {
     let mut out = String::new();
     for mut frame in gesture.frames() {
         let at = (frame.sample.x, frame.sample.y);
-        (frame.sample.x, frame.sample.y) = turn.on_panel(at, (w.into(), h.into()));
+        (frame.sample.x, frame.sample.y) = panel.place(turn, at);
         let _ = writeln!(out, "{frame}");
     }
     out + "end\n"
@@ -335,7 +336,11 @@ mod tests {
         let gesture = Gesture {
             fingers: vec![finger],
         };
-        let text = lines(&gesture, Turn::Quarter, (1080, 2424));
+        let panel = Panel {
+            built: (1080, 2424),
+            shown: (1080, 2424),
+        };
+        let text = lines(&gesture, Turn::Quarter, panel);
         assert!(
             text.starts_with("0 0 down 1030.0 100.0 128 9.0 8.0 7\n"),
             "{text}"

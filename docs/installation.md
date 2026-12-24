@@ -2,7 +2,7 @@
 
 ## The device
 
-Any Android device adb can reach, with Clash of Clans in English and a screen of at least 1280 × 720, 16:9 or wider. Tablets with 16:10 or 4:3 don't work yet.
+Any Android device adb can reach, with Clash of Clans in English and a screen of at least 1280 × 720. Tablets show the game with black bars while the bot plays.
 
 - **Emulators:** see [Emulators](emulators.md).
 - **Phones:** turn on USB debugging in the developer options and plug it in, or use wireless debugging and add its address under Devices. Allow the computer when the phone asks.

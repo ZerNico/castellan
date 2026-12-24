@@ -21,7 +21,7 @@ It runs on your own computer. There's no account, no telemetry and no license se
 
 ## Quick start
 
-You need an Android device or emulator with Clash of Clans in English and a screen of at least 1280 × 720, 16:9 or wider. Tablets with 16:10 or 4:3 don't work yet.
+You need an Android device or emulator with Clash of Clans in English and a screen of at least 1280 × 720.
 
 - **Desktop:** download the app for Windows, macOS or Linux from the [latest release](https://github.com/ZerNico/castellan/releases/latest).
 - **Docker:** put [compose.yaml](compose.yaml) into a folder, run `CASTELLAN_PASSWORD=secret docker compose up -d` there and open <http://localhost:7450>.

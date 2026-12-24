@@ -7,6 +7,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 use crate::device::DAEMON;
+use crate::turn::Panel;
 use crate::{Device, Error, Result, Turn};
 
 /// Android's own recorder stops after three minutes at the latest.
@@ -136,7 +137,7 @@ fn find(data: &[u8]) -> Option<usize> {
 pub struct Hand {
     stream: TcpStream,
     turn: Turn,
-    panel: (f64, f64),
+    panel: Panel,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,16 +166,16 @@ impl Hand {
     }
 }
 
-fn line(finger: u8, what: Move, at: (f64, f64), turn: Turn, panel: (f64, f64)) -> String {
-    let (w, h) = turn.picture(panel);
+fn line(finger: u8, what: Move, at: (f64, f64), turn: Turn, panel: Panel) -> String {
+    let (w, h) = panel.picture(turn);
     let inside = |v: f64, size: f64| v.clamp(0.0, 1.0) * (size - 1.0);
-    let (x, y) = turn.on_panel((inside(at.0, w), inside(at.1, h)), panel);
+    let (x, y) = panel.place(turn, (inside(at.0, w), inside(at.1, h)));
     let what = match what {
         Move::Down => "down",
         Move::Move => "move",
         Move::Up => "up",
     };
-    let size = panel.0.min(panel.1) / 12.0;
+    let size = f64::from(panel.built.0.min(panel.built.1)) / 12.0;
     let mut line = String::new();
     // Time 0 is over already, so it's played as soon as it arrives.
     let _ = writeln!(
@@ -212,13 +213,13 @@ impl Device {
         Ok(Hand {
             stream: self.stream(DAEMON).await?,
             turn,
-            panel: self.panel(),
+            panel: self.panel,
         })
     }
 
     /// How large the picture is, in pixels.
     pub async fn size(&self) -> Result<(u32, u32)> {
-        let (w, h) = self.turn().await?.picture(self.panel());
+        let (w, h) = self.panel.picture(self.turn().await?);
         if w < 1.0 || h < 1.0 {
             return Err(Error::Odd("no screen".into()));
         }
@@ -264,7 +265,10 @@ mod tests {
 
     #[test]
     fn touches_land_on_the_panel() {
-        let panel = (1080.0, 2424.0);
+        let panel = Panel {
+            built: (1080, 2424),
+            shown: (1080, 2424),
+        };
         let text = line(1, Move::Down, (0.0, 0.0), Turn::Quarter, panel);
         assert_eq!(text, "0 1 down 1080.0 0.0 128 90.0 90.0 0\n");
         // Outside is the edge.
