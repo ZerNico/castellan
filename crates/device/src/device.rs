@@ -61,7 +61,7 @@ impl Device {
         self.server.run(&self.serial, command).await
     }
 
-    async fn text(&self, command: &str) -> Result<String> {
+    pub(crate) async fn text(&self, command: &str) -> Result<String> {
         let out = self.run(command).await?;
         Ok(String::from_utf8_lossy(&out).trim().to_owned())
     }
@@ -214,8 +214,10 @@ impl Device {
         if self.stream(DAEMON).await.is_ok() {
             return Ok(false);
         }
-        // The shell may create touchscreens on phones. Elsewhere it takes root.
-        let may = self.text("test -w /dev/uinput && echo yes").await? == "yes";
+        // The shell may create touchscreens on phones. Elsewhere it takes root, and without that
+        // the device's own screen has to do, which emulators allow.
+        let may = "test -w /dev/uinput && echo yes || su 0 true 2> /dev/null || echo yes";
+        let may = self.text(may).await? == "yes";
         let root = if may { "" } else { "su 0 " };
         // One of another version doesn't answer, and can't be replaced while it runs.
         self.run(&format!("{root}pkill touchd")).await?;

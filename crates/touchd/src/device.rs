@@ -23,6 +23,8 @@ const POSITION_X: u16 = 0x35;
 const POSITION_Y: u16 = 0x36;
 const TRACKING_ID: u16 = 0x39;
 const PRESSURE: u16 = 0x3a;
+/// Touchpads say they move a pointer. Emulators' screens say nothing.
+const PROP_POINTER: u32 = 0;
 const PROP_DIRECT: u32 = 1;
 /// Android's input reader runs in group `input`.
 /// Android's user for adb.
@@ -100,7 +102,7 @@ impl Screen {
         let bit = |bits: &[u8], n: u32| bits[n as usize / 8] >> (n % 8) & 1 == 1;
         let (mut props, mut abs, mut name) = ([0u8; 8], [0u8; 8], [0u8; 128]);
         if !query(&file, 0x09, &mut props)
-            || !bit(&props, PROP_DIRECT)
+            || bit(&props, PROP_POINTER)
             || !query(&file, 0x20 + u32::from(EV_ABS), &mut abs)
         {
             return None;
