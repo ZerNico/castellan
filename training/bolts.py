@@ -14,7 +14,7 @@ Attacks without an Electro Dragon get none.
 
 import json
 import sys
-from math import dist, hypot
+from math import hypot
 from pathlib import Path
 
 import cv2
