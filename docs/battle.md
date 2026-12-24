@@ -284,8 +284,12 @@ Seconds a destruction is off, everything read the same way. "Before" are the rul
 | 6 with groups or single troops, held out | 4.5 | 4.4 | 4.1 |
 | 8 older, tuning | 1.1 | 1.1 | 0.8 |
 | 4 older, held out | 1.2 | 0.9 | 0.7 |
+| 12 fresh farm attacks, looked into | 3.2 | 3.3 | 1.5 |
+| 11 fresh farm attacks, untouched | 3.6 | 3.6 | 1.9 |
 
-So the held-out ones got no worse, and only a little better. The tables below are from before that, with other readings.
+The last two rows were recorded after the rules were frozen, with a level 1 King. In the 11 untouched ones the percentage is 0.7 points off on average. In the two that didn't get everything it's 39 and 46 really, 35 and 47 simulated. So on farm attacks the new rules for ground troops neither help nor hurt, and there are no fresh large bases yet that could confirm the ones for flying troops.
+
+Overall, the held-out ones got no worse, and only a little better. The tables below are from before that, with other readings.
 
 ### Farm attacks
 
