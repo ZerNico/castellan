@@ -27,6 +27,7 @@ impl Notes {
     pub fn follow(&mut self, config: &Config) {
         if self.config.as_ref() != Some(config) {
             self.due.clear();
+            self.upgrades.forget_refused();
             self.challenge = None;
             self.config = Some(config.clone());
         }

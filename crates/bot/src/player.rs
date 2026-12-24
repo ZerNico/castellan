@@ -65,7 +65,11 @@ impl Player {
         let seed = std::time::UNIX_EPOCH.elapsed()?.as_nanos() as u64;
         let mut screen = Screen::new(device, known, profile, seed, report).await?;
         if closed {
-            screen.loaded().await?;
+            match screen.loaded().await {
+                // It's still there in the first round, which knows what to do about it.
+                Err(coc_device::Error::Told(_)) => {}
+                loaded => loaded?,
+            }
         }
         Ok(Self {
             farm: Farm {
@@ -168,8 +172,12 @@ impl Player {
         Duration::from_secs_f64(self.farm.rng.range(minute(from), minute(to)))
     }
 
-    /// Waits at home until it's time for the chores again.
+    /// Waits at home until it's time for the chores again, unless there's something to do in
+    /// the Builder Base.
     pub async fn idle(&mut self) {
+        if self.farm.screen.notes.stays_in_builder_base() {
+            return;
+        }
         self.farm.screen.doing(Doing::Resting);
         tokio::time::sleep(IDLE).await;
     }
@@ -178,6 +186,12 @@ impl Player {
     pub async fn attack(&mut self, config: &Config) -> Result<(), Error> {
         let farming = &config.farming;
         if !farming.on {
+            self.idle().await;
+            return Ok(());
+        }
+        // Every base it skips costs gold, and it would skip them all.
+        if !farming.rules.iter().any(|rule| rule.on) {
+            self.farm.screen.log("Not attacking, no rule is on");
             self.idle().await;
             return Ok(());
         }
