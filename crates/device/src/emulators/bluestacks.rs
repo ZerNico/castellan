@@ -24,13 +24,12 @@ pub const BRAND: Brand = Brand {
     )],
 };
 
-/// BlueStacks Air has one instance and keeps the same kind of file.
+/// BlueStacks Air keeps the same kind of file, and has several instances by now, too.
 pub const MAC: Brand = Brand {
     programs: &["BlueStacks"],
     usual: &["Applications/BlueStacks.app/Contents/MacOS"],
     adb: "hd-adb",
     list: List::Reads(settings_on_mac, parse),
-    start: |_| Vec::new(),
     set_up: &[Step::Edits(
         |places, program, _| settings_on_mac(places, program),
         with_adb_and_size,
@@ -136,6 +135,11 @@ mod tests {
             (&*all[1].title, &all[1].ports[..]),
             ("Pie64_1", &[5575, 5565][..])
         );
+    }
+
+    #[test]
+    fn opens_the_chosen_instance_on_a_mac_too() {
+        assert_eq!((MAC.start)("Tiramisu64_1"), ["--instance", "Tiramisu64_1"]);
     }
 
     #[test]
