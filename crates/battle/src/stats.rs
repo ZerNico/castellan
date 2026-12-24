@@ -1186,8 +1186,10 @@ impl GameData {
             name: name.into(),
             level,
             size,
+            // The table makes the Laboratory solid to its edge, but recorded
+            // Giants squeeze through between one and a wall right next to it.
             solid: if solid > 0.0 && kind != Class::Wall {
-                solid
+                solid.min(size - 1.0)
             } else {
                 size
             },
