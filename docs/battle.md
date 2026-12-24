@@ -34,7 +34,9 @@ A scenario file has `base`, `army` and `plan`. Names are the ones of the tables,
                { "at": 9000, "do": "spell", "spell": "Rage", "x": 20, "y": 19 },
                { "at": 20000, "do": "ability", "unit": "Barbarian King" }] }
 
-Walls, traps and buildings are all in `buildings`. `alt` is the second mode of a defense, or air for a Skeleton Trap. `facing` turns an Air Sweeper. `castle` and `heroes` of a base defend.
+Walls, traps and buildings are all in `buildings`. `alt` is the second mode of a defense, or air for a Skeleton Trap. `mode` says what a Spell Tower casts, `facing` turns an Air Sweeper, and an `empty` defense has no ammunition. `order` is for lightning, see Attacking. `castle` and `heroes` of a base defend. A crafted defense goes by its own name, like "Cake Thrower", and `level` is that of all three modules.
+
+`cargo run --release -p coc-battle --example audit` lets every troop and every defense fight alone and prints when and how hard each hits.
 
 ## Units in the tables
 
@@ -62,7 +64,7 @@ Sources:
 - R: our recording `data/touch/device/20261221-134225`.
 - B: the bot's recorded attacks `data/loop/battle-*`, see Calibration.
 - A: the bot's recorded attacks `data/loop/attack-*`, see Farm attacks, Experiments and "Bait 'n Switch".
-- N: Supercell's patch notes: [December 2019](https://supercell.com/en/games/clashofclans/blog/news/december-update-patch-notes/), [December 2020](https://www.republicworld.com/tech/gaming/clash-of-clans-patch-notes-how-to-fix-update-not-working-issue) (a reprint), [February 2022](https://supercell.com/en/games/clashofclans/blog/release-notes/quality-of-life-bonus-update-2/), [October 2022](https://supercell.com/en/games/clashofclans/blog/release-notes/full-release-notes-2/).
+- N: Supercell's patch notes: [December 2019](https://supercell.com/en/games/clashofclans/blog/news/december-update-patch-notes/), [December 2020](https://www.republicworld.com/tech/gaming/clash-of-clans-patch-notes-how-to-fix-update-not-working-issue) (a reprint), [February 2022](https://supercell.com/en/games/clashofclans/blog/release-notes/quality-of-life-bonus-update-2/), [October 2022](https://supercell.com/en/games/clashofclans/blog/release-notes/full-release-notes-2/). Also [January 2021](https://houseofclashers.com/news/en/clash-of-clans/2021/01/14/january-2021-balance-changes-super-wizard-nerf-super-archer-boost/) (a report) and the help page about [crafted defenses](https://sc-clashofclans.zendesk.com/hc/en-us/articles/49529139405595-Crafted-Defenses).
 - P: single Barbarians in the bot's recordings `data/loop/battle-1222-07*`, with the number of troops that speak for a rule. Only the six recordings used for tuning count.
 
 ### Battle
@@ -99,20 +101,20 @@ Sources:
 | The nearest 3 by straight distance to the solid part make the list (`TARGET_LIST_SIZE`) | T, P: 7 troops passed over a 4th or later building with a shorter way, 2 took the 3rd | high |
 | If two are equally near, the one whose middle is closer comes first | P: all 5 exact ties | mid |
 | Of the list, one in range wins. Otherwise the shortest way. Every building's way is found first, around walls or through them | M, P: 115 of 120 first targets fit | high |
-| Then a way through a wall counts 12 tiles more per wall, whatever its level | M says 7. A: 6 Giants in `1798036317` walk about 17 tiles to get through one wall instead of two, which takes 12 or more. 3 in `1797983139` break a level 4 wall though an open tower is about 13 tiles further, which takes less than 14. B: `043919` fits up to 11 and 12 costs little. Only `1797986129` speaks for 19 | mid |
+| Then a way through a wall counts 12 tiles more per wall, whatever its level | M says 7. A: 3 Giants in `1797983139` break a level 4 wall though an open tower is about 13 tiles further, which takes less than 14. B: `043919` fits up to 11 and 12 costs little. Against it: in `1797986129` the first of 6 Giants stands 1.5 tiles from a wall with a tower behind it and walks about 19 tiles around, which takes at least 17.5. That's also what the wall costs its path, but with 17 other attacks fit worse | mid |
 | A damaged wall counts less, by its health | A, B: with it `1797991858`, `1797983139` and `043919` fit a little better, and nothing gets clearly worse | low |
 | 3 more candidates at 5 extra tiles (`MAX_TARGET_LIST_SIZE`, `EXTRA_TARGET_PATH_COST_PENALTY`) | T, N (December 2020): extra targets count "if those are much easier to reach than the first 3". P: more than 2.4 tiles (1 troop) | mid |
 | After losing a target 200 to 999 ms pass, heroes don't wait | M | mid |
 | Troops who chase an enemy unit for 6 s without reaching it choose again (`FORGET_TARGET_TIME`). Buildings aren't forgotten | T for the 6 s, M said buildings too. A: that changes a target in 4 of 35 recordings. In `1798063348` 10 Barbarians keep walking to a Hero Hall and in `1798061187` a Giant to a Cannon, the other two say nothing | high for buildings, low for units |
 | A Tesla that shows up makes everyone choose again | W | mid |
-| Troops without a preference turn to defending units within 7 tiles | T, W | mid |
+| Troops without a preference turn to defending units within 7 tiles (`CHAR_VS_CHAR_RADIUS_FOR_ATTACKER`), but their first choice is a building, and they finish a strike they began | T, W. A: in `1798068247` a dragon lands 4 tiles from the Minion Prince, who shoots at it. It hits the Elixir Collector first and then him | mid, one case |
 | Flying troops ignore walls and just take the nearest | W, M | high |
 
 ### Paths and walls
 
 | Rule | Source | Sure |
 | --- | --- | --- |
-| Buildings only block their solid middle, so troops walk between them | T (`BuildingW`), M | high |
+| Buildings only block their solid middle, so troops walk between them. All leave half a tile around, also the Laboratory | T (`BuildingW`), M. The table makes the Laboratory solid to its edge, but in `1797986129` 6 Giants squeeze through between one and the wall next to it | high |
 | Half tiles, 8 directions. A free straight line is walked straight and counts its real length | M, P: 4 troops only choose right with the real length, 13 of 15 with a wall in the way with half tiles | mid |
 | Troops cut the corner at a wall's end | P: 2 troops, B: `043919` | mid |
 | A wall is worth 15 to 18 tiles of detour. It costs 1000, plus up to 50 noise, plus 700 by its health, where a tile costs 100 | T for the 1000. B: along one level 1 wall in `043919`, a troop that saves 15.3 tiles walks around, 4 that save 16.0 to 17.7 break it. G: 15 to 16 | mid, but 3 troops in `072445` walked around for 17.1, 19.5 and 21.8 tiles. How health and level count is open |
@@ -122,9 +124,10 @@ Sources:
 | Troops attack the first wall on their path from their normal range, unless the target is in range over the wall | M, W | mid |
 | Then they go on to the same building (`RETARGET_AFTER_DESTROYING_WALL` is false) | T | mid |
 | When a wall falls, everyone at another wall looks for a new way to the same building | N (December 2019): "if any Wall is destroyed all units who are attacking Wall will retarget", T (`STICK_TO_TARGETED_BUILDING_WHEN_FORCING_RETARGET`), A: in `1798061187` two Giants leave their half broken walls within a second. They finish their hit first (N) | high |
-| From their second building on troops compare 24 spots around it, with up to 0.5 tiles of chance (`SPOT_CHANCE`) | T (`USE_ATTACK_POS_RANDOM_ON_1ST_TARGET` is false), N (February 2022): "Limit the randomness in attack position selection of ground troops if the target is in close proximity", A: Giants of one group stand 0.3 to 1.5 tiles apart, in 10 cases read by eye | high that they do, mid how much |
-| Flying troops do the same on the circle they shoot from, with up to 2 tiles of chance (`AIR_SPOT_CHANCE`) | A: in `1798044273` 9 Electro Dragons stand about 4 tiles apart and split into groups, where simulated ones stood on one spot | high that they do, mid how much |
-| Spots blocked by walls count more (`BLOCKED_ATTACK_POSITION_PENALTY` 6, `MAYBE_BLOCKED_...` 4) | T, N (October 2022) | not simulated |
+| From their second building on troops compare 24 spots around it by the straight distance from where they stand, with up to 0.25 tiles of chance (`SPOT_CHANCE`), and walk all the way to the best | T (`USE_ATTACK_POS_RANDOM_ON_1ST_TARGET` is false), N (February 2022): "Limit the randomness in attack position selection of ground troops if the target is in close proximity". A: Giants of one group stand 0.3 to 1.5 tiles apart, in 10 cases read by eye. In `1798063348` 10 Barbarians walk past the corner of a Hero Hall to its side, which was nearer as the crow flies. With that its destructions are 2.4 instead of 9.2 s off | high, how much chance is mid |
+| Flying troops do the same, for their first building too, with up to 6 tiles of chance (`AIR_SPOT_CHANCE`). One that's in range when it's chosen is shot at from right there | A: 157 stops of Electro Dragons in 6 attacks. They fly 0.8 tiles further than they'd have to on average, simulated ones 0.4 | high that they do, low how much |
+| A spot inside a wall or a building counts 6 tiles further (`BLOCKED_ATTACK_POSITION_PENALTY`) | T, N (October 2022) | mid. What `MAYBE_BLOCKED_...` 4 means is open, with it at walls nothing fits better |
+| Wall Breakers and siege machines take the nearest spot without chance | T (`AvoidNoiseInAttackPositionSelection`) | high |
 | Walls that only touch at corners let troops through (`DIAGONAL_GAPS`) | M, not in any recording yet | low |
 | Under a Jump Spell a wall is one more tile | T, M | mid |
 
@@ -144,11 +147,14 @@ The Wall Wrecker goes straight to the Town Hall through everything, and breaks a
 | `NewTargetAttackDelay` is a head start on every new target | M, fits Super Wall Breakers and Balloons | mid |
 | but not with a `CoolDownOverride`: a Stone Slammer's first stone takes 1.95 s like every other | A: in `1798025481` and `1798034994` its first building falls about 2 s after it arrives | mid. Only it and the Scattershot have both |
 | `Damage2` is a second circle for everything the first didn't reach, from full to the minimum between the two falloff distances | T, A: walls around its target fall with one stone | mid. The Log Launcher's has no falloff and is still missing |
-| Ground troops measure range to the solid part, flying ones to the middle plus half a tile | M, P for ground troops: they stand there, and first hits come on time (65) | high for ground, mid for flying |
+| Troops measure range to the solid part, flying ones too. Who flies without range hits from above, half a tile from the middle at most | M and P for ground troops. A: Electro Dragons stop 2.30 tiles from it and 3.54 from the middle (medians of 157), simulated ones 2.28 and 3.52, and 1.72 and 2.95 with the rule before. With it the first strike of 4 dragons that land in range comes within 0.2 s | high |
 | Splash does full damage to units, walls and footprints closer than the radius | M | mid |
 | Shots that track always hit. Others land where the target was | T | high |
 | Lightning jumps from the middle of a building to the footprint of the next, 128 ms each (`ChainAttackDelay`), and keeps what the tables say | T, A: one bolt in `1798039953` crosses storage, Cannon, Town Hall, Cannon, storage. From the edge it wouldn't reach the fourth | high |
-| Of equally near ones it takes the one that comes first in the buildings table, like a Cannon before a Mortar before an Air Defense, and of the same kind the one with the lower x | A: 6 choices in 4 bolts of `1798039953` and `1798052358`. The highest y, the rule before, is wrong in the second | mid, the lower x rests on one choice |
+| Of equally near ones it takes the one that comes first in an order that every base has. On the goblin map that's the buildings table, and of the same kind the lower x. A player's order never shows before the attack, so every battle draws its own | A: 95 choices in 6 player bases read from the videos never contradict each other, but neither place, level nor kind explains them. It may be the order they were built in | high that there is one |
+| It jumps to a unit before a building | A: the one recorded bolt that had the choice, in `1798068247` | low |
+| A chain that fans out does its lower damage to all others, it doesn't get less with each | T, N (January 2021: Super Wizard 40%) | high |
+| A Bowler's boulder rolls on in a straight line and lands again every `ChainShootingDistance` | T, W. A: with it `1798034886` is 0.6 instead of 1.4 s off | high |
 | Chains keep 80% per jump if the tables don't say | none | low |
 | Troops walk as soon as they land | B, visible in the frames, first hits fit within 0.1 s | high |
 | One troop alone lands exactly where it's put | P: 11 near ties and 5 exact ones would be random with the 0.3 tiles we had | high. Several at once are a guess |
@@ -162,7 +168,9 @@ The Wall Wrecker goes straight to the Town Hall through everything, and breaks a
 | Inferno Towers heat up on one target and start over on a new one or when frozen | T, W | high |
 | Hidden Teslas show up at 6 tiles or above 50% destruction | T, W | high |
 | Eagle Artillery wakes after 200 housing: troops, heroes 25, spells 5 per space, castle troops and pets nothing. It picks the heaviest group before every volley | T, W | high, the weight of a group is mid |
-| Town Hall weapons wake when hit, at 17 after a second | T | high |
+| Town Hall weapons wake when hit or above 50% destruction, at 17 after a second | T, W | high |
+| Defenses without ammunition never shoot. Bases nobody plays anymore have dark Inferno Towers, and X-Bows and Eagle Artilleries that never turn | T (`AmmoCount`), A: 8 of 47 in 6 bases. In `1798068543` two Inferno Towers let the King pass, simulated ones killed him 45 s too early | high |
+| The Ricochet Cannon hits a second target for 30% less, the Spiky Tower hits back, the Revenge Tower gets stronger with every so many fallen buildings | T | high |
 | Clan Castle: one troop every 320 ms while an attacker they can hit is within 13 tiles. Nothing more once it's gone | T, W, M | mid, the wiki also says 12 |
 | Defending troops jump walls, heroes stay near home | T, W | high, but 10 tiles is low |
 | Air Sweeper pushes at 4 tiles per second | none | low |
@@ -197,7 +205,7 @@ Anything else that a used table row says ends up in the outcome's `warnings`, as
 | Pets | | all walk and fight beside their hero, Unicorn heals it | Phoenix (error), Angry Jelly's and Spirit Fox's gifts, last wishes when the hero falls, Crow's and Sneezy's commands |
 | Siege machines | Wall Wrecker, Battle Blimp, Stone Slammer (checked, see below), Siege Barracks, Flame Flinger, Battle Drill, castle troops inside, self destruction | Log Launcher (one damage), Troop Launcher | |
 | Spells | Lightning, Healing, Rage, Jump, Freeze, Clone, Invisibility, Poison, Earthquake, Haste, Skeleton, Bat, Overgrowth, Revive | Recall (no heroes) | Totem's totem, Ice Block's ice |
-| Defenses | Cannon, Archer Tower, Mortar, Air Defense, Wizard Tower, Air Sweeper, Hidden Tesla, Bomb Tower, X-Bow, Inferno Tower, Eagle Artillery, Scattershot, Monolith, Multi-Archer Tower, Ricochet Cannon, Multi-Gear Tower, Super Wizard Tower, Firecracker Tower, Builder's Hut shots, geared up modes, Town Hall weapons with their death damage | Spell Tower, Firespitter, Revenge Tower (never gets stronger) | Spiky Tower (never attacks), Crafting Station, supercharges, repairing huts, guardians, the healing weapon of Town Hall 18 |
+| Defenses | Cannon, Archer Tower, Mortar, Air Defense, Wizard Tower, Air Sweeper, Hidden Tesla, Bomb Tower, X-Bow, Inferno Tower, Eagle Artillery, Scattershot, Monolith, Multi-Archer Tower, Ricochet Cannon, Multi-Gear Tower, Super Wizard Tower, Spiky Tower, Revenge Tower, Spell Tower with its modes, crafted defenses, Firecracker Tower, Builder's Hut shots, geared up modes, Town Hall weapons with their death damage | Firespitter, Multi-Gear Tower (its fast mode does too little), ammunition of the Hot Candle and the Goblin Thrower | supercharges, repairing huts, guardians, the healing weapon of Town Hall 18 |
 | Traps | Bomb, Giant Bomb, Air Bomb, Seeking Air Mine, Spring Trap, Skeleton Trap, Tornado Trap | Giga Bomb (doesn't throw) | |
 
 ## Rules that still rest on M
@@ -211,12 +219,15 @@ Nothing measured speaks for or against these. Everything else has another source
 - A blank `WallMovementCost` is 256, and jumpers pay 16.
 - Passing between walls that touch at a corner.
 - The wind-up limit of 1.5 s, 0.2 s for Healers, and `NewTargetAttackDelay` as a head start. A Barbarian doesn't show either.
-- Flying troops measure to a building's middle plus half a tile.
 - What splash reaches, and traps that look every 0.5 s.
 
 ## Calibration
 
-`prototype/loop.py` recorded attacks into `data/loop/battle-*`. From `training/`, `uv run python recording.py ../data/loop/battle-*` reads one into `data/sim/<recording>/sim.json` (input plus what really happened) and draws `sim.png` to check it by eye. `attacks.py` does the same for `data/loop/attack-*`, which the bot records with `CASTELLAN_RECORD`. Neither changes a recording. `fix.json` corrects what it reads wrong. Check the walls first: one that hides behind a tree or a building leaves a gap, and gravestones look like walls. 10 of 21 recordings needed that.
+`prototype/loop.py` recorded attacks into `data/loop/battle-*`. From `training/`, `uv run python recording.py ../data/loop/battle-*` reads one into `data/sim/<recording>/sim.json` (input plus what really happened) and draws `sim.png` to check it by eye. `attacks.py` does the same for `data/loop/attack-*`, which the bot records with `CASTELLAN_RECORD`. Neither changes a recording. `fix.json` corrects what it reads wrong. Check the walls first: one that hides behind a tree or a building leaves a gap, and gravestones and villagers look like walls. 10 of 21 recordings needed that.
+
+On large bases more has to be read, each from what the attack shows. `hidden.py` finds Hidden Teslas and buildings behind the buttons once they come into view, `bolts.py` what lightning hit and so its order. `attacks.py` uses both and reads weapon modes, where Air Sweepers look, crafted defenses and what's out of ammunition. Defending heroes are entered by eye. Buildings behind the cards never show when they fall, so they're "unseen" and don't count. Traps and castle troops are missing.
+
+`compare` plays every attack several times. "by chance" says how far two of these battles are apart per destruction. What's near that can't get better.
 
 `probes.py` then reads what single troops did into `probes.json`. The game marks the building a new troop picks with a crosshair, or the wall if it goes through one. Health bars show when it's hurt and dies, and what it hits. The way before the first damage comes from the troop's colors. It was checked by eye on the 120 troops for tuning: the first target is right wherever the crosshair is in view, ways are good to about 0.3 tiles, and a death or first hit is left out when a bar was hidden. Some times of troops that walk next to others are wrong.
 
@@ -256,6 +267,25 @@ One missing wall opens a whole base, so they decide everything. What was wrong:
 - Without a red line in the picture there were no walls at all (`1797987597`, `1797993006`).
 
 Read like that, on one picture each, only 4 of 31 farm bases had all walls right, and 4 of 5 closed rings missed at least one. Now `verify.ring` compares only the pixels nothing in front covers, against graves and plain ground too, and fills what nobody can see if walls go on at both ends. All 37 bases were checked by eye, after the last change only those where several walls were different. One needed a correction by hand: 4 walls right behind a Clan Castle in `1798036317`.
+
+### Where it stands
+
+Seconds a destruction is off, everything read the same way. "Before" are the rules of 2026-12-23. None of the held-out attacks was used to choose a rule, except for reading errors that were found in some of them.
+
+| | before | now | by chance |
+| --- | --- | --- | --- |
+| 6 large bases, tuning | 7.7 | 6.1 | 4.6 |
+| 13 on the goblin map, tuning | 1.0 | 0.9 | 0.5 |
+| 13 open farm attacks, tuning | 2.2 | 2.0 | 0.9 |
+| 10 open farm attacks, held out | 1.4 | 1.4 | 0.8 |
+| 7 walled farm attacks, tuning | 9.1 | 9.0 | 5.0 |
+| 2 walled farm attacks, held out | 2.1 | 2.1 | 0.7 |
+| 7 with groups or single troops, tuning | 4.9 | 2.9 | 1.6 |
+| 6 with groups or single troops, held out | 4.6 | 4.5 | 4.2 |
+| 8 older, tuning | 1.1 | 1.1 | 0.8 |
+| 4 older, held out | 1.2 | 0.9 | 0.7 |
+
+So the held-out ones got no worse, and only a little better. The tables below are from before that, with other readings.
 
 ### Farm attacks
 
@@ -333,20 +363,24 @@ Healers follow Witches and heroes like in the videos. How much they heal can't b
 
 ### Large bases
 
-6 attacks on real bases of about Town Hall 12, with 9 Electro Dragons, 2 Balloons, heroes, Stone Slammer, 4 Rage and 3 Freeze. `1798044273` is where the spreading of dragons comes from. The other 5 were recorded after all rules were fixed, and nothing was changed because of them.
+6 attacks on real bases of about Town Hall 12, with 9 Electro Dragons, 2 Balloons, heroes, Stone Slammer, 4 Rage and 3 Freeze. All rules about flying troops and lightning come from their videos, so they're all tuning by now. Only new recordings can confirm them.
 
 The lowest corner of such a base is below the troops' cards, so 9 to 23 buildings are never seen. The percentages say how many: only with the right number all of them fit. Percentages below are of the buildings in sight.
 
-| | percent, real and simulated (range) | time of a destruction | half | last |
-| --- | --- | --- | --- | --- |
-| `1798068247` | 81, 98 (83 to 100) | 8.4 s | +0.2 s | -34.4 s |
-| `1798068414` | 89, 94 (75 to 100) | 9.4 s | +1.0 s | -16.8 s |
-| `1798068543` | 98, 100 (81 to 100) | 8.4 s | -0.8 s | -34.8 s |
-| `1798068712` | 87, 100 (91 to 100) | 7.2 s | -6.6 s | -15.5 s |
-| `1798068820` | 100, 100 | 9.5 s | +1.0 s | -6.5 s |
-| `1798044273` | 93, 97 (67 to 100) | 13.8 s | -1.9 s | -23.1 s |
+| | percent, real and simulated (range) | time of a destruction | by chance | half | last |
+| --- | --- | --- | --- | --- | --- |
+| `1798068247` | 81, 84 (59 to 100) | 5.6 s | 3.3 s | +2.4 s | -22.8 s |
+| `1798068414` | 89, 93 (76 to 100) | 6.2 s | 4.9 s | +0.3 s | -15.6 s |
+| `1798068543` | 97, 97 (85 to 100) | 7.1 s | 5.3 s | +0.1 s | -25.4 s |
+| `1798068712` | 84, 91 (75 to 100) | 7.3 s | 5.3 s | -3.2 s | -6.3 s |
+| `1798068820` | 95, 94 (87 to 100) | 4.1 s | 3.2 s | 0.0 s | -5.2 s |
+| `1798044273` | 93, 99 (85 to 100) | 6.0 s | 5.5 s | +1.5 s | -3.9 s |
 
-So the first half of a big attack fits well, and then the simulated army is too strong. The input lacks what nobody sees before an attack: the hidden buildings, traps, castle troops, and also the defending heroes, which can be seen but aren't read yet. That fits a lead that only grows late, but it wasn't tested.
+On average 6.1 s. At first it was 9.5 s. The same old rules on what's read now give 7.7 s, so about half came from reading and half from rules. In `1798068414` the first 18 buildings fall within about a second of the real ones.
+
+Health of the attacking heroes, read from their cards, follows the simulated one for a minute and more, though nothing was fitted to it. Seconds at full health it adds up to, real and simulated: King 36 and 34, Queen 41 and 49, Royal Champion 16 and 15.
+
+Real dragons still fall a bit earlier. Some traps are left on these bases (a Skeleton Trap in `1798044273` at 41 s), but a full set for the Town Hall, placed at random, makes the army too weak.
 
 The heroes' equipment isn't on the cards, so it was looked up in the game: Barbarian Puppet 10, Rage Vial 10, Archer Puppet 11, Invisibility Vial 15, and the Royal Champion's two items 1. Before that the vial was measured as 15 from 7.2 s of being invisible, which was right, and the others were guessed as 9. A level 71 King has 8075 health and 434 damage per second in the game, as in the tables.
 
@@ -355,14 +389,14 @@ Seen in videos of the first 19 farm attacks: the Mortar shoots every 5 s, and it
 Open:
 
 - Buildings behind the end of a wall. In `072132` 3 troops take one whose way is 0.4 to 0.5 tiles longer. In `040524` 3 or 4 round the end and go to the Collector, though the Barracks are a tile nearer. The building with the larger straight distance wins each time. Taking a third of that distance off the way fits the 15 troops with a wall in the way, but not `040524`, so it's not in.
-- `1797986129`: all troops walk up to 19 tiles around a level 3 wall instead of breaking it to the Archer Tower right behind. Nothing else we have speaks for more than 13. The simulated attack ends 11 s too early.
-- In `1798063107` and `1798063985` Barbarians destroy a Hero Hall 5 and 10 s earlier than simulated ones, for another reason.
-- How much further away a spot blocked by walls counts. It can't explain `1797986129`: the tower there stands right against a wall, but so does what the Giants break in to in `1797983139`.
-- `1798036317`: its defenses fall in the right order, but the Cannon takes 3 Goblins where it really takes Barbarians too, and the Gold Storage stands much longer. The attack ends about 15 s too early.
+- `1797986129`: all troops walk up to 19 tiles around a level 3 wall instead of breaking it to the Archer Tower right behind. A wall count of 17 explains it only in part and makes others worse. The simulated attack ends 11 s too early.
+- In `1798063985` Barbarians destroy a Hero Hall 8 s earlier than simulated ones. They stand at x 7.4, just out of a Cannon's range, half of the simulated ones at 8.0, just in it.
+- The reader still swaps two buildings now and then. In `1797986918` and `1797992387` it was the reader that was off, not the simulator. Only odd cases were looked at, so numbers of all attacks still have such errors.
+- `1798036317`: one wall was missing. With it the first 12 buildings are about a second off, then a Gold Storage really falls at 41 s and mostly stands in the simulation.
 - `1797992581`: ends 46 s too late. It's right for 12 s. Then a real Barbarian finishes a collector 2.5 s earlier and helps with the Army Camp, the simulated one is shot on the way, the camp stands with 39% left and everything after goes another way. So one run of an attack can be far off without a wrong rule.
 - How strong a Rage is for Electro Dragons and Balloons.
 - Where heroes go after their abilities.
-- How much of the simulated army's lead on large bases comes from defending heroes, castle troops, traps and hidden buildings.
+- Which traps and castle troops a large base has, and why the last buildings fall up to 25 s too early on some.
 - What a wall costs. `043919` and `072445` contradict each other by at least 2 tiles, both at level 1 walls.
 - `044737`: the real troops last 11 s longer and destroy two more buildings.
 - `072759`: 3 of 20 troops pick another building first. Held out, so not looked into.
