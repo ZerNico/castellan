@@ -214,6 +214,18 @@ def read(folder: Path) -> str:
     shows = {(a, b): t for _, _, a, b, t in late_ones}
     buildings |= {(a, b): (k, level, 0.0) for k, level, a, b, _ in late_ones if (a, b) not in removed}
     walls = {t: v for t, v in walls.items() if t not in removed and t not in shows} | {t: (v[1], 0.0) for t, v in added.items() if v[0] == "Wall"}
+    # Villagers and towers can look a bit like a weak wall. The limits are from
+    # looking at 52 doubtful ones.
+    def is_wall(a, b, level, rest):
+        beside = [walls[t][0] for t in ((a + i, b + j) for i in (-1, 0, 1) for j in (-1, 0, 1) if i or j) if t in walls]
+        if not beside:
+            return rest < 0.4
+        weaker = min(beside) - level
+        return rest < (0.55 if weaker <= 0 else 0.36 if weaker == 1 else 0.3)
+
+    wrong = [t for t, (level, rest) in walls.items() if not is_wall(*t, level, rest)]
+    walls = {t: v for t, v in walls.items() if t not in wrong}
+    notes += [f"{a},{b} no wall" for a, b in wrong]
     kinds = building_types()
     places = [(a, b, kinds[v[0]].size) for (a, b), v in buildings.items()] + [(a, b, 1) for a, b in walls]
     # Places at the rim of the picture can't be watched.
