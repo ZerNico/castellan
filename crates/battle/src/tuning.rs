@@ -31,9 +31,12 @@ pub const TARGET_WALL_TILES: f32 = 12.0;
 /// Up to so many tiles of chance when troops compare spots around a building.
 /// Recorded Giants of one group stand 0.3 to 1.5 tiles apart.
 pub const SPOT_CHANCE: f32 = 0.5;
-/// The same for flying troops. Recorded Electro Dragons of one group stand about
-/// 4 tiles apart and split up from there.
-pub const AIR_SPOT_CHANCE: f32 = 2.0;
+/// The same for flying troops, for their first building too. Recorded Electro
+/// Dragons often fly a tile further than they'd have to.
+pub const AIR_SPOT_CHANCE: f32 = 6.0;
+/// Flying troops with less range than this hit from above a building's middle,
+/// this close to it.
+pub const ABOVE: f32 = 0.5;
 /// Troops wait this long before they choose again after losing a target.
 pub const THINK_MS: [i32; 2] = [200, 999];
 
@@ -41,9 +44,8 @@ pub const THINK_MS: [i32; 2] = [200, 999];
 /// before the hit is this long, or shorter if the interval is.
 pub const WINDUP_MS: i32 = 1500;
 pub const HEAL_WINDUP_MS: i32 = 200;
-/// Defenses shoot this much further than their range, and flying troops too,
-/// whose range goes to the middle of a building. Without it recorded troops die
-/// 0.7 s earlier than simulated ones.
+/// Defenses shoot this much further than their range. Without it recorded troops
+/// die 0.7 s earlier than simulated ones.
 pub const EXTRA_RANGE: f32 = 0.5;
 
 /// A deployed troop stands still this long, unless `SpawnIdle` says otherwise.

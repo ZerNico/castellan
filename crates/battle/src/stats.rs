@@ -197,6 +197,8 @@ pub(crate) struct Unit {
     pub speed: f32,
     pub housing: f32,
     pub flying: bool,
+    /// Takes the nearest spot around a building, without chance.
+    pub steady: bool,
     pub underground: bool,
     pub attack: Arc<Attack>,
     pub idle_ms: i32,
@@ -404,7 +406,7 @@ const ATTACK: &str = "AttackRange AttackSpeed CoolDownOverride NewTargetAttackDe
  ShockwaveArcLength ShockwaveExpandRadius TargetGroups TargetGroupsRadius RandomizeTarget FightWithGroups \
  ProjectileVariantByTargetMaxHP Damage2 Damage2Radius Damage2Min Damage2FalloffStart Damage2FalloffEnd";
 
-const UNIT: &str = "HousingSpace Speed Hitpoints IsFlying IsJumper IsUnderground SpawnIdle \
+const UNIT: &str = "HousingSpace Speed Hitpoints IsFlying AvoidNoiseInAttackPositionSelection IsJumper IsUnderground SpawnIdle \
  PreferredMovementTarget CanAttackWhileMoving WallMovementCost DoesNotOpenCC TriggersTraps ImmuneToHealing \
  HealerWeight EnemyGroupWeight PreferHeroes DieDamage DieDamageRadius DieDamageDelay DieDamageAffectsAir \
  SecondaryTroop SecondaryTroopCnt SecondarySpawnDist RandomizeSecSpawnDist SpawnOnAttack EvolveToCharacter \
@@ -929,6 +931,7 @@ impl GameData {
             speed: row.tiles("Speed"),
             housing,
             flying: row.flag("IsFlying"),
+            steady: row.flag("AvoidNoiseInAttackPositionSelection"),
             underground: row.flag("IsUnderground"),
             attack: Arc::new(attack),
             idle_ms: if row.ms("SpawnIdle") > 0 {

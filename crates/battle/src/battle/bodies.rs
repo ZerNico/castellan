@@ -355,7 +355,7 @@ impl Battle<'_> {
         }
         match best {
             Some((_, site, mut path)) => {
-                if self.bodies[id].chose {
+                if self.bodies[id].chose || self.bodies[id].stats.flying {
                     self.pick_spot(id, attack, site, &mut path);
                 }
                 self.set_target(id, Target::Building(site));
@@ -371,18 +371,32 @@ impl Battle<'_> {
     fn pick_spot(&mut self, id: usize, attack: &Attack, site: usize, path: &mut Path) {
         let body = &self.bodies[id];
         let stats = &body.stats;
-        if stats.underground || stats.walk_to_town_hall || !path.walls.is_empty() {
+        if stats.underground
+            || stats.walk_to_town_hall
+            || (stats.steady && !stats.flying)
+            || !path.walls.is_empty()
+        {
             return;
         }
         if stats.flying {
-            // On the circle from where it can shoot.
-            let (pos, center) = (body.pos, self.sites[site].center);
-            let range = attack.range + tuning::EXTRA_RANGE - 0.05;
+            // Around it, from where it can shoot.
+            let (pos, solid) = (body.pos, self.sites[site].solid);
+            let above = attack.range < tuning::ABOVE;
+            let chance = if stats.steady {
+                0.0
+            } else {
+                tuning::AIR_SPOT_CHANCE
+            };
             let mut best = (f32::INFINITY, pos);
             for n in 0..SPOTS {
                 let (sin, cos) = (n as f32 / SPOTS as f32 * std::f32::consts::TAU).sin_cos();
-                let spot = [center[0] + cos * range, center[1] + sin * range];
-                let cost = dist(pos, spot) + self.random() * tuning::AIR_SPOT_CHANCE;
+                let far = if above {
+                    tuning::ABOVE
+                } else {
+                    solid.half / sin.abs().max(cos.abs()) + attack.range
+                } - 0.05;
+                let spot = [solid.center[0] + cos * far, solid.center[1] + sin * far];
+                let cost = dist(pos, spot) + self.random() * chance;
                 if cost < best.0 {
                     best = (cost, spot);
                 }
@@ -481,12 +495,12 @@ impl Battle<'_> {
         }
     }
 
-    /// Whether a building is in range from here. Flying troops aim at its
-    /// middle, others at its solid part.
+    /// Whether a building is in range from here, measured to its solid part. Who
+    /// has no range and flies goes over its middle.
     fn reaches(&self, id: usize, attack: &Attack, site: usize) -> bool {
         let (body, site) = (&self.bodies[id], &self.sites[site]);
-        if body.stats.flying {
-            dist(site.center, body.pos) <= attack.range + tuning::EXTRA_RANGE
+        if body.stats.flying && attack.range < tuning::ABOVE {
+            dist(site.center, body.pos) <= tuning::ABOVE
         } else {
             site.solid.dist(body.pos) <= attack.range + 0.05
         }
@@ -672,7 +686,10 @@ impl Battle<'_> {
         let body = &self.bodies[id];
         let mut victim = body.target;
         let mut near = match body.target {
-            Target::Building(i) => self.reaches(id, attack, i),
+            // Flying troops go all the way to the spot they picked.
+            Target::Building(i) => {
+                self.reaches(id, attack, i) && (body.points.is_empty() || !body.stats.flying)
+            }
             _ => square.dist(pos) <= attack.range + 0.05,
         };
         if !near && let Some(w) = body.wall {

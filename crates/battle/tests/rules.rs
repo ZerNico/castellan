@@ -1206,3 +1206,23 @@ fn json_roundtrip() {
         plan
     );
 }
+
+#[test]
+fn flying_troops_shoot_from_the_edge_of_their_range() {
+    let data = data();
+    let b = base(vec![at("Storage", 20, 20)]);
+    // Straight above and below the storage, whose solid part ends at 20.5.
+    let stops_at = |y: f32| {
+        let mut battle = Battle::new(&data, &b, &troops(&[("Spark", 1)]), 1).unwrap();
+        battle.act(&deploy("Spark", 21.5, y)).unwrap();
+        let hit = |b: &Battle| b.state().buildings.first().is_none_or(|b| b.health < 1.0);
+        assert!(until(&mut battle, 20_000, hit).is_some());
+        let unit = &battle.state().units[0];
+        let off = |v: f32| ((v - 21.5).abs() - 1.0).max(0.0);
+        (unit.y, off(unit.x).hypot(off(unit.y)))
+    };
+    // In range already, so it stays where it landed.
+    assert_eq!(stops_at(18.1).0, 18.1);
+    // Else it goes to a spot from where it just reaches, a bit closer at a corner.
+    assert!((1.9..2.5).contains(&stops_at(12.0).1));
+}

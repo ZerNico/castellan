@@ -41,6 +41,8 @@ from recording import OFFSET, OUT, PERCENT, Numbers, likeness, outside, patch, r
 CALM = 3
 # How many pictures (at 15 per second) between two looks.
 LOOT, PATCHES = 8, 2
+# Buttons and hints cover the base from here down until this long after landing.
+BUTTONS, GONE = 495, 5000
 
 
 def on_top(first, other) -> tuple[float, float, float]:
@@ -263,10 +265,12 @@ def read(folder: Path) -> str:
     # right around it counts once more. Against 13 attacks read by eye 20 of 169
     # are wrong, and times are 0.13 s off.
     times = np.array(at)
+    low = [grid.screen(a + n / 2, b + n / 2)[1] + 0.21 * grid.t * n for a, b, n in ((*t, kinds[v[0]].size) for t, v in buildings.items())]
+    covered = [zero + GONE if y > BUTTONS else 0 for y in low]
     sight = np.full((count, upto), 1.5)
     for k, i in enumerate(watched):
         if i < count:
-            sight[i] = stands(looks, times, k, shows.get(list(buildings)[i], 0))
+            sight[i] = stands(looks, times, k, max(covered[i], shows.get(list(buildings)[i], 0)))
     # A hidden one takes a moment when nothing in sight falls.
     cost = np.zeros((len(marks), total))
     for n, mark in enumerate(marks):
