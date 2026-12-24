@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use coc_device::Error;
 use coc_vision::{Word, daily};
 
+use crate::record;
 use crate::screen::{Look, Screen};
 use crate::view::View;
 
@@ -112,6 +113,7 @@ impl Screen {
     /// Starts the game again.
     async fn restart(&mut self) -> Result<(), Error> {
         self.log("Restarting the game");
+        record::keep("unknown", &self.device.frame().await?);
         self.device.stop(GAME).await?;
         self.pause(1.0, 3.0).await;
         self.wake().await

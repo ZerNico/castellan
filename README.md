@@ -15,6 +15,8 @@ A castellan keeps the castle while its lord is away. This one is a Clash of Clan
 - **Plays several accounts and devices,** each with its own config, playing times and breaks. It stops when you want it to: at full storages, after so many attacks or so much loot.
 - **Runs by itself:** starts emulators again when they stop or hang, goes on after a restart, and sends alerts to Discord, Telegram or ntfy.
 
+![The script editor](docs/screenshots/scripts.png)
+
 It runs on your own computer. There's no account, no telemetry and no license server.
 
 ## Quick start

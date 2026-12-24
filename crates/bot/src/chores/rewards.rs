@@ -3,6 +3,8 @@
 use std::time::Duration;
 
 use coc_device::Error;
+use coc_game::Frame;
+use coc_vision::resize::preview;
 use coc_vision::rewards::Rewards;
 use humantouch::Point;
 
@@ -17,6 +19,16 @@ const PAGES: usize = 12;
 const MOST: usize = 60;
 /// How many taps may change nothing.
 const MISSES: usize = 3;
+
+/// How wide pictures are to see whether a list moved.
+const SMALL: usize = 160;
+
+/// Whether two pictures show the same, except for small things that move.
+fn same(a: &Frame, b: &Frame) -> bool {
+    let changed = a.pixels.iter().zip(&b.pixels);
+    let changed = changed.filter(|(a, b)| a.abs_diff(**b) > 40).count();
+    changed * 50 < a.pixels.len()
+}
 
 impl Screen {
     /// Claims all there are, if there's a badge at home.
@@ -33,6 +45,7 @@ impl Screen {
         let (mut claimed, mut page) = (0, 0);
         // How many were in view before the last tap, which can have hit a message instead.
         let (mut before, mut missed) = (0, 0);
+        let mut last = None;
         while page < PAGES && claimed < MOST && missed < MISSES {
             let frame = self.device.frame().await?;
             let claims = rewards.claims(&frame, &self.known.lettering);
@@ -56,6 +69,12 @@ impl Screen {
                     break;
                 }
             } else {
+                // It doesn't move any further at the end.
+                let view = preview(&frame, SMALL);
+                if last.as_ref().is_some_and(|last| same(last, &view)) {
+                    break;
+                }
+                last = Some(view);
                 let (from, to) = self.more_rewards(rewards);
                 self.pull(from, to).await?;
                 self.pause(0.4, 0.8).await;

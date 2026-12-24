@@ -63,7 +63,9 @@ A rule can name a script, and then it plays the attack instead of the bot. It's 
 
 ## Chores
 
-Collecting, gifts and obstacles are only done every few minutes, others every few hours (`due.rs`), so there's little time between two attacks.
+Every chore is in `chores/mod.rs`: whether it's wanted, in which order they're done, and how long each can wait after that. Collecting waits a few minutes, others hours, so there's little time between two attacks. One that fails is logged and put off for an hour, and the bot goes on. Once the user changes something, all are due again.
+
+What the bot knows about a village, like when a chore is due or what the game refused, are its notes (`notes.rs`). They outlive errors and other accounts' turns.
 
 ### Upgrades
 
@@ -110,7 +112,8 @@ One task per device:
 - `crates/device/src/emulators` has a file for each brand: where its program is, how it lists its instances, and the commands to start and stop one. LDPlayer, BlueStacks, MuMu, MEmu and Nox on Windows, BlueStacks Air and MuMuPlayer Pro on Macs. Brands share ports, so what's behind a device is the one that runs.
 - Anything else, like a container on a server, can have commands in `emulators.json` next to the settings. The bot only reads it: whoever can use the web page shouldn't be able to run programs.
 - The computer doesn't go to sleep while a bot plays.
-- An account belongs to one device. They take turns for as long as the user sets (`turns.rs`).
+- An account belongs to one device. They take turns for as long as the user sets (`turns.rs`). One that isn't signed in any more is skipped for an hour.
+- Once the game was closed, nobody knows which village is open, so the bot switches to the right one again.
 - After the chores the bot looks at the config's limits. A limit holds if everything in it is reached, like full storages, busy builders or a number of attacks since midnight. Then the bot only looks after the village, takes a break, or stops. If several hold, the strictest counts. During an account's break the others play, and without one the game is closed. A break ends early if its limit is changed.
 - Breaks now and then are for the whole device, after a random time and for a random time.
 - Which devices play is kept in `playing.json`, so they go on after a restart of the server or the computer.
