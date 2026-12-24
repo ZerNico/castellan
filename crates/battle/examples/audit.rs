@@ -24,7 +24,7 @@ fn at(name: &str, level: u32, x: i32, y: i32) -> Placed {
 }
 
 fn main() {
-    let dir = std::env::var("COC_DATA").unwrap_or("data".into());
+    let dir = std::env::var("CASTELLAN_DATA").unwrap_or("data".into());
     let data = GameData::load(&Path::new(&dir).join("assets/tables/logic")).unwrap();
     let top = |t: &str, n: &str| data.levels(t, n);
     let store = "Gold Storage";
