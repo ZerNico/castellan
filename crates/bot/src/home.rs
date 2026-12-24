@@ -14,6 +14,10 @@ pub const GAME: &str = "com.supercell.clashofclans";
 /// How long a screen may stay unknown before something is done about it.
 pub const PATIENCE: Duration = Duration::from_secs(6);
 
+/// How often the same screen may come back after it was closed. Introductions have several
+/// bubbles. After that its button isn't where the bot thinks.
+const STUCK: usize = 12;
+
 impl Screen {
     /// Taps a word and gives the game a moment.
     pub async fn go(&mut self, look: &Look, word: Word) -> Result<(), Error> {
@@ -81,6 +85,8 @@ impl Screen {
         let start = Instant::now();
         // When the screen got unknown, and how often going back was tried.
         let (mut unknown, mut backs) = (None, 0);
+        // What was closed last, and how often in a row.
+        let (mut closed, mut times) = (View::Unknown, 0);
         while start.elapsed() < Duration::from_secs(240) {
             let look = self.look().await?;
             match look.view {
@@ -109,7 +115,16 @@ impl Screen {
                     tokio::time::sleep(Duration::from_millis(300)).await;
                     continue;
                 }
-                _ => self.clear(&look).await?,
+                view => {
+                    times = if view == closed { times + 1 } else { 1 };
+                    closed = view;
+                    if times > STUCK {
+                        self.restart().await?;
+                        times = 0;
+                    } else {
+                        self.clear(&look).await?;
+                    }
+                }
             }
             unknown = None;
             tokio::time::sleep(Duration::from_millis(300)).await;
