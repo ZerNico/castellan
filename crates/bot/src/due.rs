@@ -12,6 +12,7 @@ pub enum Chore {
     Request,
     Helpers,
     Equipment,
+    Achievements,
 }
 
 /// Everything is due that isn't in here.

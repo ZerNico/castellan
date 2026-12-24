@@ -22,6 +22,7 @@ pub mod motion;
 pub mod numbers;
 pub mod obstacles;
 mod plane;
+pub mod profile;
 pub mod recipes;
 pub mod resize;
 pub mod shop;

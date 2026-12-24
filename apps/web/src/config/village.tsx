@@ -20,6 +20,12 @@ export function Village({ config: { collect, obstacles }, save }: SectionProps) 
             onChange={(gifts) => save({ collect: { ...collect, gifts } })}
           />
         </Row>
+        <Row label="Rewards for achievements">
+          <Switch
+            checked={collect.achievements}
+            onChange={(achievements) => save({ collect: { ...collect, achievements } })}
+          />
+        </Row>
         <Row label="Treasury">
           <Switch
             checked={collect.treasury !== null}

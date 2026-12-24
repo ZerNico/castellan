@@ -70,6 +70,7 @@ export const SECTIONS: Section[] = [
       list(
         collect.on && "Collect",
         collect.gifts && "Gifts",
+        collect.achievements && "Achievements",
         collect.treasury !== null && "Treasury",
         obstacles.on && "Obstacles",
       ),

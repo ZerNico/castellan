@@ -1,6 +1,7 @@
 //! Plays the game: features decide (`farm`, `attack`, `chores`, `builder`), `Screen` sees and
 //! taps, `Player` puts them together for one device.
 
+pub mod achievements;
 pub mod army;
 pub mod attack;
 pub mod bar;

@@ -71,7 +71,7 @@ export function ConfigPage() {
 function Menu({ named, section, chosen }: { named: Named; section: string; chosen: boolean }) {
   return (
     <nav aria-label="Config" className={chosen ? "max-md:hidden" : ""}>
-      <ul className="max-md:overflow-hidden max-md:rounded-xl max-md:border max-md:border-line max-md:bg-card md:grid md:gap-0.5">
+      <ul className="max-md:overflow-hidden max-md:rounded-xl max-md:border max-md:border-line max-md:bg-card md:grid md:grid-cols-[minmax(0,1fr)] md:gap-0.5">
         {SECTIONS.map(({ id, name, Icon, state }) => (
           <li key={id} className="max-md:border-t max-md:border-line max-md:first:border-0">
             <Link

@@ -185,6 +185,10 @@ export type Choices = {
 
 export type Collect = {
     /**
+     * What achievements give.
+     */
+    achievements: boolean;
+    /**
      * What the shop gives away for free.
      */
     gifts: boolean;

@@ -130,6 +130,9 @@ impl Player {
         if village && config.collect.gifts {
             screen.take_gifts().await?;
         }
+        if config.collect.achievements {
+            screen.claim_achievements().await?;
+        }
         if let Some(below) = config.collect.treasury {
             screen.collect_treasury(below).await?;
         }
