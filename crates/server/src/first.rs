@@ -20,7 +20,7 @@ use crate::{Config, Error, router};
 const AGAIN: Duration = Duration::from_secs(20);
 const PAGE: &str = include_str!("first.html");
 /// About how much of the game's files it needs.
-const GAME: u64 = 125_000_000;
+const GAME: u64 = 175_000_000;
 /// What the page asks while it waits.
 const STEP: &str = "/first-start";
 

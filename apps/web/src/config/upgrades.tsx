@@ -3,6 +3,7 @@
 import type { Choice, Keep, Upgrades as Settings, Walls } from "../generated";
 import { Card, SwitchCard } from "../ui/card";
 import { GroupRow, NumberField, Row, Segments, Switch } from "../ui/controls";
+import { RESOURCES } from "../ui/icon";
 import { useLast } from "../ui/remember";
 import { Names } from "./names";
 import type { SectionProps } from "./sections";
@@ -162,7 +163,7 @@ function Kept({ keep, onChange }: { keep: Keep; onChange: (keep: Keep) => void }
   return (
     <Card title="Always keep">
       {LOOT.map(({ key, name, max }) => (
-        <Row key={key} label={name}>
+        <Row key={key} label={name} icon={RESOURCES[key]}>
           <NumberField
             value={keep[key]}
             min={0}

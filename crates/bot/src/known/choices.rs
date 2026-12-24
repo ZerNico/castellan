@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use coc_assets::playing;
 use coc_script::Village;
 use coc_vision::screens::upgrades::List;
 use serde::Serialize;
@@ -185,17 +186,43 @@ pub fn choices(assets: &Path) -> Result<Choices, Error> {
     })
 }
 
-/// Where units' icons are, by their names in the game's tables.
+/// Where pictures are, by the names in the game's tables and by the ones it shows.
 pub fn icons(assets: &Path) -> Result<HashMap<String, PathBuf>, Error> {
-    let folder = assets.join("hud/icons");
-    let exports = exports(&folder)?;
+    let texts = texts(assets)?;
     let mut out = HashMap::new();
-    for file in ["characters", "heroes"] {
+    let folder = assets.join("hud/icons");
+    let icons = exports(&folder)?;
+    let tables = [
+        "characters",
+        "heroes",
+        "spells",
+        "pets",
+        "character_items",
+        "resources",
+    ];
+    for file in tables {
         for row in table(assets, file)? {
-            let icon = row.get("IconExportName").and_then(|icon| exports.get(icon));
-            if let (Some(name), Some(icon)) = (row.get("Name"), icon) {
+            let icon = row.get("IconExportName").and_then(|icon| icons.get(icon));
+            let Some(icon) = icon else { continue };
+            let label = row.get("TID").and_then(|tid| texts.get(tid));
+            for name in [row.get("Name"), label].into_iter().flatten() {
                 out.entry(name.clone())
                     .or_insert_with(|| folder.join(&icon.file));
+            }
+        }
+    }
+    // They were added later, and nothing depends on them.
+    let pictures = playing::PICTURES.map(|(dir, sc)| {
+        let folder = assets.join(dir);
+        (sc, exports(&folder).unwrap_or_default(), folder)
+    });
+    for file in ["buildings", "traps"] {
+        for (tid, (sc, export)) in playing::looks_of(&table(assets, file)?) {
+            let own = pictures.iter().find(|(from, ..)| *from == sc);
+            let picture =
+                own.and_then(|(_, all, folder)| Some(folder.join(&all.get(&export)?.file)));
+            if let (Some(label), Some(picture)) = (texts.get(&tid), picture) {
+                out.entry(label.clone()).or_insert(picture);
             }
         }
     }

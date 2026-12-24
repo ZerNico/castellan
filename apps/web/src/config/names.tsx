@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import type { Choice } from "../generated";
 import { AddName, RemoveButton } from "../ui/controls";
+import { Icon } from "../ui/icon";
 import { Sortable } from "../ui/sortable";
 
 const without = (list: string[], name: string) => list.filter((other) => other !== name);
@@ -19,7 +20,7 @@ export function Names({
   const { first, never } = choice;
   const free = names
     .filter((name) => !first.includes(name) && !never.includes(name))
-    .map((name) => ({ value: name, label: name }));
+    .map((name) => ({ value: name, label: name, icon: name }));
   return (
     <>
       <Part title="First, in this order">
@@ -46,7 +47,7 @@ export function Names({
           {never.map((name) => (
             <li
               key={name}
-              className="flex min-h-11 items-center border-t border-line first:border-0"
+              className="flex min-h-11 items-center gap-2 border-t border-line first:border-0"
             >
               <Name
                 name={name}
@@ -77,6 +78,7 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 function Name({ name, onRemove }: { name: string; onRemove: () => void }) {
   return (
     <>
+      <Icon name={name} />
       <span className="min-w-0 flex-1 truncate">{name}</span>
       <RemoveButton label={`Remove ${name}`} onClick={onRemove} />
     </>

@@ -5,7 +5,7 @@ import { AddDevice } from "./add";
 import { Alerts } from "./alerts";
 import { Check } from "./check";
 import { Emulators, useEmulators } from "./emulators";
-import { deviceStatus, nameOf, useDevice } from "../device";
+import { deviceStatus, useDevice, useNames } from "../device";
 import type { Device, Named, Setup } from "../generated";
 import { findAccountsMutation, settingsOptions } from "../generated/@tanstack/react-query.gen";
 import { useSettings } from "../settings";
@@ -20,6 +20,7 @@ import { Waiting } from "../ui/waiting";
 
 export function DevicesPage() {
   const { devices, loading, error: missing } = useDevice();
+  const nameOf = useNames();
   const { settings, error, problem, setupOf, saveSetup, forgetDevice } = useSettings();
   if (!settings || loading) return <Waiting error={error} />;
   const away = Object.keys(settings.devices).filter(
@@ -39,11 +40,11 @@ export function DevicesPage() {
           />
         ))}
         {away.map((serial) => (
-          <Card key={serial} title={nameOf(serial, settings)}>
+          <Card key={serial} title={nameOf(serial)}>
             <div className="flex items-center justify-between gap-3">
               <p className="text-muted">Not connected</p>
               <DeleteButton
-                name={nameOf(serial, settings)}
+                name={nameOf(serial)}
                 label="Forget"
                 onDelete={() => forgetDevice(serial)}
               />
@@ -72,17 +73,15 @@ function DeviceCard({
 }) {
   const { serial, ready, bot } = device;
   const { accounts, minutes } = setup;
+  const name = useNames()(serial);
   const emulator = useEmulators().find((one) => one.device === serial);
   const busy = !ready || bot.state !== "stopped";
-  const options = configs.map(({ id, name }) => ({ value: id, label: name }));
+  const options = configs.map((config) => ({ value: config.id, label: config.name }));
   const fallback = options.find(({ value }) => value === setup.config) ?? options[0];
   return (
-    <Card title={setup.name ?? nameOf(serial, undefined)} about={deviceStatus(device)}>
+    <Card title={name} about={deviceStatus(device)}>
       <Row label="Name">
-        <TextField
-          value={setup.name ?? nameOf(serial, undefined)}
-          onChange={(name) => onChange({ ...setup, name })}
-        />
+        <TextField value={name} onChange={(next) => onChange({ ...setup, name: next })} />
       </Row>
       <Row label="Config">
         <Choice

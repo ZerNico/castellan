@@ -24,16 +24,35 @@ import { Switch as BaseSwitch, SwitchThumb } from "@ui-sdk/react/switch";
 import { ChevronDownIcon, XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { clock, number } from "./format";
+import { Icon } from "./icon";
 
 export const field = "h-9 rounded-lg border border-line bg-field px-2.5 text-base sm:text-sm";
-export const popup =
-  "z-20 max-h-72 overflow-y-auto rounded-xl border border-line bg-card p-1 text-fg shadow-lg";
-export const option = "cursor-default rounded-lg px-2.5 py-2 data-highlighted:bg-tint";
+/** Border and shadow are written out: Tailwind's own go through variables, which Safari and the Mac
+ * app lose in popups. */
+export const floating =
+  "rounded-xl border border-solid border-edge bg-field p-1 text-fg [box-shadow:var(--popup-shadow)]";
+export const popup = `z-20 max-h-72 overflow-y-auto ${floating}`;
+export const option = "rounded-lg px-2.5 py-2 data-highlighted:bg-tint";
 
-export function Row({ label, children }: { label: string; children: ReactNode }) {
+export function Row({
+  label,
+  icon,
+  children,
+}: {
+  label: string;
+  /** The game's name of what it's about. */
+  icon?: string;
+  children: ReactNode;
+}) {
   return (
-    <label className="flex min-h-12 items-center justify-between gap-3 border-t border-line first-of-type:border-0">
-      {label}
+    <label
+      data-row=""
+      className="flex min-h-12 items-center justify-between gap-3 border-t border-line first-of-type:border-0"
+    >
+      <span className="flex min-w-0 items-center gap-2">
+        {icon && <Icon name={icon} small />}
+        {label}
+      </span>
       {children}
     </label>
   );
@@ -42,7 +61,10 @@ export function Row({ label, children }: { label: string; children: ReactNode })
 /** The same for a control that names itself, like `Segments`. */
 export function GroupRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-12 items-center justify-between gap-3 border-t border-line first:border-0">
+    <div
+      data-row=""
+      className="flex min-h-12 items-center justify-between gap-3 border-t border-line first:border-0"
+    >
       <span aria-hidden="true">{label}</span>
       {children}
     </div>
@@ -248,7 +270,8 @@ export function TimeField({
   );
 }
 
-export type Option = { value: string; label: string };
+/** `icon` is the game's name of what it is. */
+export type Option = { value: string; label: string; icon?: string };
 
 export function Choice({
   label,
@@ -313,7 +336,7 @@ export function Segments({
         <SegmentedControlItem
           key={key}
           value={key}
-          className="relative grid h-7.5 min-w-9 cursor-default place-items-center rounded-md px-2.5 text-muted data-checked:font-semibold data-checked:text-fg"
+          className="relative grid h-7.5 min-w-9 place-items-center rounded-md px-2.5 text-muted data-checked:font-semibold data-checked:text-fg"
         >
           {text}
         </SegmentedControlItem>
@@ -344,10 +367,16 @@ export function AddName({
     >
       <ComboboxInput aria-label={label} placeholder={label} className={`${field} mt-2 w-full`} />
       <ComboboxContent className={popup}>
-        <ComboboxEmpty className="px-2.5 py-2 text-muted">Nothing found</ComboboxEmpty>
+        <ComboboxEmpty className="px-2.5 py-2 text-muted empty:hidden">Nothing found</ComboboxEmpty>
         <ComboboxList>
-          {options.map(({ value, label: text }) => (
-            <ComboboxItem key={value} value={value} label={text} className={option}>
+          {options.map(({ value, label: text, icon }) => (
+            <ComboboxItem
+              key={value}
+              value={value}
+              label={text}
+              className={`${option} flex items-center gap-2.5 ${icon ? "py-1" : ""}`}
+            >
+              {icon && <Icon name={icon} />}
               {text}
             </ComboboxItem>
           ))}

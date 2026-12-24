@@ -56,7 +56,7 @@ pub struct App {
     pub(crate) facts: AllFacts,
     /// How units get around, and how much they matter.
     pub(crate) walks: HashMap<String, Walk>,
-    /// Units' icons by their names in the game's tables.
+    /// Pictures of units, buildings and resources by their names.
     pub(crate) icons: HashMap<String, PathBuf>,
 }
 

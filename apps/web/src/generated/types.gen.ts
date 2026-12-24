@@ -266,6 +266,10 @@ export type Day = {
 export type Device = {
     bot: Bot;
     /**
+     * What it is, if adb knows.
+     */
+    model: string | null;
+    /**
      * Whether it's connected and allows debugging. Otherwise what adb says.
      */
     ready: boolean;

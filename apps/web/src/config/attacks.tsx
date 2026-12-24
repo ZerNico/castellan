@@ -23,25 +23,50 @@ const LOOT: Condition<
   | "town_hall"
   | "town_hall_from"
 >[] = [
-  { key: "gold_and_elixir", name: "Gold and elixir at least", start: 6000, max: 99_999_999 },
-  { key: "gold", name: "Gold at least", start: 5000, max: 99_999_999 },
-  { key: "elixir", name: "Elixir at least", start: 5000, max: 99_999_999 },
-  { key: "dark_elixir", name: "Dark elixir at least", start: 500, max: 999_999 },
-  { key: "full_collectors", name: "Full elixir collectors at least", start: 2, max: 9 },
+  {
+    key: "gold_and_elixir",
+    name: "Gold and elixir at least",
+    icons: ["Gold", "Elixir"],
+    start: 6000,
+    max: 99_999_999,
+  },
+  { key: "gold", name: "Gold at least", icons: ["Gold"], start: 5000, max: 99_999_999 },
+  { key: "elixir", name: "Elixir at least", icons: ["Elixir"], start: 5000, max: 99_999_999 },
+  {
+    key: "dark_elixir",
+    name: "Dark elixir at least",
+    icons: ["DarkElixir"],
+    start: 500,
+    max: 999_999,
+  },
+  {
+    key: "full_collectors",
+    name: "Full elixir collectors at least",
+    icons: ["Elixir Collector"],
+    start: 2,
+    max: 9,
+  },
   {
     key: "half_full_collectors",
     name: "Half full elixir collectors at least",
+    icons: ["Elixir Collector"],
     start: 3,
     max: 9,
   },
-  { key: "town_hall", name: "Town Hall at most", start: 10, max: 30 },
-  { key: "town_hall_from", name: "Town Hall at least", start: 5, max: 30 },
+  { key: "town_hall", name: "Town Hall at most", icons: ["Town Hall"], start: 10, max: 30 },
+  { key: "town_hall_from", name: "Town Hall at least", icons: ["Town Hall"], start: 5, max: 30 },
 ];
 const ENDS: Condition<
   "no_loot" | "no_damage" | "loot_left" | "damage" | "star" | "seconds" | "not_before"
 >[] = [
   { key: "no_loot", name: "No new loot for", unit: "s", start: 30, max: 180 },
-  { key: "loot_left", name: "Gold and elixir left at most", start: 50_000, max: 99_999_999 },
+  {
+    key: "loot_left",
+    name: "Gold and elixir left at most",
+    icons: ["Gold", "Elixir"],
+    start: 50_000,
+    max: 99_999_999,
+  },
   { key: "no_damage", name: "Damage unchanged for", unit: "s", start: 20, max: 180 },
   { key: "damage", name: "Damage reached", unit: "%", start: 50, max: 100 },
   { key: "star", name: "With the first star" },

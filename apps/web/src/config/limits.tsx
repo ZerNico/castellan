@@ -15,12 +15,30 @@ const REACHED: Condition<
   "full" | "gold" | "elixir" | "dark_elixir" | "builders_busy" | "attacks" | "gained"
 >[] = [
   { key: "full", name: "All storages are full" },
-  { key: "gold", name: "Gold in storages", start: 1_000_000, max: 99_999_999 },
-  { key: "elixir", name: "Elixir in storages", start: 1_000_000, max: 99_999_999 },
-  { key: "dark_elixir", name: "Dark elixir in storages", start: 10_000, max: 999_999 },
+  { key: "gold", name: "Gold in storages", icons: ["Gold"], start: 1_000_000, max: 99_999_999 },
+  {
+    key: "elixir",
+    name: "Elixir in storages",
+    icons: ["Elixir"],
+    start: 1_000_000,
+    max: 99_999_999,
+  },
+  {
+    key: "dark_elixir",
+    name: "Dark elixir in storages",
+    icons: ["DarkElixir"],
+    start: 10_000,
+    max: 999_999,
+  },
   { key: "builders_busy", name: "All builders are busy" },
   { key: "attacks", name: "Attacks today", start: 100, max: 9999 },
-  { key: "gained", name: "Gold and elixir won today", start: 5_000_000, max: 999_999_999 },
+  {
+    key: "gained",
+    name: "Gold and elixir won today",
+    icons: ["Gold", "Elixir"],
+    start: 5_000_000,
+    max: 999_999_999,
+  },
 ];
 
 const BREAK: Extract<Action, { kind: "break" }> = { kind: "break", minutes: 60 };

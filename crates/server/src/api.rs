@@ -78,7 +78,7 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .route("/api/devices/{serial}/live", axum::routing::get(watch))
         .route("/api/accounts/{id}/picture", axum::routing::get(picture))
         .route("/api/devices/{serial}/picture", axum::routing::get(screen))
-        .route("/api/units/{name}/icon", axum::routing::get(icon))
+        .route("/api/icons/{name}", axum::routing::get(icon))
 }
 
 /// The API's description as OpenAPI JSON.
@@ -99,6 +99,9 @@ pub fn description() -> String {
 pub struct Device {
     /// adb's name for it.
     pub serial: String,
+    /// What it is, if adb knows.
+    #[schema(required)]
+    pub model: Option<String>,
     /// Whether it's connected and allows debugging. Otherwise what adb says.
     pub ready: bool,
     pub status: String,
@@ -212,10 +215,12 @@ async fn devices(Shared(app): Shared<Arc<App>>) -> Result<Json<Vec<Device>>, Fai
         ready: device.state == "device",
         status: device.state,
         serial: device.serial,
+        model: device.model,
     });
     let mut out: Vec<Device> = known.collect();
     out.extend(bots.into_iter().map(|(serial, bot)| Device {
         serial,
+        model: None,
         ready: false,
         status: "gone".into(),
         bot,

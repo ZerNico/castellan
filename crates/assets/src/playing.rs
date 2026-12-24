@@ -1,15 +1,31 @@
 //! What the bot needs to play: tables, the font, and the pictures it compares.
 //! Much less than training.
 
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 use crate::training::OVERLAYS;
 use crate::{Clips, Config, Game, Part, Pose, Progress, Rect, Result, Selection, Set};
 
 /// Counts up when the bot needs something new.
-const NEEDS: u32 = 2;
+const NEEDS: u32 = 3;
 /// Says which needs a folder was made for.
 const MARK: &str = "playing.txt";
+/// Tables whose rows have an icon.
+const ICONS: [&str; 6] = [
+    "characters",
+    "spells",
+    "heroes",
+    "pets",
+    "character_items",
+    "resources",
+];
+/// Where the pictures of buildings and traps are, for choosing them, and the files they're from.
+/// The Builder Base has its own.
+pub const PICTURES: [(&str, &str); 2] = [
+    ("pictures", "sc/buildings.sc"),
+    ("pictures2", "sc/buildings2.sc"),
+];
 /// Plenty for every sprite.
 const AREA: Rect = Rect {
     x0: -2000,
@@ -64,22 +80,35 @@ pub fn selection(game: &Game) -> Result<Selection> {
         }
     }
     let mut icons = Vec::new();
-    for table in ["characters", "spells", "heroes"] {
+    for table in ICONS {
         for row in game.table(&format!("logic/{table}.csv"))? {
+            // Some events have files of their own.
             if let Some(icon) = row.get("IconExportName")
                 && !icon.is_empty()
+                && row.get("IconSWF").is_none_or(|sc| sc == "sc/ui.sc")
                 && !icons.contains(icon)
             {
                 icons.push(icon.clone());
             }
         }
     }
+    let mut looks_of_all = Vec::new();
+    for table in ["buildings", "traps"] {
+        let rows = game.table(&format!("logic/{table}.csv"))?;
+        looks_of_all.extend(looks_of(&rows).into_values());
+    }
+    let pictures = PICTURES.map(|(dir, sc)| {
+        let own = looks_of_all.iter().filter(|(from, _)| from == sc);
+        let own = own.map(|(_, export)| export.clone()).collect();
+        set(dir, sc, named(own), 1, 1)
+    });
     let overlays = OVERLAYS.map(String::from).to_vec();
     let mut sets = vec![
         set("overlays", "sc/ui.sc", named(overlays), 4, 1),
         set("hud/icons", "sc/ui.sc", named(icons), 1, 2),
         set("buildings", "sc/buildings.sc", named(looks.clone()), 8, 1),
     ];
+    sets.extend(pictures);
     for fill in [0.3, 0.65, 0.99] {
         sets.push(Set {
             pose: Pose {
@@ -113,4 +142,34 @@ pub fn selection(game: &Game) -> Result<Selection> {
         ],
         sets,
     })
+}
+
+/// What buildings or traps look like at a level in the middle, by the keys of their names: the
+/// file and the picture in it. Those of the home village go before those with the same name in
+/// the Builder Base.
+pub fn looks_of(rows: &[HashMap<String, String>]) -> BTreeMap<String, (String, String)> {
+    let text = |row: &HashMap<String, String>, key: &str| row.get(key).cloned().unwrap_or_default();
+    let mut levels: Vec<(String, Vec<(String, String)>)> = Vec::new();
+    let mut last = String::new();
+    for row in rows {
+        // Mostly only the first level has the name.
+        let name = text(row, "Name");
+        if !name.is_empty() && name != last {
+            levels.push((text(row, "TID"), Vec::new()));
+            last = name;
+        }
+        let export = text(row, "ExportName");
+        if let Some((_, all)) = levels.last_mut()
+            && !export.is_empty()
+        {
+            all.push((text(row, "SWF"), export));
+        }
+    }
+    let mut out = BTreeMap::new();
+    for (name, all) in levels {
+        if let Some(look) = all.get(all.len() / 2) {
+            out.entry(name).or_insert_with(|| look.clone());
+        }
+    }
+    out
 }

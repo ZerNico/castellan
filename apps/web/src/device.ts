@@ -50,15 +50,25 @@ export function useDevice() {
 
 const only = <T>(list: T[]) => (list.length === 1 ? list[0] : undefined);
 
-/** What the user calls a device, or its serial, which is long with Wi-Fi debugging. */
-export function nameOf(serial: string, settings: Settings | undefined): string {
-  const short = /^adb-(.+?)-[^-]+\._adb-tls/.exec(serial)?.[1] ?? serial;
-  return settings?.devices[serial]?.name ?? short;
+const modelOf = (device: Device | undefined) =>
+  device?.model?.startsWith("redroid") ? "Android container" : device?.model;
+
+/** What the user calls a device, or its model, or its address if it's gone. */
+function nameOf(serial: string, settings: Settings | undefined, devices: Device[]): string {
+  const own = settings?.devices[serial]?.name;
+  if (own) return own;
+  const name = modelOf(devices.find((device) => device.serial === serial));
+  // Wi-Fi debugging makes long ones.
+  const address = /^adb-(.+?)-[^-]+\._adb-tls/.exec(serial)?.[1] ?? serial;
+  if (!name) return address;
+  const others = devices.filter((device) => modelOf(device) === name);
+  return others.length > 1 ? `${name} (${address})` : name;
 }
 
 export function useNames(): (serial: string) => string {
-  const { data } = useQuery(settingsOptions());
-  return (serial) => nameOf(serial, data);
+  const { data: settings } = useQuery(settingsOptions());
+  const { data: devices = [] } = useQuery(devicesOptions());
+  return (serial) => nameOf(serial, settings, devices);
 }
 
 const time = new Intl.DateTimeFormat("en-GB", { timeStyle: "short" });

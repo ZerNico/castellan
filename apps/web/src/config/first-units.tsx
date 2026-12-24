@@ -2,6 +2,7 @@
 
 import type { Unit } from "../generated";
 import { AddName, RemoveButton } from "../ui/controls";
+import { Icon } from "../ui/icon";
 import { Sortable } from "../ui/sortable";
 
 export function FirstUnits({
@@ -25,11 +26,7 @@ export function FirstUnits({
         onChange={onChange}
         render={(unit) => (
           <>
-            <img
-              src={`/api/units/${encodeURIComponent(unit)}/icon`}
-              alt=""
-              className="size-7 rounded object-cover object-top"
-            />
+            <Icon name={unit} />
             <span className="min-w-0 flex-1 truncate">{label(unit)}</span>
             <RemoveButton
               label={`Remove ${label(unit)}`}
@@ -43,7 +40,7 @@ export function FirstUnits({
           label="Add a unit"
           options={units
             .filter(({ name }) => !first.includes(name))
-            .map(({ name, label: text }) => ({ value: name, label: text }))}
+            .map(({ name, label: text }) => ({ value: name, label: text, icon: name }))}
           onAdd={(unit) => onChange([...first, unit])}
         />
       )}

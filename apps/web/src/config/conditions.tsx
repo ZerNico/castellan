@@ -2,11 +2,14 @@
 
 import { Add, NumberField, RemoveButton } from "../ui/controls";
 import { number } from "../ui/format";
+import { Icon } from "../ui/icon";
 
 export type Condition<Key extends string> = {
   key: Key;
   name: string;
   unit?: string;
+  /** The game's names of what it's about. */
+  icons?: string[];
   /** What it starts with and the most it can be. Without, it holds or it doesn't. */
   start?: number;
   max?: number;
@@ -44,7 +47,7 @@ export function Conditions<Key extends string, All extends Values<Key>>({
   return (
     <div>
       <h3 className="text-muted">{title}</h3>
-      {all.map(({ key, name, unit, start, max = 0 }) => {
+      {all.map(({ key, name, unit, icons = [], start, max = 0 }) => {
         const value = values[key];
         if (!isSet(value)) return null;
         return (
@@ -52,7 +55,12 @@ export function Conditions<Key extends string, All extends Values<Key>>({
             key={key}
             className="flex min-h-12 items-center gap-2 border-b border-line last:border-0"
           >
-            <span className="flex-1">{name}</span>
+            <span className="flex min-w-0 flex-1 items-center gap-2">
+              {icons.map((icon) => (
+                <Icon key={icon} name={icon} small />
+              ))}
+              {name}
+            </span>
             {typeof value === "number" && (
               <>
                 <NumberField
