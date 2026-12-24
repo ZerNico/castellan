@@ -175,9 +175,9 @@ impl Farm {
             for slot in bar.slots.clone() {
                 let waits = match slot.kind {
                     Kind::Troop => true,
-                    // A tap on one that's fighting would use its ability.
-                    Kind::Hero => bar.is_waiting(&mut self.screen, &slot).await?,
-                    Kind::Siege | Kind::Spell => false,
+                    // A tap on one that's fighting would use its ability, or open the siege machine.
+                    Kind::Hero | Kind::Siege => bar.is_waiting(&mut self.screen, &slot).await?,
+                    Kind::Spell => false,
                 };
                 if waits {
                     left.push(slot);
@@ -189,7 +189,7 @@ impl Farm {
             let first = &waves[round % waves.len()];
             for slot in left {
                 let count = match slot.kind {
-                    Kind::Hero => 1,
+                    Kind::Hero | Kind::Siege => 1,
                     _ => slot.count.unwrap_or(5) as usize,
                 };
                 let name = slot.name.as_deref().unwrap_or("unit");

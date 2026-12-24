@@ -187,7 +187,7 @@ fn reads_a_heros_health() {
         ("before", None),
     ] {
         let frame = common::read(&folder.join(format!("{name}.png")));
-        let found = cards::health(&frame, 408);
+        let found = cards::health(&frame, 408, cards::Kind::Hero);
         println!("{name}: {found:?}");
         match (found, truth) {
             (Some(found), Some((left, ready))) => {
@@ -197,10 +197,16 @@ fn reads_a_heros_health() {
             (found, truth) => assert!(found.is_none() && truth.is_none(), "{name}"),
         }
     }
+    // A siege machine has a bar, too, until it's open.
+    let frame = common::read(&folder.join("full.png"));
+    let siege = cards::health(&frame, 306, cards::Kind::Siege).expect("no siege machine");
+    assert!((0.45..0.65).contains(&siege.left), "{siege:?}");
     // The ground above cards that aren't placed yet looks a bit like a health bar.
     let frame = common::read(&folder.join("unplaced.png"));
-    for left in [406, 503, 600] {
-        assert_eq!(cards::health(&frame, left), None, "{left}");
+    for left in [306, 406, 503, 600] {
+        for kind in [cards::Kind::Hero, cards::Kind::Siege] {
+            assert_eq!(cards::health(&frame, left, kind), None, "{left}");
+        }
     }
 }
 

@@ -193,6 +193,8 @@ fn rim(frame: &Frame, x: usize) -> Option<Kind> {
 /// A hero's health bar while fighting: its line, where it can start from the card's left edge,
 /// and how long it is if it's full.
 const HEALTH: f64 = 512.0;
+/// A siege machine's is a bit lower.
+const SIEGE_HEALTH: f64 = 516.0;
 const STARTS: std::ops::Range<f64> = 0.0..14.0;
 const FULL: f64 = 64.0;
 /// The card of a hero that's fighting is raised, so its own rim is left of the bar. Where that
@@ -209,11 +211,16 @@ pub struct Health {
     pub ready: bool,
 }
 
-/// The health of the hero whose card has its left edge at `left`. `None` if the
+/// The health of the hero or the siege machine whose card has its left edge at `left`. `None` if the
 /// hero isn't fighting, or not any more.
-pub fn health(frame: &Frame, left: usize) -> Option<Health> {
+pub fn health(frame: &Frame, left: usize, kind: Kind) -> Option<Health> {
+    let line = if kind == Kind::Siege {
+        SIEGE_HEALTH
+    } else {
+        HEALTH
+    };
     let unit = frame.height as f64 / UNITS;
-    let y = (HEALTH * unit) as usize;
+    let y = (line * unit) as usize;
     let at = |units: f64| left + (units * unit) as usize;
     if at(STARTS.end + FULL) >= frame.width {
         return None;
@@ -227,10 +234,12 @@ pub fn health(frame: &Frame, left: usize) -> Option<Health> {
     if !is_raised(frame, first) {
         return None;
     }
-    let length = (first..frame.width).take_while(filled).count();
+    // A pixel or two can be off.
+    let goes_on = |x: &usize| (*x..(*x + 3).min(frame.width)).any(|x| filled(&x));
+    let length = (first..frame.width).take_while(goes_on).count();
     // The picture below it, without the level.
     let (mut color, mut n) = (0.0, 0.0);
-    for y in ((HEALTH + 12.0) * unit) as usize..((HEALTH + 60.0) * unit) as usize {
+    for y in ((line + 12.0) * unit) as usize..((line + 60.0) * unit) as usize {
         for x in (at(8.0)..at(66.0)).step_by(3) {
             let [r, g, b] = pixel(frame, x, y);
             color += r.max(g).max(b) - r.min(g).min(b);
@@ -256,9 +265,11 @@ fn is_raised(frame: &Frame, bar: usize) -> bool {
         lines.clone().filter(has).count() as f64 > RIM * lines.len() as f64
     };
     let blue = |[r, g, b]: [f32; 3]| b > 90.0 && b > 1.35 * r && b > 1.35 * g;
+    // A siege machine's.
+    let cyan = |[r, g, b]: [f32; 3]| b > 110.0 && g > 0.75 * b && r < 0.55 * b;
     // Once the ability is used.
     let gray = |[r, g, b]: [f32; 3]| r < 110.0 && (b - r).abs() < 14.0 && (g - r).abs() < 14.0;
-    shows(blue) || shows(gray)
+    shows(blue) || shows(cyan) || shows(gray)
 }
 
 /// Whether the card with its left edge at `left` is the selected one, which has

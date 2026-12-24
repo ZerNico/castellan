@@ -109,10 +109,10 @@ impl Bar {
     /// A fighting hero's health. `None` also if the card isn't in view.
     pub fn health(&self, frame: &Frame, slot: &Slot) -> Option<Health> {
         let left = usize::try_from(slot.left - self.pushed).ok()?;
-        cards::health(frame, left)
+        cards::health(frame, left, slot.kind)
     }
 
-    /// Whether a hero surely isn't placed yet: its card is in view and can be used, but shows no
+    /// Whether a hero or a siege machine surely isn't placed yet: its card is in view and can be used, but shows no
     /// health. Looks twice, because that can be missing for a moment.
     pub async fn is_waiting(&mut self, screen: &mut Screen, hero: &Slot) -> Result<bool, Error> {
         for _ in 0..2 {
