@@ -109,6 +109,12 @@ impl Device {
         Ok(!awake || locked)
     }
 
+    /// How much of its memory is free, from 0 to 1.
+    pub async fn free_memory(&self) -> Result<f64> {
+        let text = self.text("cat /proc/meminfo").await?;
+        free_memory(&text).ok_or(Error::Odd(text))
+    }
+
     /// Whether an app is running.
     pub async fn is_running(&self, app: &str) -> Result<bool> {
         Ok(!self.text(&format!("pidof {app}")).await?.is_empty())
@@ -269,6 +275,14 @@ fn lines(gesture: &Gesture, turn: Turn, (w, h): (u32, u32)) -> String {
     out + "end\n"
 }
 
+fn free_memory(text: &str) -> Option<f64> {
+    let value = |name: &str| {
+        let line = text.lines().find_map(|line| line.strip_prefix(name))?;
+        line.split_whitespace().next()?.parse::<f64>().ok()
+    };
+    Some(value("MemAvailable:")? / value("MemTotal:")?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -308,5 +322,12 @@ mod tests {
             "{text}"
         );
         assert!(text.ends_with("end\n") && text.contains(" up 1030.0 100.0 0 "));
+    }
+
+    #[test]
+    fn reads_the_free_memory() {
+        let text = "MemTotal:  4000000 kB\nMemFree:  90000 kB\nMemAvailable:  200000 kB";
+        assert_eq!(free_memory(text), Some(0.05));
+        assert_eq!(free_memory("MemTotal: 1 kB"), None);
     }
 }

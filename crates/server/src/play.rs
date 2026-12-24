@@ -29,6 +29,11 @@ const GONE: Duration = Duration::from_secs(60 * 60);
 /// How often to look whether the settings changed while nobody plays.
 const LOOKS: Duration = Duration::from_secs(60);
 
+/// How much memory has to be free, in parts of all, and how long the game is open at least
+/// before it's closed for that.
+const SCARCE: f64 = 0.05;
+const FRESH: Duration = Duration::from_secs(30 * 60);
+
 pub struct Game {
     pub adb: Adb,
     pub serial: String,
@@ -63,6 +68,13 @@ struct Open {
 }
 
 impl Open {
+    /// Whether the game took nearly all memory over time. Android would end it soon, maybe
+    /// in the middle of an attack.
+    async fn is_worn(&mut self) -> Result<bool, Failure> {
+        let free = self.player.screen().device.free_memory().await?;
+        Ok(free < SCARCE && self.since.elapsed() > FRESH)
+    }
+
     async fn close(&mut self) -> Result<(), Failure> {
         self.player.close().await?;
         self.account = None;
@@ -185,6 +197,10 @@ impl Game {
             let restart = config.recovery.restart;
             if restart.is_some_and(|h| open.since.elapsed() > hours(h)) {
                 self.log("Closing the game and opening it again");
+                open.close().await?;
+            }
+            if open.is_worn().await? {
+                self.log("The device runs out of memory, opening the game again");
                 open.close().await?;
             }
             let played = self.round(&mut open, account, config, memory).await;
