@@ -58,9 +58,8 @@ const ZOOMS: i32 = 24;
 const TITLE: (f64, f64) = (52.9, 21.2);
 const COST: (f64, f64, f64) = (211.2, 574.7, 14.7);
 const COST_RESOURCE: (f64, f64) = (296.0, 573.0);
-/// The middle, line and size of what confirms equipment, and of a selected wall's name.
+/// The middle, line and size of what confirms equipment.
 const WORN_CONFIRM: (f64, f64, f64) = (320.8, 541.3, 14.0);
-const WALL: (f64, f64, f64) = (-153.8, 377.8, 22.0);
 
 /// The Builder Base's windows to confirm an upgrade: for buildings, heroes and troops.
 /// Middles are from the screen's, then follow lines and sizes.
@@ -334,21 +333,6 @@ pub fn confirm_equipment(
     let half = lettering.width("Confirm") * size / 2.0;
     let confirm = fits("Confirm", middle + (x - half) * unit, (line, size));
     (title && confirm).then_some((middle + x * unit, (line + 12.0) * unit))
-}
-
-/// The level of the wall that's selected, while the list is open.
-pub fn wall_level(frame: &Frame, lettering: &Lettering) -> Option<u32> {
-    let (unit, gray) = (frame.height as f64 / UNITS, gray(frame));
-    let (x, line, size) = WALL;
-    let middle = frame.width as f64 / 2.0 + x * unit;
-    let fits = (1..=30).map(|level| {
-        let text = format!("Wall (Level {level})");
-        let x = middle - lettering.width(&text) * size * unit / 2.0;
-        let shape = lettering.draw(&text, x, line * unit, size * unit, unit);
-        (shape.best(&gray, (-3, -3), (3, 3)).0, level)
-    });
-    let (fit, level) = fits.max_by(|a, b| a.0.total_cmp(&b.0))?;
-    (fit > FIT).then_some(level)
 }
 
 /// The same for the Builder Base. Its windows only name some things, so there it's

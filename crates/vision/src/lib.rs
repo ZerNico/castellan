@@ -30,6 +30,7 @@ pub mod supers;
 pub mod tags;
 pub mod units;
 pub mod upgrades;
+pub mod walls;
 pub mod windows;
 pub mod words;
 pub mod zone;

@@ -26,6 +26,8 @@ const BARS: [((f64, f64), [u8; 3]); 3] = [
     ((238.0, 71.1), [217, 118, 217]),
     ((185.0, 113.8), [118, 101, 126]),
 ];
+/// The battle's speed: its middle from the right, its line and size.
+const SPEED: (f64, f64, f64) = (45.8, 371.0, 22.5);
 /// Where bars are filled from, from the right, and how much further than those ends they
 /// go.
 const EMPTY: f64 = 29.6;
@@ -59,6 +61,21 @@ impl Lettering {
             from_right: true,
         };
         self.number(gray, field).filter(|damage| *damage <= 100)
+    }
+
+    /// Where to tap to play faster, while it runs at the usual speed. The game offers that in
+    /// a battle's last minute.
+    pub fn faster(&self, gray: &Plane) -> Option<(f64, f64)> {
+        let pixel = gray.height as f64 / UNITS;
+        let (right, line, size) = SPEED;
+        let middle = (width(gray) - right) * pixel;
+        let fit = |text: &str| {
+            let x = middle - self.width(text) * size * pixel / 2.0;
+            let shape = self.draw(text, x, line * pixel, size * pixel, pixel);
+            shape.best(gray, (-3, -3), (3, 3)).0
+        };
+        let usual = fit("1x");
+        (usual > 0.75 && usual > fit("4x")).then_some((middle, (line - size / 3.0) * pixel))
     }
 
     /// The numbers of a result, once they stopped counting up.

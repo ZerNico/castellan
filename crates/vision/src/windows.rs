@@ -54,6 +54,12 @@ pub const SPEED_UP: Window = Window {
     button: Label::at("Confirm", 29.9, 513.8, 21.25),
 };
 
+/// Asks whether to upgrade all walls that are selected.
+pub const UPGRADE_WALLS: Window = Window {
+    title: Label::at("Upgrade Walls", 0.8, 208.0, 25.5),
+    button: Label::at("Okay", 122.6, 420.4, 22.25),
+};
+
 impl Label {
     const fn at(text: &'static str, middle: f64, line: f64, size: f64) -> Self {
         Self {

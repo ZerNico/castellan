@@ -4,6 +4,8 @@ use std::path::Path;
 
 use coc_bot::known;
 use coc_vision::upgrades::{self, List, Offer};
+use coc_vision::walls::{self, More};
+use coc_vision::windows::UPGRADE_WALLS;
 use coc_vision::{Lettering, Resource};
 
 #[path = "../../vision/tests/common/mod.rs"]
@@ -56,7 +58,7 @@ fn reads_equipment_and_walls() {
     );
     assert!(confirm(&top[0]).is_none() && confirm(&top[8]).is_none());
 
-    let level = |name: &str| upgrades::wall_level(&open(name), &lettering);
+    let level = |name: &str| walls::level(&open(name), &lettering);
     assert_eq!(level("walls-selected"), Some(13));
     assert_eq!(level("wall-selected"), Some(1));
     assert_eq!(level("list-town-hall"), None);
@@ -76,4 +78,27 @@ fn reads_equipment_and_walls() {
         button(Resource::Elixir).unwrap(),
     );
     assert!(gold < elixir, "{gold} {elixir}");
+
+    // Several at once.
+    let three = open("walls-three");
+    assert_eq!(walls::count(&three, &lettering, 1), Some(3));
+    assert_eq!(walls::count(&three, &lettering, 2), None);
+    assert_eq!(walls::level(&three, &lettering), None);
+    let near = |name: &str, more, x: f64, y: f64| {
+        let (a, b) = walls::more(&open(name), &lettering, more).unwrap();
+        assert!(
+            (a - x).abs() < 30.0 && (b - y).abs() < 60.0,
+            "{name} {more:?} {a} {b}"
+        );
+    };
+    near("wall-one-of-many", More::Several, 397.0, 632.0);
+    near("walls-selected", More::Several, 604.0, 505.0);
+    near("walls-three", More::One, 397.0, 632.0);
+    near("walls-three", More::Ten, 545.0, 505.0);
+    assert!(
+        UPGRADE_WALLS
+            .button(&open("confirm-walls"), &lettering)
+            .is_some()
+    );
+    assert!(UPGRADE_WALLS.button(&three, &lettering).is_none());
 }

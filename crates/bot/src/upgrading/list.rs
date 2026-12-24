@@ -1,0 +1,350 @@
+//! Finds what's wanted in the lists on the right of the screen.
+//!
+//! It can be at the very end of a list, so all of it is read once and remembered for a while.
+//! After that the bot goes straight to what it wants, and doesn't open a list with nothing to
+//! pay for.
+
+use std::time::{Duration, Instant};
+
+use coc_device::Error;
+use coc_vision::upgrades::{self, List, Offer};
+use coc_vision::{Resource, Word};
+use humantouch::Point;
+
+use super::OPENS;
+use super::wish::{WALL, Wish};
+use crate::screen::{Look, Screen};
+
+/// How long something the game refused isn't tried again.
+const REFUSED: Duration = Duration::from_secs(60 * 60);
+/// How long a list is remembered. Upgrades that finish change it.
+const REMEMBERED: Duration = Duration::from_secs(30 * 60);
+/// Where to drag the list, in units from the right and from the top. A row and a half
+/// less than what's in view, so none is missed.
+const DRAG: (f64, f64, f64) = (150.0, 525.0, 100.0);
+/// The longest list has about this many pages.
+const PAGES: i32 = 12;
+
+/// What's known from the last time.
+#[derive(Default)]
+pub struct Memory {
+    /// Upgrades the game refused: name, price and when.
+    refused: Vec<(String, u32, Instant)>,
+    /// The lists that were read to their end, and when.
+    lists: Vec<(List, Instant, Vec<Row>)>,
+}
+
+/// A row of a list, and how many pages down it was.
+#[derive(Clone, Debug, PartialEq)]
+struct Row {
+    page: i32,
+    offer: Offer,
+}
+
+impl Memory {
+    pub fn refuse(&mut self, offer: Offer) {
+        self.refused.push((offer.name, offer.price, Instant::now()));
+    }
+
+    pub fn forget_refused(&mut self) {
+        self.refused.clear();
+    }
+
+    /// Adds what came up since a list was read, like the next level of something.
+    fn update(&mut self, list: List, page: i32, offers: &[Offer]) {
+        if let Some(rows) = self.list(list) {
+            add(rows, page, offers);
+        }
+    }
+
+    fn list(&mut self, list: List) -> Option<&mut Vec<Row>> {
+        self.lists
+            .retain(|(_, when, _)| when.elapsed() < REMEMBERED);
+        let known = self.lists.iter_mut().find(|(which, _, _)| *which == list);
+        known.map(|(_, _, rows)| rows)
+    }
+
+    /// Whether there's something in a list worth opening it for, as far as it's known.
+    pub fn has(&mut self, list: List, wish: &Wish<'_>) -> bool {
+        let rows = self.list(list).cloned();
+        rows.is_none_or(|rows| self.best(&rows, wish).is_some())
+    }
+
+    /// The best of some rows that can be paid, and how early it comes.
+    fn best(&self, rows: &[Row], wish: &Wish<'_>) -> Option<(usize, Row)> {
+        let refused = |offer: &Offer| {
+            let mut all = self.refused.iter();
+            all.any(|(name, price, when)| {
+                (name, price) == (&offer.name, &offer.price) && when.elapsed() < REFUSED
+            })
+        };
+        let open = rows.iter().filter(|row| !refused(&row.offer));
+        let ranked = open.filter_map(|row| Some((wish.rank(&row.offer)?, row)));
+        // Of equipment and walls the cheapest are the furthest behind.
+        let (rank, row) = ranked.min_by_key(|(rank, row)| match row.offer.resource {
+            Resource::Ore => (*rank, row.offer.price),
+            _ if row.offer.name == WALL => (*rank, row.offer.price),
+            _ => (*rank, 0),
+        })?;
+        Some((rank, row.clone()))
+    }
+}
+
+impl Screen {
+    /// Opens a list. How many builders or laboratories are free, or `None` if it doesn't open.
+    pub(super) async fn open_list(
+        &mut self,
+        look: &Look,
+        list: List,
+    ) -> Result<Option<u32>, Error> {
+        self.go(look, Word::Build).await?;
+        let start = Instant::now();
+        while start.elapsed() < OPENS {
+            let Some(free) = self.free(list).await? else {
+                continue;
+            };
+            if free > 0 && ![List::Buildings, List::BuilderBuildings].contains(&list) {
+                let (x, y) = list.tab(&self.device.frame().await?);
+                self.tap(x, y, 0.05, 0.05).await?;
+                self.pause(0.5, 1.0).await;
+            }
+            return Ok(Some(free));
+        }
+        Ok(None)
+    }
+
+    /// How many builders or laboratories are free, while a list is open.
+    pub(super) async fn free(&mut self, list: List) -> Result<Option<u32>, Error> {
+        let frame = self.device.frame().await?;
+        let free = |list| upgrades::free(&frame, &self.known.lettering, list);
+        Ok(match list {
+            // Nobody has to be for equipment.
+            List::Equipment => free(List::Buildings).map(|_| 1),
+            _ => free(list),
+        })
+    }
+
+    /// Finds what to upgrade next in the open list, and leaves it in view. `page` is where the
+    /// list is.
+    pub(super) async fn choose(
+        &mut self,
+        wish: &Wish<'_>,
+        page: &mut i32,
+    ) -> Result<Option<Offer>, Error> {
+        let list = wish.wanted.list;
+        if self.upgrades.list(list).is_none() {
+            let mut rows: Vec<Row> = Vec::new();
+            let mut last = Vec::new();
+            loop {
+                let offers = self.offers(list).await?;
+                add(&mut rows, *page, &offers);
+                let best = self.upgrades.best(&rows, wish);
+                if let Some((rank, row)) = best
+                    && rank <= wish.possible(offers.last())
+                {
+                    return self.find(&row, list, page).await;
+                }
+                if *page == PAGES || self.is_end(&last, &offers) {
+                    break;
+                }
+                last = offers;
+                self.turn(true).await?;
+                *page += 1;
+            }
+            self.upgrades.lists.push((list, Instant::now(), rows));
+        } else {
+            let offers = self.offers(list).await?;
+            self.upgrades.update(list, *page, &offers);
+        }
+        while let Some(rows) = self.upgrades.list(list).cloned() {
+            let Some((_, row)) = self.upgrades.best(&rows, wish) else {
+                break;
+            };
+            let found = self.find(&row, list, page).await?;
+            if found.is_some() {
+                return Ok(found);
+            }
+            if let Some(rows) = self.upgrades.list(list) {
+                rows.retain(|other| *other != row);
+            }
+        }
+        Ok(None)
+    }
+
+    /// Turns the list to where a row should be. `None` if it's gone or too expensive.
+    async fn find(
+        &mut self,
+        row: &Row,
+        list: List,
+        page: &mut i32,
+    ) -> Result<Option<Offer>, Error> {
+        let down = row.page > *page;
+        let mut last = Vec::new();
+        loop {
+            let offers = self.offers(list).await?;
+            if let Some(offer) = offers.iter().find(|offer| same(offer, &row.offer)) {
+                return Ok(offer.affordable.then(|| offer.clone()));
+            }
+            // Rows above it can have come or gone, so a page more than needed.
+            let past = if down {
+                *page > row.page
+            } else {
+                *page < row.page
+            };
+            if past || self.is_end(&last, &offers) {
+                return Ok(None);
+            }
+            last = offers;
+            self.turn(down).await?;
+            *page += if down { 1 } else { -1 };
+        }
+    }
+
+    /// Whether the list hardly moved from one page to the next.
+    fn is_end(&self, last: &[Offer], now: &[Offer]) -> bool {
+        let (_, low, high) = DRAG;
+        moved(last, now).is_some_and(|by| by < (low - high) / 2.0 * self.unit())
+    }
+
+    /// The rows in view, once the list stands still.
+    async fn offers(&mut self, list: List) -> Result<Vec<Offer>, Error> {
+        let start = Instant::now();
+        let mut last = None;
+        loop {
+            let frame = self.device.frame().await?;
+            let known = &self.known;
+            let names = match list {
+                List::Buildings => &known.buildings,
+                List::Army => &known.army,
+                List::BuilderBuildings => &known.builder_buildings,
+                List::BuilderArmy => &known.builder_army,
+                List::Equipment => &known.equipment,
+            };
+            let read = match list {
+                List::Equipment => upgrades::read_equipment,
+                _ => upgrades::read,
+            };
+            let offers = read(&frame, &known.lettering, names);
+            let steady = last.as_ref() == Some(&offers) && !offers.is_empty();
+            if steady || start.elapsed() > OPENS {
+                return Ok(offers);
+            }
+            last = Some(offers);
+        }
+    }
+
+    /// Drags the list by most of a page.
+    async fn turn(&mut self, down: bool) -> Result<(), Error> {
+        let unit = self.unit();
+        let (right, low, high) = DRAG;
+        let x = self.width() - right * unit;
+        let (low, high) = (Point::new(x, low * unit), Point::new(x, high * unit));
+        let (from, to) = if down { (low, high) } else { (high, low) };
+        self.pull(from, to).await?;
+        self.pause(0.3, 0.6).await;
+        Ok(())
+    }
+}
+
+/// Whether it's the same row of the list.
+fn same(a: &Offer, b: &Offer) -> bool {
+    (&a.name, a.price, a.new) == (&b.name, b.price, b.new)
+}
+
+/// Adds those that aren't there yet.
+fn add(rows: &mut Vec<Row>, page: i32, offers: &[Offer]) {
+    for offer in offers {
+        if !rows.iter().any(|row| same(&row.offer, offer)) {
+            let offer = offer.clone();
+            rows.push(Row { page, offer });
+        }
+    }
+}
+
+/// How far the list moved, in pixels, if a row is in view both times.
+fn moved(last: &[Offer], now: &[Offer]) -> Option<f64> {
+    last.iter().find_map(|a| {
+        let b = now.iter().find(|b| same(a, b))?;
+        Some((a.at.1 - b.at.1).abs())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::wish::samples::{offer, wish};
+    use super::*;
+    use crate::config::{Choice, Upgrades};
+
+    #[test]
+    fn remembers_what_can_be_paid_later() {
+        let row = |name, price, page| {
+            let offer = Offer {
+                price,
+                affordable: false,
+                ..offer(name)
+            };
+            Row { page, offer }
+        };
+        let rows = [row("Cannon", 500, 0), row("Town Hall", 9000, 3)];
+        let settings = Upgrades {
+            town_hall: true,
+            ..Upgrades::default()
+        };
+        let choice = Choice {
+            first: vec!["Town Hall".into()],
+            ..Choice::default()
+        };
+        let mut memory = Memory::default();
+        let best = |memory: &Memory, gold| {
+            let wish = wish(&settings, &choice, Some((gold, 0)));
+            memory.best(&rows, &wish).map(|(_, row)| row.offer.name)
+        };
+        assert_eq!(best(&memory, 599), None);
+        assert_eq!(best(&memory, 600).as_deref(), Some("Cannon"));
+        assert_eq!(best(&memory, 9100).as_deref(), Some("Town Hall"));
+        let refused = ("Town Hall".into(), 9000, Instant::now());
+        memory.refused.push(refused);
+        assert_eq!(best(&memory, 9100).as_deref(), Some("Cannon"));
+    }
+
+    #[test]
+    fn ore_goes_to_whats_worn_and_furthest_behind() {
+        let ore = |name, price, spare| {
+            let offer = Offer {
+                price,
+                spare,
+                resource: Resource::Ore,
+                ..offer(name)
+            };
+            Row { page: 0, offer }
+        };
+        let rows = [
+            ore("Rage Vial", 2000, false),
+            ore("Life Gem", 120, false),
+            ore("Vampstache", 120, true),
+        ];
+        let settings = Upgrades::default();
+        let best = |first: &[&str]| {
+            let choice = Choice {
+                first: first.iter().map(|name| name.to_string()).collect(),
+                ..Choice::default()
+            };
+            let best = Memory::default().best(&rows, &wish(&settings, &choice, None));
+            best.unwrap().1.offer.name
+        };
+        assert_eq!(best(&[]), "Life Gem");
+        assert_eq!(best(&["Vampstache"]), "Vampstache");
+        assert_eq!(best(&["Rage Vial"]), "Rage Vial");
+    }
+
+    #[test]
+    fn the_end_is_where_the_list_stops_moving() {
+        let at = |name, y| Offer {
+            at: (0.0, y),
+            ..offer(name)
+        };
+        let last = [at("Cannon", 100.0), at("Mortar", 500.0)];
+        assert_eq!(moved(&last, &[at("Mortar", 60.0)]), Some(440.0));
+        assert_eq!(moved(&last, &[at("Bomb", 60.0)]), None);
+    }
+}

@@ -64,6 +64,11 @@ impl Support {
             goal,
         }
     }
+
+    /// Whether there's nothing more to do but to watch.
+    fn is_done(&self) -> bool {
+        self.order.is_empty() && (self.heroes.is_empty() || self.limit.is_none())
+    }
 }
 
 impl Farm {
@@ -126,7 +131,11 @@ impl Farm {
                     left = now.unwrap_or(left);
                     damage = done.unwrap_or(damage);
                     if ended.is_none() {
+                        let faster = lettering.faster(&gray).filter(|_| support.is_done());
                         self.help(&mut support, base, &look.frame).await?;
+                        if let Some((x, y)) = faster {
+                            self.screen.tap(x, y, 0.05, 0.05).await?;
+                        }
                     }
                     let why = watch.over(end, start.elapsed(), now, done);
                     let waited = ended.is_none_or(|at| at.elapsed() > Duration::from_secs(8));

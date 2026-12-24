@@ -74,3 +74,30 @@ fn knows_when_the_storages_are_full() {
     assert!(!full("home/storages-part"));
     assert!(!full("home/loot-cart"));
 }
+
+#[test]
+fn plays_faster_only_once() {
+    let screens = common::root().join("data/screens");
+    if !screens.join("speed").exists() {
+        return;
+    }
+    let font = common::root().join("data/assets/font/Supercell-Magic.ttf");
+    let lettering = Lettering::new(std::fs::read(font).unwrap()).unwrap();
+    let faster = |file: &str| {
+        let frame = common::read(&screens.join(format!("{file}.png")));
+        lettering.faster(&gray(&frame))
+    };
+    let (x, y) = faster("speed/1x").unwrap();
+    assert!(
+        (x - 1228.0).abs() < 10.0 && (y - 409.0).abs() < 10.0,
+        "{x} {y}"
+    );
+    for other in [
+        "speed/4x",
+        "battle/surrender",
+        "battle/start",
+        "battle/result",
+    ] {
+        assert_eq!(faster(other), None, "{other}");
+    }
+}
