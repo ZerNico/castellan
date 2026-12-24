@@ -54,8 +54,12 @@ impl Wish<'_> {
     }
 
     /// How early anything further down can come. New buildings are at the top of a list,
-    /// after a few the game suggests.
+    /// after a few the game suggests. Of equipment the cheapest goes first, which can be
+    /// anywhere.
     pub fn possible(&self, last: Option<&Offer>) -> usize {
+        if self.wanted.list == List::Equipment {
+            return 0;
+        }
         let ordinary = last.is_some_and(|offer| !offer.new);
         usize::from(self.wanted.choice.first.is_empty() && ordinary)
     }
@@ -276,6 +280,11 @@ mod tests {
         assert_eq!(possible(&[], true), 0);
         assert_eq!(possible(&[], false), 1);
         assert_eq!(possible(&["Town Hall"], false), 0);
+        // The cheapest equipment can be the last.
+        let choice = Choice::default();
+        let mut ore = wish(&settings, &choice, None);
+        ore.wanted.list = List::Equipment;
+        assert_eq!(ore.possible(Some(&offer("Rage Vial"))), 0);
     }
 
     #[test]
