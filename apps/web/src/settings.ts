@@ -34,8 +34,11 @@ export function useSettings() {
   const [problem, setProblem] = useState<unknown>(null);
   const saving = useIsMutating({ mutationKey });
 
-  const show = (change: (settings: Settings) => Settings) =>
+  const show = (change: (settings: Settings) => Settings) => {
+    // An answer that's still on its way doesn't have this change yet.
+    void queries.cancelQueries({ queryKey }, { revert: false });
     queries.setQueryData(queryKey, (settings) => settings && change(settings));
+  };
   const outcome = {
     scope: { id: "settings" },
     mutationKey,
