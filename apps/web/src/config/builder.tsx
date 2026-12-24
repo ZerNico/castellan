@@ -20,14 +20,19 @@ export function Builder({ config: { builder }, choices, save }: SectionProps) {
             onChange={(every) => set({ every })}
           />
         </Row>
-        <Row label="Battles per visit">
-          <NumberField
-            value={builder.battles}
-            min={0}
-            max={20}
-            onChange={(battles) => set({ battles })}
-          />
+        <Row label="Battle until the star bonus">
+          <Switch checked={builder.star_bonus} onChange={(star_bonus) => set({ star_bonus })} />
         </Row>
+        {!builder.star_bonus && (
+          <Row label="Battles per visit">
+            <NumberField
+              value={builder.battles}
+              min={0}
+              max={20}
+              onChange={(battles) => set({ battles })}
+            />
+          </Row>
+        )}
         <PlayedBy
           village="builder"
           script={builder.script}

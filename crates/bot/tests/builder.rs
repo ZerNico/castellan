@@ -46,6 +46,19 @@ fn reads_the_builder_base() {
         let frame = open(&format!("builder/{file}"));
         assert_eq!(View::seen(&frame, &words.find(&frame)), view, "{file}");
     }
+    // The stars for the bonus are counted, but not behind a window or in a battle.
+    for (file, counts) in [
+        ("arrived", true),
+        ("second-village", true),
+        ("battle-menu", false),
+        ("star-bonus", false),
+        ("bonus-done", false),
+        ("fighting", false),
+        ("home-th13", false),
+    ] {
+        let frame = open(&format!("builder/{file}"));
+        assert_eq!(builder::has_bonus(&frame, &lettering), counts, "{file}");
+    }
     for home in ["bubbles/th3", "bubbles/th13", "obstacles/th3-winter"] {
         let frame = open(home);
         assert_eq!(

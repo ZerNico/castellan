@@ -171,6 +171,9 @@ impl Player {
             self.idle().await;
             return Ok(());
         }
+        if self.farm.screen.notes.stays_in_builder_base() {
+            return Ok(());
+        }
         if self.farm.once(farming, BASES).await?.is_none() {
             self.farm.screen.log("Nothing worth attacking");
         }

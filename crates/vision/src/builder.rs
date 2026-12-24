@@ -8,8 +8,10 @@ use crate::lettering::{Lettering, UNITS, gray};
 use crate::plane::Plane;
 
 /// The elixir's picture next to the storage: from the right and the top, in
-/// units. It's pink at home and purple here.
+/// units. It's pink at home and purple here, which has more green. Red is nearly the same, above
+/// all while more elixir flies there.
 const ELIXIR: (f64, f64) = (31.1, 77.3);
+const GREEN: f32 = 0.26;
 /// The rim at the bottom of the cards, in units, and how wide it is at least.
 const RIM: f64 = 629.9;
 const RIM_WIDE: f64 = 48.0;
@@ -44,6 +46,10 @@ const GOLD: (f64, f64, f64) = (148.2, 403.3, 14.7);
 const DAMAGE: (f64, f64, f64) = (22.6, 489.8, 20.3);
 /// The line and size of "Free" on the clock tower's button.
 const FREE: (f64, f64) = (526.0, 14.1);
+/// The stars for the bonus: where the slash can start, its line and size, and how many stars it
+/// can take.
+const STARS: (f64, f64, f64, f64) = (50.0, 90.0, 499.6, 16.75);
+const WANTED: std::ops::RangeInclusive<u32> = 3..=15;
 /// How well a text has to fit, from -1 to 1.
 const FIT: f32 = 0.75;
 /// The boat's bubble: its size in units and how well it has to fit.
@@ -55,12 +61,25 @@ const LOWEST: f64 = 0.865;
 const SIDES: f64 = 0.17;
 const BUTTONS: (f64, f64) = (0.24, 0.73);
 
+/// Whether there's a star bonus to battle for: its stars are counted over Battle then, like
+/// 6/10.
+pub fn has_bonus(frame: &Frame, lettering: &Lettering) -> bool {
+    let (unit, gray) = (frame.height as f64 / UNITS, gray(frame));
+    let (left, right, line, size) = STARS;
+    WANTED.into_iter().any(|stars| {
+        let shape = lettering.draw(&format!("/{stars}"), 0.0, line * unit, size * unit, unit);
+        let (from, to) = ((left * unit) as i64, (right * unit) as i64);
+        let (fit, u, v) = shape.best(&gray, (from, -3), (to, 3));
+        fit > FIT && shape.brightness(&gray, u, v) > 170.0
+    })
+}
+
 /// Whether a village, or a window over it, is in the Builder Base.
 pub fn shown(frame: &Frame) -> bool {
     let unit = frame.height as f64 / UNITS;
     let x = frame.width.saturating_sub((ELIXIR.0 * unit) as usize);
-    let [r, _, b] = frame.pixel(x, (ELIXIR.1 * unit) as usize).map(f32::from);
-    r < 0.82 * b
+    let [_, g, b] = frame.pixel(x, (ELIXIR.1 * unit) as usize).map(f32::from);
+    g > GREEN * b
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -17,6 +17,7 @@ use coc_vision::upgrades::List;
 
 use crate::config::{Config, Give, Range};
 use crate::player::Player;
+use crate::report::Village;
 use crate::upgrading::Wanted;
 
 pub use supers::Super;
@@ -160,10 +161,13 @@ impl Player {
                 return self.screen().request_troops(text).await;
             }
             Chore::Donate => self.screen().donate(&config.farming.donate).await?,
-            Chore::ClanGames => return self.screen().take_challenge().await,
+            Chore::ClanGames => return self.screen().take_challenge(config.builder.on).await,
             Chore::Obstacles => self.screen().clear_obstacles().await?,
             Chore::BuilderBase => {
                 self.visit_builder_base(&config.builder).await?;
+                if self.screen().notes.challenge == Some(Village::Builder) {
+                    return Ok(EVERY_ROUND);
+                }
                 return Ok(Duration::from_secs(
                     u64::from(config.builder.every) * 60 * 60,
                 ));

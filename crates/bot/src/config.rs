@@ -41,6 +41,8 @@ pub struct Farming {
     pub on: bool,
     /// A base is attacked by the first one it fits.
     pub rules: Vec<Rule>,
+    /// Whether rules only count loot that there's still room for.
+    pub only_what_fits: bool,
     /// Which of the armies saved in the game to attack with, counted from 1.
     /// `None` takes the one that's set.
     #[schema(minimum = 1)]
@@ -285,7 +287,9 @@ pub struct Builder {
     pub collect: bool,
     /// Starts the clock tower's boost, which is free.
     pub boost: bool,
-    /// How many battles in each visit. The star bonus takes two or three.
+    /// Whether it battles until the star bonus is collected, instead of `battles` times.
+    pub star_bonus: bool,
+    /// How many battles in each visit otherwise.
     #[schema(maximum = 20)]
     pub battles: u32,
     /// The id of the script that plays them. `None` is the bot itself.
@@ -365,6 +369,7 @@ impl Default for Farming {
         Self {
             on: true,
             rules: vec![Rule::default()],
+            only_what_fits: true,
             army: None,
             request: false,
             request_text: String::new(),
@@ -415,14 +420,59 @@ impl Default for End {
 }
 
 impl Rule {
-    /// Whether the loot is enough, which can be told right away.
-    pub fn fits(&self, loot: &Loot) -> bool {
-        let enough = |least: Option<u32>, has: u32| least.is_none_or(|least| has >= least);
-        self.on
-            && enough(self.gold, loot.gold)
-            && enough(self.elixir, loot.elixir)
-            && enough(self.gold_and_elixir, loot.gold.saturating_add(loot.elixir))
-            && enough(self.dark_elixir, loot.dark_elixir.unwrap_or(0))
+    /// Whether the loot is enough, which can be told right away. What's full doesn't count, and
+    /// its minimum doesn't matter, but there has to be one that does.
+    pub fn fits(&self, loot: &Loot, full: Full) -> bool {
+        let room = |has: u32, full: bool| (!full).then_some(has);
+        let gold = room(loot.gold, full.gold);
+        let elixir = room(loot.elixir, full.elixir);
+        let dark_elixir = room(loot.dark_elixir.unwrap_or(0), full.dark_elixir);
+        let both = match (gold, elixir) {
+            (None, None) => None,
+            (gold, elixir) => Some(gold.unwrap_or(0).saturating_add(elixir.unwrap_or(0))),
+        };
+        let wanted = [
+            (self.gold, gold),
+            (self.elixir, elixir),
+            (self.gold_and_elixir, both),
+            (self.dark_elixir, dark_elixir),
+        ];
+        let wanted = wanted
+            .into_iter()
+            .filter_map(|(least, has)| Some((least?, has)));
+        let (mut any, mut left, mut enough) = (false, false, true);
+        for (least, has) in wanted {
+            any = true;
+            if let Some(has) = has {
+                left = true;
+                enough &= has >= least;
+            }
+        }
+        self.on && enough && (left || !any)
+    }
+}
+
+/// Which loot there's no room for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Full {
+    pub gold: bool,
+    pub elixir: bool,
+    pub dark_elixir: bool,
+}
+
+impl Full {
+    /// From how full each storage is, from 0 to 1. If all are, it's as if none was: something
+    /// has to count.
+    pub fn of(fills: &[f64]) -> Self {
+        let full = |storage: usize| fills.get(storage).is_some_and(|fill| *fill >= 1.0);
+        if fills.iter().all(|fill| *fill >= 1.0) {
+            return Self::default();
+        }
+        Self {
+            gold: full(0),
+            elixir: full(1),
+            dark_elixir: full(2),
+        }
     }
 }
 
@@ -572,6 +622,7 @@ impl Default for Builder {
             every: 8,
             collect: true,
             boost: true,
+            star_bonus: true,
             battles: 3,
             script: None,
             upgrades: Upgrades::default(),
@@ -657,11 +708,42 @@ mod tests {
             gold_and_elixir: None,
             ..Rule::default()
         };
-        assert!(rule.fits(&loot(100, 0, Some(5))));
-        assert!(!rule.fits(&loot(99, 900, Some(5))));
-        assert!(!rule.fits(&loot(100, 0, None)));
+        let none = Full::default();
+        assert!(rule.fits(&loot(100, 0, Some(5)), none));
+        assert!(!rule.fits(&loot(99, 900, Some(5)), none));
+        assert!(!rule.fits(&loot(100, 0, None), none));
         let off = Rule { on: false, ..rule };
-        assert!(!off.fits(&loot(100, 0, Some(5))));
+        assert!(!off.fits(&loot(100, 0, Some(5)), none));
+    }
+
+    #[test]
+    fn whats_full_doesnt_count() {
+        let loot = Loot {
+            gold: 900,
+            elixir: 50,
+            dark_elixir: Some(5),
+        };
+        let gold = Full {
+            gold: true,
+            ..Full::default()
+        };
+        let rule = |gold, elixir, gold_and_elixir| Rule {
+            gold,
+            elixir,
+            gold_and_elixir,
+            ..Rule::default()
+        };
+        let fits = |rule: Rule| (rule.fits(&loot, Full::default()), rule.fits(&loot, gold));
+        assert_eq!(fits(rule(None, None, Some(100))), (true, false));
+        assert_eq!(fits(rule(None, None, Some(40))), (true, true));
+        // Only elixir matters then.
+        assert_eq!(fits(rule(Some(1000), Some(40), None)), (false, true));
+        // Nothing is left that would make it worth it.
+        assert_eq!(fits(rule(Some(100), None, None)), (true, false));
+        assert_eq!(fits(rule(None, None, None)), (true, true));
+
+        assert_eq!(Full::of(&[1.0, 0.4]), gold);
+        assert_eq!(Full::of(&[1.0, 1.0]), Full::default());
     }
 
     #[test]

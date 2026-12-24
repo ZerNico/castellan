@@ -4,9 +4,9 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
-use coc_vision::{Base, Loot, Word, base, gray};
+use coc_vision::{Base, Loot, Word, base, battle, gray};
 
-use crate::config::{Farming, Rule, Scouted};
+use crate::config::{Farming, Full, Rule, Scouted};
 use crate::record::Recording;
 use crate::report::{Attack, Doing, Event};
 use crate::rng::Rng;
@@ -44,6 +44,11 @@ impl Farm {
         self.screen.doing(Doing::Searching);
         self.screen.home().await?;
         self.screen.zoom_out().await?;
+        let full = if settings.only_what_fits {
+            Full::of(&battle::fills(&self.screen.device.frame().await?))
+        } else {
+            Full::default()
+        };
         let (mut seen, mut last) = (0, None);
         // Since when the loot can't be read.
         let mut unread = None;
@@ -94,7 +99,7 @@ impl Farm {
                     let rules: Vec<&Rule> = settings
                         .rules
                         .iter()
-                        .filter(|rule| rule.fits(&loot))
+                        .filter(|rule| rule.fits(&loot, full))
                         .collect();
                     // Reading the whole base takes longer, so only if it's worth it.
                     if !rules.is_empty()

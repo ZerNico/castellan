@@ -13,7 +13,9 @@ const OPEN: (&str, f64, f64, f64) = ("Open", 587.7, 129.8, 12.75);
 
 /// One of the window's tabs.
 const TAB: Label = Label::at("Rewards", 174.9, 45.3, 12.75);
-const START: (&str, f64) = ("Start", 15.75);
+/// The button of what was tapped: its size, and how far up from there the title is.
+const START: (&str, f64, f64) = ("Start", 15.75, 179.5);
+const TRASH: (&str, f64, f64) = ("Trash", 16.0, 199.1);
 const FIT: f32 = 0.78;
 
 /// The middles of the four columns, from the screen's middle, and how far down they go.
@@ -27,8 +29,8 @@ const TILE: f64 = 55.0;
 const SIDE: (f64, f64) = (-54.2, 64.0);
 /// Where the points end, from the column's middle, their line below the bar's, their size.
 const POINTS: (f64, f64, f64) = (29.0, 5.3, 15.25);
-/// From the middle of Start to the title's.
-const TITLE: (f64, f64, f64) = (-73.9, -179.5, 14.0);
+/// From the middle of the button to the title's, and its size.
+const TITLE: (f64, f64) = (-72.6, 14.0);
 /// How well a title has to fit. The best one counts.
 const TITLE_FIT: f32 = 0.6;
 
@@ -75,14 +77,17 @@ pub fn is_open(frame: &Frame, lettering: &Lettering) -> bool {
     TAB.find(&gray(frame), lettering).is_some()
 }
 
-/// Whether a challenge is running. It's always the first one, and golden.
-pub fn is_running(frame: &Frame) -> bool {
+/// Where the challenge is that's running. It's always the first one, and golden.
+pub fn running(frame: &Frame) -> Option<(f64, f64)> {
     let unit = frame.height as f64 / UNITS;
-    let x = frame.width as f64 / 2.0 + (COLUMNS[0] + SIDE.0) * unit;
+    let middle = frame.width as f64 / 2.0 + COLUMNS[0] * unit;
+    let edge = (middle + SIDE.0 * unit) as usize;
     let rows = (ROWS.0 * unit) as usize..(ROWS.1 * unit) as usize;
-    rows.filter(|y| is(frame.pixel(x as usize, *y), RUNNING))
-        .count() as f64
-        > 40.0 * unit
+    let golden: Vec<usize> = rows
+        .filter(|y| is(frame.pixel(edge, *y), RUNNING))
+        .collect();
+    let y = golden.get(golden.len() / 2)?;
+    (golden.len() as f64 > 40.0 * unit).then_some((middle, *y as f64))
 }
 
 /// The challenges in view that can be started. While one is running there are none.
@@ -136,9 +141,28 @@ pub fn chosen<'a>(
     lettering: &Lettering,
     titles: impl Iterator<Item = &'a str>,
 ) -> Option<(&'a str, (f64, f64))> {
+    about(frame, lettering, START, titles)
+}
+
+/// What the running challenge is called after it was tapped, one of `titles`.
+pub fn run<'a>(
+    frame: &Frame,
+    lettering: &Lettering,
+    titles: impl Iterator<Item = &'a str>,
+) -> Option<&'a str> {
+    about(frame, lettering, TRASH, titles).map(|(title, _)| title)
+}
+
+/// The title over a button, and where that is.
+fn about<'a>(
+    frame: &Frame,
+    lettering: &Lettering,
+    (button, high, up): (&str, f64, f64),
+    titles: impl Iterator<Item = &'a str>,
+) -> Option<(&'a str, (f64, f64))> {
     let (unit, gray) = (frame.height as f64 / UNITS, gray(frame));
-    let half = lettering.width(START.0) * START.1 * unit / 2.0;
-    let shape = lettering.draw(START.0, 0.0, 0.0, START.1 * unit, unit);
+    let half = lettering.width(button) * high * unit / 2.0;
+    let shape = lettering.draw(button, 0.0, 0.0, high * unit, unit);
     let to = (
         (frame.width as f64 - 2.0 * half) as i64,
         (ROWS.1 * unit) as i64,
@@ -148,12 +172,12 @@ pub fn chosen<'a>(
         return None;
     }
     let (x, y) = (left as f64 + half, line as f64);
-    let (aside, up, size) = TITLE;
+    let (aside, size) = TITLE;
     let fits = titles.map(|title| {
         let start = x + aside * unit - lettering.width(title) * size * unit / 2.0;
-        let shape = lettering.draw(title, start, y + up * unit, size * unit, unit);
+        let shape = lettering.draw(title, start, y - up * unit, size * unit, unit);
         (shape.best(&gray, (-5, -4), (5, 4)).0, title)
     });
     let (fit, title) = fits.max_by(|a, b| a.0.total_cmp(&b.0))?;
-    (fit > TITLE_FIT).then_some((title, (x, y - START.1 * unit / 3.0)))
+    (fit > TITLE_FIT).then_some((title, (x, y - high * unit / 3.0)))
 }

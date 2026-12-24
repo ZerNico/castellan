@@ -133,11 +133,7 @@ impl Lettering {
 
 /// Whether all storages are full, at home.
 pub fn full(frame: &Frame) -> bool {
-    let count = if has_dark_elixir(frame) { 3 } else { 2 };
-    BARS[..count].iter().all(|((right, top), full)| {
-        let color = color(frame, *right, *top);
-        color.iter().zip(full).all(|(a, b)| a.abs_diff(*b) < SHADE)
-    })
+    fills(frame).iter().all(|fill| *fill >= 1.0)
 }
 
 /// How full each storage is at home, from 0 to 1: gold, elixir, and dark elixir if there's

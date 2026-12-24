@@ -5,7 +5,7 @@ import type { End, Farming, Goal, Rule } from "../generated";
 import { Button } from "../ui/button";
 import { SwitchCard } from "../ui/card";
 import { DeleteButton } from "../ui/confirm";
-import { GroupRow, RangeField, Row, Segments, TextField } from "../ui/controls";
+import { GroupRow, RangeField, Row, Segments, Switch, TextField } from "../ui/controls";
 import { newKey, useKeys } from "../ui/remember";
 import { Sortable } from "../ui/sortable";
 import { type Condition, Conditions, summary } from "./conditions";
@@ -100,6 +100,12 @@ export function Attacks({ config: { farming }, save }: SectionProps) {
             min={0}
             max={3600}
             onChange={(next) => set({ rest: next })}
+          />
+        </Row>
+        <Row label="Ignore loot of full storages">
+          <Switch
+            checked={farming.only_what_fits}
+            onChange={(only_what_fits) => set({ only_what_fits })}
           />
         </Row>
       </SwitchCard>

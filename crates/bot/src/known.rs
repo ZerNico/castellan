@@ -22,6 +22,7 @@ use crate::chores::Super;
 use crate::facts::{self, AllFacts};
 use crate::follow::Walk;
 use crate::order::{Group, Troop};
+use crate::report;
 
 /// How many processor cores the search for units may use. More hardly make it faster.
 const CORES: usize = 2;
@@ -81,8 +82,9 @@ pub struct Known {
     pub builder_army: Vec<String>,
     pub equipment: Vec<String>,
     pub pets: Vec<String>,
-    /// The Clan Games' challenges by their titles, and whether farming fulfills them.
-    pub challenges: HashMap<String, bool>,
+    /// The Clan Games' challenges by their titles, and in which village battles fulfill them.
+    /// `None` if they want something else.
+    pub challenges: HashMap<String, Option<report::Village>>,
     pub collectors: Looks,
     pub halls: Looks,
     pub detector: Detector,
@@ -424,7 +426,7 @@ pub fn upgrades(assets: &Path, list: List) -> Result<Vec<String>, Error> {
 }
 
 /// The Clan Games' challenges that aren't switched off.
-pub fn challenges(assets: &Path) -> Result<HashMap<String, bool>, Error> {
+pub fn challenges(assets: &Path) -> Result<HashMap<String, Option<report::Village>>, Error> {
     let texts = texts(assets)?;
     let mut challenges = HashMap::new();
     for row in table(assets, "tasks")? {
@@ -435,20 +437,26 @@ pub fn challenges(assets: &Path) -> Result<HashMap<String, bool>, Error> {
         if text("Disabled").eq_ignore_ascii_case("true") {
             continue;
         }
-        let fits = match text("TaskType") {
+        let village = match text("TaskType") {
             "DestroyHomeBuildings"
             | "DestroyHomeWalls"
             | "GetHomeBattleStars"
-            | "GetHomeBattleDestruction" => true,
-            "LootResources" => text("ProgressType") == "Accumulative",
-            // Not every base has what comes late.
-            "DestroyBuilding" => {
-                let hall = text("MinTHLevel").parse::<u32>().unwrap_or(0);
-                !text("Data1").starts_with("BB ") && hall < LATE
+            | "GetHomeBattleDestruction" => Some(report::Village::Home),
+            "LootResources" if text("ProgressType") == "Accumulative" => {
+                Some(report::Village::Home)
             }
-            _ => false,
+            "GetBuilderBattleStars"
+            | "GetBuilderBattleDestruction"
+            | "DestroyBuilderBuildings"
+            | "DestroyBuilderWalls" => Some(report::Village::Builder),
+            "DestroyBuilding" if text("Data1").starts_with("BB ") => Some(report::Village::Builder),
+            // Not every base has what comes late.
+            "DestroyBuilding" if text("MinTHLevel").parse().unwrap_or(0) < LATE => {
+                Some(report::Village::Home)
+            }
+            _ => None,
         };
-        challenges.insert(title.clone(), fits);
+        challenges.insert(title.clone(), village);
     }
     Ok(challenges)
 }

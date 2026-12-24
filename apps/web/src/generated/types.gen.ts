@@ -101,7 +101,7 @@ export type Breaks = {
  */
 export type Builder = {
     /**
-     * How many battles in each visit. The star bonus takes two or three.
+     * How many battles in each visit otherwise.
      */
     battles: number;
     /**
@@ -118,6 +118,10 @@ export type Builder = {
      * The id of the script that plays them. `None` is the bot itself.
      */
     script: string | null;
+    /**
+     * Whether it battles until the star bonus is collected, instead of `battles` times.
+     */
+    star_bonus: boolean;
     /**
      * Its own upgrades. The Town Hall is the Builder Hall there.
      */
@@ -397,6 +401,10 @@ export type Farming = {
      */
     first: Array<string>;
     on: boolean;
+    /**
+     * Whether rules only count loot that there's still room for.
+     */
+    only_what_fits: boolean;
     /**
      * Whether the clan is asked for troops while the castle has room.
      */

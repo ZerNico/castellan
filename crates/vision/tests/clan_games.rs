@@ -3,7 +3,7 @@
 mod common;
 
 use coc_vision::Lettering;
-use coc_vision::clan_games::{chosen, entry, is_open, is_running, tiles};
+use coc_vision::clan_games::{chosen, entry, is_open, run, running, tiles};
 
 #[test]
 fn reads_challenges() {
@@ -24,7 +24,7 @@ fn reads_challenges() {
         assert_eq!(entry(&read(none), &lettering), None, "{none}");
     }
 
-    for (file, open, running) in [
+    for (file, open, runs) in [
         ("clan-games", true, false),
         ("clan-games-running", true, true),
         ("calendar", false, false),
@@ -32,7 +32,7 @@ fn reads_challenges() {
     ] {
         let frame = read(file);
         assert_eq!(is_open(&frame, &lettering), open, "{file}");
-        assert_eq!(is_running(&frame), running, "{file}");
+        assert_eq!(running(&frame).is_some(), runs, "{file}");
     }
 
     let found = tiles(&read("clan-games"), &lettering);
@@ -63,4 +63,12 @@ fn reads_challenges() {
     assert_eq!(one("clan-games-start"), Some("Building Breakdown"));
     assert_eq!(one("clan-games"), None);
     assert_eq!(one("clan-games-trash"), None);
+    let one = |file| run(&read(file), &lettering, titles.into_iter());
+    assert_eq!(one("clan-games-trash"), Some("Building Breakdown"));
+    assert_eq!(one("clan-games-start"), None);
+    let (x, y) = running(&read("clan-games-running")).unwrap();
+    assert!(
+        (490.0..605.0).contains(&x) && (140.0..300.0).contains(&y),
+        "{x} {y}"
+    );
 }

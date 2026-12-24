@@ -91,7 +91,7 @@ A red badge or a panel at home says that achievements, the season or a hero's ch
 
 ### Clan Games
 
-The list of events leads to them while they run. The bot starts the challenge with the most points that attacks fulfill anyway, like destroying buildings or looting gold. The game's tables say what each one wants, and its title on the screen tells which one it is (`clan_games.rs`). Which reward to take in the end is up to the user.
+The list of events leads to them while they run. The bot starts the challenge with the most points that attacks fulfill anyway, like destroying buildings or looting gold. While one for the Builder Base runs, the bot stays there and battles until it's done, instead of attacking at home. The game's tables say what each one wants, and its title on the screen tells which one it is (`clan_games.rs`). Which reward to take in the end is up to the user.
 
 ### Donating
 

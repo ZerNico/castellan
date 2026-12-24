@@ -10,13 +10,18 @@ use coc_vision::windows::FREE_BOOST;
 use humantouch::Point;
 
 use crate::config::{Builder, Keep};
-use crate::report::Doing;
+use crate::report::{Doing, Village};
 use crate::screen::Screen;
 use crate::upgrading::Wanted;
 use crate::view::View;
 
+/// After how many battles for the Clan Games to look whether the challenge is done.
+const LOOK: u32 = 3;
+/// More than any star bonus takes.
+const MOST: u32 = 12;
+
 impl Screen {
-    /// One visit, from home to home. Does nothing if there's no boat. `script` plays the
+    /// One visit, from home to home. `script` plays the
     /// battles instead of the bot.
     pub async fn visit_builder_base(
         &mut self,
@@ -25,8 +30,7 @@ impl Screen {
     ) -> Result<(), Error> {
         self.home().await?;
         if !self.sail(false).await? {
-            self.log("There's no boat to the Builder Base");
-            return Ok(());
+            return Err(Error::Odd("there's no boat to the Builder Base".into()));
         }
         if settings.collect {
             self.collect_builder().await?;
@@ -34,8 +38,10 @@ impl Screen {
         if settings.boost {
             self.boost().await?;
         }
-        for _ in 0..settings.battles {
+        let mut battles = 0;
+        while self.wants_battle(settings, battles).await? {
             self.builder_battle(script).await?;
+            battles += 1;
         }
         // Last, with what the battles brought.
         let upgrades = &settings.upgrades;
@@ -56,6 +62,19 @@ impl Screen {
             .await?;
         }
         self.home().await
+    }
+
+    /// Whether to play another battle after some in this visit.
+    async fn wants_battle(&mut self, settings: &Builder, battles: u32) -> Result<bool, Error> {
+        if self.notes.challenge == Some(Village::Builder) {
+            return Ok(battles < LOOK);
+        }
+        if !settings.star_bonus {
+            return Ok(battles < settings.battles);
+        }
+        self.builder_home().await?;
+        let frame = self.device.frame().await?;
+        Ok(battles < MOST && builder::has_bonus(&frame, &self.known.lettering))
     }
 
     /// Closes everything that's over the Builder Base.
