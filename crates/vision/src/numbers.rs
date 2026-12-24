@@ -85,7 +85,7 @@ impl Lettering {
     }
 
     /// The number in a field if it has `count` digits.
-    fn number_of(&self, gray: &Plane, field: Field, count: usize) -> Option<u32> {
+    pub(crate) fn number_of(&self, gray: &Plane, field: Field, count: usize) -> Option<u32> {
         let pixel = gray.height as f64 / UNITS;
         let size = field.size * pixel;
         let (mut x, y) = (field.x * pixel, field.baseline * pixel);

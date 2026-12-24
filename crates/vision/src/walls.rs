@@ -9,9 +9,6 @@ use crate::plane::Plane;
 
 /// The name of what's selected: its middle from the screen's, its line and size, in units.
 const NAME: (f64, f64, f64) = (-153.8, 377.8, 22.0);
-/// The highest level that's tried, and the most walls.
-const LEVELS: u32 = 30;
-const MOST: u32 = 110;
 /// Where the buttons are: left, right (from the screen's right), top and bottom.
 const BUTTONS: [f64; 4] = [10.0, 340.0, 400.0, 632.0];
 /// The price on the button that upgrades them: its end from the button's middle, its line, and
@@ -31,29 +28,37 @@ pub enum More {
 
 /// The level of the wall that's selected.
 pub fn level(frame: &Frame, lettering: &Lettering) -> Option<u32> {
-    named(frame, lettering, LEVELS, |level| {
-        format!("Wall (Level {level})")
-    })
+    named(frame, lettering, "Wall (Level ", ")")
 }
 
 /// How many are selected, once one can choose several. They all have the same level.
 pub fn count(frame: &Frame, lettering: &Lettering, level: u32) -> Option<u32> {
-    named(frame, lettering, MOST, |count| {
-        format!("Wall (Level {level})x {count}")
-    })
+    named(frame, lettering, &format!("Wall (Level {level})x "), "")
 }
 
-/// Which number up to `most` the name of what's selected has.
-fn named(
-    frame: &Frame,
-    lettering: &Lettering,
-    most: u32,
-    text: impl Fn(u32) -> String,
-) -> Option<u32> {
-    let gray = gray(frame);
-    let fits = (1..=most).map(|number| (fit(&gray, lettering, &text(number)), number));
-    let (fit, number) = fits.max_by(|a, b| a.0.total_cmp(&b.0))?;
-    (fit > FIT).then_some(number)
+/// The number between these two in the name of what's selected. It's read digit by digit,
+/// because as a whole 51 looks a lot like 91.
+fn named(frame: &Frame, lettering: &Lettering, before: &str, after: &str) -> Option<u32> {
+    let (gray, unit) = (gray(frame), frame.height as f64 / UNITS);
+    let (x, line, size) = NAME;
+    // It's centered, so where it starts depends on the number.
+    let widths = [1, 10, 100].map(|number| lettering.width(&format!("{before}{number}{after}")));
+    let start = gray.width as f64 / 2.0 + (x - widths[1] * size / 2.0) * unit;
+    let shape = lettering.draw(before, start, line * unit, size * unit, unit);
+    let off = ((widths[2] - widths[0]) * size * unit) as i64;
+    let (_, moved, _) = shape.best(&gray, (-off, -2), (off, 2));
+    let field = Field {
+        x: (start + moved as f64) / unit + lettering.width(before) * size,
+        baseline: line,
+        size,
+        from_right: false,
+    };
+    // What follows can look like a digit, but then the whole doesn't fit.
+    (1..=3).rev().find_map(|digits| {
+        let number = lettering.number_of(&gray, field, digits)?;
+        let whole = format!("{before}{number}{after}");
+        (fit(&gray, lettering, &whole) > FIT).then_some(number)
+    })
 }
 
 fn fit(gray: &Plane, lettering: &Lettering, text: &str) -> f32 {
