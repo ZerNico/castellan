@@ -33,7 +33,7 @@ export function Schedule({ config: { playing, recovery }, save }: SectionProps) 
   return (
     <>
       <SwitchCard
-        title="Only play at certain times"
+        title="Limit playing times"
         on={playing.length > 0}
         onChange={(on) => setTimes(on ? lastTimes : [])}
       >
@@ -68,8 +68,8 @@ export function Schedule({ config: { playing, recovery }, save }: SectionProps) 
           <Button onClick={() => setTimes([...playing, TIMES])}>Add times</Button>
         </div>
       </SwitchCard>
-      <Card title="When you play on another device">
-        <Row label="Minutes to wait">
+      <Card title="Opened on another device">
+        <Row label="Wait (min)">
           <NumberField
             value={recovery.elsewhere}
             min={0}
@@ -92,7 +92,7 @@ function ForDevice() {
   const device = devices.find(({ serial }) => serial === known?.serial);
   if (!device) return null;
   return (
-    <Card title="For the whole device">
+    <Card title="Device">
       <GroupRow label="Breaks, restarts and minutes per account">
         <Button onClick={() => setOpen(true)}>Open</Button>
       </GroupRow>

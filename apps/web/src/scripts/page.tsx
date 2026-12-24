@@ -103,7 +103,7 @@ export function ScriptsPage() {
         {script ? (
           <Open key={script.id} script={script} />
         ) : (
-          <p className="text-muted">A script plays an attack instead of the bot</p>
+          <p className="text-muted">Write your own attacks in TypeScript</p>
         )}
       </div>
     </div>
@@ -150,11 +150,10 @@ function Open({ script }: { script: Script }) {
       <Problem error={problem ?? refused} />
       {!used && (
         <p className="text-muted">
-          Not used yet, choose it under{" "}
+          Not used yet. Select it in {village === "home" ? "an attack rule" : "Builder Base"} under{" "}
           <Link to="/accounts" className="text-accent-deep underline">
             Accounts
           </Link>
-          , {village === "home" ? "in a rule in Attacks" : "in Builder Base"}
         </p>
       )}
       <Suspense fallback={<Waiting />}>
@@ -178,9 +177,9 @@ function Open({ script }: { script: Script }) {
           />
         )}
         {types && (
-          <Card title="What a script can use">
+          <Card title="Script reference">
             <div className="max-h-96 overflow-y-auto">
-              <Editor label="What a script can use" text={types.text} />
+              <Editor label="Script reference" text={types.text} />
             </div>
           </Card>
         )}

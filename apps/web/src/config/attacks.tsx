@@ -67,11 +67,11 @@ const ENDS: Condition<
     start: 50_000,
     max: 99_999_999,
   },
-  { key: "no_damage", name: "Damage unchanged for", unit: "s", start: 20, max: 180 },
+  { key: "no_damage", name: "No new damage for", unit: "s", start: 20, max: 180 },
   { key: "damage", name: "Damage reached", unit: "%", start: 50, max: 100 },
-  { key: "star", name: "With the first star" },
-  { key: "seconds", name: "Battle takes", unit: "s", start: 120, max: 180 },
-  { key: "not_before", name: "But never before damage of", unit: "%", start: 50, max: 100 },
+  { key: "star", name: "First star" },
+  { key: "seconds", name: "Battle time", unit: "s", start: 120, max: 180 },
+  { key: "not_before", name: "Never before damage", unit: "%", start: 50, max: 100 },
 ];
 
 /** Nothing ends it but the game. */
@@ -134,7 +134,7 @@ export function Attacks({ config: { farming }, save }: SectionProps) {
           />
         </Row>
       </SwitchCard>
-      <h3 className="mt-2 font-semibold">Which bases to attack, the first rule that fits counts</h3>
+      <h3 className="mt-2 font-semibold">Rules, checked from top to bottom</h3>
       <Sortable
         label="Rules"
         cards
@@ -162,7 +162,7 @@ export function Attacks({ config: { farming }, save }: SectionProps) {
           );
         }}
       />
-      {!rules.length && <p className="text-muted">Without a rule nothing is attacked</p>}
+      {!rules.length && <p className="text-muted">No rules, nothing is attacked</p>}
       <div>
         <Button
           onClick={() => {
@@ -208,13 +208,13 @@ function RuleCard({
           <TextField value={rule.name} onChange={(name) => set({ name })} />
         </span>
       </Row>
-      <Conditions title="The base needs all of this" all={LOOT} values={rule} onChange={set} />
+      <Conditions title="Attack if all match" all={LOOT} values={rule} onChange={set} />
       <PlayedBy village="home" script={rule.script} onChange={(script) => set({ script })} />
       {rule.script === null && (
         <>
-          <GroupRow label="Go for">
+          <GroupRow label="Target">
             <Segments
-              label="Go for"
+              label="Target"
               value={rule.goal}
               options={GOALS}
               onChange={(value) => {
@@ -227,9 +227,9 @@ function RuleCard({
               }}
             />
           </GroupRow>
-          <GroupRow label="Sides to attack from">
+          <GroupRow label="Attack sides">
             <Segments
-              label="Sides to attack from"
+              label="Attack sides"
               value={String(rule.sides)}
               options={["1", "2", "3", "4"].map((n) => ({ value: n, label: n }))}
               onChange={(sides) => set({ sides: Number(sides) })}
@@ -238,7 +238,7 @@ function RuleCard({
         </>
       )}
       <Conditions
-        title="End the battle at the first of these"
+        title="End battle when any matches"
         all={ENDS}
         values={rule.end}
         onChange={setEnd}

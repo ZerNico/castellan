@@ -68,17 +68,17 @@ export function DeviceWindow({
         </Row>
         {breaks && (
           <>
-            <Row label="Minutes to play">
+            <Row label="Play (min)">
               <RangeField
-                label="Minutes to play"
+                label="Play (min)"
                 {...MINUTES}
                 value={breaks.play}
                 onChange={(play) => save({ breaks: { ...breaks, play } })}
               />
             </Row>
-            <Row label="Minutes to rest">
+            <Row label="Rest (min)">
               <RangeField
-                label="Minutes to rest"
+                label="Rest (min)"
                 {...MINUTES}
                 value={breaks.rest}
                 onChange={(rest) => save({ breaks: { ...breaks, rest } })}
@@ -104,17 +104,17 @@ export function DeviceWindow({
         )}
         {emulator && (
           <>
-            <GroupRow label={emulator.running ? "The emulator is running" : "The emulator is off"}>
+            <GroupRow label={emulator.running ? "Emulator running" : "Emulator off"}>
               <Power id={emulator.id} running={emulator.running} canStop={emulator.can_stop} />
             </GroupRow>
-            <Row label="Start the emulator if it's off">
+            <Row label="Start emulator automatically">
               <Switch
                 checked={setup.start_emulator}
                 onChange={(start_emulator) => save({ start_emulator })}
               />
             </Row>
             {emulator.can_hide && (
-              <Row label="Hide the emulator's window">
+              <Row label="Hide emulator window">
                 <Switch
                   checked={setup.hide_emulator}
                   onChange={(hide_emulator) => save({ hide_emulator })}
@@ -129,7 +129,7 @@ export function DeviceWindow({
           disabled={busy && !find.isPending}
           onClick={() => find.mutate({ path: { serial } })}
         >
-          {find.isPending ? "Looking in the game" : "Find accounts"}
+          {find.isPending ? "Searching" : "Find accounts"}
         </Button>
       </Check>
       <Problem error={find.error} />

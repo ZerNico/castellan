@@ -215,11 +215,11 @@ function GetGame({
         />
       </div>
       <p className="text-muted">
-        An APK, XAPK or APKM, like from{" "}
+        APK, XAPK or APKM, for example from{" "}
         <a href={MIRROR} target="_blank" rel="noreferrer" className="text-accent-deep underline">
           APKMirror
         </a>
-        . It&apos;s only installed if Supercell signed it.
+        . Must be signed by Supercell.
       </p>
       <Problem error={open.error ?? install.error} />
     </>

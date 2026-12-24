@@ -17,9 +17,9 @@ const SUPERS = 2;
 type Of<Kind> = Extract<ArmyChoice, { kind: Kind }>;
 
 const ARMIES: { value: ArmyChoice["kind"]; label: string }[] = [
-  { value: "current", label: "As set in the game" },
-  { value: "link", label: "Put together here" },
-  { value: "recipe", label: "A saved recipe" },
+  { value: "current", label: "Current army" },
+  { value: "link", label: "Custom army" },
+  { value: "recipe", label: "Saved army" },
 ];
 /** Some Barbarians and Archers, which everyone has. */
 const START = "u10x0-10x1";
@@ -51,7 +51,7 @@ export function Army({ config: { farming, super_troops: supers }, choices, save 
           />
         </Row>
         {army.kind === "recipe" && (
-          <Row label="Which one, from the top">
+          <Row label="Position in the list">
             <NumberField
               value={army.place}
               min={1}
@@ -68,7 +68,7 @@ export function Army({ config: { farming, super_troops: supers }, choices, save 
           />
         )}
       </Card>
-      <Card title="Keep super troops active">
+      <Card title="Super troops">
         <FirstUnits
           label="Super troops"
           add="Add a super troop"
@@ -81,7 +81,7 @@ export function Army({ config: { farming, super_troops: supers }, choices, save 
           onChange={(active) => save({ super_troops: { ...supers, active } })}
         />
         {supers.active.length > 0 && (
-          <Row label="Dark elixir to keep">
+          <Row label="Keep dark elixir">
             <NumberField
               value={supers.keep}
               min={0}
@@ -91,7 +91,7 @@ export function Army({ config: { farming, super_troops: supers }, choices, save 
           </Row>
         )}
       </Card>
-      <Card title="Deploy first, in this order">
+      <Card title="Deploy first">
         <FirstUnits
           first={farming.first}
           units={choices.units}
@@ -99,11 +99,11 @@ export function Army({ config: { farming, super_troops: supers }, choices, save 
         />
       </Card>
       <Card title="Spells and heroes">
-        <Row label="Cast spells">
+        <Row label="Use spells">
           <Switch checked={farming.spells} onChange={(spells) => set({ spells })} />
         </Row>
         {farming.spells && (
-          <Row label="Aim spells with the unit detection, uses more CPU">
+          <Row label="Smart spell targeting (more CPU)">
             <Switch checked={farming.find_units} onChange={(find_units) => set({ find_units })} />
           </Row>
         )}
@@ -114,7 +114,7 @@ export function Army({ config: { farming, super_troops: supers }, choices, save 
           />
         </Row>
         {farming.ability_health !== null && (
-          <Row label="Once their health is below, in percent">
+          <Row label="Below health (%)">
             <NumberField
               value={farming.ability_health}
               min={1}

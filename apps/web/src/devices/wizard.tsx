@@ -37,7 +37,7 @@ type Where = "emulator" | "phone" | "address";
 /** What was chosen. An emulator only has a serial once it runs. */
 type Target = { emulator: string; restart?: true } | { serial: string } | { address: string };
 
-const STEPS = ["Where do you play?", "Which one?", "Getting it ready", "Who plays?"];
+const STEPS = ["Add a device", "Choose a device", "Setup", "Accounts"];
 
 const HELP = "https://github.com/byzeni/castellan/blob/main/docs/emulators.md";
 
@@ -65,7 +65,7 @@ async function reach(target: Target): Promise<string> {
   }
   const serial = (await now())?.device;
   if (serial) return serial;
-  throw new Error("It runs, but isn't set up to be controlled");
+  throw new Error("ADB is off in this emulator");
 }
 
 export function Wizard({ onClose }: { onClose: () => void }) {
@@ -221,13 +221,13 @@ function WhereStep({
         <Option
           Icon={SmartphoneIcon}
           title="Phone or tablet"
-          about="With a cable, or connected already"
+          about="USB or already connected"
           onClick={() => onChoose("phone")}
         />
         <Option
           Icon={WifiIcon}
-          title="Somewhere else"
-          about="By its address in the network"
+          title="Other device"
+          about="Connect by IP address"
           onClick={() => onChoose("address")}
         />
       </div>
@@ -280,7 +280,7 @@ function EmulatorStep({ onBack, onChoose }: StepProps) {
 }
 
 const whyNot = (status: string) =>
-  status === "unauthorized" ? "Allow this computer on its screen" : "Doesn't answer";
+  status === "unauthorized" ? "Allow USB debugging on the phone" : "Doesn't answer";
 
 function PhoneStep({ onBack, onChoose }: StepProps) {
   const { all, devices } = useDevice();
@@ -306,7 +306,7 @@ function PhoneStep({ onBack, onChoose }: StepProps) {
         <ol className="grid list-decimal gap-1 pl-5 text-muted">
           <li>Turn on USB debugging in its developer options</li>
           <li>Plug it into this computer</li>
-          <li>Allow this computer on its screen</li>
+          <li>Allow USB debugging on the phone</li>
         </ol>
       </div>
       <Foot>
@@ -390,21 +390,17 @@ function WhoStep({ serial, onClose }: { serial: string; onClose: () => void }) {
             ))}
           </ul>
         ) : (
-          <p>Plays the village that&apos;s open</p>
+          <p>Plays the current village</p>
         )}
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <Button disabled={find.isPending} onClick={() => find.mutate({ path: { serial } })}>
-            {find.isPending
-              ? "Looking in the game"
-              : several
-                ? "Look again"
-                : "Choose between several accounts"}
+            {find.isPending ? "Searching" : several ? "Look again" : "Find more accounts"}
           </Button>
           <Problem error={find.error ?? start.error} />
         </div>
       </div>
       <Foot>
-        <Button onClick={() => void look()}>{only ? "Settings first" : "Done"}</Button>
+        <Button onClick={() => void look()}>{only ? "Open settings" : "Done"}</Button>
         <Button
           variant="primary"
           disabled={nobody || find.isPending}

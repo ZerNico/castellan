@@ -29,7 +29,7 @@ export function Village({ config: { collect, obstacles }, save }: SectionProps) 
           />
         </Row>
         {collect.rewards && (
-          <Row label="Sell what has no room for gems">
+          <Row label="Sell rewards that don't fit for gems">
             <Switch
               checked={collect.sell_extras}
               onChange={(sell_extras) => save({ collect: { ...collect, sell_extras } })}
@@ -43,7 +43,7 @@ export function Village({ config: { collect, obstacles }, save }: SectionProps) 
           />
         </Row>
         {collect.treasury !== null && (
-          <Row label="Once storages are below, in percent">
+          <Row label="When storages are below (%)">
             <NumberField
               value={collect.treasury}
               min={1}
@@ -54,7 +54,7 @@ export function Village({ config: { collect, obstacles }, save }: SectionProps) 
         )}
       </Card>
       <Card title="Obstacles">
-        <Row label="Remove trees and stones, never event ones">
+        <Row label="Remove obstacles (keeps event ones)">
           <Switch
             checked={obstacles.on}
             onChange={(on) => save({ obstacles: { ...obstacles, on } })}

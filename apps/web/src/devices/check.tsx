@@ -53,7 +53,7 @@ export function Check({
         </Button>
       </div>
       {disabled && !check.isPending && (
-        <p className="mt-2 text-muted">Only while it&apos;s connected and stopped</p>
+        <p className="mt-2 text-muted">Connect the device and stop the bot first</p>
       )}
       <div className="mt-2">
         <Problem error={check.error} />

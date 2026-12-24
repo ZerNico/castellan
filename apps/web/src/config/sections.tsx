@@ -63,9 +63,9 @@ export const SECTIONS: Section[] = [
     Page: Army,
     state: ({ farming: { army } }) =>
       army.kind === "recipe"
-        ? `Recipe ${army.place}`
+        ? `Saved army ${army.place}`
         : army.kind === "link"
-          ? "Put together here"
+          ? "Custom"
           : "Current",
   },
   {

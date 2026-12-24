@@ -8,9 +8,9 @@ import type { SectionProps } from "./sections";
 
 const GIVE: { value: Give; label: string }[] = [
   { value: "nothing", label: "Off" },
-  { value: "everything", label: "Everything asked for" },
-  { value: "only", label: "Only these" },
-  { value: "except", label: "All except these" },
+  { value: "everything", label: "Everything" },
+  { value: "only", label: "Only selected" },
+  { value: "except", label: "All except selected" },
 ];
 
 export function Clan({ config: { farming }, choices, save }: SectionProps) {
@@ -26,7 +26,7 @@ export function Clan({ config: { farming }, choices, save }: SectionProps) {
           <span className="min-w-0 flex-1">
             <TextField
               value={farming.request_text}
-              ifEmpty="As in the game"
+              ifEmpty="Optional"
               maxLength={100}
               onChange={(request_text) => set({ request_text })}
             />

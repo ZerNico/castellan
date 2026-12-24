@@ -26,10 +26,8 @@ export function MoveWindow({
     onClose();
   };
   return (
-    <Window title="Which account is this?" onClose={onClose}>
-      <p className="mb-3 text-muted">
-        Its name, settings and attacks come here, and it&apos;s gone from the other device.
-      </p>
+    <Window title="Move from another device" onClose={onClose}>
+      <p className="mb-3 text-muted">Moves its name, settings and stats to this device.</p>
       <Problem error={problem} />
       <ul className="grid gap-2">
         {others.map(({ account, serial: there }) => (

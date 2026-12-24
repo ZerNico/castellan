@@ -27,7 +27,7 @@ export function importConfig(): Promise<Config | null> {
           if (config.builder) config.builder.script = null;
           resolve(config);
         })
-        .catch(() => reject(new Error("There are no settings in this file")));
+        .catch(() => reject(new Error("No settings found in this file")));
     });
     input.click();
   });

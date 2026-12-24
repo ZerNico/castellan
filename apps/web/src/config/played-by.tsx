@@ -20,11 +20,11 @@ export function PlayedBy({
   const scripts = settings?.scripts.filter((one) => one.village === village) ?? [];
   if (scripts.length === 0) return null;
   return (
-    <Row label="Played by">
+    <Row label="Script">
       <Choice
         value={script ?? BOT}
         options={[
-          { value: BOT, label: "The bot" },
+          { value: BOT, label: "None" },
           ...scripts.map(({ id, name }) => ({ value: id, label: name })),
         ]}
         onChange={(next) => onChange(next || null)}

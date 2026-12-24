@@ -45,7 +45,7 @@ export function AccountsPage() {
           onOpen={() => setOpen(device.serial)}
         />
       ))}
-      {!devices.length && <p className="text-muted">Nothing to play on yet</p>}
+      {!devices.length && <p className="text-muted">No devices</p>}
       <div>
         <Button variant="primary" onClick={() => setAdd(true)}>
           Add a device
@@ -124,7 +124,7 @@ function DeviceCard({
       {!accounts.length && (
         <div className="flex flex-wrap items-center gap-3 border-t border-line p-3">
           <span className="flex-1 text-muted">No accounts</span>
-          <Button onClick={() => addDevice(serial)}>Play the open village</Button>
+          <Button onClick={() => addDevice(serial)}>Use the current village</Button>
           <Button onClick={onOpen}>Find accounts</Button>
         </div>
       )}
@@ -166,7 +166,7 @@ function AccountLink({
   const loot = lootToday(days, account.id);
   const shared = settings?.configs.find(({ id }) => id === account.config)?.name;
   const status = accountStatus(account, device) ?? (title ? deviceStatus(device) : null);
-  const name = title ?? account.name ?? (account.open ? "The open village" : null);
+  const name = title ?? account.name ?? (account.open ? "Current village" : null);
   const about = [status, shared].filter(Boolean).join(", ");
   return (
     <Link
@@ -216,7 +216,7 @@ function Unused({ settings: { configs, devices } }: { settings: Settings }): Rea
   const unused = configs.filter(({ id }) => !used.has(id));
   if (!unused.length) return null;
   return (
-    <Card title="Settings nobody uses">
+    <Card title="Unused settings">
       <ul>
         {unused.map(({ id, name }) => (
           <li

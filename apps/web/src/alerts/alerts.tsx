@@ -51,7 +51,7 @@ export function Alerts() {
         {KINDS[target].name}
         <Button onClick={() => remove.mutateAsync({}).catch(() => {})}>Disconnect</Button>
       </div>
-      <Row label="Bot is stuck or crashed">
+      <Row label="Problems and crashes">
         <Switch checked={when.problems} onChange={(problems) => set({ problems })} />
       </Row>
       <Row label="Limit reached">

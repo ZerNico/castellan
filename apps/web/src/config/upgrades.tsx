@@ -63,7 +63,7 @@ export function Builders({ upgrades, names, save, hall }: Props & { hall: string
           onChange={(new_buildings) => set({ new_buildings })}
         />
       </Row>
-      <Row label={`${hall}, with all the walls it needs`}>
+      <Row label={`${hall}, including required walls`}>
         <Switch checked={upgrades.town_hall} onChange={(town_hall) => set({ town_hall })} />
       </Row>
       <WallRows walls={upgrades.walls} onChange={(walls) => set({ walls })} />
@@ -85,7 +85,7 @@ function WallRows({ walls, onChange }: { walls: Walls; onChange: (walls: Walls) 
   const paid = PAID.find(({ gold, elixir }) => gold === walls.gold && elixir === walls.elixir);
   return (
     <>
-      <Row label="Walls, when nothing else is left">
+      <Row label="Walls with spare loot">
         <Switch checked={walls.on} onChange={(on) => set({ on })} />
       </Row>
       {walls.on && (
@@ -101,7 +101,7 @@ function WallRows({ walls, onChange }: { walls: Walls; onChange: (walls: Walls) 
               }}
             />
           </GroupRow>
-          <Row label="Stop walls at a level">
+          <Row label="Limit wall level">
             <Switch
               checked={walls.level !== null}
               onChange={(on) => set({ level: on ? level : null })}
@@ -126,7 +126,7 @@ function WallRows({ walls, onChange }: { walls: Walls; onChange: (walls: Walls) 
 export function Laboratory({ upgrades, names, save }: Props) {
   return (
     <Chosen
-      title="Upgrade in the laboratory"
+      title="Upgrade in the Laboratory"
       choice={upgrades.research}
       names={names}
       onChange={(research) => save({ ...upgrades, research })}
@@ -161,7 +161,7 @@ const LOOT: { key: keyof Keep; name: string; max: number }[] = [
 
 function Kept({ keep, onChange }: { keep: Keep; onChange: (keep: Keep) => void }) {
   return (
-    <Card title="Keep at least, when upgrading">
+    <Card title="Keep in storage">
       {LOOT.map(({ key, name, max }) => (
         <Row key={key} label={name} icon={RESOURCES[key]}>
           <NumberField

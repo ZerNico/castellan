@@ -30,7 +30,7 @@ export function AccountPage() {
   if (!known || !named) {
     return (
       <div className="grid justify-items-center gap-3 py-16 text-center">
-        <p className="text-muted">This account isn&apos;t here any more</p>
+        <p className="text-muted">Account not found</p>
         <Link to="/accounts" className={buttonClass("primary")}>
           All accounts
         </Link>

@@ -20,11 +20,11 @@ export function Builder({ config: { builder }, choices, save }: SectionProps) {
             onChange={(every) => set({ every })}
           />
         </Row>
-        <Row label="Battle until the star bonus">
+        <Row label="Attack until star bonus">
           <Switch checked={builder.star_bonus} onChange={(star_bonus) => set({ star_bonus })} />
         </Row>
         {!builder.star_bonus && (
-          <Row label="Battles per visit">
+          <Row label="Attacks per visit">
             <NumberField
               value={builder.battles}
               min={0}
@@ -38,10 +38,10 @@ export function Builder({ config: { builder }, choices, save }: SectionProps) {
           script={builder.script}
           onChange={(script) => set({ script })}
         />
-        <Row label="Collect, also the elixir cart">
+        <Row label="Collect resources and elixir cart">
           <Switch checked={builder.collect} onChange={(collect) => set({ collect })} />
         </Row>
-        <Row label="Start the clock tower's boost">
+        <Row label="Use free Clock Tower boost">
           <Switch checked={builder.boost} onChange={(boost) => set({ boost })} />
         </Row>
       </SwitchCard>

@@ -81,7 +81,7 @@ export function Header({
         <span className="flex-1 max-sm:basis-full" />
         {(accounts.length > 1 || shared.length > 0) && (
           <Choice
-            label="Whose settings"
+            label="Settings"
             value={named.name === null ? OWN : named.id}
             options={[
               { value: OWN, label: "Own settings" },
@@ -89,7 +89,9 @@ export function Header({
                 value: id,
                 label: `${name} (${usersOf(id).length})`,
               })),
-              ...(named.name === null ? [{ value: SHARE, label: "Share these" }] : []),
+              ...(named.name === null
+                ? [{ value: SHARE, label: "Share with other accounts" }]
+                : []),
             ]}
             onChange={(next) => {
               if (next === SHARE) setAsking({ what: "share" });
@@ -112,7 +114,7 @@ export function Header({
               ["account", alone ? "Name" : "Name and time"],
               ...(configs.length > 1 ? [["copy", "Copy from another account"]] : []),
               ...(accounts.some((one) => one.serial !== serial)
-                ? [["move", "Move here from another device"]]
+                ? [["move", "Move from another device"]]
                 : []),
               ["export", "Export to a file"],
               ["import", "Import from a file"],
@@ -135,7 +137,7 @@ export function Header({
       </div>
       {others.length > 0 && (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted">
-          Changes also count for
+          Also used by
           {others.slice(0, 3).map((one) => (
             <span key={one.account.id} className="flex min-w-0 text-fg">
               <AccountName id={one.account.id} />
@@ -162,7 +164,7 @@ export function Header({
       )}
       {(asking?.what === "share" || asking?.what === "rename") && (
         <NameWindow
-          title={asking.what === "share" ? "What to call them" : "New name"}
+          title={asking.what === "share" ? "Name" : "New name"}
           value={named.name ?? ""}
           onClose={close}
           onSave={(name) =>
@@ -176,7 +178,7 @@ export function Header({
         <Confirm
           open
           title={`Use ${nameOf(asking.id)}?`}
-          about="The account's own settings are deleted."
+          about="This account's own settings will be deleted."
           action="Use"
           onClose={close}
           onConfirm={() => chooseConfig(account.id, { kind: "shared", id: asking.id })}
@@ -196,7 +198,7 @@ export function Header({
         <Confirm
           open
           title={`Delete ${named.name}?`}
-          about="The account keeps a copy as its own settings."
+          about="The account keeps a copy."
           action="Delete"
           onClose={close}
           onConfirm={() => {

@@ -12,9 +12,7 @@ export function Twin({ account }: { account: Account }) {
   if (!twin) return null;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <span className="min-w-0 flex-1 text-muted">
-        Also on {nameOf(twin.serial)}, only one of them can play
-      </span>
+      <span className="min-w-0 flex-1 text-muted">Already on {nameOf(twin.serial)}</span>
       <Button onClick={() => moveAccount(account.id, twin.account.id).catch(() => {})}>
         Move here
       </Button>

@@ -23,7 +23,7 @@ export function Names({
     .map((name) => ({ value: name, label: name, icon: name }));
   return (
     <>
-      <Part title="Upgrade first, in this order">
+      <Part title="Priority">
         <Sortable
           label="First"
           value={first}
@@ -37,7 +37,7 @@ export function Names({
           )}
         />
         <AddName
-          label="Add what comes first"
+          label="Add priority"
           options={free}
           onAdd={(name) => onChange({ ...choice, first: [...first, name] })}
         />
@@ -57,7 +57,7 @@ export function Names({
           ))}
         </ul>
         <AddName
-          label="Add what to leave out"
+          label="Add exclusion"
           options={free}
           onAdd={(name) => onChange({ ...choice, never: [...never, name] })}
         />

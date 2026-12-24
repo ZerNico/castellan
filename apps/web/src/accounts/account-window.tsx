@@ -26,7 +26,7 @@ export function AccountWindow({ id, onClose }: { id: string; onClose: () => void
           <span className="w-60 min-w-0">
             <TextField
               value={account.name ?? ""}
-              ifEmpty={account.open ? device : "As in the game"}
+              ifEmpty={account.open ? device : "Optional"}
               onChange={(name) => saveAccount(account, { name: name || null })}
             />
           </span>

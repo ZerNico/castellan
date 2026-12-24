@@ -92,7 +92,7 @@ const DOING: Record<Doing, string> = {
   searching: "Searching",
   attacking: "Attacking",
   switching: "Switching accounts",
-  resting: "Resting at home",
+  resting: "Idle",
 };
 
 export function botStatus(bot: Bot): string {
@@ -102,9 +102,9 @@ export function botStatus(bot: Bot): string {
     case "starting":
       return "Starting";
     case "looking":
-      return "Looking up accounts";
+      return "Finding accounts";
     case "resting":
-      return bot.until === null ? "Resting" : `Resting until ${time.format(bot.until)}`;
+      return bot.until === null ? "Paused" : `Paused until ${time.format(bot.until)}`;
     case "waiting":
       return "Waiting";
     case "playing":
@@ -118,7 +118,7 @@ export const canStart = ({ ready, status }: Device) => ready || status === "gone
 /** adb's words for devices that can't be used. */
 const STATUS: Record<string, string> = {
   offline: "Doesn't answer",
-  unauthorized: "Not allowed yet, look at the device",
+  unauthorized: "Allow USB debugging on the device",
   gone: "Not connected",
 };
 

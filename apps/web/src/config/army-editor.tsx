@@ -48,8 +48,8 @@ export function ArmyEditor({
         />
         <p className={`mt-1 ${wrong ? "text-danger" : "text-muted"}`}>
           {wrong
-            ? "That isn't an army link"
-            : "Paste a link here, or choose below. The last ones that don't fit are left out."}
+            ? "Invalid army link"
+            : "Paste an army link or pick units below. Units that don't fit are skipped."}
         </p>
       </div>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Heroes">
@@ -84,7 +84,7 @@ export function ArmyEditor({
           <section key={kind}>
             <h3 className="flex justify-between text-muted">
               {name}
-              <span>{room > 0 && `${room} ${kind === "siege" ? "in all" : "space"}`}</span>
+              <span>{room > 0 && `${room} ${kind === "siege" ? "total" : "space"}`}</span>
             </h3>
             <ul>
               {own.map(({ id, count }) => {

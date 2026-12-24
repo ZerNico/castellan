@@ -44,9 +44,9 @@ const REACHED: Condition<
 const BREAK: Extract<Action, { kind: "break" }> = { kind: "break", minutes: 60 };
 const ACTIONS: { value: Action["kind"]; label: string; action: Action }[] = [
   { value: "dont_attack", label: "Don't attack", action: { kind: "dont_attack" } },
-  { value: "break", label: "Pause for some time", action: BREAK },
+  { value: "break", label: "Pause", action: BREAK },
   { value: "tomorrow", label: "Pause until tomorrow", action: { kind: "tomorrow" } },
-  { value: "stop", label: "Stop until you start it", action: { kind: "stop" } },
+  { value: "stop", label: "Stop", action: { kind: "stop" } },
 ];
 
 const NEW: Limit = {
@@ -90,7 +90,7 @@ export function Limits({ config: { limits }, save }: SectionProps) {
           </Card>
         );
       })}
-      {!limits.length && <p className="text-muted">It plays for as long as it may</p>}
+      {!limits.length && <p className="text-muted">No limits</p>}
       <div>
         <Button
           onClick={() => {
@@ -131,12 +131,7 @@ function LimitCard({
       open={open}
       onOpen={onOpen}
     >
-      <Conditions
-        title="Once all of this is reached"
-        all={REACHED}
-        values={limit}
-        onChange={onChange}
-      />
+      <Conditions title="When all are reached" all={REACHED} values={limit} onChange={onChange} />
       <div>
         <Row label="Then">
           <Choice
