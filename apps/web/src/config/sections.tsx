@@ -59,7 +59,8 @@ export const SECTIONS: Section[] = [
     name: "Army",
     Icon: ArmyIcon,
     Page: Army,
-    state: ({ farming }) => (farming.army === null ? "Current" : `Recipe ${farming.army}`),
+    state: ({ farming: { army } }) =>
+      army.kind === "recipe" ? `Recipe ${army.place}` : army.kind === "link" ? "Own" : "Current",
   },
   {
     id: "village",

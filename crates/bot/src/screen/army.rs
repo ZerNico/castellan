@@ -3,23 +3,103 @@
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
-use coc_vision::screens::recipes;
+use coc_vision::screens::recipes::{self, Saves};
+use coc_vision::screens::windows::DELETE_RECIPE;
 use humantouch::Point;
 
+use crate::config::Army;
 use crate::known::Known;
 use crate::screen::Screen;
+use crate::screen::home::GAME;
 
-/// How far to scroll at once, in parts of the screen's height. Less than one
-/// army is high, so none is skipped.
-const SCROLL: f64 = 0.28;
+/// How far to scroll at once, in parts of the screen's height. The list rolls on a bit, and
+/// still moves by less than an army is high. All of them look the same, so more couldn't be told
+/// from not moving at all.
+const SCROLL: f64 = 0.15;
+/// The same on the way to an end, where nothing is counted. They're different, because one alone
+/// can go by exactly some armies.
+const SWIPES: [f64; 2] = [0.56, 0.37];
 /// How long the window and the list may take to show.
 const OPENS: Duration = Duration::from_secs(6);
 /// More than anyone can save.
 const MOST: usize = 40;
+/// How often to scroll at most, a bit more than twice for each.
+const SCROLLS: usize = 100;
 
 type Buttons = Vec<(f64, f64)>;
 
 impl Screen {
+    /// Sets an army from a link, unless it's set already. The game only takes them as a recipe, so
+    /// it's saved at the first empty place, used, and deleted again.
+    pub async fn set_army(&mut self, army: &Army) -> Result<(), Error> {
+        let Army::Link { code } = army else {
+            return Ok(());
+        };
+        if self.notes.army.as_ref() == Some(army) {
+            return Ok(());
+        }
+        self.home().await?;
+        self.device.open_link(GAME, &Army::link(code)).await?;
+        let set = self.save_shared().await? && self.use_last().await?;
+        self.log(if set {
+            "Set the army"
+        } else {
+            "Can't set the army, using the one in the game. It takes an empty place for a recipe"
+        });
+        // Also if it didn't work, so it isn't tried before every attack.
+        self.notes.army = Some(army.clone());
+        self.home().await
+    }
+
+    /// Saves the army that was shared at the first empty place, which is after all others.
+    async fn save_shared(&mut self) -> Result<bool, Error> {
+        let open = |frame: &_, known: &Known| recipes::saves(frame, &known.lettering);
+        if self.until_still(OPENS, open).await?.is_none() {
+            return Ok(false);
+        }
+        let (mut last, mut same) = (Vec::new(), 0);
+        for turn in 0..MOST {
+            let Some(Saves { at, free }) = self.until_still(OPENS, open).await? else {
+                return Ok(false);
+            };
+            if let Some(&(x, y)) = at.last().filter(|_| free) {
+                self.tap(x, y, 0.08, 0.05).await?;
+                let tab = |frame: &_, known: &Known| recipes::tab(frame, &known.lettering);
+                return Ok(self.until_still(OPENS, tab).await?.is_some());
+            }
+            same = if self.stays(&last, &at) { same + 1 } else { 0 };
+            if same == SWIPES.len() {
+                break;
+            }
+            last = at;
+            self.scroll(SWIPES[turn % SWIPES.len()]).await?;
+        }
+        Ok(false)
+    }
+
+    /// Uses the last recipe, which was just saved, and deletes it.
+    async fn use_last(&mut self) -> Result<bool, Error> {
+        let Some((x, y)) = self.last_button().await? else {
+            return Ok(false);
+        };
+        self.tap(x, y, 0.05, 0.03).await?;
+        self.pause(1.5, 2.0).await;
+        let tab = |frame: &_, known: &Known| recipes::tab(frame, &known.lettering);
+        let Some((x, y)) = self.until_still(OPENS, tab).await? else {
+            return Ok(true);
+        };
+        self.tap(x, y, 0.1, 0.03).await?;
+        self.pause(0.8, 1.3).await;
+        self.last_button().await?;
+        // Never one of the user's.
+        let imported = |frame: &_, known: &Known| recipes::imported(frame, &known.lettering);
+        if let Some((x, y)) = self.until_still(OPENS, imported).await? {
+            self.tap(x, y, 0.02, 0.02).await?;
+            self.use_window(&DELETE_RECIPE).await?;
+        }
+        Ok(true)
+    }
+
     /// Loads the army at a place in the list, from 0. Has to be on the screen
     /// with the army, and is there again afterwards. `false` if there's no such
     /// army.
@@ -31,14 +111,13 @@ impl Screen {
         };
         self.tap(x, y, 0.1, 0.03).await?;
         self.pause(0.8, 1.3).await;
-        // It may still be scrolled from the last time.
-        self.scroll(-2.0 * SCROLL).await?;
+        self.scroll_to_end(-1.0).await?;
         let (start, mut buttons) = (Instant::now(), self.buttons().await?);
         while buttons.is_empty() && start.elapsed() < OPENS {
             buttons = self.buttons().await?;
         }
         let mut scrolled = 0.0;
-        for _ in 0..MOST {
+        for _ in 0..SCROLLS {
             let layout = self.layout();
             let found = buttons
                 .iter()
@@ -60,6 +139,40 @@ impl Screen {
             buttons = next;
         }
         Ok(false)
+    }
+
+    /// Scrolls the list of recipes until it doesn't move any more: down with 1, up with -1.
+    async fn scroll_to_end(&mut self, way: f64) -> Result<(), Error> {
+        let (mut last, mut same) = (self.buttons().await?, 0);
+        for turn in 0..MOST {
+            self.scroll(way * SWIPES[turn % SWIPES.len()]).await?;
+            let now = self.buttons().await?;
+            same = if self.stays(&last, &now) { same + 1 } else { 0 };
+            // Below the last army are only empty places.
+            if same == SWIPES.len() || way > 0.0 && now.is_empty() {
+                break;
+            }
+            last = now;
+        }
+        Ok(())
+    }
+
+    /// The button to use the last army, which is in view then, and no other below it.
+    async fn last_button(&mut self) -> Result<Option<(f64, f64)>, Error> {
+        self.scroll_to_end(1.0).await?;
+        for _ in 0..SCROLLS {
+            if let Some(button) = self.buttons().await?.pop() {
+                return Ok(Some(button));
+            }
+            self.scroll(-SCROLL).await?;
+        }
+        Ok(None)
+    }
+
+    /// Whether a list didn't move. At its end it springs back, but not always to the same pixel.
+    fn stays(&self, before: &Buttons, now: &Buttons) -> bool {
+        let near = |(a, b): (&(f64, f64), &(f64, f64))| (a.1 - b.1).abs() < 0.015 * self.height();
+        !now.is_empty() && now.len() == before.len() && now.iter().zip(before).all(near)
     }
 
     /// The buttons to use an army, once the list stands still.

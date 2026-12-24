@@ -27,6 +27,19 @@ pub fn config<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Config>, D::E
 fn update_config(config: &mut Value) {
     pause_when_full(config);
     walls(config);
+    army(config);
+}
+
+/// It was only the place of a saved one until 0.3.
+fn army(config: &mut Value) {
+    let Some(army) = config.pointer_mut("/farming/army") else {
+        return;
+    };
+    if army.is_null() {
+        *army = json!({ "kind": "current" });
+    } else if army.is_number() {
+        *army = json!({ "kind": "recipe", "place": army });
+    }
 }
 
 /// It's a limit since 0.2, which is there unless it's taken away.
@@ -52,6 +65,7 @@ fn walls(config: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use coc_bot::config::Army;
 
     #[test]
     fn a_pause_becomes_a_limit() {
@@ -82,6 +96,25 @@ mod tests {
         assert!(new.limits.is_empty() && new.upgrades.walls.on);
         assert!(read(Value::Null).unwrap().is_none());
         assert!(read(json!({ "typo": 1 })).is_err());
+    }
+
+    #[test]
+    fn a_saved_army_stays_chosen() {
+        let army = |old: Value| {
+            let mut config = json!({ "farming": { "army": old } });
+            update_config(&mut config);
+            let config: Config = serde_json::from_value(config).unwrap();
+            config.farming.army
+        };
+        assert_eq!(army(Value::Null), Army::Current);
+        assert_eq!(army(json!(3)), Army::Recipe { place: 3 });
+        let link = json!({ "kind": "link", "code": "u1x0" });
+        assert_eq!(
+            army(link),
+            Army::Link {
+                code: "u1x0".into()
+            }
+        );
     }
 
     #[test]

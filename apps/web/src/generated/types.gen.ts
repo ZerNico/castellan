@@ -40,6 +40,19 @@ export type Amount = {
     name: string;
 };
 
+/**
+ * Which army attacks.
+ */
+export type Army = {
+    kind: 'current';
+} | {
+    kind: 'recipe';
+    place: number;
+} | {
+    code: string;
+    kind: 'link';
+};
+
 export type Attack = {
     /**
      * `None` if the device had no accounts.
@@ -179,6 +192,10 @@ export type Choices = {
      * What heroes can wear.
      */
     equipment: Array<string>;
+    /**
+     * Heroes, troops, siege machines and spells.
+     */
+    parts: Array<Part>;
     pets: Array<string>;
     /**
      * Those that can be activated.
@@ -389,11 +406,7 @@ export type Farming = {
      * uses them.
      */
     ability_health: number | null;
-    /**
-     * Which of the armies saved in the game to attack with, counted from 1.
-     * `None` takes the one that's set.
-     */
-    army: number | null;
+    army: Army;
     /**
      * Whether it takes on challenges of the Clan Games that attacks fulfill anyway.
      */
@@ -576,6 +589,31 @@ export type Outcome = {
      */
     warnings: Array<string>;
 };
+
+/**
+ * Something an army can have, for putting one together.
+ */
+export type Part = {
+    /**
+     * Its number in the game's links to share armies.
+     */
+    id: number;
+    kind: PartKind;
+    /**
+     * How the game writes it.
+     */
+    label: string;
+    /**
+     * Its name in the game's tables, for its picture.
+     */
+    name: string;
+    /**
+     * How much room it takes.
+     */
+    space: number;
+};
+
+export type PartKind = 'hero' | 'troop' | 'siege' | 'spell';
 
 export type Phase = 'down' | 'move' | 'up';
 

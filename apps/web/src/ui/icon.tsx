@@ -7,7 +7,15 @@ export const RESOURCES = {
 };
 
 /** Beside its name, so it says nothing itself. Leaves its place empty if there's none. */
-export function Icon({ name, small = false }: { name: string; small?: boolean }) {
+export function Icon({
+  name,
+  small = false,
+  large = false,
+}: {
+  name: string;
+  small?: boolean;
+  large?: boolean;
+}) {
   return (
     <img
       src={`/api/icons/${encodeURIComponent(name)}`}
@@ -16,7 +24,7 @@ export function Icon({ name, small = false }: { name: string; small?: boolean })
       onError={(event) => {
         event.currentTarget.style.visibility = "hidden";
       }}
-      className={`shrink-0 object-contain ${small ? "size-4.5" : "size-8"}`}
+      className={`shrink-0 object-contain ${small ? "size-4.5" : large ? "size-12" : "size-8"}`}
     />
   );
 }

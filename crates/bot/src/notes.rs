@@ -5,15 +5,15 @@ use std::time::{Duration, Instant};
 
 use crate::chores::Chore;
 use crate::chores::upgrading::Memory;
-use crate::config::Config;
+use crate::config::{Army, Config};
 use crate::report::Village;
 
 #[derive(Default)]
 pub struct Notes {
     /// What's in the lists of upgrades, and what the game refused.
     pub upgrades: Memory,
-    /// The saved army that was loaded last, counted from 1.
-    pub army: Option<u32>,
+    /// The army that was set last.
+    pub army: Option<Army>,
     /// The village whose battles a challenge of the Clan Games wants, while one runs.
     pub challenge: Option<Village>,
     /// When chores are due again. All others are.

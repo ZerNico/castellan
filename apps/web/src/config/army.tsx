@@ -1,9 +1,10 @@
 // The army: which one, and how it's used.
 
-import type { Farming, Give } from "../generated";
-import { Card, SwitchCard } from "../ui/card";
+import type { Army as ArmyChoice, Farming, Give } from "../generated";
+import { Card } from "../ui/card";
 import { Choice, NumberField, Row, Switch, TextField } from "../ui/controls";
 import { useLast } from "../ui/remember";
+import { ArmyEditor } from "./army-editor";
 import { FirstUnits } from "./first-units";
 import type { SectionProps } from "./sections";
 
@@ -12,6 +13,16 @@ const HEALTH = 50;
 
 /** The game allows two at a time. */
 const SUPERS = 2;
+
+type Of<Kind> = Extract<ArmyChoice, { kind: Kind }>;
+
+const ARMIES: { value: ArmyChoice["kind"]; label: string }[] = [
+  { value: "current", label: "As set in the game" },
+  { value: "link", label: "Put together here" },
+  { value: "recipe", label: "A saved recipe" },
+];
+/** Some Barbarians and Archers, which everyone has. */
+const START = "u10x0-10x1";
 
 const GIVE: { value: Give; label: string }[] = [
   { value: "nothing", label: "Off" },
@@ -23,19 +34,48 @@ const GIVE: { value: Give; label: string }[] = [
 export function Army({ config: { farming, super_troops: supers }, choices, save }: SectionProps) {
   const set = (change: Partial<Farming>) => save({ farming: { ...farming, ...change } });
   const { donate } = farming;
-  const army = useLast(farming.army, 1);
+  const { army } = farming;
+  const recipe = useLast<Of<"recipe">>(army.kind === "recipe" ? army : null, {
+    kind: "recipe",
+    place: 1,
+  });
+  const link = useLast<Of<"link">>(army.kind === "link" ? army : null, {
+    kind: "link",
+    code: START,
+  });
   const health = useLast(farming.ability_health, HEALTH);
   return (
     <>
-      <SwitchCard
-        title="Load a recipe saved in the game"
-        on={farming.army !== null}
-        onChange={(on) => set({ army: on ? army : null })}
-      >
-        <Row label="Which one, from the top">
-          <NumberField value={army} min={1} max={40} onChange={(next) => set({ army: next })} />
+      <Card title="Army">
+        <Row label="Attack with">
+          <Choice
+            value={army.kind}
+            options={ARMIES}
+            onChange={(kind) =>
+              set({
+                army: kind === "link" ? link : kind === "recipe" ? recipe : { kind: "current" },
+              })
+            }
+          />
         </Row>
-      </SwitchCard>
+        {army.kind === "recipe" && (
+          <Row label="Which one, from the top">
+            <NumberField
+              value={army.place}
+              min={1}
+              max={40}
+              onChange={(place) => set({ army: { kind: "recipe", place } })}
+            />
+          </Row>
+        )}
+        {army.kind === "link" && (
+          <ArmyEditor
+            code={army.code}
+            parts={choices.parts}
+            onChange={(code) => set({ army: { kind: "link", code } })}
+          />
+        )}
+      </Card>
       <Card title="Keep super troops active">
         <FirstUnits
           label="Super troops"

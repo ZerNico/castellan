@@ -23,6 +23,15 @@ const EDIT: f64 = 51.5;
 /// isn't scrolled.
 const APART: f64 = 214.2;
 const FIRST: f64 = 164.6;
+/// What the game calls an army from a link, with a number after it, and where that and its trash
+/// can are, from the middle of its button to use it: to the right, and up.
+const IMPORTED: (&str, f64, f64) = ("Imported Army", -882.5, 33.1);
+const TRASH: (f64, f64) = (46.2, 39.1);
+/// The window to save an army that was shared, and its buttons. All empty places but the first
+/// can't be used yet, and are dimmed.
+const SAVE_AS: (&str, f64, f64) = ("Save army as new recipe", 65.8, 18.5);
+const SAVE: (&str, f64) = ("Save", 14.0);
+const SAVES: Area = Area::new(middle(478.0, 118.0), middle(482.0, 560.0));
 
 /// How much larger the window is on a screen.
 fn scale(layout: Layout) -> f64 {
@@ -56,6 +65,40 @@ pub fn uses(frame: &Frame, lettering: &Lettering) -> Vec<(f64, f64)> {
     uses.into_iter().map(|button| button.at).collect()
 }
 
+/// Where a shared army can be saved, from top to bottom.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Saves {
+    pub at: Vec<(f64, f64)>,
+    /// Whether the last one is the first empty place.
+    pub free: bool,
+}
+
+/// `None` if the window for that isn't open.
+pub fn saves(frame: &Frame, lettering: &Lettering) -> Option<Saves> {
+    let scene = Scene::new(frame, lettering);
+    let scale = scale(frame.layout());
+    let (title, line, size) = SAVE_AS;
+    let line = UNITS / 2.0 + (line - UNITS / 2.0) * scale;
+    let title = Text::at(title, middle(-0.5, line), size * scale);
+    if !scene.shows(&title.off(4.0, 4.0)) {
+        return None;
+    }
+    let (text, size) = (SAVE.0, SAVE.1 * scale);
+    let mut all = scene.all(text, size, SAVES, FIT);
+    all.sort_by(|a, b| a.at.1.total_cmp(&b.at.1));
+    let (lit, dim): (Vec<Found>, Vec<Found>) = all
+        .into_iter()
+        .partition(|button| scene.is_white(text, size, *button));
+    let at: Vec<(f64, f64)> = lit.into_iter().map(|button| button.at).collect();
+    // The empty place is less high, and below it are dimmed ones, unless it's the last.
+    let apart = APART * scale * frame.height as f64 / UNITS;
+    let close = at.windows(2).any(|two| two[1].1 - two[0].1 < 0.87 * apart);
+    Some(Saves {
+        free: close || !dim.is_empty() && !at.is_empty(),
+        at,
+    })
+}
+
 /// Which army a button belongs to, from 0, if the list was scrolled by some
 /// pixels.
 pub fn place(button: f64, scrolled: f64, layout: Layout) -> usize {
@@ -64,6 +107,23 @@ pub fn place(button: f64, scrolled: f64, layout: Layout) -> usize {
     let first = middle + (FIRST - middle) * scale;
     let rows = (button + scrolled - first * unit) / (APART * scale * unit);
     rows.round().max(0.0) as usize
+}
+
+/// The trash can of the last army in view, if that came from a link and still has the name the
+/// game gave it.
+pub fn imported(frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
+    let scene = Scene::new(frame, lettering);
+    let scale = scale(frame.layout());
+    let button = *uses(frame, lettering).last()?;
+    let at = scene.place(button);
+    let (right, up) = TRASH;
+    let name = Text::at(
+        IMPORTED.0,
+        at.plus(IMPORTED.1 * scale, -IMPORTED.2 * scale),
+        SIZE * scale,
+    );
+    let trash = at.plus(right * scale, -up * scale).on(frame);
+    scene.shows(&name.off(5.0, 5.0)).then_some(trash)
 }
 
 /// How far the list was scrolled between two looks, in pixels, if it was about

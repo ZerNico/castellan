@@ -121,6 +121,18 @@ impl Device {
         Ok(())
     }
 
+    /// Opens an address in an app.
+    pub async fn open_link(&self, app: &str, link: &str) -> Result<()> {
+        let view = "am start -a android.intent.action.VIEW";
+        let said = self
+            .text(&format!("{view} -p {app} -d '{link}' 2>&1"))
+            .await?;
+        if said.contains("Error") {
+            return Err(Error::Odd(said));
+        }
+        Ok(())
+    }
+
     pub async fn has_store(&self) -> Result<bool> {
         let said = self.text("pm path com.android.vending").await?;
         Ok(said.starts_with("package:"))

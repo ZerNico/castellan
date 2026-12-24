@@ -227,6 +227,33 @@ fn finds_saved_armies() {
         assert!((x - 1178.0).abs() < 4.0, "{x}");
         assert_eq!(recipes::place(*y, 0.0, layout), i);
     }
+    // Where a shared one can be saved.
+    let saves = |file: &str| recipes::saves(&open(file), &lettering);
+    for (file, count, free) in [
+        ("recipes/save-top", 2, false),
+        ("recipes/save-free", 3, true),
+        ("recipes/save-scrolled", 1, true),
+        ("recipes/save-over", 2, false),
+    ] {
+        let found = saves(file).unwrap();
+        assert_eq!(
+            (found.at.len(), found.free),
+            (count, free),
+            "{file} {found:?}"
+        );
+    }
+    let end = saves("recipes/save-end").unwrap();
+    assert!(end.at.len() <= 1);
+    assert_eq!(saves("recipes/saved"), None);
+    // Only one from a link is ever deleted.
+    let imported = |file: &str| recipes::imported(&open(file), &lettering);
+    let (x, y) = imported("recipes/list-end").unwrap();
+    assert!(
+        (x - 1229.0).abs() < 6.0 && (y - 475.0).abs() < 6.0,
+        "{x} {y}"
+    );
+    assert!(imported("recipes/saved").is_some());
+    assert_eq!(imported("recipes/list-two"), None);
     // The window is a bit larger on a wide screen.
     if data.join("screens/notch").exists() {
         let wide = |file: &str| open(file).with_inset(53);
@@ -251,4 +278,29 @@ fn finds_saved_armies() {
         assert!((x - 639.0).abs() < 5.0 && (y - 73.0).abs() < 5.0, "{x} {y}");
     }
     assert!(recipes::tab(&open("bubbles/th3"), &lettering).is_none());
+}
+
+#[test]
+fn links_have_the_games_numbers() {
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/assets");
+    if !assets.join("tables").exists() {
+        return;
+    }
+    let parts = known::choices(&assets).unwrap().parts;
+    // Seen in the game after opening links with them.
+    for (label, id, space) in [
+        ("Barbarian", 0, 1),
+        ("Giant", 3, 5),
+        ("P.E.K.K.A", 9, 25),
+        ("Yeti", 53, 18),
+        ("Stone Slammer", 62, 1),
+        ("Barbarian King", 0, 25),
+        ("Royal Champion", 4, 25),
+        ("Rage Spell", 2, 2),
+        ("Freeze Spell", 5, 1),
+    ] {
+        let found: Vec<_> = parts.iter().filter(|part| part.label == label).collect();
+        assert_eq!(found.len(), 1, "{label}");
+        assert_eq!((found[0].id, found[0].space), (id, space), "{label}");
+    }
 }

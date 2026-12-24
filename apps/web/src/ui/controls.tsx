@@ -299,7 +299,11 @@ export function Choice({
         <SelectValue className="truncate" />
         <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-muted" />
       </SelectTrigger>
-      <SelectContent className={popup}>
+      <SelectContent
+        className={popup}
+        // In a `Row`, whose label would click the trigger again and open it right away.
+        onClick={(event) => event.preventDefault()}
+      >
         {options.map(({ value: key, label: text }) => (
           <SelectItem key={key} value={key} label={text} className={option}>
             {text}

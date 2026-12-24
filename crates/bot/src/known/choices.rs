@@ -22,6 +22,29 @@ pub struct Unit {
     pub label: String,
 }
 
+/// Something an army can have, for putting one together.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Part {
+    /// Its name in the game's tables, for its picture.
+    pub name: String,
+    /// How the game writes it.
+    pub label: String,
+    pub kind: PartKind,
+    /// Its number in the game's links to share armies.
+    pub id: u32,
+    /// How much room it takes.
+    pub space: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PartKind {
+    Hero,
+    Troop,
+    Siege,
+    Spell,
+}
+
 /// The names attack scripts get, by their types in `home.d.ts` and `builder.d.ts`.
 pub type Names = BTreeMap<&'static str, Vec<String>>;
 
@@ -76,6 +99,8 @@ pub fn names(assets: &Path, village: Village) -> Result<Names, Error> {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Choices {
     pub units: Vec<Unit>,
+    /// Heroes, troops, siege machines and spells.
+    pub parts: Vec<Part>,
     /// Buildings, traps and heroes, for builders.
     pub buildings: Vec<String>,
     /// Troops, spells and sieges, for the laboratory.
@@ -174,8 +199,10 @@ pub fn choices(assets: &Path) -> Result<Choices, Error> {
             builder_army.push(label);
         }
     }
+    let parts = parts(assets, &units, &army)?;
     Ok(Choices {
         units,
+        parts,
         buildings,
         army,
         builder_buildings,
@@ -184,6 +211,58 @@ pub fn choices(assets: &Path) -> Result<Choices, Error> {
         pets: upgrades(assets, List::Pets)?,
         super_troops: supers(assets)?.into_iter().map(|one| one.name).collect(),
     })
+}
+
+/// Those of `units` and the spells in `army` that links to share armies can have.
+fn parts(assets: &Path, units: &[Unit], army: &[String]) -> Result<Vec<Part>, Error> {
+    let texts = texts(assets)?;
+    let mut out: Vec<Part> = Vec::new();
+    for file in ["heroes", "characters", "spells"] {
+        let mut seen: Vec<String> = Vec::new();
+        for row in table(assets, file)? {
+            let text = |key: &str| row.get(key).map_or("", String::as_str);
+            let number = |key: &str| text(key).parse::<u32>().ok();
+            let name = text("Name");
+            // Every level has a row, and the first row of all says what's in the columns.
+            if name.is_empty() || name == "String" || seen.iter().any(|one| one == name) {
+                continue;
+            }
+            seen.push(name.into());
+            // Heroes are just counted, also those of the Builder Base.
+            let id = match file {
+                "heroes" => u32::try_from(seen.len() - 1).ok(),
+                _ => number("GlobalID").map(|id| id % 1_000_000),
+            };
+            let label = texts.get(text("TID"));
+            let known = match file {
+                // Events and equipment have some with the same names.
+                "spells" => {
+                    number("SpellForgeLevel").is_some_and(|level| level > 0)
+                        && ["DisableProduction", "EnabledByCalendar"]
+                            .iter()
+                            .all(|key| !text(key).eq_ignore_ascii_case("true"))
+                        && label.is_some_and(|label| army.contains(label))
+                }
+                _ => units.iter().any(|unit| unit.name == name),
+            };
+            let (Some(id), Some(label), true) = (id, label, known) else {
+                continue;
+            };
+            out.push(Part {
+                name: name.into(),
+                label: label.clone(),
+                kind: match file {
+                    "heroes" => PartKind::Hero,
+                    "spells" => PartKind::Spell,
+                    _ if text("ProductionBuilding") == "Siege Workshop" => PartKind::Siege,
+                    _ => PartKind::Troop,
+                },
+                id,
+                space: number("HousingSpace").unwrap_or(0),
+            });
+        }
+    }
+    Ok(out)
 }
 
 /// Where pictures are, by the names in the game's tables and by the ones it shows.

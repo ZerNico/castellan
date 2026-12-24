@@ -49,10 +49,7 @@ pub struct Farming {
     pub rules: Vec<Rule>,
     /// Whether rules only count loot that there's still room for.
     pub only_what_fits: bool,
-    /// Which of the armies saved in the game to attack with, counted from 1.
-    /// `None` takes the one that's set.
-    #[schema(minimum = 1)]
-    pub army: Option<u32>,
+    pub army: Army,
     /// Whether the clan is asked for troops while the castle has room.
     pub request: bool,
     /// What it says then, in plain letters. If it's empty the text stays as it is in the game.
@@ -73,6 +70,43 @@ pub struct Farming {
     pub ability_health: Option<u32>,
     /// Seconds to rest at home after an attack, at least and at most.
     pub rest: Range,
+}
+
+/// Which army attacks.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Army {
+    /// The one that's set in the game.
+    #[default]
+    Current,
+    /// One that's saved there, counted from 1.
+    Recipe {
+        #[schema(minimum = 1)]
+        place: u32,
+    },
+    /// One in the words of the game's links to share armies, like `h0-1u10x0-5x1s2x2`: heroes,
+    /// the castle's units and spells, units and spells.
+    Link {
+        #[schema(max_length = 300)]
+        code: String,
+    },
+}
+
+impl Army {
+    /// The address that shows it in the game.
+    pub fn link(code: &str) -> String {
+        format!("https://link.clashofclans.com/en?action=CopyArmy&army={code}")
+    }
+
+    /// Whether it can be put into an address, and a command.
+    fn is_fine(&self) -> bool {
+        let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_';
+        match self {
+            Self::Current => true,
+            Self::Recipe { place } => *place > 0,
+            Self::Link { code } => (1..=300).contains(&code.len()) && code.chars().all(plain),
+        }
+    }
 }
 
 /// What clan mates get of the troops, spells and sieges they ask for. It costs elixir or dark
@@ -274,7 +308,7 @@ impl Default for Farming {
             on: true,
             rules: vec![Rule::default()],
             only_what_fits: true,
-            army: None,
+            army: Army::Current,
             request: false,
             request_text: String::new(),
             donate: Donate::default(),
@@ -303,7 +337,7 @@ impl Config {
             Action::DontAttack | Action::Stop => true,
         };
         let checks = [
-            (farming.army != Some(0), "Saved armies count from 1"),
+            (farming.army.is_fine(), "That isn't an army"),
             (
                 farming.request_text.len() <= REQUEST
                     && farming.request_text.chars().all(|c| matches!(c, ' '..='~')),

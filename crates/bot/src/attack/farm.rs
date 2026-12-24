@@ -11,7 +11,7 @@ use coc_vision::{Base, Loot, Word, base};
 
 use crate::attack::plan;
 use crate::attack::sight::Sight;
-use crate::config::{Farming, Full, Rule, Scouted};
+use crate::config::{Army, Farming, Full, Rule, Scouted};
 use crate::record::{self, Recording};
 use crate::report::{Attack, Doing, Event};
 use crate::screen::Screen;
@@ -56,6 +56,7 @@ impl Farm {
         bases: usize,
     ) -> Result<Option<Attack>, Error> {
         self.screen.doing(Doing::Searching);
+        self.screen.set_army(&settings.army).await?;
         self.screen.home().await?;
         self.screen.zoom_out().await?;
         let full = if settings.only_what_fits {
@@ -72,22 +73,23 @@ impl Farm {
             match look.view {
                 View::Home => self.screen.go(&look, Word::Battle).await?,
                 View::BattleMenu => self.screen.go(&look, Word::FindMatch).await?,
-                View::Army => match settings
-                    .army
-                    .filter(|_| settings.army != self.screen.notes.army)
-                {
-                    Some(army) => {
-                        let place = army.saturating_sub(1) as usize;
-                        let found = self.screen.load_army(place).await?;
+                View::Army => match &settings.army {
+                    Army::Recipe { place }
+                        if self.screen.notes.army.as_ref() != Some(&settings.army) =>
+                    {
                         // Also if it isn't there, so it isn't looked for again.
-                        self.screen.notes.army = Some(army);
+                        let found = self
+                            .screen
+                            .load_army(place.saturating_sub(1) as usize)
+                            .await?;
+                        self.screen.notes.army = Some(settings.army.clone());
                         self.screen.log(if found {
-                            format!("Loaded saved army {army}")
+                            format!("Loaded saved army {place}")
                         } else {
-                            format!("There's no saved army {army}, using the one that's set")
+                            format!("There's no saved army {place}, using the one that's set")
                         });
                     }
-                    None => self.screen.go(&look, Word::Attack).await?,
+                    _ => self.screen.go(&look, Word::Attack).await?,
                 },
                 View::Scout => {
                     // Two pictures have to agree, clouds can hide a digit.

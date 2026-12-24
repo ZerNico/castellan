@@ -26,6 +26,11 @@ pub const REQUEST: Window = Window {
     title: text("Request Reinforcements", 0.4, 78.2, 23.75),
     button: text("Send", 127.1, 450.7, 21.0),
 };
+/// Asks whether a saved army should really go.
+pub const DELETE_RECIPE: Window = Window {
+    title: text("Delete recipe?", 0.4, 207.1, 25.75),
+    button: text("Okay", 122.6, 420.4, 22.25),
+};
 /// Helpers who can start to work, with the first thing they can do.
 pub const LAB_ASSISTANT: Window = Window {
     title: text("Lab Assistant", -58.6, 53.3, 21.25).off(11.0, 3.0),
@@ -94,7 +99,8 @@ pub fn request_says(frame: &Frame, signs: &Lettering, text: &str) -> bool {
 }
 
 /// All of them with a name, for `examples/see`.
-pub const ALL: [(&str, Window); 9] = [
+pub const ALL: [(&str, Window); 10] = [
+    ("Delete recipe", DELETE_RECIPE),
     ("Treasury", TREASURY),
     ("Request", REQUEST),
     ("Lab Assistant", LAB_ASSISTANT),
