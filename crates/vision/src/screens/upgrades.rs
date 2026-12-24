@@ -69,6 +69,9 @@ const BUTTON: (&str, f64) = ("Upgrade", 12.8);
 const BUTTONS: Area = Area::new(left(40.0, 400.0), right(370.0, 632.0));
 const BUTTON_RESOURCE: (f64, f64) = (39.0, -63.8);
 const BUTTON_MIDDLE: f64 = -29.4;
+/// What's written over something that stands nowhere, and where it's shown.
+const UNPLACED: Text<'static> = Text::at("Unplaced Items", middle(0.0, 434.7), 22.25);
+const UNPLACED_ITEM: Place = middle(0.0, 500.0);
 /// The numbers under the tabs, like 1/2.
 const FREE: f64 = 618.0;
 /// The buttons over a new building: how far a square's middle is from where its
@@ -79,6 +82,8 @@ const APART: f64 = 31.6;
 /// many are, up to about four times.
 const ZOOM: f64 = 1.06;
 const ZOOMS: i32 = 24;
+/// Of these, the ones to try while the village is zoomed out.
+const OUT: i32 = 4;
 /// The window that asks to confirm an upgrade. Its title is centered, so where it starts depends
 /// on how long it is.
 const TITLE: Text<'static> = Text::at("", middle(0.0, 52.9), 21.2);
@@ -328,20 +333,41 @@ pub fn button(frame: &Frame, lettering: &Lettering, paid: Resource) -> Option<(f
     })
 }
 
+/// Where to tap to take something out that's owned already but stands nowhere, like a building
+/// that didn't fit into a new layout. The game shows it at home.
+pub fn unplaced(frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
+    let scene = Scene::new(frame, lettering);
+    scene.shows(&UNPLACED).then(|| UNPLACED_ITEM.on(frame))
+}
+
 /// Where to tap to place a new building, or to give up on it. The game looks
 /// for a free place itself. `None` if there's no new building, or no place.
 pub fn place(frame: &Frame) -> Option<((f64, f64), (f64, f64))> {
     // The buttons grow with the zoom.
     let zooms = (0..ZOOMS).map(|i| ZOOM.powi(i));
-    let found = zooms.filter_map(|zoom| place_at(frame, zoom));
+    let found = zooms.filter_map(|zoom| place_at(frame, zoom, is_green));
     let (_, place) = found.max_by(|a, b| a.0.total_cmp(&b.0))?;
     Some(place)
+}
+
+/// The same with the village zoomed out, for something that stands where it can't stay: then the
+/// button to place it is gray.
+pub fn misplaced(frame: &Frame) -> Option<((f64, f64), (f64, f64))> {
+    let gray = |[r, g, b]: [i32; 3]| r > 130 && (r - g).abs() < 12 && (g - b).abs() < 12;
+    let zooms = (0..OUT).map(|i| ZOOM.powi(i));
+    let found = zooms.filter_map(|zoom| place_at(frame, zoom, gray));
+    let (_, place) = found.max_by(|a, b| a.0.total_cmp(&b.0))?;
+    Some(place)
+}
+
+fn is_green([r, g, b]: [i32; 3]) -> bool {
+    g > 150 && g > b + 80 && g > r
 }
 
 type Buttons = ((f64, f64), (f64, f64));
 
 /// The same for one zoom, and how much of the buttons fits.
-fn place_at(frame: &Frame, zoom: f64) -> Option<(f64, Buttons)> {
+fn place_at(frame: &Frame, zoom: f64, yes: fn([i32; 3]) -> bool) -> Option<(f64, Buttons)> {
     let scale = frame.height as f64 / UNITS * zoom;
     let (side, apart) = (SIDE * scale, APART * scale);
     let (side, apart) = (side.round() as usize, apart.round() as usize);
@@ -354,12 +380,11 @@ fn place_at(frame: &Frame, zoom: f64) -> Option<(f64, Buttons)> {
             .all(|(x, y)| is(frame.pixel(x, y).map(i32::from)))
     };
     let red = |[r, g, b]: [i32; 3]| r > 150 && r > g + 80 && r > b + 80;
-    let green = |[r, g, b]: [i32; 3]| g > 150 && g > b + 80 && g > r;
     let mut found = Vec::new();
     for y in side..frame.height - side {
         for x in side..frame.width - side - apart {
             let white = frame.pixel(x, y).iter().all(|v| *v > 220);
-            if white && around(x, y, red) && around(x + apart, y, green) {
+            if white && around(x, y, red) && around(x + apart, y, yes) {
                 found.push((x as f64, y as f64));
             }
         }

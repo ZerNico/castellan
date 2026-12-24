@@ -190,3 +190,29 @@ fn reads_free_walls() {
     let free = offers.iter().filter(|offer| offer.price == 0).count();
     assert_eq!((offers.len(), free), (8, 1), "{offers:#?}");
 }
+
+#[test]
+fn finds_what_stands_nowhere() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let screens = data.join("screens/unplaced");
+    if !screens.exists() {
+        return;
+    }
+    let font = std::fs::read(data.join("assets/font/Supercell-Magic.ttf")).unwrap();
+    let lettering = Lettering::new(font).unwrap();
+    let read = |name: &str| common::read(&screens.join(format!("{name}.png")));
+    let (home, taken, free) = (read("home"), read("taken"), read("free"));
+    assert!(upgrades::unplaced(&home, &lettering).is_some());
+    let none = common::read(&data.join("screens/home/loot-cart.png"));
+    assert!(upgrades::unplaced(&none, &lettering).is_none());
+
+    let near = |found: Option<((f64, f64), (f64, f64))>, x: f64, y: f64| {
+        let ((a, b), _) = found.expect("no buttons");
+        assert!((a - x).abs() < 6.0 && (b - y).abs() < 6.0, "{a} {b}");
+    };
+    // Between buildings it's gray, on open ground green.
+    assert_eq!(upgrades::place(&taken), None);
+    near(upgrades::misplaced(&taken), 657.0, 314.0);
+    near(upgrades::place(&free), 421.0, 490.0);
+    assert_eq!(upgrades::misplaced(&home), None);
+}

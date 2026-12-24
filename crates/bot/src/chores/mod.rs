@@ -7,6 +7,7 @@ mod donate;
 mod helpers;
 mod rewards;
 mod supers;
+mod unplaced;
 pub(crate) mod upgrading;
 mod village;
 
@@ -40,6 +41,8 @@ pub enum Chore {
     /// Looks into the Hero Hall, because levels' rewards don't show at home.
     Journey,
     Treasury,
+    /// What's owned but stands nowhere.
+    Unplaced,
     Buildings,
     Research,
     Pets,
@@ -56,7 +59,7 @@ pub enum Chore {
 impl Chore {
     /// In the order they're done: what brings loot, what spends it, and what speeds that up.
     /// Obstacles come after upgrades, which need builders more.
-    const ALL: [Self; 18] = [
+    const ALL: [Self; 19] = [
         Self::Collect,
         Self::Gifts,
         Self::Rewards(Rewards::Achievements),
@@ -64,6 +67,7 @@ impl Chore {
         Self::Rewards(Rewards::Journey),
         Self::Journey,
         Self::Treasury,
+        Self::Unplaced,
         Self::Buildings,
         Self::Research,
         Self::Pets,
@@ -83,6 +87,7 @@ impl Chore {
             Self::Gifts => config.collect.gifts,
             Self::Rewards(_) | Self::Journey => config.collect.rewards,
             Self::Treasury => config.collect.treasury.is_some(),
+            Self::Unplaced => config.upgrades.buildings.on && config.upgrades.new_buildings,
             Self::Buildings => config.upgrades.buildings.on,
             Self::Research => config.upgrades.research.on,
             Self::Pets => config.pets.on,
@@ -148,6 +153,12 @@ impl Player {
             Chore::Treasury => {
                 let below = config.collect.treasury.unwrap_or(0);
                 return self.screen().collect_treasury(below).await;
+            }
+            Chore::Unplaced => {
+                if !self.screen().place_items().await? {
+                    return Ok(FAILED);
+                }
+                return Ok(EVERY_ROUND);
             }
             Chore::Buildings => return self.start(List::Buildings, config).await,
             Chore::Research => return self.start(List::Army, config).await,

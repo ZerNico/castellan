@@ -108,6 +108,10 @@ The list of events leads to them while they run. The bot starts the challenge wi
 
 The bot looks into the clan's chat every few minutes. Donate shows which requests it can help with, and the window behind it has what was asked for in color and all else in gray. The user's list says which of those it may give. If someone asks for nothing in particular it only gives what the user named for that. A card's foot is blue or purple if it costs elixir or dark elixir, and green for gems, so the bot never sees one for gems (`donations.rs`). It looks again after every unit, and stops as soon as something is over the window.
 
+### Items without a place
+
+A building or decoration that's owned but stands nowhere is shown at home as "Unplaced Items". The bot takes it out, and if the game suggests a place that's taken, drags it to open ground (`unplaced.rs`). It's paid already, so it costs nothing.
+
 ### Super troops
 
 The user names up to two that stay active, and how much dark elixir always stays. Their building has a sign while none is active and a timer afterwards, so without a sign the bot taps where the building stands in every village, and goes on only if the list opened. It pays with dark elixir only: name, price and the drop have to fit on the troop's page, and the price again in the window that asks once more. It looks once an hour whether one has run out.
