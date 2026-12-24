@@ -124,6 +124,43 @@ def best_match(image: np.ndarray, grid, kinds, a: int, b: int, reach: int = 1, m
     return best
 
 
+def closer_level(image: np.ndarray, grid, kind: str, level: int, a: int, b: int, max_th: int = 99) -> int:
+    """`level`, or the one that looks nearly as good over the whole sprite but
+    clearly better where the two differ. Some levels only differ in a few pixels."""
+    image = image.astype(np.float32)
+    scale = round(grid.t / TILE, 3)
+    allowed = {lv.level for lv in building_types()[kind].levels if lv.th <= max_th}
+    best = {}
+    for lv, name, index in _looks(kind):
+        m = _compare(image, grid, scale, name, index, [(a, b)]) if lv in allowed else None
+        if m and (lv not in best or m[0] < best[lv][0]):
+            best[lv] = (m[0], name, index)
+    others = [(rest, lv) for lv, (rest, *_) in best.items() if lv != level]
+    if level not in best or not others or min(others)[0] > 1.12 * best[level][0]:
+        return level
+    other = min(others)[1]
+
+    def laid(name, index):
+        color, mask, (ox, oy), *_ = _template(name, index, scale)
+        x, y = grid.screen(a, b)
+        x, y = round(x - ox), round(y - oy)
+        h, w = color.shape[:2]
+        part = image[y - 1 : y + h + 1, x - 1 : x + w + 1]
+        dx, dy = cv2.minMaxLoc(cv2.matchTemplate(part, color, cv2.TM_SQDIFF, mask=mask))[2]
+        full, solid = np.zeros_like(image), np.zeros(image.shape[:2], bool)
+        spot = slice(y - 1 + dy, y - 1 + dy + h), slice(x - 1 + dx, x - 1 + dx + w)
+        full[spot], solid[spot] = color, mask[..., 0] > 0
+        return full, solid
+
+    (one, there), (two, too) = laid(*best[level][1:]), laid(*best[other][1:])
+    where = there & too & (np.abs(one - two).max(2) > 45)
+    if where.sum() < 20:
+        return level
+    # Something in front shouldn't decide.
+    off = [np.minimum(np.abs(image - x)[where].mean(1), 90).mean() for x in (one, two)]
+    return other if off[0] > 1.25 * off[1] else level
+
+
 def settings(image: np.ndarray, grid, kind: str, level: int, a: int, b: int) -> dict:
     """What a building is set to, for the simulator's base: whether X-Bows shoot at
     air and Inferno Towers at many, whether those are empty, where an Air Sweeper

@@ -209,6 +209,14 @@ def read(folder: Path) -> str:
     # A Clan Castle in ruins isn't a target and doesn't count.
     buildings = {t: v for t, v in buildings.items() if t not in removed and not (v[1] == 0 and v[2] < 0.6)}
     buildings |= {t: (*v, 0.0) for t, v in added.items() if v[0] != "Wall"}
+    # The best match of a whole sprite says little about levels that look alike.
+    most = next((v[1] for v in buildings.values() if v[0] == "Town Hall" and v[2] < 0.6), 99)
+    for t, (k, level, rest) in buildings.items():
+        if level and rest < 9 and t not in added:
+            better = verify.closer_level(image, grid, k, level, *t, most)
+            if better != level:
+                notes.append(f"{k} {t} level {better} instead of {level}")
+                buildings[t] = (k, better, rest)
     # What `hidden.py` saw later on, like Teslas.
     late_ones = json.loads((out / "hidden.json").read_text()) if (out / "hidden.json").exists() else []
     shows = {(a, b): t for _, _, a, b, t in late_ones}
