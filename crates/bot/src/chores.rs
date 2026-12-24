@@ -73,7 +73,8 @@ impl Screen {
             }
         }
         if count > 0 {
-            self.log(format!("Collected with {count} taps"));
+            let taps = if count == 1 { "tap" } else { "taps" };
+            self.log(format!("Collected with {count} {taps}"));
         }
         if let Some((x, y)) = cart::cart(&frame, &self.known.signs) {
             self.collect_cart(x, y).await?;

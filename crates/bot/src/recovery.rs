@@ -40,6 +40,12 @@ pub fn after(dialog: &Dialog) -> Recovery {
     }
 }
 
+/// The button that gets rid of a message that's only a question.
+pub fn answer(dialog: &Dialog) -> Option<(f64, f64)> {
+    let rate = dialog.title.starts_with("Rate ");
+    dialog.button("Never").filter(|_| rate)
+}
+
 /// Minutes from the game's own words, like "in about 25 minutes".
 fn estimate(message: &str) -> u64 {
     let known = [
@@ -67,6 +73,7 @@ mod tests {
         after(&Dialog {
             title: title.into(),
             message: message.into(),
+            buttons: Vec::new(),
         })
     }
 
@@ -87,6 +94,18 @@ mod tests {
         // One of its texts mentions updates, but it only has to load again.
         let sync = "Client and server are out of sync! Please check if your application store has a new version available to improve reliability";
         assert_eq!(told("Error!", sync), Recovery::Reload);
+    }
+
+    #[test]
+    fn answers_only_questions() {
+        let never = vec![("NEVER".to_string(), (5.0, 6.0))];
+        let dialog = |title: &str| Dialog {
+            title: title.into(),
+            message: String::new(),
+            buttons: never.clone(),
+        };
+        assert_eq!(answer(&dialog("Rate Clash of Clans")), Some((5.0, 6.0)));
+        assert_eq!(answer(&dialog("Connection lost")), None);
     }
 
     #[test]

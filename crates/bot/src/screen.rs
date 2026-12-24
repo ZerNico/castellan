@@ -12,6 +12,7 @@ use humantouch::{Human, Point, Profile, Rect};
 
 use crate::home::GAME;
 use crate::known::Known;
+use crate::recovery;
 use crate::report::{Doing, Event, Report};
 use crate::upgrading::Memory;
 use crate::view::View;
@@ -126,7 +127,11 @@ impl Screen {
             }
             if let Some(dialog) = self.device.dialog(GAME).await? {
                 self.unknown = None;
-                return Err(Error::Told(dialog));
+                let Some((x, y)) = recovery::answer(&dialog) else {
+                    return Err(Error::Told(dialog));
+                };
+                self.log(format!("Never to \"{}\"", dialog.title));
+                self.tap(x, y, 0.03, 0.02).await?;
             }
         }
         Ok(look)
