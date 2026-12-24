@@ -431,6 +431,20 @@ export type Farming = {
     spells: boolean;
 };
 
+/**
+ * Whether a device has the game.
+ */
+export type Game = {
+    /**
+     * Whether there's a Play Store to get it from.
+     */
+    store: boolean;
+    /**
+     * `None` if it isn't installed.
+     */
+    version: string | null;
+};
+
 export type Give = 'nothing' | 'everything' | 'only' | 'except';
 
 export type Goal = 'loot' | 'dark_elixir' | 'stars';
@@ -1296,6 +1310,72 @@ export type CheckResponses = {
 };
 
 export type CheckResponse = CheckResponses[keyof CheckResponses];
+
+export type GameData = {
+    body?: never;
+    path: {
+        serial: string;
+    };
+    query?: never;
+    url: '/api/devices/{serial}/game';
+};
+
+export type GameErrors = {
+    404: Problem;
+    502: Problem;
+};
+
+export type GameError = GameErrors[keyof GameErrors];
+
+export type GameResponses = {
+    200: Game;
+};
+
+export type GameResponse = GameResponses[keyof GameResponses];
+
+export type InstallGameData = {
+    body: Array<number>;
+    path: {
+        serial: string;
+    };
+    query?: never;
+    url: '/api/devices/{serial}/game';
+};
+
+export type InstallGameErrors = {
+    404: Problem;
+    502: Problem;
+};
+
+export type InstallGameError = InstallGameErrors[keyof InstallGameErrors];
+
+export type InstallGameResponses = {
+    204: void;
+};
+
+export type InstallGameResponse = InstallGameResponses[keyof InstallGameResponses];
+
+export type OpenStoreData = {
+    body?: never;
+    path: {
+        serial: string;
+    };
+    query?: never;
+    url: '/api/devices/{serial}/game/store';
+};
+
+export type OpenStoreErrors = {
+    404: Problem;
+    502: Problem;
+};
+
+export type OpenStoreError = OpenStoreErrors[keyof OpenStoreErrors];
+
+export type OpenStoreResponses = {
+    204: void;
+};
+
+export type OpenStoreResponse = OpenStoreResponses[keyof OpenStoreResponses];
 
 export type LogData = {
     body?: never;

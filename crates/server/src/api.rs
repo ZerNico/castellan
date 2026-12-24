@@ -8,7 +8,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::Json;
-use axum::extract::{Path, State as Shared, WebSocketUpgrade};
+use axum::body::Body;
+use axum::extract::{DefaultBodyLimit, Path, State as Shared, WebSocketUpgrade};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::sse::{Event as Message, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
@@ -17,9 +18,11 @@ use coc_bot::check::Checked;
 use coc_bot::config::Config;
 use coc_bot::known::Choices;
 use coc_bot::report::{Doing, Spot};
+use coc_bot::screen::home::{GAME, SIGNER};
 use coc_bot::trial;
-use coc_device::Emulator;
+use coc_device::{Device as Android, Emulator};
 use serde::{Deserialize, Serialize};
+use tokio::io::AsyncWriteExt;
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream, StreamExt};
 use utoipa::{OpenApi, ToSchema};
@@ -62,6 +65,7 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(find_devices))
         .routes(routes!(connect))
         .routes(routes!(check))
+        .merge(game_routes())
         .routes(routes!(save_setup, forget_device))
         .routes(routes!(settings))
         .routes(routes!(add_config))
@@ -79,6 +83,14 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .route("/api/accounts/{id}/picture", axum::routing::get(picture))
         .route("/api/devices/{serial}/picture", axum::routing::get(screen))
         .route("/api/icons/{name}", axum::routing::get(icon))
+}
+
+/// The game's file is about a gigabyte.
+fn game_routes() -> OpenApiRouter<Arc<App>> {
+    OpenApiRouter::new()
+        .routes(routes!(game, install_game))
+        .routes(routes!(open_store))
+        .layer(DefaultBodyLimit::disable())
 }
 
 /// The API's description as OpenAPI JSON.
@@ -203,13 +215,16 @@ impl IntoResponse for Failure {
     }
 }
 
-/// All devices: those adb knows, and those that were started.
+/// All devices: those adb knows, those that were started, and those the user added.
 #[utoipa::path(get, path = "/api/devices", responses(
     (status = 200, body = Vec<Device>), (status = 502, body = Problem)))]
 async fn devices(Shared(app): Shared<Arc<App>>) -> Result<Json<Vec<Device>>, Failure> {
     let listed = app.fleet.adb().devices().await;
     let listed = listed.map_err(|e| Failure(StatusCode::BAD_GATEWAY, format!("adb: {e}")))?;
     let mut bots = app.fleet.bots();
+    for serial in app.store.settings().devices.into_keys() {
+        bots.entry(serial).or_default();
+    }
     let known = listed.into_iter().map(|device| Device {
         bot: bots.remove(&device.serial).unwrap_or_default(),
         ready: device.state == "device",
@@ -243,7 +258,9 @@ async fn start(
 
 async fn known(app: &App, serial: &str) -> Result<(), Failure> {
     let listed = app.fleet.adb().devices().await.unwrap_or_default();
-    if listed.iter().any(|d| d.serial == serial) {
+    // One the user added can be off. Then the bot starts its emulator, or waits for it.
+    let added = app.store.settings().devices.contains_key(serial);
+    if added || listed.iter().any(|d| d.serial == serial) {
         Ok(())
     } else {
         Err(Failure(StatusCode::NOT_FOUND, "No such device".into()))
@@ -367,6 +384,7 @@ async fn list_emulators(Shared(app): Shared<Arc<App>>) -> Result<Json<Vec<Emulat
     let listed = app.fleet.adb().devices().await.unwrap_or_default();
     let mut serials: Vec<String> = listed.into_iter().map(|device| device.serial).collect();
     serials.extend(app.fleet.bots().into_keys());
+    serials.extend(app.store.settings().devices.into_keys());
     let device = |emulator: &Emulator| {
         let mut own = serials.iter();
         let serial = own.find(|serial| emulator.is(serial))?;
@@ -457,6 +475,79 @@ async fn check(
     let checked = checked.map_err(|e| Failure(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     let checked = checked.ok_or(Failure(StatusCode::CONFLICT, "Stop the bot first".into()))?;
     Ok(Json(checked))
+}
+
+/// Whether a device has the game.
+#[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
+pub struct Game {
+    /// `None` if it isn't installed.
+    #[schema(required)]
+    pub version: Option<String>,
+    /// Whether there's a Play Store to get it from.
+    pub store: bool,
+}
+
+async fn android(app: &App, serial: &str) -> Result<Android, Failure> {
+    known(app, serial).await?;
+    let device = Android::open(app.fleet.adb().clone(), serial).await;
+    device.map_err(failed)
+}
+
+#[utoipa::path(get, path = "/api/devices/{serial}/game",
+    params(("serial" = String, Path)), responses((status = 200, body = Game),
+    (status = 404, body = Problem), (status = 502, body = Problem)))]
+async fn game(
+    Shared(app): Shared<Arc<App>>,
+    Path(serial): Path<String>,
+) -> Result<Json<Game>, Failure> {
+    let device = android(&app, &serial).await?;
+    Ok(Json(Game {
+        version: device.version(GAME).await.map_err(failed)?,
+        store: device.has_store().await.map_err(failed)?,
+    }))
+}
+
+/// Installs or updates the game from an APK, XAPK or APKM, if it's signed by Supercell. Takes
+/// some minutes.
+#[utoipa::path(put, path = "/api/devices/{serial}/game",
+    params(("serial" = String, Path)),
+    request_body(content = Vec<u8>, content_type = "application/octet-stream"),
+    responses((status = 204), (status = 404, body = Problem), (status = 502, body = Problem)))]
+async fn install_game(
+    Shared(app): Shared<Arc<App>>,
+    Path(serial): Path<String>,
+    body: Body,
+) -> Result<StatusCode, Failure> {
+    let device = android(&app, &serial).await?;
+    let folder = app.store.scratch().map_err(|e| failed(e.into()))?;
+    let file = folder.path().join("game");
+    let saved = async {
+        let mut to = tokio::fs::File::create(&file).await?;
+        let mut data = body.into_data_stream();
+        while let Some(part) = data.next().await {
+            let part = part.map_err(std::io::Error::other)?;
+            to.write_all(&part).await?;
+        }
+        to.flush().await
+    };
+    saved.await.map_err(|e| failed(e.into()))?;
+    let done = device.install(&file, folder.path(), SIGNER).await;
+    done.map_err(failed)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Shows the game's page in the device's Play Store.
+#[utoipa::path(post, path = "/api/devices/{serial}/game/store",
+    params(("serial" = String, Path)), responses((status = 204),
+    (status = 404, body = Problem), (status = 502, body = Problem)))]
+async fn open_store(
+    Shared(app): Shared<Arc<App>>,
+    Path(serial): Path<String>,
+) -> Result<StatusCode, Failure> {
+    let device = android(&app, &serial).await?;
+    device.wake().await.map_err(failed)?;
+    device.open_store(GAME).await.map_err(failed)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Looks up the accounts that are signed in on a device, and adds new ones to its

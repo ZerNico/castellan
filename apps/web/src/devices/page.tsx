@@ -1,61 +1,66 @@
-// The devices: which config each uses, and which of its accounts take turns.
+// The devices the user added: what each does, and which config and accounts it plays.
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AddDevice } from "./add";
-import { Alerts } from "./alerts";
-import { Check } from "./check";
-import { Emulators, useEmulators } from "./emulators";
+import { getRouteApi, useNavigate } from "@tanstack/react-router";
+import { ChevronDownIcon } from "lucide-react";
+import { useState } from "react";
 import { deviceStatus, useDevice, useNames } from "../device";
 import type { Device, Named, Setup } from "../generated";
-import { findAccountsMutation, settingsOptions } from "../generated/@tanstack/react-query.gen";
+import {
+  listEmulatorsOptions,
+  startEmulatorMutation,
+  stopEmulatorMutation,
+} from "../generated/@tanstack/react-query.gen";
 import { useSettings } from "../settings";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { DeleteButton } from "../ui/confirm";
-import { Choice, NumberField, RemoveButton, Row, Switch, TextField } from "../ui/controls";
+import { Choice, GroupRow, NumberField, Row, Switch, TextField } from "../ui/controls";
 import { Problem } from "../ui/problem";
-import { Sortable } from "../ui/sortable";
 import { Version } from "../ui/version";
 import { Waiting } from "../ui/waiting";
+import { Accounts, useFindAccounts } from "./accounts";
+import { Alerts } from "./alerts";
+import { Check } from "./check";
+import { useEmulators } from "./emulators";
+import { PlayButton } from "./play-button";
+import { Wizard } from "./wizard";
+
+const route = getRouteApi("/devices");
 
 export function DevicesPage() {
   const { devices, loading, error: missing } = useDevice();
-  const nameOf = useNames();
   const { settings, error, problem, setupOf, saveSetup, forgetDevice } = useSettings();
-  if (!settings || loading) return <Waiting error={error} />;
-  const away = Object.keys(settings.devices).filter(
-    (serial) => !devices.some((device) => device.serial === serial),
-  );
+  const [open, setOpen] = useState<string | null>(null);
+  const { add = false } = route.useSearch();
+  const navigate = useNavigate();
+  const setAdd = (next: boolean) =>
+    void navigate({ to: "/devices", search: next ? { add: true } : {} });
+  if (!settings || loading) return <Waiting error={error ?? missing} />;
   return (
-    <div className="grid gap-3">
+    <div className="grid max-w-3xl gap-3">
       <Problem error={problem ?? missing} />
-      <div className="grid items-start gap-3 lg:grid-cols-2">
-        {devices.map((device) => (
-          <DeviceCard
-            key={device.serial}
-            device={device}
-            configs={settings.configs}
-            setup={setupOf(device.serial)}
-            onChange={(setup) => saveSetup(device.serial, setup)}
-          />
-        ))}
-        {away.map((serial) => (
-          <Card key={serial} title={nameOf(serial)}>
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-muted">Not connected</p>
-              <DeleteButton
-                name={nameOf(serial)}
-                label="Forget"
-                onDelete={() => forgetDevice(serial)}
-              />
-            </div>
-          </Card>
-        ))}
-        <Emulators />
-        <AddDevice />
-        <Alerts />
+      {devices.map((device) => (
+        <DeviceCard
+          key={device.serial}
+          device={device}
+          configs={settings.configs}
+          setup={setupOf(device.serial)}
+          open={open === device.serial}
+          onOpen={() => setOpen(open === device.serial ? null : device.serial)}
+          onChange={(setup) => saveSetup(device.serial, setup)}
+          onForget={() => forgetDevice(device.serial)}
+        />
+      ))}
+      {!devices.length && <p className="text-muted">Nothing to play on yet</p>}
+      <div className="mb-3">
+        <Button variant="primary" onClick={() => setAdd(true)}>
+          Add a device
+        </Button>
       </div>
+      <Alerts />
       <Version />
+      {add && <Wizard onClose={() => setAdd(false)} />}
     </div>
   );
 }
@@ -64,39 +69,114 @@ function DeviceCard({
   device,
   configs,
   setup,
+  open,
+  onOpen,
+  onChange,
+  onForget,
+}: {
+  device: Device;
+  configs: Named[];
+  setup: Setup;
+  open: boolean;
+  onOpen: () => void;
+  onChange: (setup: Setup) => void;
+  onForget: () => void;
+}) {
+  const { serial, ready } = device;
+  const name = useNames()(serial);
+  const playing = setup.accounts.filter((account) => account.on).length;
+  const about = [deviceStatus(device), playing > 1 && `${playing} accounts`];
+  return (
+    <Card flush>
+      <div className="flex items-center pr-3.5">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={onOpen}
+          className="group flex min-w-0 flex-1 items-center gap-3 rounded-xl p-3 text-left"
+        >
+          <span className="aspect-video h-13 shrink-0 overflow-hidden rounded-lg bg-head max-sm:hidden">
+            {ready && (
+              <img
+                src={`/api/devices/${encodeURIComponent(serial)}/picture`}
+                alt=""
+                className="size-full object-cover"
+              />
+            )}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-semibold">{name}</span>
+            <span className="block truncate text-muted">{about.filter(Boolean).join(", ")}</span>
+          </span>
+          <ChevronDownIcon
+            aria-hidden="true"
+            className="size-5 shrink-0 text-muted transition-transform group-hover:text-fg group-aria-expanded:rotate-180"
+          />
+        </button>
+        <PlayButton device={device} />
+      </div>
+      {open && (
+        <div className="border-t border-line p-3.5">
+          <Details
+            device={device}
+            configs={configs}
+            setup={setup}
+            name={name}
+            onChange={onChange}
+          />
+          <div className="mt-3 border-t border-line pt-3">
+            <DeleteButton name={name} label="Remove device" onDelete={onForget} />
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function Details({
+  device: { serial, ready, bot },
+  configs,
+  setup,
+  name,
   onChange,
 }: {
   device: Device;
   configs: Named[];
   setup: Setup;
+  name: string;
   onChange: (setup: Setup) => void;
 }) {
-  const { serial, ready, bot } = device;
   const { accounts, minutes } = setup;
-  const name = useNames()(serial);
   const emulator = useEmulators().find((one) => one.device === serial);
   const busy = !ready || bot.state !== "stopped";
   const options = configs.map((config) => ({ value: config.id, label: config.name }));
-  const fallback = options.find(({ value }) => value === setup.config) ?? options[0];
+  const find = useFindAccounts(serial);
   return (
-    <Card title={name} about={deviceStatus(device)}>
+    <>
       <Row label="Name">
-        <TextField value={name} onChange={(next) => onChange({ ...setup, name: next })} />
+        <span className="w-60">
+          <TextField value={name} onChange={(next) => onChange({ ...setup, name: next })} />
+        </span>
       </Row>
       <Row label="Config">
         <Choice
-          value={fallback?.value ?? ""}
+          value={setup.config ?? options[0]?.value ?? ""}
           options={options}
           onChange={(config) => onChange({ ...setup, config })}
         />
       </Row>
       {emulator && (
-        <Row label="Start the emulator if it's off">
-          <Switch
-            checked={setup.start_emulator}
-            onChange={(start_emulator) => onChange({ ...setup, start_emulator })}
-          />
-        </Row>
+        <>
+          <GroupRow label={emulator.running ? "The emulator is running" : "The emulator is off"}>
+            <Power id={emulator.id} running={emulator.running} canStop={emulator.can_stop} />
+          </GroupRow>
+          <Row label="Start the emulator if it's off">
+            <Switch
+              checked={setup.start_emulator}
+              onChange={(start_emulator) => onChange({ ...setup, start_emulator })}
+            />
+          </Row>
+        </>
       )}
       {accounts.filter((account) => account.on).length > 1 && (
         <Row label="Minutes per account">
@@ -110,80 +190,39 @@ function DeviceCard({
       )}
       <h3 className="mt-3 mb-1 font-semibold">Accounts</h3>
       {!accounts.length && <p className="mb-2 text-muted">Plays the village that&apos;s open</p>}
-      <Sortable
-        label="Accounts"
-        value={accounts.map(({ id }) => id)}
-        name={(id) => `account ${accounts.findIndex((account) => account.id === id) + 1}`}
-        onChange={(ids) =>
-          onChange({
-            ...setup,
-            accounts: ids.flatMap((id) => accounts.find((account) => account.id === id) ?? []),
-          })
-        }
-        render={(id) => {
-          const account = accounts.find((other) => other.id === id);
-          if (!account) return null;
-          const set = (change: Partial<typeof account>) =>
-            onChange({
-              ...setup,
-              accounts: accounts.map((other) =>
-                other.id === id ? { ...other, ...change } : other,
-              ),
-            });
-          const place = accounts.indexOf(account) + 1;
-          return (
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
-              <img
-                src={`/api/accounts/${id}/picture`}
-                alt={`Account ${place}`}
-                className={`h-14 max-w-full min-w-0 rounded-lg object-cover object-left ${account.on ? "" : "opacity-50"}`}
-              />
-              <div className="ml-auto flex items-center gap-2">
-                {options.length > 1 && (
-                  <Choice
-                    label={`Config of account ${place}`}
-                    value={account.config ?? ""}
-                    options={[{ value: "", label: `${fallback?.label} (device)` }, ...options]}
-                    onChange={(config) => set({ config: config || null })}
-                  />
-                )}
-                <Switch
-                  label={`Play account ${place}`}
-                  checked={account.on}
-                  onChange={(on) => set({ on })}
-                />
-                <DeleteButton
-                  name={`account ${place}`}
-                  onDelete={() =>
-                    onChange({ ...setup, accounts: accounts.filter((other) => other !== account) })
-                  }
-                >
-                  {(ask) => <RemoveButton label={`Forget account ${place}`} onClick={ask} />}
-                </DeleteButton>
-              </div>
-            </div>
-          );
-        }}
+      <Accounts
+        setup={setup}
+        configs={configs}
+        onChange={(next) => onChange({ ...setup, accounts: next })}
       />
-      <FindAccounts serial={serial} disabled={busy} />
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <Button
+          disabled={busy && !find.isPending}
+          onClick={() => find.mutate({ path: { serial } })}
+        >
+          {find.isPending ? "Looking" : "Find accounts"}
+        </Button>
+        <Problem error={find.error} />
+      </div>
       <Check serial={serial} disabled={busy} />
-    </Card>
+    </>
   );
 }
 
-function FindAccounts({ serial, disabled }: { serial: string; disabled: boolean }) {
+/** Starts or stops an emulator. */
+function Power({ id, running, canStop }: { id: string; running: boolean; canStop: boolean }) {
   const queries = useQueryClient();
-  const find = useMutation(findAccountsMutation());
-  const look = async () => {
-    await find.mutateAsync({ path: { serial } });
-    await queries.invalidateQueries({ queryKey: settingsOptions().queryKey });
-  };
+  const onSettled = () => queries.invalidateQueries({ queryKey: listEmulatorsOptions().queryKey });
+  const start = useMutation({ ...startEmulatorMutation(), onSettled });
+  const stop = useMutation({ ...stopEmulatorMutation(), onSettled });
+  const act = running ? stop : start;
+  if (running && !canStop) return null;
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-3">
-      <Button disabled={disabled && !find.isPending} onClick={() => look().catch(() => {})}>
-        {find.isPending ? "Looking" : "Find accounts"}
+    <span className="flex items-center gap-3">
+      <Problem error={act.error} />
+      <Button onClick={() => act.mutateAsync({ path: { id } }).catch(() => {})}>
+        {running ? "Stop" : start.isPending ? "Starting" : "Start"}
       </Button>
-      <Problem error={find.error} />
-    </div>
+    </span>
   );
 }

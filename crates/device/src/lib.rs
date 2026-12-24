@@ -7,6 +7,7 @@ mod device;
 mod dialog;
 mod emulators;
 mod live;
+mod package;
 mod turn;
 mod wide;
 
@@ -16,6 +17,7 @@ pub use device::{Awake, Device};
 pub use dialog::Dialog;
 pub use emulators::{Emulator, emulators};
 pub use live::{Hand, Move, Unit, Video};
+pub use package::Signer;
 pub use turn::Turn;
 pub use wide::Wide;
 

@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use coc_device::Error;
+use coc_device::{Error, Signer};
 use coc_vision::Word;
 use coc_vision::scene::{Place, middle};
 use coc_vision::screens::{daily, speech};
@@ -13,6 +13,12 @@ use crate::screen::{Look, Screen};
 
 /// The game's package.
 pub const GAME: &str = "com.supercell.clashofclans";
+/// What Supercell signs it with, as it says itself at
+/// <https://link.clashofclans.com/.well-known/assetlinks.json>.
+pub const SIGNER: Signer = [
+    0x9e, 0xa1, 0x46, 0xd9, 0x35, 0xc0, 0xbe, 0x2e, 0x4b, 0x57, 0x63, 0x96, 0xe6, 0xa5, 0xe1, 0xde,
+    0x6d, 0xcb, 0x69, 0xa7, 0x1a, 0xf4, 0xe4, 0x17, 0xb0, 0xa5, 0xb8, 0xfe, 0x8e, 0x0d, 0x4d, 0x9c,
+];
 /// How long a screen may stay unknown before something is done about it.
 pub const PATIENCE: Duration = Duration::from_secs(6);
 

@@ -19,8 +19,8 @@ export function LivePage() {
     if (loading || error) return <Waiting error={error} />;
     return (
       <div className="grid justify-items-center gap-3 py-16 text-center">
-        <p className="text-muted">No device connected</p>
-        <Link to="/devices" className={buttonClass("primary")}>
+        <p className="text-muted">No device yet</p>
+        <Link to="/devices" search={{ add: true }} className={buttonClass("primary")}>
           Add a device
         </Link>
       </div>

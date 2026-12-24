@@ -174,6 +174,22 @@ impl From<io::Error> for Refused {
     }
 }
 
+pub struct Scratch(PathBuf);
+
+impl Scratch {
+    pub fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        if let Err(e) = std::fs::remove_dir_all(&self.0) {
+            eprintln!("can't remove {}: {e}", self.0.display());
+        }
+    }
+}
+
 impl Store {
     /// Settings that can't be read are an error, so they aren't overwritten.
     pub fn open(folder: PathBuf, events: broadcast::Sender<Event>) -> io::Result<Self> {
@@ -268,6 +284,13 @@ impl Store {
             }
             Ok(())
         })
+    }
+
+    /// An empty folder for something large, which is gone once it's dropped.
+    pub fn scratch(&self) -> io::Result<Scratch> {
+        let folder = self.folder.join(format!("scratch-{}", id()));
+        std::fs::create_dir(&folder)?;
+        Ok(Scratch(folder))
     }
 
     /// The key that signs sessions, made on the first start.

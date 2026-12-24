@@ -78,7 +78,7 @@ function Preview({
 const picture = (serial: string, at: number) =>
   `/api/devices/${encodeURIComponent(serial)}/picture?at=${at}`;
 
-function Player({ serial }: { serial: string }) {
+export function Player({ serial }: { serial: string }) {
   const video = useRef<HTMLVideoElement>(null);
   const [status, setStatus] = useState<string | null>("Connecting");
   const [ratio, setRatio] = useState(16 / 9);

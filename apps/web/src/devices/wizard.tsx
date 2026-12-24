@@ -1,0 +1,412 @@
+// Adds a device, one question at a time: where it is, which one, whether it can be played, and
+// who plays.
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { Dialog, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
+import { MonitorIcon, SmartphoneIcon, WifiIcon } from "lucide-react";
+import { type ComponentType, type FormEvent, type ReactNode, useState } from "react";
+import { useDevice, useNames } from "../device";
+import type { EmulatorInfo } from "../generated";
+import {
+  connect,
+  findDevices,
+  listEmulators,
+  setUpEmulator,
+  startEmulator,
+  stopEmulator,
+} from "../generated";
+import {
+  devicesOptions,
+  listEmulatorsOptions,
+  startMutation,
+} from "../generated/@tanstack/react-query.gen";
+import { useSettings } from "../settings";
+import { Button } from "../ui/button";
+import { Choice, Row, TextField, field } from "../ui/controls";
+import { Problem } from "../ui/problem";
+import { Accounts, useFindAccounts } from "./accounts";
+import { useEmulators } from "./emulators";
+import { Ready } from "./ready";
+
+type Where = "emulator" | "phone" | "address";
+
+/** What was chosen. An emulator only has a serial once it runs. */
+type Target = { emulator: string; restart?: true } | { serial: string } | { address: string };
+
+const STEPS = ["Where do you play?", "Which one?", "Getting it ready", "Who plays?"];
+
+const HELP = "https://github.com/byzeni/castellan/blob/main/docs/emulators.md";
+
+/** Gets a device to where adb knows it, and tells its serial. */
+async function reach(target: Target): Promise<string> {
+  const throwOnError = true;
+  if ("serial" in target) return target.serial;
+  if ("address" in target) {
+    const address = target.address.trim();
+    await connect({ body: { address }, throwOnError });
+    return address;
+  }
+  const path = { id: target.emulator };
+  const now = async () => {
+    const { data } = await listEmulators({ throwOnError });
+    return data.find(({ id }) => id === target.emulator);
+  };
+  const before = await now();
+  if (before?.running && target.restart) await stopEmulator({ path, throwOnError });
+  if (before?.running && !target.restart) {
+    if (!before.device) await findDevices({ throwOnError });
+  } else {
+    if (before?.can_set_up) await setUpEmulator({ path, throwOnError });
+    await startEmulator({ path, throwOnError });
+  }
+  const serial = (await now())?.device;
+  if (serial) return serial;
+  throw new Error("It runs, but isn't set up to be controlled");
+}
+
+export function Wizard({ onClose }: { onClose: () => void }) {
+  const queries = useQueryClient();
+  const [step, setStep] = useState(0);
+  const [where, setWhere] = useState<Where>("emulator");
+  const [target, setTarget] = useState<Target | null>(null);
+  const [ready, setReady] = useState(false);
+  const { setupOf, saveSetup } = useSettings();
+  const emulators = useEmulators();
+  const nameOf = useNames();
+  const reaching = useMutation({
+    mutationFn: reach,
+    onSettled: () =>
+      Promise.all([
+        queries.invalidateQueries({ queryKey: devicesOptions().queryKey }),
+        queries.invalidateQueries({ queryKey: listEmulatorsOptions().queryKey }),
+      ]),
+  });
+  const serial = reaching.data;
+  // One that runs has to be closed to be set up, which the user may not want right now.
+  const restart =
+    target && "emulator" in target && !target.restart
+      ? emulators.find(
+          (one) => one.id === target.emulator && one.running && one.can_stop && one.can_set_up,
+        )
+      : undefined;
+  const retry = () => {
+    if (restart) prepare({ emulator: restart.id, restart: true });
+    else if (target) reaching.mutate(target);
+  };
+  const back = () => {
+    reaching.reset();
+    setReady(false);
+    setStep(step - 1);
+  };
+  const prepare = (chosen: Target) => {
+    setTarget(chosen);
+    setReady(false);
+    setStep(2);
+    reaching.mutate(chosen);
+  };
+  /** From here on it's one of the user's devices. */
+  const finish = () => {
+    if (!serial) return;
+    const setup = setupOf(serial);
+    const emulator = emulators.find((one) => one.device === serial);
+    // The brand says more than what most emulators claim to be.
+    const name = emulator && !emulator.id.startsWith("own ") ? titleOf(emulator) : nameOf(serial);
+    saveSetup(serial, { ...setup, name: setup.name ?? name });
+    setStep(3);
+  };
+  return (
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="fixed inset-0 m-auto flex h-fit max-h-[calc(100%-2rem)] w-120 max-w-[calc(100%-2rem)] flex-col overflow-y-auto rounded-xl bg-card p-5 text-fg shadow-xl backdrop:bg-black/40">
+        <div aria-hidden="true" className="mb-4 flex shrink-0 gap-1.5">
+          {STEPS.map((name, i) => (
+            <span
+              key={name}
+              className={`h-1 flex-1 rounded-full ${i <= step ? "bg-accent" : "bg-line"}`}
+            />
+          ))}
+        </div>
+        <DialogTitle className="mb-3 text-lg font-semibold">{STEPS[step]}</DialogTitle>
+        {step === 0 && (
+          <WhereStep
+            onClose={onClose}
+            onChoose={(next) => {
+              setWhere(next);
+              setStep(1);
+            }}
+          />
+        )}
+        {step === 1 && where === "emulator" && <EmulatorStep onBack={back} onChoose={prepare} />}
+        {step === 1 && where === "phone" && <PhoneStep onBack={back} onChoose={prepare} />}
+        {step === 1 && where === "address" && <AddressStep onBack={back} onChoose={prepare} />}
+        {step === 2 && (
+          <>
+            <Ready
+              serial={serial}
+              error={reaching.error}
+              retry={restart ? "Set up and restart it" : "Try again"}
+              onRetry={retry}
+              onReady={setReady}
+            />
+            <Foot>
+              <Button onClick={back}>Back</Button>
+              <Button variant="primary" disabled={!ready} onClick={finish}>
+                Next
+              </Button>
+            </Foot>
+          </>
+        )}
+        {step === 3 && serial && <WhoStep serial={serial} onClose={onClose} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** What the user called it, with the brand if that doesn't say it already. */
+const titleOf = ({ brand, title }: EmulatorInfo) =>
+  title.toLowerCase().includes(brand.split(" ")[0]!.toLowerCase()) ? title : `${brand} ${title}`;
+
+function Foot({ children }: { children: ReactNode }) {
+  return <div className="mt-5 flex shrink-0 justify-between gap-2">{children}</div>;
+}
+
+function Option({
+  Icon,
+  title,
+  about,
+  disabled = false,
+  onClick,
+}: {
+  Icon?: ComponentType<{ className?: string }>;
+  title: string;
+  about?: string | undefined;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-line px-3.5 py-2.5 text-left enabled:hover:border-accent enabled:hover:bg-tint disabled:opacity-60"
+    >
+      {Icon && <Icon className="size-5 shrink-0 text-muted" />}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-semibold">{title}</span>
+        {about && <span className="block truncate text-muted">{about}</span>}
+      </span>
+    </button>
+  );
+}
+
+function WhereStep({
+  onClose,
+  onChoose,
+}: {
+  onClose: () => void;
+  onChoose: (where: Where) => void;
+}) {
+  return (
+    <>
+      <div className="grid gap-2.5">
+        <Option
+          Icon={MonitorIcon}
+          title="Emulator on this computer"
+          about="BlueStacks, MuMu, LDPlayer and others"
+          onClick={() => onChoose("emulator")}
+        />
+        <Option
+          Icon={SmartphoneIcon}
+          title="Phone or tablet"
+          about="With a cable, or connected already"
+          onClick={() => onChoose("phone")}
+        />
+        <Option
+          Icon={WifiIcon}
+          title="Somewhere else"
+          about="By its address in the network"
+          onClick={() => onChoose("address")}
+        />
+      </div>
+      <Foot>
+        <Button onClick={onClose}>Cancel</Button>
+      </Foot>
+    </>
+  );
+}
+
+type StepProps = { onBack: () => void; onChoose: (target: Target) => void };
+
+function EmulatorStep({ onBack, onChoose }: StepProps) {
+  const queries = useQueryClient();
+  const { settings } = useSettings();
+  const { data: emulators, error, isFetching } = useQuery(listEmulatorsOptions());
+  const added = ({ device }: EmulatorInfo) => !!device && !!settings?.devices[device];
+  return (
+    <>
+      <div className="grid gap-2.5">
+        {emulators?.map((emulator) => (
+          <Option
+            key={emulator.id}
+            title={emulator.title}
+            about={`${emulator.brand}, ${added(emulator) ? "added already" : emulator.running ? "running" : "off"}`}
+            disabled={added(emulator)}
+            onClick={() => onChoose({ emulator: emulator.id })}
+          />
+        ))}
+        {emulators?.length === 0 && (
+          <p>
+            None found on this computer.{" "}
+            <a href={HELP} target="_blank" rel="noreferrer" className="text-accent-deep underline">
+              Which ones work
+            </a>
+          </p>
+        )}
+        <Problem error={error} />
+      </div>
+      <Foot>
+        <Button onClick={onBack}>Back</Button>
+        <Button
+          onClick={() => queries.invalidateQueries({ queryKey: listEmulatorsOptions().queryKey })}
+        >
+          {isFetching ? "Looking" : "Look again"}
+        </Button>
+      </Foot>
+    </>
+  );
+}
+
+const whyNot = (status: string) =>
+  status === "unauthorized" ? "Allow this computer on its screen" : "Doesn't answer";
+
+function PhoneStep({ onBack, onChoose }: StepProps) {
+  const { all, devices } = useDevice();
+  const emulators = useEmulators();
+  const nameOf = useNames();
+  // It shows up as soon as it's plugged in.
+  useQuery({ ...devicesOptions(), refetchInterval: 2000 });
+  const others = all.filter(
+    (device) => !devices.includes(device) && !emulators.some((one) => one.device === device.serial),
+  );
+  return (
+    <>
+      <div className="grid gap-2.5">
+        {others.map(({ serial, ready, status }) => (
+          <Option
+            key={serial}
+            title={nameOf(serial)}
+            about={ready ? "Connected" : whyNot(status)}
+            disabled={!ready}
+            onClick={() => onChoose({ serial })}
+          />
+        ))}
+        <ol className="grid list-decimal gap-1 pl-5 text-muted">
+          <li>Turn on USB debugging in its developer options</li>
+          <li>Plug it into this computer</li>
+          <li>Allow this computer on its screen</li>
+        </ol>
+      </div>
+      <Foot>
+        <Button onClick={onBack}>Back</Button>
+      </Foot>
+    </>
+  );
+}
+
+function AddressStep({ onBack, onChoose }: StepProps) {
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const address = new FormData(event.currentTarget).get("address");
+    if (typeof address === "string" && address.trim()) onChoose({ address });
+  };
+  return (
+    <form onSubmit={submit}>
+      <input
+        name="address"
+        required
+        aria-label="Address"
+        placeholder="192.168.1.5:5555"
+        autoComplete="off"
+        spellCheck={false}
+        className={`${field} w-full`}
+      />
+      <Foot>
+        <Button onClick={onBack}>Back</Button>
+        <Button type="submit" variant="primary">
+          Connect
+        </Button>
+      </Foot>
+    </form>
+  );
+}
+
+function WhoStep({ serial, onClose }: { serial: string; onClose: () => void }) {
+  const { settings, setupOf, saveSetup } = useSettings();
+  const navigate = useNavigate();
+  const nameOf = useNames();
+  const start = useMutation(startMutation());
+  const find = useFindAccounts(serial);
+  const setup = setupOf(serial);
+  const { accounts } = setup;
+  const configs = settings?.configs ?? [];
+  const nobody = accounts.length > 0 && !accounts.some((account) => account.on);
+  const play = async () => {
+    await start.mutateAsync({ path: { serial } });
+    await navigate({ to: "/devices/$serial", params: { serial } });
+  };
+  return (
+    <>
+      <div>
+        <Row label="Name">
+          <span className="w-56">
+            <TextField
+              value={nameOf(serial)}
+              onChange={(name) => saveSetup(serial, { ...setup, name })}
+            />
+          </span>
+        </Row>
+        {configs.length > 1 && (
+          <Row label="Config">
+            <Choice
+              value={setup.config ?? configs[0]!.id}
+              options={configs.map(({ id, name }) => ({ value: id, label: name }))}
+              onChange={(config) => saveSetup(serial, { ...setup, config })}
+            />
+          </Row>
+        )}
+      </div>
+      <div className="mt-3 border-t border-line pt-3">
+        {accounts.length ? (
+          <Accounts
+            simple
+            setup={setup}
+            configs={configs}
+            onChange={(next) => saveSetup(serial, { ...setup, accounts: next })}
+          />
+        ) : (
+          <p>Plays the village that&apos;s open</p>
+        )}
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <Button disabled={find.isPending} onClick={() => find.mutate({ path: { serial } })}>
+            {find.isPending
+              ? "Looking in the game"
+              : accounts.length
+                ? "Look again"
+                : "Choose between several accounts"}
+          </Button>
+          <Problem error={find.error ?? start.error} />
+        </div>
+      </div>
+      <Foot>
+        <Button onClick={onClose}>Done</Button>
+        <Button
+          variant="primary"
+          disabled={nobody || find.isPending}
+          onClick={() => play().catch(() => {})}
+        >
+          Start playing
+        </Button>
+      </Foot>
+    </>
+  );
+}

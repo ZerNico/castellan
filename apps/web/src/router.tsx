@@ -26,7 +26,12 @@ const live = { component: LivePage, staticData: { title: "Live" } };
 const config = { component: ConfigPage, staticData: { title: "Config" } };
 const scripts = { component: ScriptsPage, staticData: { title: "Scripts" } };
 const attacks = { component: AttacksPage, staticData: { title: "Attacks" } };
-const devices = { component: DevicesPage, staticData: { title: "Devices" } };
+const devices = {
+  component: DevicesPage,
+  staticData: { title: "Devices" },
+  /** Whether the window to add one is open. */
+  validateSearch: ({ add }: { add?: unknown }): { add?: true } => (add ? { add: true } : {}),
+};
 
 const routeTree = root.addChildren([
   createRoute({ getParentRoute, path: "/", ...live }),

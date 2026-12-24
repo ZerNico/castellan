@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { addConfig, addScript, alerts, attacks, check, checkScript, choices, connect, days, devices, findAccounts, findDevices, forgetDevice, listEmulators, log, login, type Options, removeConfig, removeScript, removeTarget, saveConfig, saveScript, saveSetup, saveTarget, saveWhen, scriptTypes, session, settings, setUpEmulator, start, startEmulator, stop, stopEmulator, trials, tryScript, version } from '../sdk.gen';
-import type { AddConfigData, AddConfigError, AddConfigResponse, AddScriptData, AddScriptError, AddScriptResponse, AlertsData, AlertsResponse, AttacksData, AttacksResponse, CheckData, CheckError, CheckResponse, CheckScriptData, CheckScriptResponse, ChoicesData, ChoicesResponse, ConnectData, ConnectError, ConnectResponse, DaysData, DaysResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, FindDevicesData, FindDevicesError, FindDevicesResponse, ForgetDeviceData, ForgetDeviceError, ForgetDeviceResponse, ListEmulatorsData, ListEmulatorsError, ListEmulatorsResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, RemoveScriptData, RemoveScriptError, RemoveScriptResponse, RemoveTargetData, RemoveTargetResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveScriptData, SaveScriptError, SaveScriptResponse, SaveSetupData, SaveSetupError, SaveSetupResponse, SaveTargetData, SaveTargetError, SaveTargetResponse, SaveWhenData, SaveWhenError, SaveWhenResponse, ScriptTypesData, ScriptTypesResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, SetUpEmulatorData, SetUpEmulatorError, SetUpEmulatorResponse, StartData, StartEmulatorData, StartEmulatorError, StartEmulatorResponse, StartError, StartResponse, StopData, StopEmulatorData, StopEmulatorError, StopEmulatorResponse, StopResponse, TrialsData, TrialsResponse, TryScriptData, TryScriptError, TryScriptResponse, VersionData, VersionResponse } from '../types.gen';
+import { addConfig, addScript, alerts, attacks, check, checkScript, choices, connect, days, devices, findAccounts, findDevices, forgetDevice, game, installGame, listEmulators, log, login, openStore, type Options, removeConfig, removeScript, removeTarget, saveConfig, saveScript, saveSetup, saveTarget, saveWhen, scriptTypes, session, settings, setUpEmulator, start, startEmulator, stop, stopEmulator, trials, tryScript, version } from '../sdk.gen';
+import type { AddConfigData, AddConfigError, AddConfigResponse, AddScriptData, AddScriptError, AddScriptResponse, AlertsData, AlertsResponse, AttacksData, AttacksResponse, CheckData, CheckError, CheckResponse, CheckScriptData, CheckScriptResponse, ChoicesData, ChoicesResponse, ConnectData, ConnectError, ConnectResponse, DaysData, DaysResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, FindDevicesData, FindDevicesError, FindDevicesResponse, ForgetDeviceData, ForgetDeviceError, ForgetDeviceResponse, GameData, GameError, GameResponse, InstallGameData, InstallGameError, InstallGameResponse, ListEmulatorsData, ListEmulatorsError, ListEmulatorsResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, OpenStoreData, OpenStoreError, OpenStoreResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, RemoveScriptData, RemoveScriptError, RemoveScriptResponse, RemoveTargetData, RemoveTargetResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveScriptData, SaveScriptError, SaveScriptResponse, SaveSetupData, SaveSetupError, SaveSetupResponse, SaveTargetData, SaveTargetError, SaveTargetResponse, SaveWhenData, SaveWhenError, SaveWhenResponse, ScriptTypesData, ScriptTypesResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, SetUpEmulatorData, SetUpEmulatorError, SetUpEmulatorResponse, StartData, StartEmulatorData, StartEmulatorError, StartEmulatorResponse, StartError, StartResponse, StopData, StopEmulatorData, StopEmulatorError, StopEmulatorResponse, StopResponse, TrialsData, TrialsResponse, TryScriptData, TryScriptError, TryScriptResponse, VersionData, VersionResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -207,7 +207,7 @@ export const saveConfigMutation = (options?: Partial<Options<SaveConfigData>>): 
 export const devicesQueryKey = (options?: Options<DevicesData>) => createQueryKey('devices', options);
 
 /**
- * All devices: those adb knows, and those that were started.
+ * All devices: those adb knows, those that were started, and those the user added.
  */
 export const devicesOptions = (options?: Options<DevicesData>) => queryOptions<DevicesResponse, DevicesError, DevicesResponse, ReturnType<typeof devicesQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
@@ -282,6 +282,56 @@ export const checkMutation = (options?: Partial<Options<CheckData>>): UseMutatio
     const mutationOptions: UseMutationOptions<CheckResponse, CheckError, Options<CheckData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await check({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const gameQueryKey = (options: Options<GameData>) => createQueryKey('game', options);
+
+export const gameOptions = (options: Options<GameData>) => queryOptions<GameResponse, GameError, GameResponse, ReturnType<typeof gameQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await game({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: gameQueryKey(options)
+});
+
+/**
+ * Installs or updates the game from an APK, XAPK or APKM, if it's signed by Supercell. Takes
+ * some minutes.
+ */
+export const installGameMutation = (options?: Partial<Options<InstallGameData>>): UseMutationOptions<InstallGameResponse, InstallGameError, Options<InstallGameData>> => {
+    const mutationOptions: UseMutationOptions<InstallGameResponse, InstallGameError, Options<InstallGameData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await installGame({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Shows the game's page in the device's Play Store.
+ */
+export const openStoreMutation = (options?: Partial<Options<OpenStoreData>>): UseMutationOptions<OpenStoreResponse, OpenStoreError, Options<OpenStoreData>> => {
+    const mutationOptions: UseMutationOptions<OpenStoreResponse, OpenStoreError, Options<OpenStoreData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await openStore({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

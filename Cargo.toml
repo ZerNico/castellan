@@ -45,6 +45,7 @@ tokio-stream = { version = "0.1", features = ["sync"] }
 tower = { version = "0.5", features = ["util"] }
 utoipa = "6"
 utoipa-axum = "0.3"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 # The simulator renders full frames, so tests need optimized code to stay fast.

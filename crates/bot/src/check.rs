@@ -1,8 +1,8 @@
 //! Looks whether a device can be played, step by step, and tells what's missing.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use coc_device::{Device, Server};
+use coc_device::{Device, Error, Server};
 use coc_game::Frame;
 use humantouch::{Gesture, Sample, Touch};
 use serde::Serialize;
@@ -12,9 +12,14 @@ use crate::known::Folders;
 use crate::player::{Player, prepare_touch};
 use crate::report::Report;
 use crate::screen::home::GAME;
+use crate::screen::recovery::{self, Recovery};
+use crate::screen::view::View;
 
 /// The screen's least height in pixels. Texts can't be read on smaller ones.
 const HEIGHT: usize = 700;
+
+/// How long the game may show something unknown once it's open.
+const SHOWS: Duration = Duration::from_secs(15);
 
 /// How large the screen is, or why it can't be played on.
 pub fn size(frame: &Frame) -> Result<String, String> {
@@ -64,13 +69,28 @@ pub async fn check(
     }
     let village = async {
         let mut player = Player::open(server, serial, folders, report).await?;
-        player.come_home().await
+        // Someone may be signing in, so nothing is closed or started again.
+        let start = Instant::now();
+        loop {
+            match player.screen().look().await {
+                Ok(look) if look.view != View::Unknown => return player.come_home().await,
+                // It was left open for too long, or lost its connection.
+                Err(Error::Told(dialog)) if recovery::after(&dialog) == Recovery::Reload => {
+                    player.close().await?;
+                    return player.come_home().await;
+                }
+                looked => drop(looked?),
+            }
+            if start.elapsed() > SHOWS {
+                return Err("Sign in there and open your village, with the game in English".into());
+            }
+        }
     };
     let limit = Duration::from_secs(150);
     let found = match tokio::time::timeout(limit, village).await {
         Ok(Ok(())) => Ok("In view".into()),
         Ok(Err(e)) => Err(e.to_string()),
-        Err(_) => Err("Not found, set the game to English and open your village".into()),
+        Err(_) => Err("Not found, open your village, with the game in English".into()),
     };
     out.push(checked(Step::Village, found));
     out

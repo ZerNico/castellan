@@ -41,11 +41,22 @@ export function useDevice() {
   }, [params.serial]);
   // Devices come and go without the server noticing.
   const query = useQuery({ ...devicesOptions(), refetchInterval: 10_000 });
-  const devices = query.data ?? [];
-  const chosen = devices.find((d) => d.serial === serial);
+  const { data: settings, error, isPending } = useQuery(settingsOptions());
+  const all = query.data ?? [];
+  // Whatever else is connected is only offered when adding one.
+  const devices = all.filter(
+    ({ serial: one, bot }) => settings?.devices[one] || bot.state !== "stopped",
+  );
+  const chosen = all.find((d) => d.serial === serial && (params.serial || devices.includes(d)));
   const running = only(devices.filter((d) => d.bot.state !== "stopped"));
   const device = params.serial ? chosen : (chosen ?? running ?? only(devices));
-  return { device, devices, error: query.error, loading: query.isPending };
+  return {
+    device,
+    devices,
+    all,
+    error: query.error ?? error,
+    loading: query.isPending || isPending,
+  };
 }
 
 const only = <T>(list: T[]) => (list.length === 1 ? list[0] : undefined);
@@ -100,6 +111,9 @@ export function botStatus(bot: Bot): string {
       return bot.doing ? DOING[bot.doing] : "Playing";
   }
 }
+
+/** Whether a bot can start on it. One that's off may be an emulator the bot starts itself. */
+export const canStart = ({ ready, status }: Device) => ready || status === "gone";
 
 /** adb's words for devices that can't be used. */
 const STATUS: Record<string, string> = {

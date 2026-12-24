@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddConfigData, AddConfigErrors, AddConfigResponses, AddScriptData, AddScriptErrors, AddScriptResponses, AlertsData, AlertsResponses, AttacksData, AttacksResponses, CheckData, CheckErrors, CheckResponses, CheckScriptData, CheckScriptResponses, ChoicesData, ChoicesResponses, ConnectData, ConnectErrors, ConnectResponses, DaysData, DaysResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, FindDevicesData, FindDevicesErrors, FindDevicesResponses, ForgetDeviceData, ForgetDeviceErrors, ForgetDeviceResponses, ListEmulatorsData, ListEmulatorsErrors, ListEmulatorsResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, RemoveScriptData, RemoveScriptErrors, RemoveScriptResponses, RemoveTargetData, RemoveTargetResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveScriptData, SaveScriptErrors, SaveScriptResponses, SaveSetupData, SaveSetupErrors, SaveSetupResponses, SaveTargetData, SaveTargetErrors, SaveTargetResponses, SaveWhenData, SaveWhenErrors, SaveWhenResponses, ScriptTypesData, ScriptTypesResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, SetUpEmulatorData, SetUpEmulatorErrors, SetUpEmulatorResponses, StartData, StartEmulatorData, StartEmulatorErrors, StartEmulatorResponses, StartErrors, StartResponses, StopData, StopEmulatorData, StopEmulatorErrors, StopEmulatorResponses, StopResponses, TrialsData, TrialsResponses, TryScriptData, TryScriptErrors, TryScriptResponses, VersionData, VersionResponses } from './types.gen';
+import type { AddConfigData, AddConfigErrors, AddConfigResponses, AddScriptData, AddScriptErrors, AddScriptResponses, AlertsData, AlertsResponses, AttacksData, AttacksResponses, CheckData, CheckErrors, CheckResponses, CheckScriptData, CheckScriptResponses, ChoicesData, ChoicesResponses, ConnectData, ConnectErrors, ConnectResponses, DaysData, DaysResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, FindDevicesData, FindDevicesErrors, FindDevicesResponses, ForgetDeviceData, ForgetDeviceErrors, ForgetDeviceResponses, GameData, GameErrors, GameResponses, InstallGameData, InstallGameErrors, InstallGameResponses, ListEmulatorsData, ListEmulatorsErrors, ListEmulatorsResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, OpenStoreData, OpenStoreErrors, OpenStoreResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, RemoveScriptData, RemoveScriptErrors, RemoveScriptResponses, RemoveTargetData, RemoveTargetResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveScriptData, SaveScriptErrors, SaveScriptResponses, SaveSetupData, SaveSetupErrors, SaveSetupResponses, SaveTargetData, SaveTargetErrors, SaveTargetResponses, SaveWhenData, SaveWhenErrors, SaveWhenResponses, ScriptTypesData, ScriptTypesResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, SetUpEmulatorData, SetUpEmulatorErrors, SetUpEmulatorResponses, StartData, StartEmulatorData, StartEmulatorErrors, StartEmulatorResponses, StartErrors, StartResponses, StopData, StopEmulatorData, StopEmulatorErrors, StopEmulatorResponses, StopResponses, TrialsData, TrialsResponses, TryScriptData, TryScriptErrors, TryScriptResponses, VersionData, VersionResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -88,7 +88,7 @@ export const saveConfig = <ThrowOnError extends boolean = false>(options: Option
 });
 
 /**
- * All devices: those adb knows, and those that were started.
+ * All devices: those adb knows, those that were started, and those the user added.
  */
 export const devices = <ThrowOnError extends boolean = false>(options?: Options<DevicesData, ThrowOnError>): RequestResult<DevicesResponses, DevicesErrors, ThrowOnError> => (options?.client ?? client).get<DevicesResponses, DevicesErrors, ThrowOnError>({ url: '/api/devices', ...options });
 
@@ -120,6 +120,27 @@ export const findAccounts = <ThrowOnError extends boolean = false>(options: Opti
  * isn't fine. Opens the game, so it can take a minute.
  */
 export const check = <ThrowOnError extends boolean = false>(options: Options<CheckData, ThrowOnError>): RequestResult<CheckResponses, CheckErrors, ThrowOnError> => (options.client ?? client).post<CheckResponses, CheckErrors, ThrowOnError>({ url: '/api/devices/{serial}/check', ...options });
+
+export const game = <ThrowOnError extends boolean = false>(options: Options<GameData, ThrowOnError>): RequestResult<GameResponses, GameErrors, ThrowOnError> => (options.client ?? client).get<GameResponses, GameErrors, ThrowOnError>({ url: '/api/devices/{serial}/game', ...options });
+
+/**
+ * Installs or updates the game from an APK, XAPK or APKM, if it's signed by Supercell. Takes
+ * some minutes.
+ */
+export const installGame = <ThrowOnError extends boolean = false>(options: Options<InstallGameData, ThrowOnError>): RequestResult<InstallGameResponses, InstallGameErrors, ThrowOnError> => (options.client ?? client).put<InstallGameResponses, InstallGameErrors, ThrowOnError>({
+    bodySerializer: null,
+    url: '/api/devices/{serial}/game',
+    ...options,
+    headers: {
+        'Content-Type': 'application/octet-stream',
+        ...options.headers
+    }
+});
+
+/**
+ * Shows the game's page in the device's Play Store.
+ */
+export const openStore = <ThrowOnError extends boolean = false>(options: Options<OpenStoreData, ThrowOnError>): RequestResult<OpenStoreResponses, OpenStoreErrors, ThrowOnError> => (options.client ?? client).post<OpenStoreResponses, OpenStoreErrors, ThrowOnError>({ url: '/api/devices/{serial}/game/store', ...options });
 
 /**
  * A device's last lines of log, the newest last.

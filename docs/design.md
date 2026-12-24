@@ -191,7 +191,7 @@ Nothing from Supercell is in the repo or the app. On the first start the server 
 
 The three trained models come from Hugging Face the same way, 64 MB, each checked against the checksum in `crates/assets/src/models.rs`. Everything else is inside the program: the web app, the touch profile and `touchd` for every kind of processor.
 
-`touchd` runs on the device and plays gestures on its touchscreen. It uses the existing one where it may, and creates one otherwise, which takes root on emulators but not on phones. It listens on an abstract socket, which adb reaches directly, and answers every gesture. A pipe would be simpler, but Android doesn't let a shell create one on phones. While the bot plays, it regularly sends a key that does nothing, so a phone's screen stays on without changing its settings.
+`touchd` runs on the device and plays gestures on its touchscreen. It uses the existing one where it may, and creates one otherwise, which takes root in containers but not on phones. BlueStacks lets it use its own without root. It listens on an abstract socket, which adb reaches directly, and answers every gesture. A pipe would be simpler, but Android doesn't let a shell create one on phones. While the bot plays, it regularly sends a key that does nothing, so a phone's screen stays on without changing its settings.
 
 ## Testing
 
