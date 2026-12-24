@@ -24,6 +24,8 @@ pub(crate) struct Rules {
     pub targets: usize,
     pub targets_most: usize,
     pub extra_target: f32,
+    /// How many tiles a spot in a wall or building counts as further away.
+    pub blocked_spot: f32,
     pub forget_ms: i32,
     pub picked_wall_ms: i32,
     pub heal_stack: Vec<f32>,
@@ -110,6 +112,7 @@ impl GameData {
                 targets: 0,
                 targets_most: 0,
                 extra_target: 0.0,
+                blocked_spot: 0.0,
                 forget_ms: 0,
                 picked_wall_ms: 0,
                 heal_stack: Vec::new(),
@@ -121,6 +124,7 @@ impl GameData {
             targets,
             targets_most: (data.global("MAX_TARGET_LIST_SIZE", 6.0) as usize).max(targets),
             extra_target: data.global("EXTRA_TARGET_PATH_COST_PENALTY", 5.0),
+            blocked_spot: data.global("BLOCKED_ATTACK_POSITION_PENALTY", 6.0),
             forget_ms: data.global("FORGET_TARGET_TIME", 6000.0) as i32,
             picked_wall_ms: data.global("SELECTED_WALL_TIME", 4000.0) as i32,
             heal_stack: data

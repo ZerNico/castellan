@@ -241,6 +241,10 @@ impl Map {
         Goal::Spot(cell_of(p) as u16)
     }
 
+    pub fn is_free(&self, p: P) -> bool {
+        self.cells[cell_of(p)] == Cell::Free
+    }
+
     pub fn can_jump(&self, p: P) -> bool {
         self.jump[cell_of(p)] > 0
     }

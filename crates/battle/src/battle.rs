@@ -188,6 +188,8 @@ struct Body {
     wall: Option<usize>,
     /// Whether it had a building as its target before.
     chose: bool,
+    /// Goes on to the end of its way, even if its target is in range before.
+    to_spot: bool,
     /// A wall fell somewhere else, so there may be a better way now.
     opened: bool,
     /// When it last hit or was in position. Too long ago means a new target.

@@ -359,75 +359,75 @@ impl Battle<'_> {
         }
         match best {
             Some((_, site, mut path)) => {
-                if self.bodies[id].chose || self.bodies[id].stats.flying {
-                    self.pick_spot(id, attack, site, &mut path);
-                }
+                let body = &self.bodies[id];
+                let picked = (body.chose || body.stats.flying)
+                    && self.pick_spot(id, attack, site, &mut path);
                 self.set_target(id, Target::Building(site));
                 self.follow(id, path);
+                self.bodies[id].to_spot = picked;
             }
             None => self.set_target(id, Target::Building(near[0].2)),
         }
         self.bodies[id].chose = true;
     }
 
-    /// Troops compare spots around a building and take a near one, with a bit of
-    /// chance unless it's their first building. So groups spread around it.
-    fn pick_spot(&mut self, id: usize, attack: &Attack, site: usize, path: &mut Path) {
+    /// Troops compare spots around a building from where they are now and go all
+    /// the way to a near one, with a bit of chance. So groups spread around it.
+    /// False if they just go until it's in range.
+    fn pick_spot(&mut self, id: usize, attack: &Attack, site: usize, path: &mut Path) -> bool {
         let body = &self.bodies[id];
-        let stats = &body.stats;
-        if stats.underground
-            || stats.walk_to_town_hall
-            || (stats.steady && !stats.flying)
-            || !path.walls.is_empty()
-        {
-            return;
+        let (stats, pos) = (&body.stats, body.pos);
+        let straight = stats.underground || stats.walk_to_town_hall || stats.steady;
+        if !path.walls.is_empty() || (straight && !stats.flying) {
+            return false;
         }
-        if stats.flying {
-            // Around it, from where it can shoot.
-            let (pos, solid) = (body.pos, self.sites[site].solid);
-            let above = attack.range < tuning::ABOVE;
-            let chance = if stats.steady {
-                0.0
-            } else {
-                tuning::AIR_SPOT_CHANCE
-            };
-            let mut best = (f32::INFINITY, pos);
-            for n in 0..SPOTS {
-                let (sin, cos) = (n as f32 / SPOTS as f32 * std::f32::consts::TAU).sin_cos();
-                let far = if above {
-                    tuning::ABOVE
-                } else {
-                    solid.half / sin.abs().max(cos.abs()) + attack.range
-                } - 0.05;
-                let spot = [solid.center[0] + cos * far, solid.center[1] + sin * far];
-                let cost = dist(pos, spot) + self.random() * chance;
-                if cost < best.0 {
-                    best = (cost, spot);
-                }
-            }
-            path.points = vec![best.1];
-            return;
-        }
-        // From where it comes around the last corner.
-        let from = path.points.get(1).copied().unwrap_or(body.pos);
         let solid = self.sites[site].solid;
-        let range = attack.range.max(0.3) - 0.05;
-        let mut best = (f32::INFINITY, None);
+        let (flying, steady) = (stats.flying, stats.steady);
+        let chance = match (steady, flying) {
+            (true, _) => 0.0,
+            (_, true) => tuning::AIR_SPOT_CHANCE,
+            _ => tuning::SPOT_CHANCE,
+        };
+        let mut best = (f32::INFINITY, pos);
         for n in 0..SPOTS {
             let (sin, cos) = (n as f32 / SPOTS as f32 * std::f32::consts::TAU).sin_cos();
-            // At the edge of the solid part, and straight away from there.
-            let out = solid.half / sin.abs().max(cos.abs());
-            let at = |far: f32| [solid.center[0] + cos * far, solid.center[1] + sin * far];
-            let spot = at(out + range);
-            let cost = dist(from, spot) + self.random() * tuning::SPOT_CHANCE;
-            if cost < best.0 && self.map.clear_line(from, spot) {
-                best = (cost, Some(at(out)));
+            // From where it can just reach the edge of the solid part.
+            let far = if flying && attack.range < tuning::ABOVE {
+                tuning::ABOVE
+            } else {
+                solid.half / sin.abs().max(cos.abs()) + attack.range.max(0.3)
+            } - 0.05;
+            let spot = [solid.center[0] + cos * far, solid.center[1] + sin * far];
+            let blocked = !flying && !self.map.is_free(spot);
+            let penalty = if blocked {
+                self.data.rules.blocked_spot
+            } else {
+                0.0
+            };
+            let cost = dist(pos, spot) + penalty + self.random() * chance;
+            if cost < best.0 {
+                best = (cost, spot);
             }
         }
-        if let Some(edge) = best.1 {
+        let spot = best.1;
+        let from = path.points.get(1).copied().unwrap_or(pos);
+        if flying {
+            path.points = vec![spot];
+        } else if self.map.clear_line(from, spot) {
             let last = path.points.len().min(1);
-            path.points.splice(..last, [edge]);
+            path.points.splice(..last, [spot]);
+        } else {
+            let square = Square {
+                center: spot,
+                half: 0.0,
+            };
+            let goal = self.map.spot(spot);
+            match self.path(id, goal, square, 0.3, f32::INFINITY) {
+                Some(way) if way.walls.is_empty() => path.points = way.points,
+                _ => return false,
+            }
         }
+        true
     }
 
     /// Wall Breakers want the nearest building that has a wall on the way, then
@@ -493,6 +493,7 @@ impl Battle<'_> {
             body.swing.stop();
         }
         body.points = path.points;
+        body.to_spot = false;
         body.wall = wall;
         if let Some(wall) = wall {
             self.pick_wall(wall);
@@ -692,7 +693,7 @@ impl Battle<'_> {
         let mut near = match body.target {
             // Flying troops go all the way to the spot they picked.
             Target::Building(i) => {
-                self.reaches(id, attack, i) && (body.points.is_empty() || !body.stats.flying)
+                self.reaches(id, attack, i) && (body.points.is_empty() || !body.to_spot)
             }
             _ => square.dist(pos) <= attack.range + 0.05,
         };

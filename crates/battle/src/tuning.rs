@@ -30,7 +30,7 @@ pub const DIAGONAL_GAPS: bool = true;
 pub const TARGET_WALL_TILES: f32 = 12.0;
 /// Up to so many tiles of chance when troops compare spots around a building.
 /// Recorded Giants of one group stand 0.3 to 1.5 tiles apart.
-pub const SPOT_CHANCE: f32 = 0.5;
+pub const SPOT_CHANCE: f32 = 0.25;
 /// The same for flying troops, for their first building too. Recorded Electro
 /// Dragons often fly a tile further than they'd have to.
 pub const AIR_SPOT_CHANCE: f32 = 6.0;
