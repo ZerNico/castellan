@@ -558,10 +558,9 @@ mod tests {
                 .unwrap();
             assert_eq!(trial.problem, None, "Town Hall {town_hall}");
             let outcome = trial.replay.outcome().unwrap();
-            assert!(
-                outcome.percent > 10 && outcome.time < 180_000,
-                "Town Hall {town_hall}"
-            );
+            // A last hero can take all the time for the rest of a base.
+            let ends = outcome.time < 180_000 || outcome.percent > 90;
+            assert!(outcome.percent > 10 && ends, "Town Hall {town_hall}");
         }
     }
 

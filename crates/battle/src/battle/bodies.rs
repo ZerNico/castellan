@@ -234,8 +234,11 @@ impl Battle<'_> {
             }
         }
         let chasing = valid && matches!(self.bodies[id].target, Target::Body(_));
-        if due && !chasing && !self.bodies[id].stats.walk_to_town_hall {
-            let free = match &attack.prefer {
+        // Their first choice is a building, and they finish a strike they began.
+        let body = &self.bodies[id];
+        let free = body.chose && !body.swing.winding && !body.stats.walk_to_town_hall;
+        if due && !chasing && free {
+            let open = match &attack.prefer {
                 Prefer::Any => true,
                 Prefer::Class(Class::Wall) => false,
                 prefer => !self
@@ -244,7 +247,7 @@ impl Battle<'_> {
                     .any(|s| self.targetable(s) && self.matches(prefer, s)),
             };
             // Without defenders there's nothing to look for.
-            let any = free
+            let any = open
                 && self
                     .living
                     .iter()
@@ -333,6 +336,7 @@ impl Battle<'_> {
             .iter()
             .find(|n| self.reaches(id, attack, n.2))
         {
+            self.bodies[id].chose = true;
             return self.set_target(id, Target::Building(site));
         }
         let mut best: Option<(f32, usize, Path)> = None;

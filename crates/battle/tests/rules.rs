@@ -1226,3 +1226,25 @@ fn flying_troops_shoot_from_the_edge_of_their_range() {
     // Else it goes to a spot from where it just reaches, a bit closer at a corner.
     assert!((1.9..2.5).contains(&stops_at(12.0).1));
 }
+
+#[test]
+fn a_strike_is_finished_before_turning_to_a_defender() {
+    let data = data();
+    let mut b = base(vec![at("Storage", 20, 20)]);
+    b.heroes = vec![Guard {
+        name: "King".into(),
+        level: 1,
+        x: 21.5,
+        y: 16.5,
+    }];
+    let mut battle = Battle::new(&data, &b, &troops(&[("Spark", 1)]), 1).unwrap();
+    battle.act(&deploy("Spark", 21.5, 18.1)).unwrap();
+    let hit = |b: &Battle| b.state().buildings[0].health < 1.0;
+    assert!(until(&mut battle, 5_000, hit).is_some());
+    let target = |b: &Battle| {
+        let s = b.state();
+        s.units.iter().find(|u| !u.defends).and_then(|u| u.target)
+    };
+    let before = target(&battle);
+    assert!(until(&mut battle, 8_000, |b| target(b) != before).is_some());
+}

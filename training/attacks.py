@@ -10,7 +10,8 @@ uses "default". "items" has the heroes' equipment, {hero: [{"name", "level"}]}:
 how long a button glows says its level. `data/sim/<recording>/fix.json` corrects the base: {"remove":
 [[a, b]], "add": [[type, level, a, b]]}, walls have the type "Wall". "left": true
 says that the bot ended the battle while its army still fought, "skip": [unit] that
-a unit never landed, and "clock": false that the base covers the clock.
+a unit never landed, and "clock": false that the base covers the clock. "crafted"
+names the crafted defense and "hall" the Town Hall's level if they're out of sight.
 
 Several recordings of one base can share it: "base" in `fix.json` names the one
 it's read from, and the pictures are laid over each other.
@@ -21,6 +22,7 @@ buildings nobody sees, and its percentage is of those in sight.
 Always look at `sim.png`: one wall too few opens the whole base.
 """
 
+import csv
 import json
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -43,6 +45,19 @@ CALM = 3
 LOOT, PATCHES = 8, 2
 # Buttons and hints cover the base from here down until this long after landing.
 BUTTONS, GONE = 495, 5000
+# How far from where it stands a unit destroys something, with lightning that jumps on.
+REACH = 10
+
+
+def speeds() -> dict[str, float]:
+    """Tiles per second of every unit."""
+    out = {}
+    for table in ("characters", "heroes"):
+        with open(f"../data/assets/tables/logic/{table}.csv", encoding="utf8", errors="replace") as file:
+            for row in csv.DictReader(file):
+                if row["Name"] and row["Speed"].isdigit():
+                    out[row["Name"]] = int(row["Speed"]) / 100
+    return out
 
 
 def on_top(first, other) -> tuple[float, float, float]:
@@ -113,12 +128,19 @@ def watch(folder: Path, cards, places, grid) -> dict:
 def drops(series, start: int) -> list[int]:
     """When a card's count went down, once per unit."""
     series = [(t, n) for t, n in series if n is not None and n <= start]
-    # A 10 can look like a 1 for a while. Counts never rise, so the highest that
-    # still comes is right, if it comes twice.
-    clean, high = [], [0, 0]
-    for t, n in reversed(series):
-        high = sorted([*high, n])[1:]
-        clean.append((t, high[0]))
+    # A 10 can look like a 1 for a while. Counts never rise, so take the falling
+    # series that most readings agree with, and leave out the others.
+    values = sorted({n for _, n in series} | {start}, reverse=True)
+    agree, came = np.zeros(len(values)), []
+    for _, n in series:
+        best = np.maximum.accumulate(agree)
+        came.append([int(np.argmax(agree[: k + 1])) for k in range(len(values))])
+        agree = best + [v == n for v in values]
+    k, clean = int(np.argmax(agree)), []
+    for (t, n), back in zip(reversed(series), reversed(came)):
+        if values[k] == n:
+            clean.append((t, n))
+        k = back[k]
     out, before = [], (series[0][0], start)
     for t, n in reversed(clean):
         # Several between two pictures share the time evenly.
@@ -201,7 +223,7 @@ def read(folder: Path) -> str:
         if kind in ("troop", "spell"):
             series = [(row[0], row[n + 1]) for row in seen["counts"] if row[0] <= over]
             values = [v for _, v in series[:12] if v]
-            lands[name] = drops(series, max(set(values), key=values.count)) if values else []
+            lands[name] = drops(series, max(set(values), key=lambda v: (values.count(v), -v))) if values else []
     plan = []
     for e in done:
         if e["unit"] in fix.get("skip", []):
@@ -264,7 +286,7 @@ def read(folder: Path) -> str:
     # ruins from then on, compared with standing to the end, and what happens
     # right around it counts once more. Against 13 attacks read by eye 20 of 169
     # are wrong, and times are 0.13 s off.
-    times = np.array(at)
+    times, paces = np.array(at), speeds()
     low = [grid.screen(a + n / 2, b + n / 2)[1] + 0.21 * grid.t * n for a, b, n in ((*t, kinds[v[0]].size) for t, v in buildings.items())]
     covered = [zero + GONE if y > BUTTONS else 0 for y in low]
     sight = np.full((count, upto), 1.5)
@@ -276,6 +298,14 @@ def read(folder: Path) -> str:
     for n, mark in enumerate(marks):
         after, near = times >= mark - 60, abs(times - mark) < 1500
         cost[n, :count] = (sight * np.where(after, 2, 0)).mean(1) + (sight * np.where(after, 1, -1) * near).sum(1) / max(1, near.sum())
+    # Nothing falls where nobody can be yet. Spells and abilities change that.
+    first = next((t for t, what, *_ in plan if what in ("spell", "ability")), end)
+    landed = [(t, grid.tile(*mine.screen(*spot)), paces.get(unit, 4)) for t, what, unit, spot in plan if what not in ("spell", "ability")]
+    for n, mark in enumerate(marks):
+        for j, (a, b) in enumerate(buildings) if mark < first else ():
+            half = kinds[buildings[a, b][0]].size / 2
+            if all(np.hypot(x - a - half, y - b - half) > pace * (mark - t) / 1000 + REACH for t, (x, y), pace in landed if t < mark):
+                cost[n, j] += 5
     rows, columns = linear_sum_assignment(cost)
     destroyed = [(marks[i], int(j)) for i, j in zip(rows, columns) if j < count]
     ids = list(buildings)
@@ -300,9 +330,11 @@ def read(folder: Path) -> str:
     to_map = lambda a, b: (round(a + shift[0], 2), round(b + shift[1], 2))
     placed = [{"type": k, "level": max(1, level or 1), **dict(zip("xy", to_map(*t)))} for t, (k, level, _) in buildings.items()]
     exact = image.astype(np.float32)
-    hall = next((p["level"] for p in placed if p["type"] == "Town Hall"), 1)
+    hall = fix.get("hall") or next((p["level"] for p in placed if p["type"] == "Town Hall"), 1)
     for p, (at, (k, level, _)) in zip(placed, buildings.items()):
         p |= verify.settings(exact, grid, k, level, *at)
+        if k == "Crafting Station":
+            p["type"] = fix.get("crafted", p["type"])
         if k == "Crafting Station" and p["type"] != k:
             # Its modules' levels can't be seen. Each Town Hall from 11 on allows one more.
             p["level"] = min(10, max(1, hall - 10))
