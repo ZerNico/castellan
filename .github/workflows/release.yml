@@ -66,7 +66,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.prepare.outputs.tag }}
-          IMAGE: ghcr.io/zernico/castellan
+          IMAGE: ghcr.io/byzeni/castellan
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           docker buildx imagetools create -t "$IMAGE:$VERSION" -t "$IMAGE:latest" \

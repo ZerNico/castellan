@@ -29,7 +29,7 @@ jobs:
       contents: read
       packages: write
     env:
-      IMAGE: ghcr.io/zernico/castellan:${{ inputs.version || 'try' }}-${{ matrix.processor }}
+      IMAGE: ghcr.io/byzeni/castellan:${{ inputs.version || 'try' }}-${{ matrix.processor }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

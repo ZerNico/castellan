@@ -7,7 +7,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-const LATEST: &str = "https://api.github.com/repos/ZerNico/castellan/releases/latest";
+const LATEST: &str = "https://api.github.com/repos/byzeni/castellan/releases/latest";
 const OWN: &str = env!("CARGO_PKG_VERSION");
 const AGAIN: Duration = Duration::from_secs(24 * 60 * 60);
 
