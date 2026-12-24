@@ -14,7 +14,8 @@ a unit never landed, and "clock": false that the base covers the clock. "until" 
 out everything later than that many ms, because the bot can speed up the end of a
 battle. "items" replaces the ones in armies.json, and "attacker"
 is the attacker's Town Hall, because below 7 heroes are weaker. "crafted"
-names the crafted defense, "empty": [[a, b]] defenses without ammunition and "hall" the Town Hall's level if they're out of sight.
+names the crafted defense, "empty": [[a, b]] defenses without ammunition, "loaded"
+those that only look like it, and "hall" the Town Hall's level if they're out of sight.
 
 Several recordings of one base can share it: "base" in `fix.json` names the one
 it's read from, and the pictures are laid over each other.
@@ -403,7 +404,7 @@ def read(folder: Path) -> str:
     hall = fix.get("hall") or next((p["level"] for p in placed if p["type"] == "Town Hall"), 1)
     for p, (at, (k, level, _)) in zip(placed, buildings.items()):
         p |= verify.settings(exact, grid, k, level, *at)
-        if list(at) in fix.get("empty", []) or still.get(at, 0) > STILL:
+        if list(at) in fix.get("empty", []) or (still.get(at, 0) > STILL and list(at) not in fix.get("loaded", [])):
             p["empty"] = True
         if k == "Crafting Station":
             p["type"] = fix.get("crafted", p["type"])

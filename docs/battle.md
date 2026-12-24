@@ -275,6 +275,7 @@ Seconds a destruction is off, everything read the same way. "Before" are the rul
 | | before | now | by chance |
 | --- | --- | --- | --- |
 | 6 large bases, tuning | 7.9 | 6.6 | 5.0 |
+| 5 fresh large bases, untouched | 7.3 | 6.9 | 4.5 |
 | 13 on the goblin map, tuning | 1.0 | 0.9 | 0.5 |
 | 13 open farm attacks, tuning | 2.0 | 1.8 | 0.9 |
 | 10 open farm attacks, held out | 1.4 | 1.4 | 0.8 |
@@ -287,7 +288,9 @@ Seconds a destruction is off, everything read the same way. "Before" are the rul
 | 12 fresh farm attacks, looked into | 3.3 | 3.4 | 1.6 |
 | 11 fresh farm attacks, untouched by rules | 3.7 | 3.8 | 2.2 |
 
-The last two rows were recorded after the rules were frozen, with a level 1 King. The 11 were first compared once, before anything about them was looked at: 3.6 s with both. After that walls hidden behind buildings were read from the end of the videos, for all recordings alike. In the 11 untouched ones the percentage is 0.7 points off on average. In the two that didn't get everything it's 39 and 46 really, 35 and 47 simulated. So on farm attacks the new rules for ground troops neither help nor hurt, and there are no fresh large bases yet that could confirm the ones for flying troops.
+The last two rows were recorded after the rules were frozen, with a level 1 King. The 11 were first compared once, before anything about them was looked at: 3.6 s with both. After that walls hidden behind buildings were read from the end of the videos, for all recordings alike. In the 11 untouched ones the percentage is 0.7 points off on average. In the two that didn't get everything it's 39 and 46 really, 35 and 47 simulated. So on farm attacks the new rules for ground troops neither help nor hurt.
+
+The 5 fresh large bases (`1798086880`, `1798086994`, `1798087092`, `1798087251`, `1798087498`) were recorded with the rules frozen and compared once. The gain is smaller than on the 6 used for tuning: 3 are 0.8 to 1.3 s better, 2 are 0.2 and 0.8 s worse. Real and simulated percentages: 100 and 90, 78 and 55, 99 and 92, 100 and 100, 82 and 82. In `1798086994`, the only Town Hall 13, the simulated army is clearly too weak, and why is open.
 
 Overall, the held-out ones got no worse, and only a little better. The tables below are from before that, with other readings.
 
@@ -367,7 +370,7 @@ Healers follow Witches and heroes like in the videos. How much they heal can't b
 
 ### Large bases
 
-6 attacks on real bases of about Town Hall 12, with 9 Electro Dragons, 2 Balloons, heroes, Stone Slammer, 4 Rage and 3 Freeze. All rules about flying troops and lightning come from their videos, so they're all tuning by now. Only new recordings can confirm them.
+6 attacks on real bases of about Town Hall 12, with 9 Electro Dragons, 2 Balloons, heroes, Stone Slammer, 4 Rage and 3 Freeze. All rules about flying troops and lightning come from their videos, so they're all tuning by now. 5 later ones confirm them only in part, see Where it stands.
 
 The lowest corner of such a base is below the troops' cards, so 9 to 23 buildings are never seen. The percentages say how many: only with the right number all of them fit. Percentages below are of the buildings in sight.
 

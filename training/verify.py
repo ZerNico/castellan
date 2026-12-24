@@ -173,6 +173,9 @@ def settings(image: np.ndarray, grid, kind: str, level: int, a: int, b: int) -> 
     if kind == "Crafting Station":
         # The same order as in the table of archetypes, by the sprites' names.
         names = {"cake_thrower": "Cake Thrower", "headhunter_tower": "Headhunter Tower", "inferno_candle": "Inferno Candle"}
+        # The Headhunter Tower turns its gun, so it never fits well. The others do.
+        if match.rest > 0.6:
+            return {"type": "Headhunter Tower"}
         return next(({"type": n} for k, n in names.items() if match.sprite.startswith(k)), {})
     if kind == "Air Sweeper":
         # Eight ways clockwise, from the one down to the right, which is along x.
