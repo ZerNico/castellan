@@ -271,7 +271,7 @@ impl Game {
             Action::Stop => why,
         };
         if memory.limited.as_ref() != Some(&news) {
-            self.log(news.clone());
+            self.shared.limit(&self.serial, news.clone());
         }
         memory.limited = Some(news);
         match limit.action {

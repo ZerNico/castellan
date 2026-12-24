@@ -17,7 +17,7 @@ use utoipa::ToSchema;
 use crate::api::{Event, State};
 use crate::fleet::{Fleet, now};
 use crate::history::{Attack, History};
-use crate::store::write_secret;
+use crate::store::{Store, write_secret};
 use coc_bot::report::Village;
 
 /// How long a bot has to be stuck. Most problems go away by themselves.
@@ -58,6 +58,8 @@ pub enum Kind {
 pub struct When {
     /// If a bot is stuck, and when it plays again.
     pub problems: bool,
+    /// Once a limit is reached.
+    pub limits: bool,
     /// The day's loot, at this minute after midnight.
     #[schema(required, maximum = 1439)]
     pub summary: Option<u32>,
@@ -67,6 +69,7 @@ impl Default for When {
     fn default() -> Self {
         Self {
             problems: true,
+            limits: false,
             summary: None,
         }
     }
@@ -210,7 +213,12 @@ pub async fn send(target: Target, text: String) -> Result<(), String> {
 }
 
 /// Follows all bots for as long as the server runs.
-pub async fn watch(alerts: Arc<Alerts>, fleet: Arc<Fleet>, history: Arc<History>) {
+pub async fn watch(
+    alerts: Arc<Alerts>,
+    fleet: Arc<Fleet>,
+    history: Arc<History>,
+    store: Arc<Store>,
+) {
     let mut events = fleet.events();
     let mut check = tokio::time::interval(CHECK);
     let mut stuck = Stuck::default();
@@ -219,9 +227,14 @@ pub async fn watch(alerts: Arc<Alerts>, fleet: Arc<Fleet>, history: Arc<History>
         tokio::select! {
             event = events.recv() => match event {
                 Ok(event) => {
-                    let news = stuck.follow(&event, Instant::now());
-                    if let Some(news) = news && alerts.shown().when.problems {
-                        alerts.tell(news).await;
+                    let when = alerts.shown().when;
+                    let news = match &event {
+                        Event::Limit { serial, text } => Some(News::new(serial, text))
+                            .filter(|_| when.limits),
+                        _ => stuck.follow(&event, Instant::now()).filter(|_| when.problems),
+                    };
+                    if let Some(news) = news {
+                        alerts.tell(news.text(&store)).await;
                     }
                 }
                 Err(RecvError::Lagged(_)) => {}
@@ -231,7 +244,7 @@ pub async fn watch(alerts: Arc<Alerts>, fleet: Arc<Fleet>, history: Arc<History>
                 let when = alerts.shown().when;
                 for news in stuck.due(Instant::now()) {
                     if when.problems {
-                        alerts.tell(news).await;
+                        alerts.tell(news.text(&store)).await;
                     }
                 }
                 let minute = minute_of_day();
@@ -241,6 +254,28 @@ pub async fn watch(alerts: Arc<Alerts>, fleet: Arc<Fleet>, history: Arc<History>
                 summed = minute;
             }
         }
+    }
+}
+
+/// Something about a device.
+#[derive(Debug, PartialEq, Eq)]
+struct News {
+    serial: String,
+    what: String,
+}
+
+impl News {
+    fn new(serial: &str, what: impl Into<String>) -> Self {
+        Self {
+            serial: serial.into(),
+            what: what.into(),
+        }
+    }
+
+    /// With what the user calls the device.
+    fn text(&self, store: &Store) -> String {
+        let name = store.settings().setup(&self.serial).name;
+        format!("{}: {}", name.as_ref().unwrap_or(&self.serial), self.what)
     }
 }
 
@@ -320,7 +355,7 @@ struct Problem {
 
 impl Stuck {
     /// Something to tell right away.
-    fn follow(&mut self, event: &Event, now: Instant) -> Option<String> {
+    fn follow(&mut self, event: &Event, now: Instant) -> Option<News> {
         match event {
             Event::Bot { serial, bot } => match (bot.state, &bot.problem) {
                 (State::Waiting, Some(problem)) => {
@@ -343,7 +378,7 @@ impl Stuck {
                 // It stopped by itself.
                 (State::Stopped, Some(problem)) => {
                     self.bots.remove(serial);
-                    Some(format!("{serial}: {problem}"))
+                    Some(News::new(serial, problem))
                 }
                 (State::Stopped, None) => {
                     self.bots.remove(serial);
@@ -353,20 +388,20 @@ impl Stuck {
             },
             Event::Attack { attack } => {
                 let known = self.bots.remove(&attack.serial)?;
-                known.told.then(|| format!("{} plays again", attack.serial))
+                known.told.then(|| News::new(&attack.serial, "Plays again"))
             }
             _ => None,
         }
     }
 
     /// Problems that have gone on for too long.
-    fn due(&mut self, now: Instant) -> Vec<String> {
+    fn due(&mut self, now: Instant) -> Vec<News> {
         let mut out = Vec::new();
         for (serial, problem) in &mut self.bots {
             if !problem.told && problem.last - problem.first >= STUCK && now - problem.last < STUCK
             {
                 problem.told = true;
-                out.push(format!("{serial} is stuck: {}", problem.text));
+                out.push(News::new(serial, format!("Stuck, {}", problem.text)));
             }
         }
         out
@@ -418,12 +453,13 @@ mod tests {
             stuck.follow(&bot(State::Waiting, Some("lost")), at(second));
             stuck.follow(&bot(State::Playing, None), at(second + 15));
         }
-        assert_eq!(stuck.due(at(310)), ["phone is stuck: lost"]);
+        assert_eq!(stuck.due(at(310)), [News::new("phone", "Stuck, lost")]);
         assert!(stuck.due(at(330)).is_empty());
         let fine = Event::Attack {
             attack: attack(0, 1),
         };
-        assert_eq!(stuck.follow(&fine, at(400)).unwrap(), "phone plays again");
+        let again = News::new("phone", "Plays again");
+        assert_eq!(stuck.follow(&fine, at(400)), Some(again));
         assert!(stuck.follow(&fine, at(500)).is_none());
     }
 
@@ -438,7 +474,7 @@ mod tests {
         assert!(stuck.due(at(2010)).is_empty());
         assert!(stuck.follow(&bot(State::Stopped, None), at(2020)).is_none());
         let crashed = stuck.follow(&bot(State::Stopped, Some("The bot crashed")), at(2030));
-        assert_eq!(crashed.unwrap(), "phone: The bot crashed");
+        assert_eq!(crashed, Some(News::new("phone", "The bot crashed")));
     }
 
     #[test]

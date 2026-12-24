@@ -21,6 +21,7 @@ const LOOT: Condition<
   | "full_collectors"
   | "half_full_collectors"
   | "town_hall"
+  | "town_hall_from"
 >[] = [
   { key: "gold_and_elixir", name: "Gold and elixir at least", start: 6000, max: 99_999_999 },
   { key: "gold", name: "Gold at least", start: 5000, max: 99_999_999 },
@@ -34,31 +35,36 @@ const LOOT: Condition<
     max: 9,
   },
   { key: "town_hall", name: "Town Hall at most", start: 10, max: 30 },
+  { key: "town_hall_from", name: "Town Hall at least", start: 5, max: 30 },
 ];
-const ENDS: Condition<"no_loot" | "no_damage" | "damage" | "not_before">[] = [
+const ENDS: Condition<
+  "no_loot" | "no_damage" | "loot_left" | "damage" | "star" | "seconds" | "not_before"
+>[] = [
   { key: "no_loot", name: "No new loot for", unit: "s", start: 30, max: 180 },
+  { key: "loot_left", name: "Gold and elixir left at most", start: 50_000, max: 99_999_999 },
   { key: "no_damage", name: "Damage unchanged for", unit: "s", start: 20, max: 180 },
   { key: "damage", name: "Damage reached", unit: "%", start: 50, max: 100 },
+  { key: "star", name: "With the first star" },
+  { key: "seconds", name: "Battle takes", unit: "s", start: 120, max: 180 },
   { key: "not_before", name: "But never before damage of", unit: "%", start: 50, max: 100 },
 ];
 
+/** Nothing ends it but the game. */
+const NEVER: End = {
+  no_loot: null,
+  no_damage: null,
+  loot_left: null,
+  damage: null,
+  star: false,
+  seconds: null,
+  not_before: null,
+};
+
 /** With what usually ends such an attack, because stars take longer than loot. */
 const GOALS: { value: Goal; label: string; end: End }[] = [
-  {
-    value: "loot",
-    label: "Loot",
-    end: { no_loot: 30, no_damage: null, damage: null, not_before: null },
-  },
-  {
-    value: "dark_elixir",
-    label: "Dark elixir",
-    end: { no_loot: 30, no_damage: null, damage: null, not_before: null },
-  },
-  {
-    value: "stars",
-    label: "Stars",
-    end: { no_loot: null, no_damage: 30, damage: null, not_before: null },
-  },
+  { value: "loot", label: "Loot", end: { ...NEVER, no_loot: 30 } },
+  { value: "dark_elixir", label: "Dark elixir", end: { ...NEVER, no_loot: 30 } },
+  { value: "stars", label: "Stars", end: { ...NEVER, no_damage: 30 } },
 ];
 
 const NEW: Rule = {
@@ -72,9 +78,10 @@ const NEW: Rule = {
   full_collectors: null,
   half_full_collectors: null,
   town_hall: null,
+  town_hall_from: null,
   goal: "loot",
   sides: 2,
-  end: { no_loot: 30, no_damage: null, damage: null, not_before: null },
+  end: { ...NEVER, no_loot: 30 },
 };
 
 export function Attacks({ config: { farming }, save }: SectionProps) {

@@ -12,7 +12,7 @@ use serde_json::json;
 use crate::attack::on_screen;
 use crate::bar::{Bar, Slot};
 use crate::config::{End, Goal};
-use crate::end::Watch;
+use crate::end::{self, Watch};
 use crate::farm::Farm;
 use crate::report::{Attack, Village};
 use crate::screen::Look;
@@ -76,7 +76,7 @@ impl Farm {
     pub(crate) async fn see_through(
         &mut self,
         start: Instant,
-        end: &End,
+        rule: &End,
         offered: Loot,
         base: &Base,
         mut support: Support,
@@ -137,7 +137,15 @@ impl Farm {
                             self.screen.tap(x, y, 0.05, 0.05).await?;
                         }
                     }
-                    let why = watch.over(end, start.elapsed(), now, done);
+                    // Without a star the button says Surrender.
+                    let star = look.words.iter().any(|seen| seen.word == Word::EndBattle);
+                    let state = end::Look {
+                        time: start.elapsed(),
+                        loot: now,
+                        damage: done,
+                        star,
+                    };
+                    let why = watch.over(rule, state);
                     let waited = ended.is_none_or(|at| at.elapsed() > Duration::from_secs(8));
                     if let Some(why) = why.filter(|_| waited) {
                         self.screen.log(format!("Ending the battle, {why}"));

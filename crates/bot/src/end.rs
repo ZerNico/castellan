@@ -14,18 +14,21 @@ pub struct Watch {
     damage: Option<(u32, Duration)>,
 }
 
+/// A look at a battle. What can't be read at the moment is `None`.
+#[derive(Clone, Copy, Default)]
+pub struct Look {
+    /// Since the battle's start.
+    pub time: Duration,
+    pub loot: Option<Loot>,
+    pub damage: Option<u32>,
+    pub star: bool,
+}
+
 impl Watch {
-    /// Why to end it, if it should. `now` counts from the battle's start, and
-    /// what can't be read at the moment is `None`.
-    pub fn over(
-        &mut self,
-        end: &End,
-        now: Duration,
-        loot: Option<Loot>,
-        damage: Option<u32>,
-    ) -> Option<&'static str> {
-        follow(&mut self.loot, loot, now);
-        follow(&mut self.damage, damage, now);
+    /// Why to end it, if it should.
+    pub fn over(&mut self, end: &End, look: Look) -> Option<&'static str> {
+        follow(&mut self.loot, look.loot, look.time);
+        follow(&mut self.damage, look.damage, look.time);
         let (done, _) = self.damage?;
         if end.damage.is_some_and(|enough| done >= enough) {
             return Some("enough damage");
@@ -33,18 +36,36 @@ impl Watch {
         if end.not_before.is_some_and(|least| done < least) {
             return None;
         }
+        let seconds = |limit: Option<u32>| limit.map(|limit| Duration::from_secs(limit.into()));
         let since = |last: Option<Duration>, limit: Option<u32>| {
-            let limit = limit.map(|seconds| Duration::from_secs(seconds.into()));
-            last.zip(limit)
-                .is_some_and(|(last, limit)| now - last >= limit)
+            last.zip(seconds(limit))
+                .is_some_and(|(last, limit)| look.time - last >= limit)
         };
-        if since(self.loot.map(|(_, at)| at), end.no_loot) {
-            Some("no new loot")
-        } else if since(self.damage.map(|(_, at)| at), end.no_damage) {
-            Some("no new damage")
-        } else {
-            None
-        }
+        let left = self
+            .loot
+            .map(|(loot, _)| loot.gold.saturating_add(loot.elixir));
+        let reasons = [
+            (end.star && look.star, "there's a star"),
+            (
+                left.zip(end.loot_left)
+                    .is_some_and(|(left, least)| left <= least),
+                "hardly any loot left",
+            ),
+            (
+                since(self.loot.map(|(_, at)| at), end.no_loot),
+                "no new loot",
+            ),
+            (
+                since(self.damage.map(|(_, at)| at), end.no_damage),
+                "no new damage",
+            ),
+            (
+                seconds(end.seconds).is_some_and(|limit| look.time >= limit),
+                "it took long enough",
+            ),
+        ];
+        let why = reasons.into_iter().find(|(holds, _)| *holds);
+        why.map(|(_, why)| why)
     }
 }
 
@@ -74,6 +95,9 @@ mod tests {
             no_damage: Some(10),
             damage: Some(90),
             not_before: None,
+            star: false,
+            loot_left: None,
+            seconds: None,
         }
     }
 
@@ -81,7 +105,13 @@ mod tests {
     fn play(end: &End, steps: &[(u64, u32, u32)]) -> Option<(u64, &'static str)> {
         let mut watch = Watch::default();
         steps.iter().find_map(|&(at, gold, damage)| {
-            let why = watch.over(end, Duration::from_secs(at), loot(gold), Some(damage));
+            let look = Look {
+                time: Duration::from_secs(at),
+                loot: loot(gold),
+                damage: Some(damage),
+                star: damage >= 50,
+            };
+            let why = watch.over(end, look);
             why.map(|why| (at, why))
         })
     }
@@ -116,13 +146,52 @@ mod tests {
     }
 
     #[test]
+    fn ends_with_a_star_or_little_loot_or_in_time() {
+        let never = End {
+            no_loot: None,
+            no_damage: None,
+            damage: None,
+            ..end()
+        };
+        let steps = [(0, 900, 0), (20, 500, 30), (40, 100, 50), (60, 100, 60)];
+        assert_eq!(play(&never, &steps), None);
+        let one = End {
+            star: true,
+            ..never.clone()
+        };
+        assert_eq!(play(&one, &steps), Some((40, "there's a star")));
+        let one = End {
+            loot_left: Some(500),
+            ..never.clone()
+        };
+        assert_eq!(play(&one, &steps), Some((20, "hardly any loot left")));
+        let one = End {
+            seconds: Some(45),
+            ..never.clone()
+        };
+        assert_eq!(play(&one, &steps), Some((60, "it took long enough")));
+        // But not before the damage that's wanted.
+        let one = End {
+            seconds: Some(10),
+            not_before: Some(50),
+            ..never
+        };
+        assert_eq!(play(&one, &steps), Some((40, "it took long enough")));
+    }
+
+    #[test]
     fn what_cant_be_read_ends_nothing() {
         let mut watch = Watch::default();
+        let always = End {
+            loot_left: Some(0),
+            ..end()
+        };
         for at in 0..100 {
-            assert_eq!(
-                watch.over(&end(), Duration::from_secs(at), None, None),
-                None
-            );
+            let look = Look {
+                time: Duration::from_secs(at),
+                ..Look::default()
+            };
+            assert_eq!(watch.over(&always, look), None);
         }
     }
 }

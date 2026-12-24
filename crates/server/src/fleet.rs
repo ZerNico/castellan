@@ -287,6 +287,13 @@ impl Shared {
         let _ = self.events.send(Event::Log { serial, line });
     }
 
+    /// Tells that a limit is reached.
+    pub(crate) fn limit(&self, serial: &str, text: String) {
+        self.log(serial, text.clone());
+        let serial = serial.into();
+        let _ = self.events.send(Event::Limit { serial, text });
+    }
+
     fn report(&self, serial: &str, event: Report) {
         match event {
             Report::Doing(doing) => self.change(serial, |entry| {

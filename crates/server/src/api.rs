@@ -27,7 +27,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::alerts::{self, Shown, Target, When};
-use crate::history::{Attack, Loot};
+use crate::history::{Attack, Day, Loot};
 use crate::older;
 use crate::store::{self, Named, Refused, Script, Settings, Setup};
 use crate::{App, live, revive};
@@ -50,6 +50,7 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(stop))
         .routes(routes!(log))
         .routes(routes!(attacks))
+        .routes(routes!(days))
         .routes(routes!(alerts, save_when))
         .routes(routes!(save_target, remove_target))
         .routes(routes!(find_accounts))
@@ -163,6 +164,11 @@ pub enum Event {
         serial: String,
         units: Vec<Spot>,
     },
+    /// A limit is reached, and what the bot does.
+    Limit {
+        serial: String,
+        text: String,
+    },
     /// Someone changed the settings.
     Settings,
     /// Some were missed, so everything has to be loaded again.
@@ -250,6 +256,12 @@ async fn stop(Shared(app): Shared<Arc<App>>, Path(serial): Path<String>) -> Stat
     params(("serial" = String, Path)), responses((status = 200, body = Vec<Line>)))]
 async fn log(Shared(app): Shared<Arc<App>>, Path(serial): Path<String>) -> Json<Vec<Line>> {
     Json(app.fleet.log(&serial))
+}
+
+/// What every village did on each of the last 30 days, the oldest first.
+#[utoipa::path(get, path = "/api/attacks/days", responses((status = 200, body = Vec<Day>)))]
+async fn days(Shared(app): Shared<Arc<App>>) -> Json<Vec<Day>> {
+    Json(app.history.days())
 }
 
 /// The last attacks of all devices, the newest first.

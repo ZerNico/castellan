@@ -4,6 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { Event } from "./generated";
 import {
   attacksOptions,
+  daysOptions,
   devicesOptions,
   logOptions,
   settingsOptions,
@@ -87,6 +88,7 @@ function apply(queries: QueryClient, event: Event) {
         attacksOptions().queryKey,
         (attacks) => attacks && [event.attack, ...attacks].slice(0, ATTACKS),
       );
+      void queries.invalidateQueries({ queryKey: daysOptions().queryKey });
       break;
     case "units":
       queries.setQueryData(unitsKey(event.serial), event.units);
@@ -96,6 +98,9 @@ function apply(queries: QueryClient, event: Event) {
       if (!queries.isMutating({ mutationKey: SAVING })) {
         void queries.invalidateQueries({ queryKey: settingsOptions().queryKey });
       }
+      break;
+    case "limit":
+      // It is in the log, too.
       break;
     case "reload":
       void queries.invalidateQueries();

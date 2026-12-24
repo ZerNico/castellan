@@ -73,8 +73,9 @@ pub struct Rule {
     /// nobody has been there for a while.
     pub full_collectors: Option<u32>,
     pub half_full_collectors: Option<u32>,
-    /// The highest Town Hall. One that can't be read doesn't fit.
+    /// The highest and the lowest Town Hall. One that can't be read doesn't fit.
     pub town_hall: Option<u32>,
+    pub town_hall_from: Option<u32>,
     /// The id of the script that plays the attack. `None` is the bot itself, with
     /// what follows.
     pub script: Option<String>,
@@ -107,6 +108,12 @@ pub struct End {
     pub no_damage: Option<u32>,
     /// At this damage in percent.
     pub damage: Option<u32>,
+    /// With the first star.
+    pub star: bool,
+    /// Once only so much gold and elixir is left.
+    pub loot_left: Option<u32>,
+    /// After this many seconds of battle.
+    pub seconds: Option<u32>,
     /// But not before this damage. 50 is a star.
     pub not_before: Option<u32>,
 }
@@ -304,6 +311,7 @@ impl Default for Rule {
             full_collectors: None,
             half_full_collectors: None,
             town_hall: None,
+            town_hall_from: None,
             script: None,
             goal: Goal::Loot,
             sides: 2,
@@ -318,6 +326,9 @@ impl Default for End {
             no_loot: Some(30),
             no_damage: None,
             damage: None,
+            star: false,
+            loot_left: None,
+            seconds: None,
             not_before: None,
         }
     }
@@ -352,10 +363,13 @@ impl Rule {
             let count = fills.iter().filter(|f| **f >= fill).count();
             least.is_none_or(|least| count >= least as usize)
         };
-        let hall = self
-            .town_hall
-            .is_none_or(|most| base.town_hall.is_some_and(|h| h <= most));
-        hall && enough(self.full_collectors, 100) && enough(self.half_full_collectors, 65)
+        let hall = |fits: Option<u32>, does: fn(u32, u32) -> bool| {
+            fits.is_none_or(|limit| base.town_hall.is_some_and(|hall| does(hall, limit)))
+        };
+        hall(self.town_hall, |hall, most| hall <= most)
+            && hall(self.town_hall_from, |hall, least| hall >= least)
+            && enough(self.full_collectors, 100)
+            && enough(self.half_full_collectors, 65)
     }
 }
 
@@ -550,6 +564,13 @@ mod tests {
         assert!(low.fits_base(&base(&[], Some(9))));
         assert!(!low.fits_base(&base(&[], Some(10))));
         assert!(!low.fits_base(&base(&[], None)));
+        let between = Rule {
+            town_hall_from: Some(8),
+            ..low
+        };
+        assert!(between.fits_base(&base(&[], Some(8))));
+        assert!(!between.fits_base(&base(&[], Some(7))));
+        assert!(!between.fits_base(&base(&[], None)));
     }
 
     #[test]

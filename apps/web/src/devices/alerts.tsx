@@ -54,6 +54,9 @@ export function Alerts() {
       <Row label="Bot is stuck or crashed">
         <Switch checked={when.problems} onChange={(problems) => set({ problems })} />
       </Row>
+      <Row label="Limit reached">
+        <Switch checked={when.limits} onChange={(limits) => set({ limits })} />
+      </Row>
       <Row label="Daily summary">
         <Switch
           checked={when.summary !== null}

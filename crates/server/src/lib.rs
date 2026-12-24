@@ -109,6 +109,7 @@ pub fn router(config: Config) -> Result<Router, Error> {
         app.alerts.clone(),
         app.fleet.clone(),
         app.history.clone(),
+        app.store.clone(),
     ));
     app.fleet.resume();
     let (routes, _) = api::routes().split_for_parts();

@@ -234,6 +234,27 @@ export type Config = {
     upgrades: Upgrades;
 };
 
+/**
+ * What a village did on one day.
+ */
+export type Day = {
+    account: string | null;
+    /**
+     * At home, and what they brought.
+     */
+    attacks: number;
+    /**
+     * In the Builder Base.
+     */
+    battles: number;
+    /**
+     * Like `2026-12-24`, by the server's clock.
+     */
+    date: string;
+    gained: Loot;
+    serial: string;
+};
+
 export type Device = {
     bot: Bot;
     /**
@@ -280,6 +301,10 @@ export type End = {
      */
     damage: number | null;
     /**
+     * Once only so much gold and elixir is left.
+     */
+    loot_left: number | null;
+    /**
      * After this many seconds without new damage.
      */
     no_damage: number | null;
@@ -291,6 +316,14 @@ export type End = {
      * But not before this damage. 50 is a star.
      */
     not_before: number | null;
+    /**
+     * After this many seconds of battle.
+     */
+    seconds: number | null;
+    /**
+     * With the first star.
+     */
+    star: boolean;
 };
 
 /**
@@ -311,6 +344,10 @@ export type Event = {
     serial: string;
     type: 'units';
     units: Array<Spot>;
+} | {
+    serial: string;
+    text: string;
+    type: 'limit';
 } | {
     type: 'settings';
 } | {
@@ -648,9 +685,10 @@ export type Rule = {
      */
     sides: number;
     /**
-     * The highest Town Hall. One that can't be read doesn't fit.
+     * The highest and the lowest Town Hall. One that can't be read doesn't fit.
      */
     town_hall: number | null;
+    town_hall_from: number | null;
 };
 
 /**
@@ -918,6 +956,10 @@ export type Walls = {
  */
 export type When = {
     /**
+     * Once a limit is reached.
+     */
+    limits: boolean;
+    /**
      * If a bot is stuck, and when it plays again.
      */
     problems: boolean;
@@ -1003,6 +1045,19 @@ export type AttacksResponses = {
 };
 
 export type AttacksResponse = AttacksResponses[keyof AttacksResponses];
+
+export type DaysData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/attacks/days';
+};
+
+export type DaysResponses = {
+    200: Array<Day>;
+};
+
+export type DaysResponse = DaysResponses[keyof DaysResponses];
 
 export type ChoicesData = {
     body?: never;
