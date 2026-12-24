@@ -225,7 +225,7 @@ Nothing measured speaks for or against these. Everything else has another source
 
 `prototype/loop.py` recorded attacks into `data/loop/battle-*`. From `training/`, `uv run python recording.py ../data/loop/battle-*` reads one into `data/sim/<recording>/sim.json` (input plus what really happened) and draws `sim.png` to check it by eye. `attacks.py` does the same for `data/loop/attack-*`, which the bot records with `CASTELLAN_RECORD`. Neither changes a recording. `fix.json` corrects what it reads wrong. Check the walls first: one that hides behind a tree or a building leaves a gap, and gravestones and villagers look like walls. 10 of 21 recordings needed that.
 
-On large bases more has to be read, each from what the attack shows. `hidden.py` finds Hidden Teslas and buildings behind the buttons once they come into view, `bolts.py` what lightning hit and so its order. `attacks.py` uses both and reads weapon modes, where Air Sweepers look, crafted defenses and what's out of ammunition. Defending heroes are entered by eye. Buildings behind the cards never show when they fall, so they're "unseen" and don't count. Traps and castle troops are missing.
+On large bases more has to be read, each from what the attack shows. `hidden.py` finds Hidden Teslas and buildings behind the buttons once they come into view, `bolts.py` what lightning hit and so its order. `attacker` in `fix.json` is the attacker's Town Hall: at level 4 a hero has half its strength, and without it 12 attacks with a level 1 King were 4.0 instead of 3.3 s off. `attacks.py` uses both and reads weapon modes, where Air Sweepers look, crafted defenses and what's out of ammunition. Defending heroes are entered by eye. Buildings behind the cards never show when they fall, so they're "unseen" and don't count. Traps and castle troops are missing.
 
 `compare` plays every attack several times. "by chance" says how far two of these battles are apart per destruction. What's near that can't get better.
 
@@ -274,14 +274,14 @@ Seconds a destruction is off, everything read the same way. "Before" are the rul
 
 | | before | now | by chance |
 | --- | --- | --- | --- |
-| 6 large bases, tuning | 7.7 | 6.1 | 4.6 |
+| 6 large bases, tuning | 8.2 | 6.7 | 4.8 |
 | 13 on the goblin map, tuning | 1.0 | 0.9 | 0.5 |
-| 13 open farm attacks, tuning | 2.2 | 2.0 | 0.9 |
+| 13 open farm attacks, tuning | 2.0 | 1.8 | 0.9 |
 | 10 open farm attacks, held out | 1.4 | 1.4 | 0.8 |
-| 7 walled farm attacks, tuning | 9.1 | 9.0 | 5.0 |
-| 2 walled farm attacks, held out | 2.1 | 2.1 | 0.7 |
-| 7 with groups or single troops, tuning | 4.9 | 2.9 | 1.6 |
-| 6 with groups or single troops, held out | 4.6 | 4.5 | 4.2 |
+| 7 walled farm attacks, tuning | 8.3 | 8.2 | 5.0 |
+| 2 walled farm attacks, held out | 1.1 | 1.1 | 0.7 |
+| 7 with groups or single troops, tuning | 4.8 | 2.8 | 1.5 |
+| 6 with groups or single troops, held out | 4.5 | 4.4 | 4.1 |
 | 8 older, tuning | 1.1 | 1.1 | 0.8 |
 | 4 older, held out | 1.2 | 0.9 | 0.7 |
 
@@ -369,14 +369,14 @@ The lowest corner of such a base is below the troops' cards, so 9 to 23 building
 
 | | percent, real and simulated (range) | time of a destruction | by chance | half | last |
 | --- | --- | --- | --- | --- | --- |
-| `1798068247` | 81, 84 (59 to 100) | 5.6 s | 3.3 s | +2.4 s | -22.8 s |
-| `1798068414` | 89, 93 (76 to 100) | 6.2 s | 4.9 s | +0.3 s | -15.6 s |
-| `1798068543` | 97, 97 (85 to 100) | 7.1 s | 5.3 s | +0.1 s | -25.4 s |
-| `1798068712` | 84, 91 (75 to 100) | 7.3 s | 5.3 s | -3.2 s | -6.3 s |
-| `1798068820` | 95, 94 (87 to 100) | 4.1 s | 3.2 s | 0.0 s | -5.2 s |
-| `1798044273` | 93, 99 (85 to 100) | 6.0 s | 5.5 s | +1.5 s | -3.9 s |
+| `1798068247` | 84, 84 (59 to 100) | 6.2 s | 3.4 s | +2.8 s | -19.6 s |
+| `1798068414` | 95, 93 (76 to 100) | 7.7 s | 5.1 s | +1.4 s | -6.6 s |
+| `1798068543` | 97, 98 (85 to 100) | 6.3 s | 5.2 s | +0.1 s | -28.9 s |
+| `1798068712` | 88, 91 (75 to 100) | 7.9 s | 5.4 s | -2.0 s | +1.9 s |
+| `1798068820` | 98, 96 (87 to 100) | 5.4 s | 3.8 s | +0.3 s | -2.5 s |
+| `1798044273` | 95, 99 (85 to 100) | 7.0 s | 5.7 s | +2.0 s | -27.4 s |
 
-On average 6.1 s. At first it was 9.5 s. The same old rules on what's read now give 7.7 s, so about half came from reading and half from rules. In `1798068414` the first 18 buildings fall within about a second of the real ones.
+On average 6.8 s, and 8.2 s with the rules from before on the same input. Which building fell when is hard to read behind dragons and spells, so part of that is the reader's: two ways to read it that are equally good elsewhere differ by 0.6 s here. In `1798068414` the first 18 buildings fall within about a second of the real ones.
 
 Health of the attacking heroes, read from their cards, follows the simulated one for a minute and more, though nothing was fitted to it. Seconds at full health it adds up to, real and simulated: King 36 and 34, Queen 41 and 49, Royal Champion 16 and 15.
 
@@ -388,10 +388,10 @@ Seen in videos of the first 19 farm attacks: the Mortar shoots every 5 s, and it
 
 Open:
 
-- Buildings behind the end of a wall. In `072132` 3 troops take one whose way is 0.4 to 0.5 tiles longer. In `040524` 3 or 4 round the end and go to the Collector, though the Barracks are a tile nearer. The building with the larger straight distance wins each time. Taking a third of that distance off the way fits the 15 troops with a wall in the way, but not `040524`, so it's not in.
+- Buildings behind the end of a wall. In `072132` 3 troops take one whose way is 0.4 to 0.5 tiles longer. In `040524` 3 or 4 round the end and go to the Collector, though the Barracks are a tile nearer. The building with the larger straight distance wins each time. Taking a third of that distance off the way fits the 15 troops with a wall in the way, but not `040524`, so it's not in. `1798081372` has an exact turning point: 3 Giants land behind a wall, the one at x 27.6 rounds its east end to a Mortar, those at 26.6 and 26.3 go west to an Archer Tower. By our count their ways are 13.8 and 14.3 tiles to the Mortar and 15.1 and 14.6 to the tower, so it should turn at about 26.2. Counting whole tiles without cutting corners fits all three, but then only 89 to 93% of the single troops pick the right first building instead of 96%, and the groups get worse.
 - `1797986129`: all troops walk up to 19 tiles around a level 3 wall instead of breaking it to the Archer Tower right behind. A wall count of 17 explains it only in part and makes others worse. The simulated attack ends 11 s too early.
 - In `1798063985` Barbarians destroy a Hero Hall 8 s earlier than simulated ones. They stand at x 7.4, just out of a Cannon's range, half of the simulated ones at 8.0, just in it.
-- The reader still swaps two buildings now and then. In `1797986918` and `1797992387` it was the reader that was off, not the simulator. Only odd cases were looked at, so numbers of all attacks still have such errors.
+- The reader still swaps two buildings now and then, 15 of 169 in the attacks read by eye.
 - `1798036317`: one wall was missing. With it the first 12 buildings are about a second off, then a Gold Storage really falls at 41 s and mostly stands in the simulation.
 - `1797992581`: ends 46 s too late. It's right for 12 s. Then a real Barbarian finishes a collector 2.5 s earlier and helps with the Army Camp, the simulated one is shot on the way, the camp stands with 39% left and everything after goes another way. So one run of an attack can be far off without a wrong rule.
 - How strong a Rage is for Electro Dragons and Balloons.
