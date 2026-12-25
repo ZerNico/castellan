@@ -36,18 +36,35 @@ function left(ms: number): string {
 const runningOf = ({ running }: Works, now: number) =>
   running.filter(({ done }) => done > now).toSorted((a, b) => a.done - b.done);
 
-/** How many builders and laboratories are free, each with its picture. */
+/** What every village has. */
+const USUAL: Crew[] = ["builders", "laboratory"];
+
+/** How many builders and laboratories are free, each with its picture. As long as the bot hasn't
+ * looked, there's a dash. */
 export function Crews({ account }: { account: string }) {
   const { data } = useQuery(worksOptions());
   const now = useNow();
-  return data?.[account]?.map((works) => {
+  const all = data?.[account];
+  if (!all?.length) {
+    return USUAL.map((crew) => {
+      const { name, icon } = CREWS[crew];
+      return (
+        <span key={crew} title={name} className="inline-flex items-center gap-1.5">
+          <Icon name={icon} small />
+          <span className="sr-only">{name}, not known yet</span>
+          <span aria-hidden="true">–</span>
+        </span>
+      );
+    });
+  }
+  return all.map((works) => {
     const running = runningOf(works, now);
     const free = works.all - running.length;
     const next = running[0];
     const { name, icon } = CREWS[works.crew];
     const title = `${name}: ${free} of ${works.all} free${next ? `, next in ${left(next.done - now)}` : ""}`;
     return (
-      <span key={works.crew} title={title} className="inline-flex items-center gap-1">
+      <span key={works.crew} title={title} className="inline-flex items-center gap-1.5">
         <Icon name={icon} small />
         <span className="sr-only">{title}</span>
         <span aria-hidden="true" className={free ? "text-accent-deep" : ""}>

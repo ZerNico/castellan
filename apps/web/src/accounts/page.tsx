@@ -4,7 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRightIcon, EllipsisIcon, PlayIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { canStart, deviceStatus, useDevice, useNames } from "../device";
+import { canStart, useDevice, useNames } from "../device";
 import { PlayButton } from "../devices/play-button";
 import { Status } from "../devices/status";
 import { DeviceWindow } from "../devices/window";
@@ -72,9 +72,6 @@ function DeviceCard({
   const { serial, ready } = device;
   const { addDevice } = useSettings();
   const name = useNames()(serial);
-  const [only, ...more] = accounts;
-  // With a single one, the device and its village are the same thing.
-  const single = only?.on && !more.length ? only : undefined;
   return (
     <Card flush>
       <div className="flex items-center gap-3 p-3">
@@ -92,14 +89,16 @@ function DeviceCard({
             />
           )}
         </Link>
-        {single ? (
-          <AccountLink account={single} device={device} title={name} />
-        ) : (
-          <div className="min-w-0 flex-1">
-            <h2 className="truncate font-semibold">{name}</h2>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate font-semibold">{name}</h2>
+          {device.bot.account && !device.bot.problem ? (
+            // What it does is told below, by the account.
+            <p className="h-5 truncate text-muted">Running</p>
+          ) : (
             <Status device={device} />
-          </div>
-        )}
+          )}
+        </div>
+        <PlayButton device={device} />
         <button
           type="button"
           aria-label={`Device ${name}`}
@@ -108,20 +107,12 @@ function DeviceCard({
         >
           <EllipsisIcon aria-hidden="true" className="size-4.5" />
         </button>
-        <PlayButton device={device} />
       </div>
-      {single?.twin && (
-        <div className="border-t border-line p-3">
-          <Twin account={single} />
-        </div>
-      )}
-      {!single && (
-        <ul>
-          {accounts.map((account) => (
-            <AccountRow key={account.id} account={account} device={device} />
-          ))}
-        </ul>
-      )}
+      <ul>
+        {accounts.map((account) => (
+          <AccountRow key={account.id} account={account} device={device} />
+        ))}
+      </ul>
       {!accounts.length && (
         <div className="flex flex-wrap items-center gap-3 border-t border-line p-3">
           <span className="flex-1 text-muted">No accounts</span>
@@ -133,22 +124,53 @@ function DeviceCard({
   );
 }
 
+/** The whole row opens the account's settings, except for its buttons. */
 function AccountRow({ account, device }: { account: Account; device: Device }) {
-  const { saveAccount } = useSettings();
+  const { settings, saveAccount } = useSettings();
   const label = useAccountLabel()(account.id);
+  const { data: days = [] } = useQuery(daysOptions());
+  const loot = lootToday(days, account.id);
+  const shared = settings?.configs.find(({ id }) => id === account.config)?.name;
+  const about = [accountStatus(account, device), shared].filter(Boolean).join(", ");
+  const name = account.name ?? (account.open ? "Current village" : null);
   return (
     <li className="grid gap-2 border-t border-line px-3 py-2.5">
-      <div className="flex items-center gap-3">
-        <AccountLink account={account} device={device} />
+      <div className="group relative flex items-center gap-3">
+        <div className={`min-w-0 flex-1 ${account.on ? "" : "text-muted"}`}>
+          <p className="flex min-w-0 items-center font-semibold">
+            {name ? <span className="truncate">{name}</span> : <AccountPicture id={account.id} />}
+          </p>
+          {/* One line, also without a status. */}
+          <p className="h-5 truncate text-muted">{about}</p>
+          <div className="grid grid-cols-[5rem_5rem] text-muted sm:hidden">
+            <Crews account={account.id} />
+            <Won loot={loot} brief />
+          </div>
+        </div>
+        {/* In columns, so they line up from one account to the next. */}
+        <div className="grid shrink-0 grid-cols-[7rem_7rem_5.5rem] gap-y-0.5 text-muted max-sm:hidden">
+          <Crews account={account.id} />
+          <Won loot={loot} />
+        </div>
         {/* Always as wide, whoever plays. */}
-        <span className="grid h-9 w-9 shrink-0 place-items-center">
+        <span className="relative z-10 grid size-9 shrink-0 place-items-center">
           {account.on && <PlayNow account={account} device={device} />}
         </span>
-        <Switch
-          label={`Play ${label}`}
-          checked={account.on}
-          onChange={(on) => saveAccount(account, { on })}
-        />
+        <span className="relative z-10 flex">
+          <Switch
+            label={`Play ${label}`}
+            checked={account.on}
+            onChange={(on) => saveAccount(account, { on })}
+          />
+        </span>
+        <Link
+          to="/accounts/$id"
+          params={{ id: account.id }}
+          aria-label={`Settings of ${label}`}
+          className="grid size-9 shrink-0 place-items-center text-muted group-hover:text-fg after:absolute after:inset-0 after:rounded-lg"
+        >
+          <ChevronRightIcon aria-hidden="true" className="size-5" />
+        </Link>
       </div>
       <Twin account={account} />
     </li>
@@ -181,98 +203,25 @@ function PlayNow({
   );
 }
 
-/** Opens an account's settings. */
-function AccountLink({
-  account,
-  device,
-  title,
-}: {
-  account: Account;
-  device: Device;
-  /** Instead of its own name. */
-  title?: string;
-}) {
-  const { settings } = useSettings();
-  const label = useAccountLabel()(account.id);
-  const { data: days = [] } = useQuery(daysOptions());
-  const loot = lootToday(days, account.id);
-  const shared = settings?.configs.find(({ id }) => id === account.config)?.name;
-  const status = accountStatus(account, device) ?? (title ? deviceStatus(device) : null);
-  const name = title ?? account.name ?? (account.open ? "Current village" : null);
-  // The only one of a device also tells what's wrong with it.
-  const problem = title ? device.bot.problem : null;
-  // Whose it is, below the device's name. A picture if nobody named it.
-  const village =
-    title && account.name ? (
-      <span className="truncate text-fg">{account.name}</span>
-    ) : !account.open && !account.name ? (
-      <AccountPicture id={account.id} />
-    ) : null;
-  const about = [status, shared].filter(Boolean).join(", ");
-  return (
-    <div className="group relative flex min-w-0 flex-1 items-center gap-3">
-      <span className={`min-w-0 flex-1 ${account.on ? "" : "text-muted"}`}>
-        <span className="flex min-w-0 items-center gap-2">
-          {name && <span className="truncate font-semibold">{name}</span>}
-          {!title && village}
-        </span>
-        {title && village && (
-          <span className="flex h-5 min-w-0 items-center sm:hidden">{village}</span>
-        )}
-        {/* One line, also without a status. */}
-        {problem ? (
-          <span className="relative z-10 flex w-fit max-w-full">
-            <Status device={device} />
-          </span>
-        ) : (
-          <span className="flex h-5 min-w-0 items-center gap-2 text-muted">
-            {title && village && <span className="flex min-w-0 max-sm:hidden">{village}</span>}
-            <span className="truncate">{about}</span>
-          </span>
-        )}
-        <span className="flex h-5 items-center gap-x-3 overflow-hidden text-muted sm:hidden">
-          <Crews account={account.id} />
-        </span>
-        <span className="flex h-5 items-center overflow-hidden text-muted sm:hidden">
-          <Won loot={loot} brief />
-        </span>
-      </span>
-      <span className="grid shrink-0 justify-items-end text-muted max-sm:hidden">
-        <span className="flex h-5 items-center gap-3">
-          <Crews account={account.id} />
-        </span>
-        <span className="flex h-5 items-center">
-          <Won loot={loot} />
-        </span>
-      </span>
-      {/* All of the row opens them, except a problem. */}
-      <Link
-        to="/accounts/$id"
-        params={{ id: account.id }}
-        aria-label={`Settings of ${label}`}
-        className="flex shrink-0 items-center gap-1 text-muted group-hover:text-fg after:absolute after:inset-0 after:rounded-lg"
-      >
-        <span className="max-sm:sr-only">Settings</span>
-        <ChevronRightIcon aria-hidden="true" className="size-5" />
-      </Link>
-    </div>
-  );
-}
-
-const Won = ({
+/** What an account won today, each in a column. */
+function Won({
   loot: { gold, elixir, dark_elixir },
   brief = false,
 }: {
   loot: Loot;
   /** Only what fits on a phone. */
   brief?: boolean;
-}) => (
-  <span className="flex gap-x-3" title="Won today">
-    <Amount of="gold" value={gold} brief={brief} />
-    <Amount of="elixir" value={elixir} brief={brief} />
-    {dark_elixir !== null && !brief && <Amount of="dark_elixir" value={dark_elixir} />}
-  </span>
-);
+}) {
+  return (
+    <>
+      <span className="col-start-1 flex" title="Won today">
+        <Amount of="gold" value={gold} brief={brief} />
+      </span>
+      <Amount of="elixir" value={elixir} brief={brief} />
+      {dark_elixir !== null && !brief && <Amount of="dark_elixir" value={dark_elixir} />}
+    </>
+  );
+}
 
 /** Shared settings stay when their last account goes. */
 function Unused({ settings: { configs, devices } }: { settings: Settings }): ReactNode {
