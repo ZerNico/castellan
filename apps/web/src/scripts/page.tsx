@@ -123,7 +123,9 @@ function Open({ script }: { script: Script }) {
   const { settings, removeScript } = useSettings();
   const used = settings?.configs.some(
     ({ config: { farming, builder } }) =>
-      builder.script === id || farming.rules.some((rule) => rule.script === id),
+      builder.script === id ||
+      farming.ranked_script === id ||
+      farming.rules.some((rule) => rule.script === id),
   );
   const { name, text, saved, problem, change, retry, drop } = useScriptDraft(script);
   const check = useMutation(checkScriptMutation());

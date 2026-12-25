@@ -91,6 +91,9 @@ pub struct Farming {
     /// Whether it signs up for ranked battles every week, and plays them with the army that's set
     /// for them in the game.
     pub ranked: bool,
+    /// The id of the script that plays them. `None` is the first rule that's on.
+    #[schema(required)]
+    pub ranked_script: Option<String>,
     /// Units that are placed before all others, in this order.
     pub first: Vec<String>,
     /// Whether spells that help while farming are cast.
@@ -350,6 +353,7 @@ impl Default for Farming {
             donate: Donate::default(),
             clan_games: false,
             ranked: false,
+            ranked_script: None,
             first: Vec::new(),
             spells: true,
             find_units: true,

@@ -10,10 +10,13 @@ const BOT = "";
 export function PlayedBy({
   village,
   script,
+  none = "None",
   onChange,
 }: {
   village: Village;
   script: string | null;
+  /** What it says without one. */
+  none?: string;
   onChange: (script: string | null) => void;
 }) {
   const { settings } = useSettings();
@@ -24,7 +27,7 @@ export function PlayedBy({
       <Choice
         value={script ?? BOT}
         options={[
-          { value: BOT, label: "None" },
+          { value: BOT, label: none },
           ...scripts.map(({ id, name }) => ({ value: id, label: name })),
         ]}
         onChange={(next) => onChange(next || null)}

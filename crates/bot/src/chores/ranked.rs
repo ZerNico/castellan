@@ -9,7 +9,7 @@ use coc_vision::screens::windows::{CONFIRM_ATTACK, JOIN_TOURNAMENT};
 use coc_vision::{Loot, Word};
 
 use super::{EVERY_ROUND, FAILED};
-use crate::config::{End, Farming, Goal, Rule};
+use crate::config::{End, Farming, Rule};
 use crate::known::Known;
 use crate::player::Player;
 use crate::screen::view::View;
@@ -20,18 +20,24 @@ const SEARCH: Duration = Duration::from_secs(40);
 /// Tournaments last for days, and signing up is possible for hours.
 const LATER: Duration = Duration::from_secs(3 * 60 * 60);
 
-/// Every star counts, and loot doesn't.
-fn rule() -> Rule {
+/// When nothing happened for so many seconds it's over.
+const STUCK: u32 = 30;
+
+/// The user's usual attack, or their script for this. There are only a few of these attacks, so
+/// none is given up for want of loot.
+fn rule(settings: &Farming) -> Rule {
+    let usual = settings.rules.iter().find(|rule| rule.on);
+    let usual = usual.cloned().unwrap_or_default();
+    let script = settings.ranked_script.clone().or(usual.script);
     Rule {
-        name: "Ranked".into(),
-        gold_and_elixir: None,
-        goal: Goal::Stars,
+        script,
         end: End {
             no_loot: None,
-            no_damage: Some(35),
-            ..End::default()
+            loot_left: None,
+            no_damage: usual.end.no_damage.or(Some(STUCK)),
+            ..usual.end
         },
-        ..Rule::default()
+        ..usual
     }
 }
 
@@ -104,7 +110,49 @@ impl Player {
         };
         let Loot { gold, elixir, .. } = loot;
         screen.log(format!("Ranked battle: {gold} gold, {elixir} elixir"));
-        let attack = self.farm.attack_in_view(settings, &rule(), loot).await?;
+        let attack = self
+            .farm
+            .attack_in_view(settings, &rule(settings), loot)
+            .await?;
         Ok(attack.is_some())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Goal;
+
+    #[test]
+    fn its_the_usual_attack_but_not_given_up_for_loot() {
+        let usual = Rule {
+            goal: Goal::DarkElixir,
+            sides: 3,
+            script: Some("usual".into()),
+            end: End {
+                no_loot: Some(20),
+                damage: Some(90),
+                ..End::default()
+            },
+            ..Rule::default()
+        };
+        let off = Rule {
+            on: false,
+            ..Rule::default()
+        };
+        let mut settings = Farming {
+            rules: vec![off, usual],
+            ..Farming::default()
+        };
+        let ranked = rule(&settings);
+        assert_eq!((ranked.goal, ranked.sides), (Goal::DarkElixir, 3));
+        assert_eq!(ranked.script.as_deref(), Some("usual"));
+        assert_eq!(
+            (ranked.end.no_loot, ranked.end.no_damage),
+            (None, Some(STUCK))
+        );
+        assert_eq!(ranked.end.damage, Some(90));
+        settings.ranked_script = Some("own".into());
+        assert_eq!(rule(&settings).script.as_deref(), Some("own"));
     }
 }

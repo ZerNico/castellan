@@ -29,6 +29,7 @@ export async function importConfig(): Promise<Config | null> {
   }
   // Scripts aren't in the file.
   for (const rule of config.farming?.rules ?? []) rule.script = null;
+  if (config.farming) config.farming.ranked_script = null;
   if (config.builder) config.builder.script = null;
   return config;
 }

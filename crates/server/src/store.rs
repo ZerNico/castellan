@@ -285,6 +285,7 @@ impl Settings {
         let has = |config: &Config| {
             let mut rules = config.farming.rules.iter();
             rules.any(|rule| rule.script.as_deref() == Some(script))
+                || config.farming.ranked_script.as_deref() == Some(script)
                 || config.builder.script.as_deref() == Some(script)
         };
         let owner = |id: &str| {
@@ -322,6 +323,7 @@ impl Settings {
         let scripts_known = |config: &Config| {
             let mut rules = config.farming.rules.iter();
             rules.all(|rule| script_known(&rule.script, Village::Home))
+                && script_known(&config.farming.ranked_script, Village::Home)
                 && script_known(&config.builder.script, Village::Builder)
         };
         let fine = |minutes: u32| (5..=1440).contains(&minutes);

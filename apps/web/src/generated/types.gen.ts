@@ -554,6 +554,10 @@ export type Farming = {
      */
     ranked: boolean;
     /**
+     * The id of the script that plays them. `None` is the first rule that's on.
+     */
+    ranked_script: string | null;
+    /**
      * Whether the clan is asked for troops while the castle has room.
      */
     request: boolean;
