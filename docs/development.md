@@ -43,7 +43,7 @@ Besides the crates:
 
 - `apps/web`: the UI. Its client in `src/generated` is made from the server's own description by `pnpm api`.
 - `apps/desktop`: the server and a window that shows it, with Tauri.
-- `training/`: the village generator (`gen/`), the building detector (`detect.py`, trained by `to_coco.py` and `train.py`, scored by `score.py`, made small by `export.py`), and `verify.py`, which reads levels and walls by comparing the game's own sprites. `zone.py` and `loot.py` read recorded battles.
+- `training/`: the village generator (`gen/`), the building detector (`detect.py`, trained by `to_coco.py` and `train.py`, scored by `score.py`, made small by `export.py`), and `verify.py`, which reads levels and walls by comparing the game's own sprites. `zone.py` and `loot.py` read recorded battles. `builder.py` and `builder_probes.py` read those of the Builder Base.
 - `tools/record-touches.sh`: records real touches from a phone to fit a `humantouch` profile.
 - `data/`: everything downloaded, generated or recorded. Not in git, so tests on real screenshots are skipped without it. Set `CASTELLAN_DATA` to keep it elsewhere.
 

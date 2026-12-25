@@ -112,7 +112,8 @@ def one(name: str) -> list:
         # Without a new one, it's one of those that are there.
         new = [k for k, times in on(after).items() if times > 1 and k not in on(before)]
         real = new or [k for k, times in on(after).items() if times > 1]
-        if not real or len(new) > 1:
+        # A Tesla that's still hidden in the simulation can't be picked there.
+        if not real or len(new) > 1 or any(things[k]["type"] == "BB Hidden Tesla" for k in real):
             continue
         hero = card["name"] in ("BB Battle Machine", "BB Battle Copter")
         army = {"hero": card, "camps": []} if hero else {"hero": None, "camps": [card]}
@@ -139,3 +140,6 @@ if __name__ == "__main__":
     for unit, n in sorted(all_.items()):
         print(f"{unit:18} {right[unit]:3} of {n:3} pick the same")
     print(f"{'all':18} {sum(right.values()):3} of {sum(all_.values()):3}, {100 * sum(right.values()) / max(1, sum(all_.values())):.0f}%")
+    # An old crosshair can still be the one of the unit before.
+    fresh = [p[4] for p in found if p[7]]
+    print(f"{'new crosshairs':18} {sum(fresh):3} of {len(fresh):3}, {100 * sum(fresh) / max(1, len(fresh)):.0f}%")
