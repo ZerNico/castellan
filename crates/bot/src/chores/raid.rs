@@ -3,7 +3,9 @@
 use std::time::{Duration, Instant, SystemTime};
 
 use coc_device::Error;
+use coc_game::Frame;
 use coc_vision::Word;
+use coc_vision::pixels::motion::Before;
 use coc_vision::screens::cards::Kind;
 use coc_vision::screens::raid::{self, Change, Front, Raid, Ready};
 use coc_vision::screens::windows::{NEW_RAID, START_RAID};
@@ -25,12 +27,17 @@ const COUNTDOWN: Duration = Duration::from_secs(4);
 const BATTLE: Duration = Duration::from_secs(4 * 60);
 /// How many seconds the end takes until it shows the damage.
 const COUNTS: (f64, f64) = (3.5, 5.0);
-/// When spells follow the troops.
-const SPELLS: Duration = Duration::from_secs(12);
+/// When the first spell follows the troops, and each other one that.
+const SPELLS: Duration = Duration::from_secs(10);
+const EACH_SPELL: (f64, f64) = (4.0, 6.0);
+/// Movement shows between frames so far apart, and so many tell what moves before the battle.
+const APART: Duration = Duration::from_millis(250);
+const CALM: usize = 6;
 /// How often to look whether there are attacks again.
 const LATER: Duration = Duration::from_secs(3 * 60 * 60);
 
-/// How far behind the front units are placed, in units, and how far ahead spells.
+/// How far behind the front units are placed, in units, and how far ahead spells if no fight is
+/// seen.
 const BEHIND: f64 = 10.0;
 const AHEAD: f64 = 45.0;
 /// How often to try again to place what's left.
@@ -178,12 +185,9 @@ impl Screen {
             .filter(|s| s.kind != Kind::Spell)
             .cloned()
             .collect();
-        let spells: Vec<_> = bar
-            .slots
-            .iter()
-            .filter(|s| s.kind == Kind::Spell)
-            .cloned()
-            .collect();
+        let calm = self.moments(CALM).await?;
+        let hud = raid::hud(&calm[0]);
+        let before = Before::new(calm, &hud);
         // The first one only starts the countdown.
         if let Some(first) = troops.first()
             && bar.pick(self, first).await?
@@ -209,13 +213,7 @@ impl Screen {
             }
         }
         tokio::time::sleep(SPELLS).await;
-        for slot in &spells {
-            let count = bar.count(self, slot).await?.unwrap_or(0);
-            if count > 0 && bar.pick(self, slot).await? {
-                self.taps(&front.places(count as usize, -AHEAD)).await?;
-                self.pause(0.6, 1.2).await;
-            }
-        }
+        self.raid_spells(&mut bar, &front, before.as_ref()).await?;
         let over = |frame: &_, known: &Known| raid::done(frame, &known.lettering);
         if self.until(BATTLE, over).await?.is_none() {
             return Ok(false);
@@ -231,6 +229,43 @@ impl Screen {
         self.tap(x, y, 0.05, 0.03).await?;
         self.pause(3.0, 4.0).await;
         Ok(true)
+    }
+
+    /// Casts the spells one after the other, each where the fight is by then.
+    async fn raid_spells(
+        &mut self,
+        bar: &mut Bar,
+        front: &Front,
+        before: Option<&Before>,
+    ) -> Result<(), Error> {
+        let slots = bar.slots.iter().filter(|s| s.kind == Kind::Spell);
+        let slots: Vec<_> = slots.cloned().collect();
+        let mut cast = Vec::new();
+        for slot in &slots {
+            for _ in 0..bar.count(self, slot).await?.unwrap_or(0) {
+                if !bar.pick(self, slot).await? {
+                    break;
+                }
+                let frames = self.moments(3).await?;
+                let fight = before.and_then(|before| {
+                    raid::fight(before, [&frames[0], &frames[1], &frames[2]], &cast)
+                });
+                let place = fight.unwrap_or_else(|| front.places(1, -AHEAD)[0]);
+                self.taps(&[place]).await?;
+                cast.push(place);
+                self.pause(EACH_SPELL.0, EACH_SPELL.1).await;
+            }
+        }
+        Ok(())
+    }
+
+    async fn moments(&mut self, count: usize) -> Result<Vec<Frame>, Error> {
+        let mut frames = Vec::new();
+        for _ in 0..count {
+            frames.push(self.device.frame().await?);
+            tokio::time::sleep(APART).await;
+        }
+        Ok(frames)
     }
 
     /// Where to land, once the battle shows up. The game moves the view there.

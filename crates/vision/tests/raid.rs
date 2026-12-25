@@ -3,6 +3,7 @@
 mod common;
 
 use coc_vision::Lettering;
+use coc_vision::pixels::motion::Before;
 use coc_vision::screens::raid::{self, Raid, Ready};
 use coc_vision::screens::windows::{NEW_RAID, START_RAID};
 
@@ -94,4 +95,28 @@ fn lands_at_the_side_of_the_district() {
     let file = common::root().join("data/screens/capital/raid-battle2.png");
     let front = raid::front(&common::read(&file)).unwrap();
     println!("{front:?} {:?}", front.places(4, 10.0));
+}
+
+#[test]
+fn finds_the_fight() {
+    let folder = common::root().join("data/screens/capital");
+    if !folder.join("raid-fight-14.png").exists() {
+        return;
+    }
+    let read = |i: u32| common::read(&folder.join(format!("raid-fight-{i}.png")));
+    let calm = [14, 15, 16].map(read);
+    let hud = raid::hud(&calm[0]);
+    let before = Before::new(calm.to_vec(), &hud).unwrap();
+    let fight = |from: u32, spells: &[(f64, f64)]| {
+        let [a, b, c] = [from, from + 1, from + 2].map(read);
+        raid::fight(&before, [&a, &b, &c], spells)
+    };
+    // Looked at by eye. A spell glows in the middle at the end, but nobody fights there.
+    let there = |at: (f64, f64), (x, y): (f64, f64)| (at.0 - x).hypot(at.1 - y) < 50.0;
+    let first = fight(23, &[]).unwrap();
+    assert!(there(first, (305.0, 390.0)), "{first:?}");
+    let last = fight(31, &[(448.0, 340.0)]).unwrap();
+    assert!(there(last, (310.0, 310.0)), "{last:?}");
+    // Another spell goes somewhere else.
+    assert!(!fight(23, &[first]).is_some_and(|other| there(first, other)));
 }

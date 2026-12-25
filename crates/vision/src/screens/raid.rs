@@ -1,8 +1,9 @@
 //! Raid weekends of the Clan Capital: the way to an enemy's district, the army for it, and where
 //! troops can land there.
 
-use coc_game::Frame;
+use coc_game::{Frame, Grid};
 
+use crate::pixels::motion::Before;
 use crate::scene::{Place, Scene, Text, color, left, middle, right};
 use crate::screens::capital::DISTRICTS;
 use crate::text::lettering::{Lettering, UNITS};
@@ -51,6 +52,15 @@ const SLOPE: f64 = 0.7555;
 /// The outline of the landing zone is between these lines, and at least so long, in units.
 const LINES: (f64, f64) = (62.0, 512.0);
 const LONG: f64 = 55.0;
+/// What's shown over the map between these lines: the loot to the left, the damage to the right.
+/// Each is so wide and starts or ends at a line.
+const LOOT: (f64, f64) = (130.0, 110.0);
+const OVERALL: (f64, f64) = (150.0, 420.0);
+/// A group that fights together, and how far from it another spell is of use, in units.
+const FIGHT: f64 = 45.0;
+const APART: f64 = 70.0;
+/// So many groups are looked at.
+const GROUPS: usize = 5;
 
 /// Where the clan's raid is, in the own capital.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -205,6 +215,44 @@ impl Front {
         };
         (0..count).map(place).collect()
     }
+}
+
+/// What covers the map in a battle, for each pixel.
+pub fn hud(frame: &Frame) -> Vec<bool> {
+    let unit = frame.height as f64 / UNITS;
+    let (w, h) = (frame.width as f64 / unit, frame.height);
+    let covers = |x: f64, y: f64| {
+        let loot = x < LOOT.0 && y < LOOT.1;
+        let overall = x > w - OVERALL.0 && y > OVERALL.1;
+        !(LINES.0..LINES.1).contains(&y) || loot || overall
+    };
+    let rows = (0..h).map(|y| y as f64 / unit);
+    rows.flat_map(|y| (0..frame.width).map(move |x| covers(x as f64 / unit, y)))
+        .collect()
+}
+
+/// Where most of the fight is, told by what moves in three frames. Not where there are spells
+/// already, because those move, too.
+pub fn fight(
+    before: &Before,
+    [first, second, third]: [&Frame; 3],
+    spells: &[(f64, f64)],
+) -> Option<(f64, f64)> {
+    let unit = second.height as f64 / UNITS;
+    let steady = [first, second, third].map(|frame| before.steady(frame));
+    // Without buildings it doesn't matter where the tiles are.
+    let grid = Grid {
+        x: 0.0,
+        y: 0.0,
+        tile: unit,
+    };
+    let motion = before.motion([&steady[0], &steady[1], &steady[2]], &grid, &[])?;
+    let groups = motion.groups(FIGHT * unit, GROUPS).into_iter();
+    let free = |(x, y): &(f64, f64)| {
+        let far = |(ox, oy): &(f64, f64)| (x - ox).hypot((y - oy) / Grid::RATIO) > APART * unit;
+        spells.iter().all(far)
+    };
+    groups.into_iter().find(free)
 }
 
 /// The best place to land before a battle. Landing zones have a thin white outline along the
