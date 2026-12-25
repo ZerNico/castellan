@@ -32,10 +32,24 @@ impl Recording {
     /// `None` if nobody wants one, or if it can't be made: an attack doesn't
     /// depend on it.
     pub async fn start(device: &Device, base: &Base) -> Option<Self> {
+        let buildings = base.buildings.iter();
+        let buildings: Vec<Value> = buildings
+            .map(|b| json!([b.name, b.a, b.b, b.size]))
+            .collect();
+        let base = json!({
+            "grid": [base.grid.x, base.grid.y, base.grid.tile],
+            "screen": [base.screen.0, base.screen.1],
+            "buildings": buildings,
+        });
+        Self::of("attack", device, base).await
+    }
+
+    /// The same for anything that's seen, in a folder with this name and the time.
+    pub async fn of(name: &str, device: &Device, seen: Value) -> Option<Self> {
         let folder = PathBuf::from(std::env::var_os("CASTELLAN_RECORD")?);
         let since = Instant::now();
         let time = SystemTime::UNIX_EPOCH.elapsed().ok()?.as_secs();
-        let folder = folder.join(format!("attack-{time}"));
+        let folder = folder.join(format!("{name}-{time}"));
         std::fs::create_dir_all(&folder).ok()?;
         let video = device.recording().await.ok()?;
         let files = files(&folder).ok()?;
@@ -46,18 +60,7 @@ impl Recording {
                 let _ = write(video, files, since).await;
             }),
         };
-        let buildings = base.buildings.iter();
-        let buildings: Vec<Value> = buildings
-            .map(|b| json!([b.name, b.a, b.b, b.size]))
-            .collect();
-        recording.note(
-            "base",
-            json!({
-                "grid": [base.grid.x, base.grid.y, base.grid.tile],
-                "screen": [base.screen.0, base.screen.1],
-                "buildings": buildings,
-            }),
-        );
+        recording.note("base", seen);
         Some(recording)
     }
 

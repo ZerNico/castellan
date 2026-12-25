@@ -1,6 +1,7 @@
 //! Where to put the units of a Builder Base battle. They start close together, but
 //! not in one clump, which a single hit would take down.
 
+use serde_json::{Value, json};
 use std::f64::consts::TAU;
 
 use coc_game::Layout;
@@ -128,6 +129,21 @@ impl Ground {
     pub fn edge(&self) -> Vec<(f64, f64)> {
         let around = (0..EDGE).map(|i| self.at(i as f64 / EDGE as f64 * TAU, AWAY[0]));
         around.filter(|at| self.is_reachable(*at)).collect()
+    }
+
+    /// All of it, for a recording: buildings by their middles and sizes in tiles, how wide a tile
+    /// is and where the map's middle is on the screen.
+    pub fn told(&self) -> Value {
+        let buildings = self.buildings().into_iter();
+        let buildings: Vec<Value> = buildings
+            .map(|b| json!([b.name, b.at.0, b.at.1, b.size]))
+            .collect();
+        json!({
+            "tile": self.map.tile,
+            "middle": [self.map.middle.0, self.map.middle.1],
+            "screen": [self.size.0, self.size.1],
+            "buildings": buildings,
+        })
     }
 
     pub fn is_reachable(&self, at: (f64, f64)) -> bool {

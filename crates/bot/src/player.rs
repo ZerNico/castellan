@@ -132,7 +132,7 @@ impl Player {
     }
 
     /// Visits the Builder Base, and lets a script play there if the user has one.
-    pub(crate) async fn visit_builder_base(
+    pub async fn visit_builder_base(
         &mut self,
         settings: &Builder,
         still: Still<'_>,

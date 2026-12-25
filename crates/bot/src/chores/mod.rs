@@ -47,7 +47,7 @@ const LONGER: Duration = Duration::from_secs(60 * 60);
 
 /// Whether the settings are still the ones something started with. Long chores end early
 /// otherwise.
-pub(crate) type Still<'a> = &'a (dyn Fn() -> bool + Sync);
+pub type Still<'a> = &'a (dyn Fn() -> bool + Sync);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Chore {
@@ -141,6 +141,21 @@ impl Chore {
         Self::Obstacles,
         Self::BuilderBase,
     ];
+
+    /// Whether it leaves a building selected.
+    fn selects(self) -> bool {
+        matches!(
+            self,
+            Self::Collect
+                | Self::Rewards(_)
+                | Self::Journey
+                | Self::Treasury
+                | Self::Helpers
+                | Self::SuperTroops
+                | Self::Request
+                | Self::Obstacles
+        )
+    }
 
     fn takes_battles(self) -> bool {
         matches!(
@@ -243,6 +258,10 @@ impl Player {
             let still = || live.is_still(&config);
             let span = info_span!("chore", %chore);
             self.run(chore, &config, &still).instrument(span).await?;
+            // Its buttons would be in front of whatever is tapped next.
+            if chore.selects() {
+                self.screen().let_go().await?;
+            }
         }
         Ok(())
     }
