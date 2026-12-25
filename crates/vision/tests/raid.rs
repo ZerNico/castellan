@@ -21,6 +21,7 @@ fn finds_the_way_through_a_raid() {
     let state = |file| raid::state(&read(file), &font).map(|(state, _)| state);
     assert_eq!(state("raid-map"), Some(Raid::Closed));
     assert_eq!(state("x2"), Some(Raid::Open(4)));
+    assert_eq!(state("raid-used"), Some(Raid::Open(0)));
     assert_eq!(state("raid-4"), None);
     near(
         START_RAID.button(&read("raid-1"), &font).unwrap(),

@@ -68,7 +68,7 @@ pub fn state(frame: &Frame, lettering: &Lettering) -> Option<(Raid, (f64, f64))>
         return Some((Raid::Closed, found.at));
     }
     let found = scene.find(&MAP)?;
-    let counts = (1..=MOST).map(|count| (count, count.to_string()));
+    let counts = (0..=MOST).map(|count| (count, count.to_string()));
     Some((Raid::Open(scene.which(LEFT, counts).unwrap_or(0)), found.at))
 }
 
