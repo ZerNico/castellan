@@ -92,6 +92,8 @@ pub fn read(frame: &Frame) -> Vec<Card> {
 /// Where a card's name is, in units: from the left, and from the top to the bottom.
 const NAME: (f64, f64, f64) = (86.0, 12.4, 35.2);
 
+const ROOM: f64 = 3.0;
+
 /// Only the name on a card, without the room behind it.
 pub fn name(card: &Frame) -> Frame {
     let unit = card.height as f64 / HIGH;
@@ -104,7 +106,8 @@ pub fn name(card: &Frame) -> Frame {
         })
     };
     let right = (left..card.width).rev().find(|x| dark(*x));
-    let right = (right.unwrap_or(left) + 2).min(card.width);
+    // With some room, or the last letter is cut where it's shown smaller.
+    let right = (right.unwrap_or(left) + 1 + (ROOM * unit).ceil() as usize).min(card.width);
     let rows = (top..bottom)
         .flat_map(|y| &card.pixels[(y * card.width + left) * 3..(y * card.width + right) * 3]);
     Frame::new(right - left, bottom - top, rows.copied().collect())

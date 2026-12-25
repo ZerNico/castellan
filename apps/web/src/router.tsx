@@ -2,6 +2,7 @@
 // settings, scripts, alerts and backups.
 
 import { createRootRoute, createRoute, createRouter, Link } from "@tanstack/react-router";
+import { SearchXIcon } from "lucide-react";
 import { AccountsPage } from "./accounts/page";
 import { AccountPage } from "./accounts/settings-page";
 import { AttacksPage } from "./attacks/page";
@@ -10,16 +11,18 @@ import { Layout } from "./layout";
 import { LivePage } from "./live/page";
 import { ScriptsPage } from "./scripts/page";
 import { buttonClass } from "./ui/button";
+import { Empty } from "./ui/empty";
+
+type Adding = { add?: true; emulator?: string };
 
 const root = createRootRoute({
   component: Layout,
   notFoundComponent: () => (
-    <div className="grid justify-items-center gap-3 py-16 text-center">
-      <p className="text-muted">There&apos;s no such page</p>
+    <Empty picture={<SearchXIcon />} title="There's no such page">
       <Link to="/" className={buttonClass("primary")}>
         Back to Live
       </Link>
-    </div>
+    </Empty>
   ),
 });
 const getParentRoute = () => root;
@@ -31,8 +34,11 @@ const stats = { component: AttacksPage, staticData: { title: "Stats" } };
 const accounts = {
   component: AccountsPage,
   staticData: { title: "Accounts" },
-  /** Whether the window to add a device is open. */
-  validateSearch: ({ add }: { add?: unknown }): { add?: true } => (add ? { add: true } : {}),
+  /** Whether the window to add a device is open, and the emulator that's chosen already. */
+  validateSearch: ({ add, emulator }: Record<string, unknown>): Adding => ({
+    ...(add ? { add: true } : {}),
+    ...(add && typeof emulator === "string" ? { emulator } : {}),
+  }),
 };
 
 const routeTree = root.addChildren([

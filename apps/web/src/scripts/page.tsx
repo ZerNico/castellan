@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { CodeXmlIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import type { Script, Template, Types, Village } from "../generated";
 import {
@@ -15,6 +16,8 @@ import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { DeleteButton } from "../ui/confirm";
 import { Add, Choice, TextField } from "../ui/controls";
+import { Empty } from "../ui/empty";
+import { Option } from "../ui/option";
 import { Problem } from "../ui/problem";
 import { Waiting } from "../ui/waiting";
 import { Trial } from "./trial";
@@ -68,6 +71,34 @@ export function ScriptsPage() {
       // It's shown below.
     }
   };
+  if (!scripts.length) {
+    return (
+      <Empty
+        picture={<CodeXmlIcon />}
+        title="No scripts yet"
+        about="Plan your own attacks in TypeScript, or start with one of these"
+      >
+        <div className="grid w-full gap-2.5">
+          <Option
+            title="Electro Dragons"
+            about="A ready attack for the home village"
+            onClick={() => void create("home", "electro_dragons")}
+          />
+          <Option
+            title="Example"
+            about="A simple attack to change"
+            onClick={() => void create("home")}
+          />
+          <Option
+            title="Builder Base"
+            about="A simple attack for there"
+            onClick={() => void create("builder")}
+          />
+        </div>
+        <Problem error={add.error} />
+      </Empty>
+    );
+  }
   return (
     <div className="grid items-start gap-5 md:grid-cols-[13rem_minmax(0,1fr)]">
       <div className="flex items-center gap-3 md:hidden">
@@ -98,7 +129,11 @@ export function ScriptsPage() {
           }}
         />
       </div>
-      <nav aria-label="Scripts" className="grid gap-5 max-md:hidden">
+      <nav
+        aria-label="Scripts"
+        // It stays in view, and scrolls by itself if there are many.
+        className="sticky top-18 grid max-h-[calc(100dvh-5.5rem)] gap-5 overflow-y-auto max-md:hidden"
+      >
         {VILLAGES.map(({ village, title }) => (
           <section key={village} className="grid gap-1.5">
             <h2 className="px-2.5 text-muted">{title}</h2>
@@ -144,11 +179,7 @@ export function ScriptsPage() {
       </nav>
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
         <Problem error={add.error} />
-        {script ? (
-          <Open key={script.id} script={script} />
-        ) : (
-          <p className="text-muted">Write your own attacks in TypeScript</p>
-        )}
+        {script && <Open key={script.id} script={script} />}
       </div>
     </div>
   );

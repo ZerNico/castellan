@@ -133,12 +133,15 @@ impl Farm {
                     } else {
                         settings.rules.clone()
                     };
-                    let rules: Vec<&Rule> =
-                        rules.iter().filter(|rule| rule.fits(&loot, full)).collect();
+                    let rules: Vec<&Rule> = rules
+                        .iter()
+                        .filter(|rule| rule.may_fit(&loot, full))
+                        .collect();
                     // Reading the whole base takes longer, so only if it's worth it.
                     if !rules.is_empty()
                         && let Some((base, scouted)) = self.read_base().await?
-                        && let Some(rule) = rules.iter().find(|rule| rule.fits_base(&scouted))
+                        && let Some(rule) =
+                            rules.iter().find(|rule| rule.fits(&scouted, &loot, full))
                         && let Some(base) = self.choose_view(rule, base).await?
                         && let Some(attack) = self.attack(settings, rule, loot, &base).await?
                     {

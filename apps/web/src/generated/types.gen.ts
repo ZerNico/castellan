@@ -989,6 +989,11 @@ export type Report = {
  * Which bases to attack, and how. `None` doesn't matter.
  */
 export type Rule = {
+    /**
+     * Whether one of the conditions for loot and collectors is enough. Otherwise it's all of them.
+     * The Town Hall always has to fit.
+     */
+    any: boolean;
     dark_elixir: number | null;
     elixir: number | null;
     end: End;
@@ -1002,7 +1007,7 @@ export type Rule = {
      */
     goal: Goal;
     /**
-     * The least loot, all of what's given.
+     * The least loot.
      */
     gold: number | null;
     gold_and_elixir: number | null;

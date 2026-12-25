@@ -107,7 +107,11 @@ function Menu({
   chosen: boolean;
 }) {
   return (
-    <nav aria-label="Settings" className={chosen ? "max-md:hidden" : ""}>
+    <nav
+      aria-label="Settings"
+      // It stays in view if all of it fits.
+      className={`self-start md:[@media(min-height:35rem)]:sticky md:top-18 ${chosen ? "max-md:hidden" : ""}`}
+    >
       <ul className="max-md:overflow-hidden max-md:rounded-xl max-md:border max-md:border-line max-md:bg-card md:grid md:grid-cols-[minmax(0,1fr)] md:gap-0.5">
         {SECTIONS.map(({ id, name, Icon, state }) => (
           <li key={id} className="max-md:border-t max-md:border-line max-md:first:border-0">

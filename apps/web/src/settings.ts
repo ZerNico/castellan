@@ -48,6 +48,17 @@ const hasFields = (value: unknown): value is Fields =>
 /** What was changed from `before` to `after`, on top of what it is `now`. Something else can have
  * changed since the page was drawn, like a number that's saved when it's left. */
 export function rebase<T>(before: T, after: T, now: T): T {
+  if (Array.isArray(before) && Array.isArray(after) && Array.isArray(now)) {
+    // Someone added or removed one in between, so it isn't clear which is which.
+    if (now.length !== before.length) return after;
+    const items = after.map((item: unknown, i) => {
+      // One that's only somewhere else now is still the same.
+      const same = before.indexOf(item);
+      if (same >= 0) return now[same] as unknown;
+      return after.length === before.length ? rebase<unknown>(before[i], item, now[i]) : item;
+    });
+    return items as T;
+  }
   if (!hasFields(before) || !hasFields(after) || !hasFields(now)) return after;
   const changed = Object.keys(after).filter((key) => after[key] !== before[key]);
   const parts = changed.map((key) => [key, rebase(before[key], after[key], now[key])]);

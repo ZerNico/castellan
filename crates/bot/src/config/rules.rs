@@ -10,7 +10,10 @@ use utoipa::ToSchema;
 pub struct Rule {
     pub name: String,
     pub on: bool,
-    /// The least loot, all of what's given.
+    /// Whether one of the conditions for loot and collectors is enough. Otherwise it's all of them.
+    /// The Town Hall always has to fit.
+    pub any: bool,
+    /// The least loot.
     pub gold: Option<u32>,
     pub elixir: Option<u32>,
     pub gold_and_elixir: Option<u32>,
@@ -69,6 +72,7 @@ impl Default for Rule {
         Self {
             name: "Enough loot".into(),
             on: true,
+            any: false,
             gold: None,
             elixir: None,
             gold_and_elixir: Some(6000),
@@ -113,10 +117,18 @@ impl Rule {
         }
     }
 
-    /// Whether the loot is enough, which can be told right away. What's full doesn't count, and
+    /// Whether a base with this loot can fit, which can be told right away. If that's not enough
+    /// yet, its collectors can still be.
+    pub fn may_fit(&self, loot: &Loot, full: Full) -> bool {
+        let collectors = self.full_collectors.or(self.half_full_collectors);
+        let later = self.any && collectors.is_some();
+        self.on && (later || self.is_enough(loot, full) != Some(false))
+    }
+
+    /// Whether the loot is enough, or `None` if it doesn't matter. What's full doesn't count, and
     /// its minimum doesn't matter. If all that's asked for is full it counts anyway, because no
     /// base would ever fit.
-    pub fn fits(&self, loot: &Loot, full: Full) -> bool {
+    fn is_enough(&self, loot: &Loot, full: Full) -> Option<bool> {
         let room = |has: u32, full: bool| (!full).then_some(has);
         let gold = room(loot.gold, full.gold);
         let elixir = room(loot.elixir, full.elixir);
@@ -125,21 +137,34 @@ impl Rule {
             (None, None) => None,
             (gold, elixir) => Some(gold.unwrap_or(0).saturating_add(elixir.unwrap_or(0))),
         };
-        let wanted = [
+        let asked = [
             (self.gold, gold),
             (self.elixir, elixir),
             (self.gold_and_elixir, both),
             (self.dark_elixir, dark_elixir),
         ];
-        let wanted = wanted
+        let mut asked = asked
             .into_iter()
-            .filter_map(|(least, has)| Some((least?, has)));
-        let wanted: Vec<(u32, Option<u32>)> = wanted.collect();
-        if full != Full::default() && wanted.iter().all(|(_, has)| has.is_none()) {
-            return self.fits(loot, Full::default());
+            .filter(|(least, _)| least.is_some())
+            .peekable();
+        asked.peek()?;
+        let counts: Vec<bool> = asked
+            .filter_map(|(least, has)| Some(has? >= least?))
+            .collect();
+        if counts.is_empty() {
+            return self.is_enough(loot, Full::default());
         }
-        let enough = |(least, has): &(u32, Option<u32>)| has.is_none_or(|has| has >= *least);
-        self.on && wanted.iter().all(enough)
+        self.combined(&counts)
+    }
+
+    /// All of them or any, or `None` if there are none.
+    fn combined(&self, fit: &[bool]) -> Option<bool> {
+        let all = if self.any {
+            fit.contains(&true)
+        } else {
+            !fit.contains(&false)
+        };
+        (!fit.is_empty()).then_some(all)
     }
 }
 
@@ -172,27 +197,44 @@ pub struct Scouted {
 }
 
 impl Rule {
-    /// Whether the base itself fits, which takes longer to read.
-    pub fn fits_base(&self, base: &Scouted) -> bool {
-        let fills = &base.collectors;
+    /// Whether a base really fits, once it's read, which takes longer.
+    pub fn fits(&self, base: &Scouted, loot: &Loot, full: Full) -> bool {
         // The game only shows a few steps, 65 is more than half.
-        let enough = |least: Option<u32>, fill: u32| {
-            let count = fills.iter().filter(|f| **f >= fill).count();
-            least.is_none_or(|least| count >= least as usize)
+        let enough = |(least, fill): (Option<u32>, u32)| {
+            let count = base.collectors.iter().filter(|f| **f >= fill).count();
+            Some(count >= least? as usize)
         };
-        let hall = |fits: Option<u32>, does: fn(u32, u32) -> bool| {
-            fits.is_none_or(|limit| base.town_hall.is_some_and(|hall| does(hall, limit)))
+        let collectors = [(self.full_collectors, 100), (self.half_full_collectors, 65)];
+        let collectors = collectors.into_iter().filter_map(enough);
+        let hall = |limit: Option<u32>, does: fn(u32, u32) -> bool| {
+            limit.is_none_or(|limit| base.town_hall.is_some_and(|hall| does(hall, limit)))
         };
-        hall(self.town_hall, |hall, most| hall <= most)
+        let fit: Vec<bool> = self
+            .is_enough(loot, full)
+            .into_iter()
+            .chain(collectors)
+            .collect();
+        self.on
+            && hall(self.town_hall, |hall, most| hall <= most)
             && hall(self.town_hall_from, |hall, least| hall >= least)
-            && enough(self.full_collectors, 100)
-            && enough(self.half_full_collectors, 65)
+            && self.combined(&fit) != Some(false)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const RICH: Loot = Loot {
+        gold: 9_000_000,
+        elixir: 9_000_000,
+        dark_elixir: Some(90_000),
+    };
+
+    /// Whether a base itself fits, whatever its loot.
+    fn fits(rule: &Rule, base: &Scouted) -> bool {
+        rule.fits(base, &RICH, Full::default())
+    }
 
     #[test]
     fn any_base_still_needs_its_town_hall() {
@@ -212,10 +254,10 @@ mod tests {
             collectors: Vec::new(),
             town_hall: Some(hall),
         };
-        assert!(any.fits(&poor, Full::default()));
-        assert!(any.fits_base(&base(9)) && !any.fits_base(&base(10)));
+        assert!(any.may_fit(&poor, Full::default()));
+        assert!(fits(&any, &base(9)) && !fits(&any, &base(10)));
         let off = Rule { on: false, ..rule };
-        assert!(!off.for_any().fits(&poor, Full::default()));
+        assert!(!off.for_any().may_fit(&poor, Full::default()));
     }
 
     #[test]
@@ -232,11 +274,11 @@ mod tests {
             ..Rule::default()
         };
         let none = Full::default();
-        assert!(rule.fits(&loot(100, 0, Some(5)), none));
-        assert!(!rule.fits(&loot(99, 900, Some(5)), none));
-        assert!(!rule.fits(&loot(100, 0, None), none));
+        assert!(rule.may_fit(&loot(100, 0, Some(5)), none));
+        assert!(!rule.may_fit(&loot(99, 900, Some(5)), none));
+        assert!(!rule.may_fit(&loot(100, 0, None), none));
         let off = Rule { on: false, ..rule };
-        assert!(!off.fits(&loot(100, 0, Some(5)), none));
+        assert!(!off.may_fit(&loot(100, 0, Some(5)), none));
     }
 
     #[test]
@@ -256,7 +298,12 @@ mod tests {
             gold_and_elixir,
             ..Rule::default()
         };
-        let fits = |rule: Rule| (rule.fits(&loot, Full::default()), rule.fits(&loot, gold));
+        let fits = |rule: Rule| {
+            (
+                rule.may_fit(&loot, Full::default()),
+                rule.may_fit(&loot, gold),
+            )
+        };
         assert_eq!(fits(rule(None, None, Some(100))), (true, false));
         assert_eq!(fits(rule(None, None, Some(40))), (true, true));
         // Only elixir matters then.
@@ -268,8 +315,8 @@ mod tests {
             elixir: true,
             ..gold
         };
-        assert!(Rule::default().fits(&Loot { gold: 9000, ..loot }, both));
-        assert!(!Rule::default().fits(&loot, both));
+        assert!(Rule::default().may_fit(&Loot { gold: 9000, ..loot }, both));
+        assert!(!Rule::default().may_fit(&loot, both));
         assert_eq!(fits(rule(None, None, None)), (true, true));
 
         assert_eq!(Full::of(&[1.0, 0.4]), gold);
@@ -287,23 +334,62 @@ mod tests {
             collectors: collectors.to_vec(),
             town_hall,
         };
-        assert!(rule.fits_base(&base(&[100, 65, 65, 0], None)));
-        assert!(!rule.fits_base(&base(&[65, 65, 65], None)));
-        assert!(!rule.fits_base(&base(&[100, 100, 30], None)));
-        assert!(Rule::default().fits_base(&base(&[], None)));
+        assert!(fits(&rule, &base(&[100, 65, 65, 0], None)));
+        assert!(!fits(&rule, &base(&[65, 65, 65], None)));
+        assert!(!fits(&rule, &base(&[100, 100, 30], None)));
+        assert!(fits(&Rule::default(), &base(&[], None)));
         let low = Rule {
             town_hall: Some(9),
             ..Rule::default()
         };
-        assert!(low.fits_base(&base(&[], Some(9))));
-        assert!(!low.fits_base(&base(&[], Some(10))));
-        assert!(!low.fits_base(&base(&[], None)));
+        assert!(fits(&low, &base(&[], Some(9))));
+        assert!(!fits(&low, &base(&[], Some(10))));
+        assert!(!fits(&low, &base(&[], None)));
         let between = Rule {
             town_hall_from: Some(8),
             ..low
         };
-        assert!(between.fits_base(&base(&[], Some(8))));
-        assert!(!between.fits_base(&base(&[], Some(7))));
-        assert!(!between.fits_base(&base(&[], None)));
+        assert!(fits(&between, &base(&[], Some(8))));
+        assert!(!fits(&between, &base(&[], Some(7))));
+        assert!(!fits(&between, &base(&[], None)));
+    }
+
+    #[test]
+    fn one_of_several_can_be_enough() {
+        let rule = Rule {
+            any: true,
+            gold_and_elixir: None,
+            gold: Some(500),
+            dark_elixir: Some(50),
+            town_hall: Some(13),
+            ..Rule::default()
+        };
+        let none = Full::default();
+        let loot = |gold, dark| Loot {
+            gold,
+            elixir: 0,
+            dark_elixir: Some(dark),
+        };
+        let base = |collectors: &[u32], hall| Scouted {
+            collectors: collectors.to_vec(),
+            town_hall: Some(hall),
+        };
+        assert!(rule.may_fit(&loot(500, 0), none) && rule.may_fit(&loot(0, 50), none));
+        assert!(!rule.may_fit(&loot(499, 49), none));
+        // The Town Hall isn't one of them.
+        assert!(rule.fits(&base(&[], 13), &loot(500, 0), none));
+        assert!(!rule.fits(&base(&[], 14), &loot(500, 0), none));
+        // Gold that doesn't fit into the storages isn't enough.
+        let gold = Full { gold: true, ..none };
+        assert!(!rule.may_fit(&loot(900, 0), gold) && rule.may_fit(&loot(0, 50), gold));
+        // Collectors are only known once the base is read.
+        let or_dead = Rule {
+            full_collectors: Some(2),
+            ..rule
+        };
+        assert!(or_dead.may_fit(&loot(0, 0), none));
+        assert!(or_dead.fits(&base(&[100, 100], 9), &loot(0, 0), none));
+        assert!(!or_dead.fits(&base(&[100, 65], 9), &loot(0, 0), none));
+        assert!(or_dead.fits(&base(&[0], 9), &loot(500, 0), none));
     }
 }

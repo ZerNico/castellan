@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Dialog, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { MonitorIcon, SmartphoneIcon, WifiIcon } from "lucide-react";
-import { type ComponentType, type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Twin } from "../accounts/twin";
 import { useDevice, useNames } from "../device";
 import type { EmulatorInfo } from "../generated";
@@ -26,9 +26,10 @@ import { useSettings } from "../settings";
 import { Button } from "../ui/button";
 import { Row, Switch, TextField, field } from "../ui/controls";
 import { AccountName, useAccountLabel } from "../ui/account";
+import { Option } from "../ui/option";
 import { Problem } from "../ui/problem";
 import { largeClass } from "../ui/window";
-import { useEmulators } from "./emulators";
+import { titleOf, useEmulators } from "./emulators";
 import { useFindAccounts } from "./find-accounts";
 import { Ready } from "./ready";
 
@@ -73,7 +74,14 @@ async function reach(target: Target): Promise<string> {
   throw new Error("ADB is off in this emulator");
 }
 
-export function Wizard({ onClose }: { onClose: () => void }) {
+export function Wizard({
+  emulator: first,
+  onClose,
+}: {
+  /** The id of one that's chosen already. */
+  emulator?: string | undefined;
+  onClose: () => void;
+}) {
   const queries = useQueryClient();
   const [step, setStep] = useState(0);
   const [where, setWhere] = useState<Where>("emulator");
@@ -113,6 +121,13 @@ export function Wizard({ onClose }: { onClose: () => void }) {
     setStep(2);
     reaching.mutate(chosen);
   };
+  // Only once, also if React runs it twice.
+  const started = useRef(false);
+  useEffect(() => {
+    if (!first || started.current) return;
+    started.current = true;
+    prepare({ emulator: first });
+  });
   /** From here on it's one of the user's devices. */
   const finish = () => {
     if (!serial) return;
@@ -170,41 +185,8 @@ export function Wizard({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** What the user called it, with the brand if that doesn't say it already. */
-const titleOf = ({ brand, title }: EmulatorInfo) =>
-  title.toLowerCase().includes(brand.split(" ")[0]!.toLowerCase()) ? title : `${brand} ${title}`;
-
 function Foot({ children }: { children: ReactNode }) {
   return <div className="mt-5 flex shrink-0 justify-between gap-2">{children}</div>;
-}
-
-function Option({
-  Icon,
-  title,
-  about,
-  disabled = false,
-  onClick,
-}: {
-  Icon?: ComponentType<{ className?: string }>;
-  title: string;
-  about?: string | undefined;
-  disabled?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-line px-3.5 py-2.5 text-left enabled:hover:border-accent enabled:hover:bg-tint disabled:opacity-60"
-    >
-      {Icon && <Icon className="size-5 shrink-0 text-muted" />}
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-semibold">{title}</span>
-        {about && <span className="block truncate text-muted">{about}</span>}
-      </span>
-    </button>
-  );
 }
 
 function WhereStep({

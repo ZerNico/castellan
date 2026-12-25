@@ -1,6 +1,6 @@
 // Conditions that only count once they're added, most of them with a number.
 
-import { Add, NumberField, RemoveButton } from "../ui/controls";
+import { Add, NumberField, RemoveButton, Segments } from "../ui/controls";
 import { number } from "../ui/format";
 import { Icon } from "../ui/icon";
 
@@ -21,22 +21,31 @@ type Values<Key extends string> = Record<Key, number | boolean | null>;
 const isSet = (value: number | boolean | null) => value !== null && value !== false;
 
 /** Those that count, in a line. */
-export function summary<Key extends string>(all: Condition<Key>[], values: Values<Key>): string {
+export function summary<Key extends string>(
+  all: Condition<Key>[],
+  values: Values<Key>,
+  between = ", ",
+): string {
   const parts = all.flatMap(({ key, name, unit = "" }) => {
     const value = values[key];
     if (!isSet(value)) return [];
     return [typeof value === "number" ? `${name} ${number(value)}${unit && ` ${unit}`}` : name];
   });
-  return parts.join(", ");
+  return parts.join(between);
 }
 
 export function Conditions<Key extends string, All extends Values<Key>>({
   title,
+  any,
+  onAny,
   all,
   values,
   onChange,
 }: {
   title: string;
+  /** Whether one of them is enough, if the user can choose that. */
+  any?: boolean;
+  onAny?: (any: boolean) => void;
   all: Condition<Key>[];
   values: All;
   onChange: (change: All) => void;
@@ -46,7 +55,22 @@ export function Conditions<Key extends string, All extends Values<Key>>({
   const missing = all.filter(({ key }) => !isSet(values[key]));
   return (
     <div>
-      <h3 className="text-muted">{title}</h3>
+      {onAny ? (
+        <div className="mt-3 mb-1 flex items-center justify-between gap-3">
+          <h3 className="text-muted">{title}</h3>
+          <Segments
+            label="Conditions"
+            value={any ? "any" : "all"}
+            options={[
+              { value: "all", label: "All match" },
+              { value: "any", label: "Any matches" },
+            ]}
+            onChange={(next) => onAny(next === "any")}
+          />
+        </div>
+      ) : (
+        <h3 className="text-muted">{title}</h3>
+      )}
       {all.map(({ key, name, unit, icons = [], start, max = 0 }) => {
         const value = values[key];
         if (!isSet(value)) return null;

@@ -22,8 +22,9 @@ import {
 } from "@ui-sdk/react/select";
 import { Switch as BaseSwitch, SwitchThumb } from "@ui-sdk/react/switch";
 import { ChevronDownIcon, XIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { clock, number, readNumber } from "./format";
+import { copyPlain, retyped } from "./grouped";
 import { Icon } from "./icon";
 
 export const field = "h-9 rounded-lg border border-line bg-field px-2.5 text-base sm:text-sm";
@@ -211,6 +212,13 @@ export function TextField({
   // What's typed until it's saved.
   const [typed, setTyped] = useState<string | null>(null);
   const [wrong, setWrong] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  // Where the cursor belongs once the gaps have changed.
+  const cursor = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (cursor.current !== null) input.current?.setSelectionRange(cursor.current, cursor.current);
+    cursor.current = null;
+  });
   const commit = () => {
     const text = typed?.trim();
     if (text && isWrong?.(text)) return setWrong(true);
@@ -219,6 +227,7 @@ export function TextField({
   };
   return (
     <input
+      ref={input}
       aria-label={label}
       aria-invalid={wrong || undefined}
       value={typed ?? value}
@@ -230,8 +239,25 @@ export function TextField({
       }}
       onChange={(event) => {
         setWrong(false);
-        setTyped(event.target.value);
+        const { value: text, selectionStart } = event.target;
+        if (!digits) return setTyped(text);
+        const next = retyped(text, selectionStart ?? text.length, typed ?? value);
+        cursor.current = next.cursor;
+        setTyped(next.text);
       }}
+      onCopy={digits ? copyPlain : undefined}
+      onCut={
+        digits
+          ? (event) => {
+              copyPlain(event);
+              const { value: text, selectionStart: from, selectionEnd: to } = event.currentTarget;
+              if (from === null || to === null || from === to) return;
+              const next = retyped(text.slice(0, from) + text.slice(to), from, "");
+              cursor.current = next.cursor;
+              setTyped(next.text);
+            }
+          : undefined
+      }
       onBlur={commit}
       onKeyDown={(event) => {
         if (event.key === "Enter") event.currentTarget.blur();

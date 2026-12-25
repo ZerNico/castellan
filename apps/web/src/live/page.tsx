@@ -6,9 +6,9 @@ import { useState } from "react";
 import { deviceStatus, useDevice, useNames } from "../device";
 import type { Device } from "../generated";
 import { attacksOptions, logOptions } from "../generated/@tanstack/react-query.gen";
+import { Welcome } from "../devices/welcome";
 import { Today } from "../attacks/today-card";
 import { useAccounts } from "../ui/account";
-import { buttonClass } from "../ui/button";
 import { Card } from "../ui/card";
 import { Segments } from "../ui/controls";
 import { spaced } from "../ui/format";
@@ -23,14 +23,7 @@ export function LivePage() {
   if (!device && devices.length) return <Choice devices={devices} />;
   if (!device) {
     if (loading || error) return <Waiting error={error} />;
-    return (
-      <div className="grid justify-items-center gap-3 py-16 text-center">
-        <p className="text-muted">No device yet</p>
-        <Link to="/accounts" search={{ add: true }} className={buttonClass("primary")}>
-          Add a device
-        </Link>
-      </div>
-    );
+    return <Welcome />;
   }
   const { serial } = device;
   return (

@@ -7,6 +7,7 @@ import { type ReactNode, useState } from "react";
 import { canStart, useDevice, useNames } from "../device";
 import { PlayButton } from "../devices/play-button";
 import { Status } from "../devices/status";
+import { Welcome } from "../devices/welcome";
 import { DeviceWindow } from "../devices/window";
 import { Wizard } from "../devices/wizard";
 import type { Account, Device, Loot, Settings } from "../generated";
@@ -30,12 +31,21 @@ export function AccountsPage() {
   const { devices, loading, error: missing } = useDevice();
   const { settings, error, setupOf } = useSettings();
   const [open, setOpen] = useState<string | null>(null);
-  const { add = false } = route.useSearch();
+  const { add = false, emulator } = route.useSearch();
   const navigate = useNavigate();
   const setAdd = (next: boolean) =>
     void navigate({ to: "/accounts", search: next ? { add: true } : {} });
   if (!settings || loading) return <Waiting error={error ?? missing} />;
   const shown = devices.find(({ serial }) => serial === open);
+  const wizard = add && <Wizard emulator={emulator} onClose={() => setAdd(false)} />;
+  if (!devices.length && !missing) {
+    return (
+      <>
+        <Welcome />
+        {wizard}
+      </>
+    );
+  }
   return (
     <div className="grid max-w-4xl grid-cols-[minmax(0,1fr)] gap-3">
       <Problem error={missing} />
@@ -47,7 +57,6 @@ export function AccountsPage() {
           onOpen={() => setOpen(device.serial)}
         />
       ))}
-      {!devices.length && <p className="text-muted">No devices</p>}
       <div>
         <Button variant="primary" onClick={() => setAdd(true)}>
           Add a device
@@ -55,7 +64,7 @@ export function AccountsPage() {
       </div>
       <Unused settings={settings} />
       {shown && <DeviceWindow device={shown} onClose={() => setOpen(null)} />}
-      {add && <Wizard onClose={() => setAdd(false)} />}
+      {wizard}
     </div>
   );
 }

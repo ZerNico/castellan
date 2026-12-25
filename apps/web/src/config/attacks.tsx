@@ -22,14 +22,7 @@ import { PlayedBy } from "./played-by";
 import type { SectionProps } from "./sections";
 
 const LOOT: Condition<
-  | "gold_and_elixir"
-  | "gold"
-  | "elixir"
-  | "dark_elixir"
-  | "full_collectors"
-  | "half_full_collectors"
-  | "town_hall"
-  | "town_hall_from"
+  "gold_and_elixir" | "gold" | "elixir" | "dark_elixir" | "full_collectors" | "half_full_collectors"
 >[] = [
   {
     key: "gold_and_elixir",
@@ -61,8 +54,6 @@ const LOOT: Condition<
     start: 3,
     max: 9,
   },
-  { key: "town_hall", name: "Town Hall ≤", icons: ["Town Hall"], start: 10, max: 30 },
-  { key: "town_hall_from", name: "Town Hall ≥", icons: ["Town Hall"], start: 5, max: 30 },
 ];
 const ENDS: Condition<"no_loot" | "no_damage" | "loot_left" | "damage" | "star" | "seconds">[] = [
   { key: "no_loot", name: "No new loot for", unit: "s", start: 30, max: 180 },
@@ -101,6 +92,7 @@ const NEW: Rule = {
   script: null,
   name: "New rule",
   on: true,
+  any: false,
   gold: null,
   elixir: null,
   gold_and_elixir: 200_000,
@@ -138,7 +130,7 @@ export function Attacks({ config: { farming }, save }: SectionProps) {
             onChange={(only_what_fits) => set({ only_what_fits })}
           />
         </Row>
-        <Row label="Accept any loot after (bases)">
+        <Row label="Attack any base after skipping">
           <OptionalNumberField
             value={farming.any_after}
             min={1}
@@ -201,6 +193,19 @@ export function Attacks({ config: { farming }, save }: SectionProps) {
   );
 }
 
+/** Which bases a rule attacks, in a line. */
+function about(rule: Rule): string {
+  const { town_hall_from: from, town_hall: to } = rule;
+  const loot = summary(LOOT, rule, rule.any ? " or " : ", ");
+  const hall =
+    from !== null && to !== null
+      ? `Town Hall ${from} – ${to}`
+      : from !== null
+        ? `Town Hall ≥ ${from}`
+        : to !== null && `Town Hall ≤ ${to}`;
+  return [hall, loot].filter(Boolean).join(", ") || "Any base";
+}
+
 function RuleCard({
   rule,
   open,
@@ -219,7 +224,7 @@ function RuleCard({
   return (
     <ListCard
       name={rule.name}
-      about={summary(LOOT, rule) || "Any base"}
+      about={about(rule)}
       on={rule.on}
       onSwitch={(on) => set({ on })}
       open={open}
@@ -231,7 +236,35 @@ function RuleCard({
           <TextField value={rule.name} onChange={(name) => set({ name })} />
         </span>
       </Row>
-      <Conditions title="Attack if all match" all={LOOT} values={rule} onChange={set} />
+      <Row label="Town Hall">
+        <span className="flex items-center gap-1.5">
+          <OptionalNumberField
+            label="Town Hall, at least"
+            value={rule.town_hall_from}
+            min={1}
+            max={rule.town_hall ?? 30}
+            empty="Any"
+            onChange={(town_hall_from) => set({ town_hall_from })}
+          />
+          –
+          <OptionalNumberField
+            label="Town Hall, at most"
+            value={rule.town_hall}
+            min={rule.town_hall_from ?? 1}
+            max={30}
+            empty="Any"
+            onChange={(town_hall) => set({ town_hall })}
+          />
+        </span>
+      </Row>
+      <Conditions
+        title="Attack if"
+        any={rule.any}
+        onAny={(any) => set({ any })}
+        all={LOOT}
+        values={rule}
+        onChange={set}
+      />
       <PlayedBy village="home" script={rule.script} onChange={(script) => set({ script })} />
       {rule.script === null && (
         <>

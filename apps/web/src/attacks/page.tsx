@@ -1,14 +1,17 @@
 // All attacks: today's loot, bars for days or single attacks, and a list.
 
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { ChartColumnIcon } from "lucide-react";
 import { useState } from "react";
 import type { Attack, Day } from "../generated";
 import { attacksOptions, daysOptions } from "../generated/@tanstack/react-query.gen";
 import { AccountName, useAccountLabel } from "../ui/account";
 import { Amount } from "../ui/amount";
-import { Button } from "../ui/button";
+import { Button, buttonClass } from "../ui/button";
 import { Card } from "../ui/card";
 import { Choice, Segments } from "../ui/controls";
+import { Empty } from "../ui/empty";
 import { Waiting } from "../ui/waiting";
 import { type Bar, Bars } from "./bars";
 import { isToday } from "./today";
@@ -33,7 +36,19 @@ export function AttacksPage() {
   const [chosen, setChosen] = useState(ALL);
   const [rows, setRows] = useState(ROWS);
   if (!attacks || !days) return <Waiting error={error} />;
-  if (!attacks.length) return <p className="py-16 text-center text-muted">No attacks yet</p>;
+  if (!attacks.length) {
+    return (
+      <Empty
+        picture={<ChartColumnIcon />}
+        title="No attacks yet"
+        about="Loot and damage of every attack will be here"
+      >
+        <Link to="/" className={buttonClass("primary")}>
+          Go to Live
+        </Link>
+      </Empty>
+    );
+  }
 
   const villages = [...new Set([...days, ...attacks].flatMap(({ account }) => account ?? []))];
   const wanted = (one: Pick<Attack, "account">) => chosen === ALL || one.account === chosen;
