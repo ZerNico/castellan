@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use coc_device::Error;
 use coc_vision::screens::rewards::Rewards;
-use coc_vision::screens::upgrades::{self, List, Offer};
+use coc_vision::screens::upgrades::{self, List, Offer, Running};
 use coc_vision::screens::{battle, builder, shop};
 
 use crate::chores::Chore;
@@ -39,6 +39,8 @@ impl Screen {
         self.village(list).await?;
         let mut wish = Wish::new(wanted);
         wish.others = self.notes.upgrades.others(list, wanted.only_walls);
+        wish.heroes = self.known.heroes.clone();
+        wish.resting = self.notes.upgrades.resting;
         // Which page the list shows, while it's open.
         let mut open: Option<i32> = None;
         for _ in 0..STARTS {
@@ -47,7 +49,19 @@ impl Screen {
             }
             let mut page = match open.take() {
                 Some(page) => page,
-                None if self.open_for(&mut wish).await? => 0,
+                None if self.open_for(&mut wish).await? => {
+                    if list == List::Buildings {
+                        // What runs is at the top of the list.
+                        let frame = self.device.frame().await?;
+                        self.count_heroes(&upgrades::running(
+                            &frame,
+                            &self.known.lettering,
+                            &self.known.buildings,
+                        ));
+                        wish.resting = self.notes.upgrades.resting;
+                    }
+                    0
+                }
                 None => break,
             };
             let Some(offer) = self.choose(&mut wish, &mut page).await? else {
@@ -85,6 +99,10 @@ impl Screen {
             };
             info!("{news}");
             wish.spend(resource, price);
+            if self.known.heroes.contains(&offer.name) {
+                self.notes.upgrades.resting += 1;
+                wish.resting += 1;
+            }
             started.push(offer);
             // It stays open, except after placing something.
             wish.free = self.free(list).await?;
@@ -111,6 +129,13 @@ impl Screen {
         }
         self.village(list).await?;
         Ok(started)
+    }
+
+    /// Remembers how many heroes are upgraded, and can't fight.
+    fn count_heroes(&mut self, running: &[Running]) {
+        let heroes = &self.known.heroes;
+        let resting = running.iter().filter(|one| heroes.contains(&one.name));
+        self.notes.upgrades.resting = resting.count() as u32;
     }
 
     /// Opens the list if someone is free and there may be something to pay for.

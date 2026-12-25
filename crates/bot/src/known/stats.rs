@@ -70,18 +70,28 @@ pub(super) fn table(assets: &Path, name: &str) -> Result<Vec<HashMap<String, Str
 
 /// What can be upgraded in the home village, as the game writes it in English.
 pub fn upgrades(assets: &Path, list: List) -> Result<Vec<String>, Error> {
-    let texts = texts(assets)?;
     let files: &[&str] = match list {
         List::Buildings | List::BuilderBuildings => &["buildings", "traps", "heroes"],
         List::Army | List::BuilderArmy => &["characters", "spells"],
         List::Equipment => &["character_items"],
         List::Pets => &["pets"],
     };
+    named(assets, files, list.is_builder())
+}
+
+/// The heroes of the home village, the same way.
+pub fn heroes(assets: &Path) -> Result<Vec<String>, Error> {
+    named(assets, &["heroes"], false)
+}
+
+/// What the game calls everything in some tables, of one village.
+fn named(assets: &Path, files: &[&str], builder: bool) -> Result<Vec<String>, Error> {
+    let texts = texts(assets)?;
     let mut names = Vec::new();
     for file in files {
         for row in table(assets, file)? {
-            let builder = row.get("VillageType").is_some_and(|v| v == "1");
-            let own = builder == list.is_builder();
+            let there = row.get("VillageType").is_some_and(|v| v == "1");
+            let own = there == builder;
             let name = row.get("TID").and_then(|tid| texts.get(tid));
             if let Some(name) = name.filter(|name| own && !names.contains(*name)) {
                 names.push(name.clone());

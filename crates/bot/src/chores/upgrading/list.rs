@@ -44,6 +44,8 @@ pub struct Memory {
     saving: Vec<(List, Saving)>,
     /// Lists nobody works for until then, because everyone is busy.
     busy: Vec<(List, Instant)>,
+    /// How many heroes are upgraded, as it was seen last.
+    pub resting: u32,
     /// Rewards that wait for room in the storages.
     pub waiting: Vec<Rewards>,
 }

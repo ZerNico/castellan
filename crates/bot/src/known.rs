@@ -78,6 +78,8 @@ pub struct Known {
     pub obstacles: Vec<Ordinary>,
     /// What can be upgraded by builders and in the laboratory.
     pub buildings: Vec<String>,
+    /// Those of the buildings that are heroes.
+    pub heroes: Vec<String>,
     pub army: Vec<String>,
     pub builder_buildings: Vec<String>,
     pub builder_army: Vec<String>,
@@ -130,6 +132,7 @@ impl Known {
             bubbles: bubbles(assets, height)?,
             obstacles: obstacles(assets)?,
             buildings: upgrades(assets, List::Buildings)?,
+            heroes: heroes(assets)?,
             army: upgrades(assets, List::Army)?,
             builder_buildings: upgrades(assets, List::BuilderBuildings)?,
             builder_army: upgrades(assets, List::BuilderArmy)?,

@@ -90,6 +90,9 @@ impl Screen {
                 running = upgrades::running(&frame, &self.known.lettering, names);
                 running.truncate((all - free) as usize);
             }
+            if list == List::Buildings {
+                self.count_heroes(&running);
+            }
             // The builders' number is in view at home, so that's looked at each time.
             if list != List::Buildings {
                 let done = running.iter().map(|one| one.seconds).min();

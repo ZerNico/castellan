@@ -352,6 +352,9 @@ pub struct Upgrades {
     /// they're done at once.
     #[schema(maximum = 6)]
     pub reserved: u32,
+    /// How many heroes are upgraded at once at most, so the others can fight.
+    #[schema(minimum = 1, maximum = 6)]
+    pub heroes: Option<u32>,
     /// Troops, spells and sieges.
     pub research: Choice,
 }
@@ -508,6 +511,12 @@ impl Config {
                 "Up to 6 builders can be reserved",
             ),
             (
+                self.upgrades
+                    .heroes
+                    .is_none_or(|most| (1..=6).contains(&most)),
+                "1 to 6 heroes can be upgraded at once",
+            ),
+            (
                 self.limits.iter().all(minutes),
                 "A limit's break takes 5 minutes to a day",
             ),
@@ -591,6 +600,7 @@ impl Default for Upgrades {
             new_buildings: true,
             town_hall: false,
             reserved: 0,
+            heroes: None,
             research: Choice::default(),
         }
     }

@@ -32,6 +32,9 @@ pub struct Wish<'a> {
     pub free: Option<u32>,
     /// What the user put first but is too expensive yet. See `save`.
     pub saving: Vec<Saving>,
+    /// Every hero's name, and how many of them are upgraded now, as far as that's known.
+    pub heroes: Vec<String>,
+    pub resting: u32,
     /// What other lists save for.
     pub others: Vec<Saving>,
 }
@@ -57,6 +60,8 @@ impl<'a> Wish<'a> {
             full: Full::default(),
             free: None,
             saving: Vec::new(),
+            heroes: Vec::new(),
+            resting: 0,
             others: Vec::new(),
         }
     }
@@ -144,6 +149,11 @@ impl<'a> Wish<'a> {
             (WALL, false) => 2,
             (_, false) => 1,
         } + choice.first.len();
+        // Enough of them have to stay for attacks.
+        let most = settings.heroes.unwrap_or(u32::MAX);
+        if self.resting >= most && self.heroes.contains(&offer.name) {
+            return None;
+        }
         // The last builders are for what's more important.
         let scarce = self.free.is_some_and(|free| free <= settings.reserved);
         let builders = matches!(list, List::Buildings | List::BuilderBuildings);
@@ -464,6 +474,24 @@ mod tests {
         wish.spend(Resource::Gold, 500);
         assert_eq!(wish.left(Resource::Gold), Some(300));
         assert_eq!(wish.left(Resource::Elixir), Some(300));
+    }
+
+    #[test]
+    fn some_heroes_stay_for_attacks() {
+        let settings = Upgrades {
+            heroes: Some(1),
+            ..Upgrades::default()
+        };
+        let choice = Choice {
+            first: vec!["Archer Queen".into()],
+            ..on()
+        };
+        let mut wish = wish(&settings, &choice, None);
+        wish.heroes = vec!["Archer Queen".into()];
+        assert_eq!(wish.rank(&offer("Archer Queen")), Some(0));
+        wish.resting = 1;
+        assert_eq!(wish.rank(&offer("Archer Queen")), None);
+        assert!(wish.rank(&offer("Cannon")).is_some());
     }
 
     #[test]
