@@ -34,6 +34,8 @@ const GONE: Duration = Duration::from_secs(60 * 60);
 const LOOKS: Duration = Duration::from_secs(60);
 /// The same while it waits for something to do.
 const GLANCES: Duration = Duration::from_secs(2);
+/// How long ago an upgrade may have been done to visit for it, in milliseconds.
+const VISITS: u64 = 10 * 60 * 1000;
 /// How often in a row an account may not work before it's another one's turn, and for how long.
 const FAILS: u32 = 3;
 const FAILED: Duration = Duration::from_secs(30 * 60);
@@ -72,6 +74,8 @@ struct Memory {
     session: Option<(Instant, Duration)>,
     /// When the break is over.
     pause: Option<Instant>,
+    /// When someone was looked after last while nobody plays, in milliseconds since 1970.
+    visited: HashMap<String, u64>,
     /// What was said last about each village's limits, to say it only once.
     limited: HashMap<String, String>,
 }
@@ -237,6 +241,9 @@ impl Game {
             let (account, config) = match turn(&settings, &setup, memory) {
                 Turn::Play(account, config) => (account, config),
                 Turn::Rest(why, time) => {
+                    if self.visit(&mut open, &settings, &setup, memory).await? {
+                        continue;
+                    }
                     self.rest(open.as_mut(), &settings, why, time).await?;
                     continue;
                 }
@@ -399,6 +406,56 @@ impl Game {
                 return;
             }
         }
+    }
+
+    /// Looks after a village while nobody plays, if an upgrade is done there and the user wants
+    /// that. `false` if there's nothing to do.
+    async fn visit(
+        &self,
+        open: &mut Option<Open>,
+        settings: &Settings,
+        setup: &Setup,
+        memory: &mut Memory,
+    ) -> Result<bool, Failure> {
+        let now = now();
+        let due = |account: &&Account| {
+            let config = settings.config(&account.config);
+            // What was done before it rested was seen then.
+            let since = memory.visited.get(&account.id).copied();
+            let since = since.unwrap_or(now.saturating_sub(VISITS));
+            account.on
+                && config.is_some_and(|config| config.visits)
+                && self.shared.works.is_done(&account.id, since, now)
+        };
+        let Some(account) = setup.accounts.iter().find(due) else {
+            return Ok(false);
+        };
+        let Some(config) = settings.config(&account.config) else {
+            return Ok(false);
+        };
+        memory.visited.insert(account.id.clone(), now);
+        self.log(format!(
+            "An upgrade is done, visiting {}",
+            self.called(account)
+        ));
+        let open = match open {
+            Some(open) => open,
+            closed => closed.insert(self.open().await?),
+        };
+        if self.reach(open, account).await?.is_none() {
+            open.account = Some(account.id.clone());
+            self.shared.change(&self.serial, |entry| {
+                entry.bot.account = Some(account.id.clone());
+            });
+            let mut notes = memory.notes.remove(&account.id).unwrap_or_default();
+            open.player.swap_notes(&mut notes);
+            let done = open.player.visit(config).await;
+            open.player.swap_notes(&mut notes);
+            memory.notes.insert(account.id.clone(), notes);
+            done?;
+        }
+        open.close().await?;
+        Ok(true)
     }
 
     /// Tells who doesn't play for now, and why.

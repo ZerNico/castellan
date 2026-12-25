@@ -60,6 +60,14 @@ impl Kept {
         self.lock().clone()
     }
 
+    /// Whether an upgrade was done in some time.
+    pub fn is_done(&self, account: &str, since: u64, now: u64) -> bool {
+        let all = self.lock();
+        let works = all.get(account).into_iter().flatten();
+        let mut running = works.flat_map(|works| &works.running);
+        running.any(|upgrade| since < upgrade.done && upgrade.done <= now)
+    }
+
     /// What was seen in a village at a time.
     pub fn save(&self, account: &str, works: Vec<Work>, now: u64) -> io::Result<()> {
         let upgrade = |(name, seconds): (String, u32)| Upgrade {
@@ -94,8 +102,11 @@ mod tests {
             saving: None,
         };
         kept.save("x", vec![work], 1000).unwrap();
-        let all = Kept::open(file.clone()).unwrap().all();
-        assert_eq!(all["x"][0].running[0].done, 61_000);
+        let again = Kept::open(file.clone()).unwrap();
+        assert_eq!(again.all()["x"][0].running[0].done, 61_000);
+        assert!(again.is_done("x", 60_000, 61_000));
+        assert!(!again.is_done("x", 60_000, 60_999) && !again.is_done("x", 61_000, 70_000));
+        assert!(!again.is_done("y", 0, 70_000));
         std::fs::remove_file(file).unwrap();
     }
 }

@@ -26,7 +26,7 @@ const WEEK: Weekday[] = [
 /** What times start with. */
 const TIMES: Hours = { from: 8 * 60, to: 23 * 60, days: WEEK };
 
-export function Schedule({ config: { playing, recovery }, save }: SectionProps) {
+export function Schedule({ config: { playing, visits, recovery }, save }: SectionProps) {
   const setTimes = (next: Hours[]) => save({ playing: next });
   const lastTimes = useLast("times", playing.length ? playing : null, [TIMES]);
   return (
@@ -67,6 +67,11 @@ export function Schedule({ config: { playing, recovery }, save }: SectionProps) 
           <Button onClick={() => setTimes([...playing, TIMES])}>Add times</Button>
         </div>
       </SwitchCard>
+      <SwitchCard
+        title="Visit when an upgrade is done"
+        on={visits}
+        onChange={(next) => save({ visits: next })}
+      />
       <Card title="Opened on another device">
         <Row label="Wait (min)">
           <NumberField

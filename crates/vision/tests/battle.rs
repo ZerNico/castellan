@@ -99,3 +99,18 @@ fn plays_faster_only_once() {
         assert_eq!(faster(other), None, "{other}");
     }
 }
+
+#[test]
+fn counts_the_stars_of_the_bonus() {
+    let screens = common::root().join("data/screens");
+    if !screens.join("home").exists() {
+        return;
+    }
+    let stars = |file: &str| battle::star_bonus(&common::read(&screens.join(file)));
+    assert_eq!(stars("home/storages-full.png"), Some(5));
+    assert_eq!(stars("bubbles/th13.png"), Some(2));
+    assert_eq!(stars("home/storages-part.png"), Some(0));
+    // Behind a window they're darker.
+    assert_ne!(stars("home/clan-games-running.png"), Some(5));
+    assert_ne!(stars("supercell-id/17-gold-pass-popup.png"), Some(5));
+}

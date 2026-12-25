@@ -308,6 +308,11 @@ export type Config = {
     recovery: Recovery;
     super_troops: SuperTroops;
     upgrades: Upgrades;
+    /**
+     * Whether the game is opened for a moment while nobody plays, once an upgrade is done. Then
+     * it only looks after the village.
+     */
+    visits: boolean;
 };
 
 /**
@@ -602,6 +607,10 @@ export type Limit = {
      */
     gold: number | null;
     on: boolean;
+    /**
+     * All stars of the star bonus are won.
+     */
+    star_bonus: boolean;
 };
 
 export type Line = {
@@ -1219,6 +1228,10 @@ export type When = {
      * If a bot is stuck, and when it plays again.
      */
     problems: boolean;
+    /**
+     * Whether the same chat can start and stop bots. Only with Telegram.
+     */
+    remote: boolean;
     /**
      * The day's loot, at this minute after midnight.
      */

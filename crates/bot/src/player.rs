@@ -5,9 +5,11 @@ use std::time::Duration;
 
 use coc_device::{Device, Server, Wide};
 use coc_game::Frame;
+use coc_vision::screens::battle;
 
 use crate::attack::farm::Farm;
 use crate::check;
+use crate::chores::Chore;
 use crate::config::limits::{Limit, Standing, Today, strictest};
 use crate::config::{Builder, Config, Range};
 use crate::known::{Folders, Known};
@@ -151,6 +153,12 @@ impl Player {
         Ok(())
     }
 
+    /// Looks after the village once, also after what's upgraded.
+    pub async fn visit(&mut self, config: &Config) -> Result<(), Error> {
+        self.farm.screen.notes.hurry(Chore::Works);
+        Ok(self.chores(config).await?)
+    }
+
     /// The strictest limit that's reached, and why.
     pub async fn limit<'a>(
         &mut self,
@@ -166,6 +174,7 @@ impl Player {
             full,
             stored: screen.stored().await?,
             free_builders: screen.free_builders().await?,
+            stars: battle::star_bonus(&screen.device.frame().await?),
             today,
         };
         Ok(strictest(&config.limits, &now))

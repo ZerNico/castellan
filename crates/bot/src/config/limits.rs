@@ -17,6 +17,8 @@ pub struct Limit {
     pub dark_elixir: Option<u32>,
     /// All builders are busy.
     pub builders_busy: bool,
+    /// All stars of the star bonus are won.
+    pub star_bonus: bool,
     /// Attacks since midnight, not those in the Builder Base.
     pub attacks: Option<u32>,
     /// Gold and elixir from them.
@@ -57,6 +59,8 @@ pub struct Standing {
     pub full: bool,
     pub stored: Option<Stored>,
     pub free_builders: Option<u32>,
+    /// Won stars of the star bonus.
+    pub stars: Option<u32>,
     pub today: Today,
 }
 
@@ -83,6 +87,8 @@ impl Limit {
             stored(self.dark_elixir, |s| s.dark_elixir, "dark elixir"),
             self.builders_busy
                 .then(|| (now.free_builders == Some(0), "all builders are busy".into())),
+            self.star_bonus
+                .then(|| (now.stars == Some(5), "the star bonus is done".into())),
             today(self.attacks, now.today.attacks, "attacks"),
             today(self.gained, now.today.gained, "gold and elixir"),
         ];
@@ -116,6 +122,7 @@ mod tests {
                 dark_elixir: None,
             }),
             free_builders: Some(0),
+            stars: Some(5),
             today: Today {
                 attacks: 20,
                 gained: 5000,
@@ -136,10 +143,14 @@ mod tests {
         let one = Limit {
             gold: Some(900),
             builders_busy: true,
+            star_bonus: true,
             ..limit(Action::Stop)
         };
         let why = one.reached(&standing()).unwrap();
-        assert_eq!(why, "900 gold in the storages, all builders are busy");
+        assert_eq!(
+            why,
+            "900 gold in the storages, all builders are busy, the star bonus is done"
+        );
         let both = Limit {
             elixir: Some(101),
             ..one.clone()

@@ -22,13 +22,15 @@ use crate::history::{Attack, History};
 use crate::play::{Game, keep_playing};
 use crate::resume::Resume;
 use crate::revive::{self, Reviver};
-use crate::store::Store;
+use crate::store::{Store, png};
 use crate::works::{Kept, Works};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
 /// How many lines of log are kept for each device.
 const LINES: usize = 300;
+/// How long a device may take to show its screen.
+const LOOKS: Duration = Duration::from_secs(10);
 /// How old a picture of the screen may be.
 const FRESH: Duration = Duration::from_secs(10);
 
@@ -48,7 +50,7 @@ pub(crate) struct Shared {
     bots: Mutex<BTreeMap<String, Entry>>,
     events: broadcast::Sender<Event>,
     pub(crate) history: Arc<History>,
-    works: Kept,
+    pub(crate) works: Kept,
 }
 
 #[derive(Default)]
@@ -260,6 +262,12 @@ impl Fleet {
             stop.notify_one();
         }
     }
+}
+
+/// What a device shows, if it answers.
+pub async fn picture(fleet: &Fleet, serial: &str) -> Option<Vec<u8>> {
+    let frame = tokio::time::timeout(LOOKS, fleet.picture(serial)).await;
+    png(&frame.ok()?.ok()?).ok()
 }
 
 /// Marks a bot as stopped however it ends.

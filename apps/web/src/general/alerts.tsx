@@ -68,6 +68,11 @@ export function Alerts() {
           <TimeField label="At" value={when.summary} onChange={(summary) => set({ summary })} />
         </Row>
       )}
+      {target === "telegram" && (
+        <Row label="Remote control">
+          <Switch checked={when.remote} onChange={(remote) => set({ remote })} />
+        </Row>
+      )}
       <Problem error={saveWhen.error ?? remove.error} />
     </Card>
   );

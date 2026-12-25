@@ -15,6 +15,7 @@ mod live;
 mod mp4;
 mod older;
 mod play;
+mod remote;
 mod resume;
 mod revive;
 mod store;
@@ -97,6 +98,11 @@ pub fn router(config: Config) -> Result<Router, Error> {
         app.alerts.clone(),
         app.fleet.clone(),
         app.history.clone(),
+        app.store.clone(),
+    ));
+    tokio::spawn(remote::listen(
+        app.alerts.clone(),
+        app.fleet.clone(),
         app.store.clone(),
     ));
     tokio::spawn(async move { updates.follow().await });

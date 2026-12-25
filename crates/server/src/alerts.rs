@@ -15,17 +15,15 @@ use tokio::sync::broadcast::error::RecvError;
 use utoipa::ToSchema;
 
 use crate::api::{Event, State};
-use crate::fleet::{Fleet, now};
+use crate::fleet::{Fleet, now, picture};
 use crate::history::{Attack, History};
-use crate::store::{Store, png, write_secret};
+use crate::store::{Store, write_secret};
 use coc_bot::report::Village;
 
 /// How long a bot has to be stuck. Most problems go away by themselves.
 const STUCK: Duration = Duration::from_secs(5 * 60);
 /// How often to check whether something is due.
 const CHECK: Duration = Duration::from_secs(20);
-/// How long a device may take to show its screen.
-const LOOKS: Duration = Duration::from_secs(10);
 const DAY: u64 = 24 * 60 * 60 * 1000;
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -65,6 +63,8 @@ pub struct When {
     /// The day's loot, at this minute after midnight.
     #[schema(required, maximum = 1439)]
     pub summary: Option<u32>,
+    /// Whether the same chat can start and stop bots. Only with Telegram.
+    pub remote: bool,
 }
 
 impl Default for When {
@@ -73,6 +73,7 @@ impl Default for When {
             problems: true,
             limits: false,
             summary: None,
+            remote: false,
         }
     }
 }
@@ -122,12 +123,26 @@ impl Alerts {
         }
     }
 
+    /// The Telegram bot and the chat that may tell what to do, if that's allowed.
+    pub fn remote(&self) -> Option<(String, String)> {
+        let kept = self.lock();
+        match &kept.target {
+            Some(Target::Telegram { token, chat }) if kept.when.remote => {
+                Some((token.clone(), chat.clone()))
+            }
+            _ => None,
+        }
+    }
+
     pub fn set_when(&self, when: When) -> io::Result<()> {
         self.change(|kept| kept.when = when)
     }
 
     pub fn set_target(&self, target: Option<Target>) -> io::Result<()> {
-        self.change(|kept| kept.target = target)
+        self.change(|kept| {
+            kept.target = target;
+            kept.when.remote = false;
+        })
     }
 
     fn change(&self, change: impl FnOnce(&mut Kept)) -> io::Result<()> {
@@ -283,7 +298,7 @@ pub async fn send(target: Target, text: String) -> Result<(), String> {
 }
 
 /// The same with a picture, or without if that isn't taken.
-async fn send_with(target: Target, text: String, picture: Vec<u8>) -> Result<(), String> {
+pub async fn send_with(target: Target, text: String, picture: Vec<u8>) -> Result<(), String> {
     if post(target.request_with(&text, &picture)?).await.is_ok() {
         return Ok(());
     }
@@ -308,12 +323,6 @@ async fn post(Request { url, kind, body }: Request) -> Result<(), String> {
     done.map_err(|_| "It can't be reached".to_string())?
 }
 
-/// What a device shows, if it answers.
-async fn screen(fleet: &Fleet, serial: &str) -> Option<Vec<u8>> {
-    let frame = tokio::time::timeout(LOOKS, fleet.picture(serial)).await;
-    png(&frame.ok()?.ok()?).ok()
-}
-
 /// Follows all bots for as long as the server runs.
 pub async fn watch(
     alerts: Arc<Alerts>,
@@ -336,7 +345,7 @@ pub async fn watch(
                         _ => stuck.follow(&event, Instant::now()).filter(|_| when.problems),
                     };
                     if let Some(news) = news {
-                        let picture = screen(&fleet, &news.serial).await;
+                        let picture = picture(&fleet, &news.serial).await;
                         alerts.tell(news.text(&store), picture).await;
                     }
                 }
@@ -347,7 +356,7 @@ pub async fn watch(
                 let when = alerts.shown().when;
                 for news in stuck.due(Instant::now()) {
                     if when.problems {
-                        let picture = screen(&fleet, &news.serial).await;
+                        let picture = picture(&fleet, &news.serial).await;
                         alerts.tell(news.text(&store), picture).await;
                     }
                 }

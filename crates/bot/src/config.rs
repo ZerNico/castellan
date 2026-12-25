@@ -35,6 +35,9 @@ pub struct Config {
     pub builder: Builder,
     /// When it plays. Always if there are none.
     pub playing: Vec<Hours>,
+    /// Whether the game is opened for a moment while nobody plays, once an upgrade is done. Then
+    /// it only looks after the village.
+    pub visits: bool,
     pub limits: Vec<Limit>,
     pub recovery: Recovery,
 }
@@ -293,6 +296,7 @@ impl Default for Config {
             obstacles: Obstacles::default(),
             builder: Builder::default(),
             playing: Vec::new(),
+            visits: false,
             limits: vec![Limit {
                 on: true,
                 full: true,

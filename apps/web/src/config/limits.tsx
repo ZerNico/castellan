@@ -15,7 +15,7 @@ import type { SectionProps } from "./sections";
 export const isReal = (limit: Limit) => limit.on && summary(REACHED, limit) !== "";
 
 const REACHED: Condition<
-  "full" | "gold" | "elixir" | "dark_elixir" | "builders_busy" | "attacks" | "gained"
+  "full" | "gold" | "elixir" | "dark_elixir" | "builders_busy" | "star_bonus" | "attacks" | "gained"
 >[] = [
   { key: "full", name: "All storages are full" },
   { key: "gold", name: "Gold in storages", icons: ["Gold"], start: 1_000_000, max: 99_999_999 },
@@ -34,6 +34,7 @@ const REACHED: Condition<
     max: 999_999,
   },
   { key: "builders_busy", name: "All builders are busy" },
+  { key: "star_bonus", name: "Star bonus is done" },
   { key: "attacks", name: "Attacks today", start: 100, max: 9999 },
   {
     key: "gained",
@@ -59,6 +60,7 @@ const NEW: Limit = {
   elixir: null,
   dark_elixir: null,
   builders_busy: false,
+  star_bonus: false,
   attacks: 100,
   gained: null,
   action: BREAK,

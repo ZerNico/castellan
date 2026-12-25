@@ -150,6 +150,25 @@ pub fn full(frame: &Frame) -> bool {
     fills(frame).iter().all(|fill| *fill >= 1.0)
 }
 
+/// The middles of the five stars over the button to battle at home, and the line they're on.
+const STARS: [f64; 5] = [30.2, 51.8, 74.0, 96.2, 118.4];
+const STARS_LINE: f64 = 493.5;
+
+/// How many stars of the star bonus are won, at home. They're white, and the others dark. `None`
+/// if something's in front.
+pub fn star_bonus(frame: &Frame) -> Option<u32> {
+    let mut won = 0;
+    for (i, x) in STARS.into_iter().enumerate() {
+        let part = color(frame, left(x, STARS_LINE));
+        if part.iter().all(|v| *v > 225) && won == i {
+            won += 1;
+        } else if part.iter().any(|v| *v > 150) {
+            return None;
+        }
+    }
+    Some(won as u32)
+}
+
 /// How full each storage is at home, from 0 to 1: gold, elixir, and dark elixir if there's
 /// some.
 pub fn fills(frame: &Frame) -> Vec<f64> {
