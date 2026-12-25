@@ -16,6 +16,7 @@ use coc_bot::screen::PREVIEW;
 use coc_device::{Device, Emulator, NoSleep, Server as Adb, emulators};
 use coc_game::Frame;
 use coc_vision::pixels::resize::preview;
+use tokio::runtime::Handle;
 use tokio::sync::{Notify, broadcast};
 
 use crate::api::{Bot, Event, Line, State};
@@ -191,45 +192,27 @@ impl Fleet {
         };
         let resume = self.resume.clone();
         resume.add(&serial);
-        let runtime = tokio::runtime::Handle::current();
+        let runtime = Handle::current();
         // It has a thread of its own, because it calculates a lot in between.
         std::thread::spawn(move || {
             let _stopped = Stopped(shared.clone(), serial.clone());
-            let _awake = NoSleep::new();
             let mut reviver = Some(reviver);
-            let mut wait = CRASHED;
-            loop {
-                let reviver = reviver
-                    .take()
-                    .unwrap_or_else(|| Reviver::new(game.adb.clone(), &serial, &game.own));
-                let play = async {
-                    tokio::select! {
-                        // The user knows why, so its last problem is no news.
-                        () = stop.notified() => {
-                            shared.change(&serial, |entry| entry.bot.problem = None);
-                        }
-                        () = keep_playing(&game, reviver) => {}
-                    }
-                };
-                let play = AssertUnwindSafe(|| runtime.block_on(play));
-                if std::panic::catch_unwind(play).is_ok() {
-                    break;
-                }
-                // It starts over, and waits longer each time.
-                shared.log(&serial, "The bot crashed, starting again".into());
+            let play = || {
+                let new = || Reviver::new(game.adb.clone(), &serial, &game.own);
+                keep_playing(&game, reviver.take().unwrap_or_else(new))
+            };
+            let crashed = || {
+                shared.log(&serial, "The bot crashed, starting again soon".into());
                 shared.change(&serial, |entry| {
                     entry.bot.state = State::Waiting;
                     entry.bot.doing = None;
                     entry.bot.account = None;
                     entry.bot.problem = Some("The bot crashed".into());
                 });
-                let stopped = runtime
-                    .block_on(async { tokio::time::timeout(wait, stop.notified()).await.is_ok() });
-                if stopped {
-                    shared.change(&serial, |entry| entry.bot.problem = None);
-                    break;
-                }
-                wait = (wait * 2).min(CRASHED * 30);
+            };
+            if survive(&runtime, &stop, CRASHED, play, crashed) {
+                // The user knows why, so its last problem is no news.
+                shared.change(&serial, |entry| entry.bot.problem = None);
             }
             // Not if it crashed or the server ends, then it goes on later.
             resume.remove(&serial);
@@ -321,6 +304,38 @@ impl Fleet {
 pub async fn picture(fleet: &Fleet, serial: &str) -> Option<Vec<u8>> {
     let frame = tokio::time::timeout(LOOKS, fleet.picture(serial)).await;
     png(&frame.ok()?.ok()?).ok()
+}
+
+/// Plays until it's done or stopped, which is `true`. After a crash it starts again, and waits
+/// twice as long each time.
+fn survive<F: Future<Output = ()>>(
+    runtime: &Handle,
+    stop: &Notify,
+    mut wait: Duration,
+    mut play: impl FnMut() -> F,
+    mut crashed: impl FnMut(),
+) -> bool {
+    let most = wait * 30;
+    loop {
+        let playing = AssertUnwindSafe(|| {
+            runtime.block_on(async {
+                let _awake = NoSleep::new();
+                tokio::select! {
+                    () = stop.notified() => true,
+                    () = play() => false,
+                }
+            })
+        });
+        if let Ok(stopped) = std::panic::catch_unwind(playing) {
+            return stopped;
+        }
+        crashed();
+        let stopped = async { tokio::time::timeout(wait, stop.notified()).await.is_ok() };
+        if runtime.block_on(stopped) {
+            return true;
+        }
+        wait = (wait * 2).min(most);
+    }
 }
 
 /// Marks a bot as stopped however it ends.
@@ -471,4 +486,31 @@ pub(crate) fn reporter(shared: &Arc<Shared>, serial: &str) -> Box<dyn Fn(Report)
 pub fn now() -> u64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
     since.unwrap_or_default().as_millis() as u64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn starts_again_after_a_crash() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let (stop, wait) = (Notify::new(), Duration::from_millis(5));
+        let (mut plays, mut crashes) = (0, 0);
+        let play = || {
+            plays += 1;
+            let plays = plays;
+            async move { assert!(plays > 2, "it crashes twice") }
+        };
+        assert!(!survive(runtime.handle(), &stop, wait, play, || crashes += 1));
+        assert_eq!((plays, crashes), (3, 2));
+        // It can be stopped while it plays, and while it waits.
+        stop.notify_one();
+        let forever = std::future::pending::<()>;
+        assert!(survive(runtime.handle(), &stop, wait, forever, || {}));
+        let long = Duration::from_secs(60);
+        let crash = || async { panic!("always") };
+        let stops = || stop.notify_one();
+        assert!(survive(runtime.handle(), &stop, long, crash, stops));
+    }
 }
