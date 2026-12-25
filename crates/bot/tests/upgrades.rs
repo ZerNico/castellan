@@ -124,6 +124,24 @@ fn reads_offers_and_confirmations() {
         assert!(!upgrades::wants_gems(&open(file), &lettering), "{file}");
     }
 
+    // Before the Town Hall the game recommends other upgrades. The list is behind that.
+    let before = open("before-upgrade");
+    assert!(upgrades::anyway(&before, &lettering).is_some());
+    assert!(!upgrades::is_open(&before, &lettering, List::Buildings));
+    for (file, is_open) in [
+        ("list-top", true),
+        ("list-town-hall", true),
+        ("list-no-builder", true),
+        ("confirm-army-camp", false),
+        ("confirm-sale-dark", false),
+        ("goblin-researcher", false),
+    ] {
+        let frame = open(file);
+        assert!(upgrades::anyway(&frame, &lettering).is_none(), "{file}");
+        let shown = upgrades::is_open(&frame, &lettering, List::Buildings);
+        assert_eq!(shown, is_open, "{file}");
+    }
+
     // Gems stay gems, even if an update moves their picture a bit.
     let frame = open("list-top");
     let mut huts = 0;

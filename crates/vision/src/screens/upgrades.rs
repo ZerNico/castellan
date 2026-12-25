@@ -111,6 +111,9 @@ const SALE: Cost = Cost {
 };
 /// What the goblin says who works for gems.
 const GOBLIN: Text<'static> = Text::at("Hey Chief!", middle(215.3, 149.3), 17.75).off(40.0, 20.0);
+/// What's asked before the Town Hall is upgraded if other things could be first.
+const BEFORE: Text<'static> = Text::at("Before you upgrade...", middle(0.0, 43.6), 21.75);
+const ANYWAY: Text<'static> = Text::at("Continue", middle(98.7, 554.7), 17.25);
 /// What confirms equipment.
 const WORN_CONFIRM: Text<'static> = Text::at("Confirm", middle(320.8, 541.3), 14.0).off(4.0, 3.0);
 
@@ -306,6 +309,13 @@ pub fn free(frame: &Frame, lettering: &Lettering, list: List) -> Option<u32> {
     Scene::new(frame, lettering).which(place, free_of_all())
 }
 
+/// Whether the lists are open with no window over them.
+pub fn is_open(frame: &Frame, lettering: &Lettering, list: List) -> bool {
+    let place = Text::at("", right(list.middle(), FREE), TEXT).off(2.0, 2.0);
+    let scene = Scene::new(frame, lettering);
+    scene.which(place.in_front(), free_of_all()).is_some()
+}
+
 /// How many are free and how many there are.
 pub fn free_and_total(frame: &Frame, lettering: &Lettering, list: List) -> Option<(u32, u32)> {
     let place = Text::at("", right(list.middle(), FREE), TEXT).off(2.0, 2.0);
@@ -380,6 +390,13 @@ pub fn confirm(frame: &Frame, lettering: &Lettering, offer: &Offer) -> Option<(f
 /// it as free, too.
 pub fn wants_gems(frame: &Frame, lettering: &Lettering) -> bool {
     Scene::new(frame, lettering).shows(&GOBLIN)
+}
+
+/// Where to tap to upgrade the Town Hall anyway, if the game recommends other upgrades first.
+pub fn anyway(frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
+    let scene = Scene::new(frame, lettering);
+    let button = scene.find(&ANYWAY)?;
+    scene.shows(&BEFORE).then_some(button.at)
 }
 
 /// The same for equipment, which costs up to three kinds of ore. So it's only the name that

@@ -174,9 +174,37 @@ impl Screen {
         self.tap(x, y, 0.12, 0.05).await?;
         self.pause(1.0, 1.8).await;
         // It closes once it's paid, or if nobody is free after all.
-        let gone = self.until_gone(OPENS, asks).await?;
+        if !self.until_gone(OPENS, asks).await? {
+            return Ok(false);
+        }
         let frame = self.device.frame().await?;
-        Ok(gone && !upgrades::wants_gems(&frame, &self.known.lettering))
+        if let Some((x, y)) = upgrades::anyway(&frame, &self.known.lettering) {
+            self.pause(0.4, 1.2).await;
+            self.tap(x, y, 0.1, 0.05).await?;
+            self.pause(1.0, 1.8).await;
+        }
+        self.is_back(list).await
+    }
+
+    /// Whether no window is left after an upgrade. Otherwise the game wants something else, and
+    /// nothing was started.
+    async fn is_back(&mut self, list: List) -> Result<bool, Error> {
+        // Equipment has no number of its own.
+        let tab = match list {
+            List::Equipment => List::Buildings,
+            list => list,
+        };
+        let start = Instant::now();
+        while start.elapsed() < OPENS {
+            let look = self.look().await?;
+            let village = [View::Home, View::BuilderHome].contains(&look.view);
+            if village || upgrades::is_open(&look.frame, &self.known.lettering, tab) {
+                return Ok(true);
+            }
+            self.pause(0.1, 0.2).await;
+        }
+        record::keep("upgrade", &self.device.frame().await?);
+        Ok(false)
     }
 
     /// Places a new building where the game suggests.
