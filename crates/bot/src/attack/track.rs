@@ -1,6 +1,7 @@
 //! Follows our units through a battle: from where they landed, only to where
 //! they can have got since. Other things that move aren't taken for units.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use coc_game::{Building, Frame};
@@ -18,11 +19,15 @@ const JUMP: f64 = 3.0;
 const REMEMBERED: Duration = Duration::from_secs(6);
 /// How many groups are told apart.
 const MOST: usize = 5;
+/// A building is gone when it looks like that so often. Units can walk in front of it.
+const GONE: u32 = 2;
 
 pub struct Track {
     before: Before,
     /// Where units were, on the map, and when they were seen last.
     known: Vec<((f64, f64), Duration)>,
+    /// How many looks in a row each building was gone, by where it is.
+    gone: HashMap<(i32, i32), u32>,
 }
 
 /// What a battle looks like at the moment.
@@ -39,6 +44,7 @@ impl Track {
         Self {
             before,
             known: known.collect(),
+            gone: HashMap::new(),
         }
     }
 
@@ -62,7 +68,14 @@ impl Track {
         let standing: Vec<&Building> = base
             .buildings
             .iter()
-            .filter(|b| self.before.stands(&third, grid, b))
+            .filter(|b| {
+                let gone = self.gone.entry((b.a, b.b)).or_default();
+                *gone = match self.before.stands(&third, grid, b) {
+                    true => 0,
+                    false => *gone + 1,
+                };
+                *gone < GONE
+            })
             .collect();
         // Defenses turn and fire.
         let defenses = standing.iter().filter(|b| plan::danger(&b.name) > 0.0);

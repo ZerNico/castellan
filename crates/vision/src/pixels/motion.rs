@@ -11,8 +11,10 @@ const RESTLESS: u8 = 24;
 const AROUND: f64 = 0.006;
 /// The part of a circle that has to move to be a group of units.
 const GROUP: f32 = 0.02;
-/// How much a building's colors may differ from before, on average.
-const STANDS: f32 = 26.0;
+/// How much of a building has to look like before, and which part of it counts: without so many
+/// tiles at each side. A defense that turns keeps its base, but there's nothing left in rubble.
+const STANDS: f64 = 0.4;
+const RIM: f64 = 0.8;
 
 /// Heavy hits shake the camera, by this much of the screen's height at most.
 const SHAKES: f64 = 0.007;
@@ -126,30 +128,27 @@ impl Before {
     /// Whether a building looks like before the battle.
     pub fn stands(&self, now: &Frame, grid: &Grid, building: &Building) -> bool {
         let (w, h) = (self.frame.width as i32, self.frame.height as i32);
-        let size = f64::from(building.size);
-        let middle = (
-            f64::from(building.a) + size / 2.0,
-            f64::from(building.b) + size / 2.0,
-        );
+        let half = f64::from(building.size) / 2.0;
+        let middle = (f64::from(building.a) + half, f64::from(building.b) + half);
         let (x, y) = grid.screen(middle.0, middle.1);
-        // The lower half of what's drawn, where rubble looks most different.
-        let reach = (size * grid.tile * 0.3) as i32;
-        let (mut sum, mut n) = (0.0, 0.0);
-        for dy in -reach..=reach / 2 {
-            for dx in -reach..=reach {
-                let (px, py) = (x as i32 + dx, y as i32 + dy);
-                if !(0..w).contains(&px) || !(0..h).contains(&py) {
+        let part = half - RIM.min(half / 2.0);
+        let (wide, high) = (part * grid.tile, part * grid.tile * Grid::RATIO);
+        let (mut same, mut all) = (0, 0);
+        for py in ((y - high) as i32).max(0)..((y + high) as i32).min(h) {
+            for px in ((x - wide) as i32).max(0)..((x + wide) as i32).min(w) {
+                let (a, b) = grid.tile(f64::from(px), f64::from(py));
+                if (a - middle.0).abs().max((b - middle.1).abs()) > part {
                     continue;
                 }
                 let at = (py * w + px) as usize * 3;
-                let pair = self.frame.pixels[at..at + 3]
+                let mut colors = self.frame.pixels[at..at + 3]
                     .iter()
                     .zip(&now.pixels[at..at + 3]);
-                sum += pair.map(|(a, b)| f32::from(a.abs_diff(*b))).sum::<f32>() / 3.0;
-                n += 1.0;
+                same += u32::from(colors.all(|(a, b)| a.abs_diff(*b) < MOVED));
+                all += 1;
             }
         }
-        n > 0.0 && sum / n < STANDS
+        all > 0 && f64::from(same) >= STANDS * f64::from(all)
     }
 }
 
@@ -300,5 +299,37 @@ mod tests {
             (x - 95.0).abs() < 12.0 && (y - 102.0).abs() < 12.0,
             "{x} {y}"
         );
+    }
+
+    #[test]
+    fn a_turned_defense_stands_but_rubble_doesnt() {
+        let grid = Grid {
+            x: 200.0,
+            y: 100.0,
+            tile: 20.0,
+        };
+        let cannon = Building {
+            name: "Cannon".into(),
+            a: 2,
+            b: 2,
+            size: 3,
+        };
+        // The building's middle is at 200, 152. This paints a box around it.
+        let painted = |boxes: &[(usize, usize, u8)]| {
+            let mut frame = Frame::new(400, 300, vec![100; 400 * 300 * 3]);
+            for (wide, high, color) in boxes {
+                for y in 152 - high..152 + high {
+                    let at = (y * 400 + 200 - wide) * 3;
+                    frame.pixels[at..at + wide * 6].fill(*color);
+                }
+            }
+            frame
+        };
+        let calm = painted(&[(30, 22, 200), (6, 4, 20)]);
+        let before = Before::new(vec![calm.clone(); 3], &vec![false; 400 * 300]).unwrap();
+        let stands = |frame: &Frame| before.stands(frame, &grid, &cannon);
+        assert!(stands(&calm));
+        assert!(stands(&painted(&[(30, 22, 200), (4, 6, 20)])));
+        assert!(!stands(&painted(&[(10, 6, 60)])));
     }
 }
