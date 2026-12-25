@@ -20,6 +20,7 @@ import { Empty } from "../ui/empty";
 import { Option } from "../ui/option";
 import { Problem } from "../ui/problem";
 import { Waiting } from "../ui/waiting";
+import { BuilderTrial } from "./builder-trial";
 import { Trial } from "./trial";
 
 // Large, and only needed here.
@@ -238,7 +239,7 @@ function Open({ script }: { script: Script }) {
         <p role="status" className="h-5 truncate text-danger" title={mistake ?? undefined}>
           {mistake}
         </p>
-        {types && village === "home" && <Trial text={text} />}
+        {types && (village === "home" ? <Trial text={text} /> : <BuilderTrial text={text} />)}
         {types && (
           <Card title="Script reference">
             <Editor label="Script reference" text={types.text} low />

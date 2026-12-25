@@ -19,6 +19,11 @@ const COLORS: Record<string, string> = {
 const OTHER = "#9d9d8a";
 const SPEEDS = ["1", "2", "4", "8"].map((value) => ({ value, label: `${value}×` }));
 
+/** The game's tables mark everything from the Builder Base. */
+const BUILDER = "BB ";
+/** How many tiles around a base of the Builder Base are shown. They're small. */
+const AROUND = 6;
+
 const seconds = (ms: number) => `${Math.floor(ms / 1000)} s`;
 
 export function Player({ replay, log }: { replay: Replay; log: Said[] }) {
@@ -122,7 +127,8 @@ function draw(canvas: HTMLCanvasElement, replay: Replay, now: number) {
   const context = canvas.getContext("2d");
   if (!context) return;
   const { width, height } = canvas;
-  const span = replay.map + 2 * replay.border;
+  const whole = replay.map + 2 * replay.border;
+  const span = Math.min(whole, shown(replay));
   // A tile's width in pixels.
   const k = width / span;
   const place = (x: number, y: number) =>
@@ -144,7 +150,7 @@ function draw(canvas: HTMLCanvasElement, replay: Replay, now: number) {
 
   context.fillStyle = GRASS[0];
   context.fillRect(0, 0, width, height);
-  box(-replay.border, -replay.border, span);
+  box(-replay.border, -replay.border, whole);
   context.fillStyle = GRASS[1];
   context.fill();
   box(0, 0, replay.map);
@@ -189,7 +195,7 @@ function draw(canvas: HTMLCanvasElement, replay: Replay, now: number) {
     const [middle, line] = place(x + size / 2, y + size / 2);
     context.fillStyle = "#1d1d1b";
     context.font = `${k * 0.55}px system-ui`;
-    context.fillText(name, middle, line);
+    context.fillText(plain(name), middle, line);
     context.fillText(String(level), middle, line + k * 0.6);
     if (left < 100) bar(middle, line - k * 1.1, k * 1.6, left / 100, "#7be05a");
   }
@@ -221,7 +227,7 @@ function draw(canvas: HTMLCanvasElement, replay: Replay, now: number) {
     if (unit.housing >= 4) {
       context.fillStyle = "#111111";
       context.font = `600 ${radius * 1.1}px system-ui`;
-      context.fillText(unit.name.charAt(0), x, y + radius * 0.4);
+      context.fillText(plain(unit.name).charAt(0), x, y + radius * 0.4);
     }
     if (left < 100) bar(x, y - radius - k * 0.35, radius * 2.4, left / 100, "#7be05a");
   }
@@ -237,6 +243,18 @@ function draw(canvas: HTMLCanvasElement, replay: Replay, now: number) {
     context.strokeStyle = heals ? "#8dffb0" : attacker ? "#fff3b0" : "#ff7a4d";
     context.stroke();
   }
+}
+
+const plain = (name: string) => name.replace(BUILDER, "");
+
+/** How many tiles of the map are in view. */
+function shown({ map, buildings }: Replay) {
+  if (!buildings.some(({ name }) => name.startsWith(BUILDER))) return Infinity;
+  const off = buildings.map(({ x, y, size }) => {
+    const middle = map / 2 - size / 2;
+    return Math.max(Math.abs(x - middle), Math.abs(y - middle)) + size / 2;
+  });
+  return 2 * (Math.max(...off) + AROUND);
 }
 
 const mix = (a: number, b: number, share: number) => a + (b - a) * share;

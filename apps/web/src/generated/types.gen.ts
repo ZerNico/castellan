@@ -256,6 +256,46 @@ export type BuilderArmy = {
     troops: Array<string>;
 };
 
+export type BuilderAttempt = {
+    army: BuilderArmy;
+    builder_hall: number;
+    /**
+     * In TypeScript.
+     */
+    text: string;
+};
+
+/**
+ * How a script did.
+ */
+export type BuilderTrial = {
+    /**
+     * Of both villages together, up to 200.
+     */
+    percent: number;
+    /**
+     * Why the script stopped, if it's its fault.
+     */
+    problem: string | null;
+    stars: number;
+    /**
+     * Those that were attacked.
+     */
+    villages: Array<Played>;
+};
+
+/**
+ * A base to try scripts on, with an army that fits.
+ */
+export type BuilderTrialBase = {
+    army: BuilderArmy;
+    builder_hall: number;
+    /**
+     * How many camps such a village has, with reinforcements.
+     */
+    places: number;
+};
+
 /**
  * The Clan Capital.
  */
@@ -895,6 +935,14 @@ export type Picture = {
     codec: string;
     height: number;
     width: number;
+};
+
+/**
+ * What happened in a village.
+ */
+export type Played = {
+    log: Array<Said>;
+    replay: Replay;
 };
 
 /**
@@ -2254,6 +2302,44 @@ export type TryScriptResponses = {
 };
 
 export type TryScriptResponse = TryScriptResponses[keyof TryScriptResponses];
+
+export type BuilderTrialsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/scripts/trials/builder';
+};
+
+export type BuilderTrialsErrors = {
+    500: Problem;
+};
+
+export type BuilderTrialsError = BuilderTrialsErrors[keyof BuilderTrialsErrors];
+
+export type BuilderTrialsResponses = {
+    200: Array<BuilderTrialBase>;
+};
+
+export type BuilderTrialsResponse = BuilderTrialsResponses[keyof BuilderTrialsResponses];
+
+export type TryBuilderScriptData = {
+    body: BuilderAttempt;
+    path?: never;
+    query?: never;
+    url: '/api/scripts/trials/builder';
+};
+
+export type TryBuilderScriptErrors = {
+    422: Problem;
+};
+
+export type TryBuilderScriptError = TryBuilderScriptErrors[keyof TryBuilderScriptErrors];
+
+export type TryBuilderScriptResponses = {
+    200: BuilderTrial;
+};
+
+export type TryBuilderScriptResponse = TryBuilderScriptResponses[keyof TryBuilderScriptResponses];
 
 export type ScriptTypesData = {
     body?: never;

@@ -19,7 +19,7 @@ Three layers. Each knows only the ones below it.
 - `vision` has no I/O, no clock and no memory. It takes a frame and says what's on it, so every screen the bot knows is a test with a saved picture.
 - Pixels stay in `vision`, taps in `Screen`, adb in `device`.
 - `game` has only what the others share: frames, the tile grid and buildings.
-- `battle` is a simulator of attacks, see `docs/battle.md`. The bot doesn't need it to play.
+- `battle` is a simulator of attacks, at home and in the Builder Base, see `docs/battle.md`. The bot doesn't need it to play.
 
 ## Seeing
 
@@ -139,7 +139,7 @@ The boat's bubble is found by its colors, and dragging the map leads from one of
 
 A tap on a fighting card uses the ability. The game's tables say what each one does: some work once, some again after a while, and some change how the troop fights, which is left to scripts. The bot uses those that work once when the troop is hurt or after a while, because survivors would waste them. A hero's ability gets stronger with up to three charges, which are on its card, so it waits for all three unless the hero is about to die.
 
-Scripts can play these battles, too, with commands of their own (`builder.d.ts`), because nearly everything is different: whole camps instead of units, two villages, and abilities instead of spells. A script runs once for each village. It sees every camp's health and charges from the cards, and which buildings still stand from the detector, which looks again every few seconds. What a script leaves, the bot does.
+Scripts can play these battles, too, with commands of their own (`builder.d.ts`), because nearly everything is different: whole camps instead of units, two villages, and abilities instead of spells. A script runs once for each village. It can be tried on made-up bases like those for home (`trial/builder.rs`). It sees every camp's health and charges from the cards, and which buildings still stand from the detector, which looks again every few seconds. What a script leaves, the bot does.
 
 The units all start in one spot. The detector finds the opponent's buildings, and `landing.rs` looks around the base for the place with the fewest defenses in range and a short way to the hall. If that's too close, it tries further out. A base it can't read is attacked from fixed places.
 

@@ -3,9 +3,11 @@
 //! [`Battle::run`] plays a whole plan. To react during the battle, make a
 //! [`Battle`], call [`Battle::act`] and [`Battle::step`] and look at
 //! [`Battle::state`]. All numbers come from the game's tables ([`GameData`]),
-//! the rules are in `docs/battle.md`.
+//! the rules are in `docs/battle.md`. [`BuilderBattle`] does the same for the
+//! Builder Base.
 
 mod battle;
+mod builder;
 mod data;
 mod map;
 mod replay;
@@ -16,6 +18,10 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 pub use battle::{Battle, BuildingState, State, UnitState};
+pub use builder::{
+    BUILDER, BuilderArmy, BuilderBase, BuilderBattle, BuilderOutcome, Camp, Card, CardState, Move,
+    TimedMove,
+};
 pub use data::GameData;
 pub use replay::Replay;
 

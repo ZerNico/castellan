@@ -3,6 +3,8 @@
 //! Everything takes as long as it does for the bot: picking a card, every tap, and
 //! looking what's going on. So a script that's too slow here is too slow in the game.
 
+pub mod builder;
+
 use std::collections::{BTreeMap, HashMap};
 use std::time::{Duration, Instant};
 

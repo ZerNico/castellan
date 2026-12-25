@@ -8,12 +8,11 @@ import {
   tryScriptMutation,
   trialsOptions,
 } from "../generated/@tanstack/react-query.gen";
-import { message } from "../settings";
-import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { AddName, Choice, NumberField, RemoveButton, Row } from "../ui/controls";
 import { Icon } from "../ui/icon";
 import { Player } from "./replay";
+import { Result, RunButton } from "./result";
 
 export function Trial({ text }: { text: string }) {
   const { data: choices } = useQuery(choicesOptions());
@@ -77,40 +76,16 @@ export function Trial({ text }: { text: string }) {
             options={free.map(({ name, label }) => ({ value: name, label, icon: name }))}
             onAdd={(name) => change([...army, { name, count: 1 }])}
           />
-          <div className="mt-3">
-            <Button
-              variant="primary"
-              disabled={!army.length}
-              onClick={() =>
-                attempt.mutateAsync({ body: { text, town_hall: hall, army } }).catch(() => {})
-              }
-            >
-              Run
-            </Button>
-          </div>
+          <RunButton
+            disabled={!army.length}
+            onClick={() => {
+              attempt.mutateAsync({ body: { text, town_hall: hall, army } }).catch(() => {});
+            }}
+          />
         </div>
-        <div className="grid min-w-0 content-start gap-2">
-          {attempt.error && (
-            <p role="alert" className="text-danger">
-              {message(attempt.error)}
-            </p>
-          )}
-          {result?.problem && (
-            <p role="alert" className="text-danger">
-              {result.problem}
-            </p>
-          )}
-          {result && (
-            <>
-              <p className="text-lg font-semibold">
-                {result.replay.outcome?.percent}%, {result.replay.outcome?.stars}{" "}
-                {result.replay.outcome?.stars === 1 ? "star" : "stars"} in{" "}
-                {Math.round((result.replay.outcome?.time ?? 0) / 1000)} s
-              </p>
-              <Player key={attempt.submittedAt} replay={result.replay} log={result.log} />
-            </>
-          )}
-        </div>
+        <Result error={attempt.error} problem={result?.problem} outcome={result?.replay.outcome}>
+          {result && <Player key={attempt.submittedAt} replay={result.replay} log={result.log} />}
+        </Result>
       </div>
     </Card>
   );

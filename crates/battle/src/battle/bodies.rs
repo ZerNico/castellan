@@ -140,6 +140,10 @@ impl Battle<'_> {
                 self.bodies[id].summoned.push(child);
             }
         } else if self.now >= body.summon_at {
+            let there = matches!(body.target, Target::Building(i) if self.reaches(id, &body.stats.attack, i));
+            if summon.at_target && !there {
+                return;
+            }
             let bodies = &self.bodies;
             let left: Vec<usize> = body
                 .summoned
@@ -287,7 +291,12 @@ impl Battle<'_> {
     fn choose_building(&mut self, id: usize, attack: &Attack) {
         let pos = self.bodies[id].pos;
         let to_hall = self.bodies[id].stats.walk_to_town_hall;
-        let breaker = attack.prefer == Prefer::Class(Class::Wall) && !to_hall;
+        let hits_walls = self.bodies[id]
+            .stats
+            .crew
+            .as_ref()
+            .is_some_and(|c| c.hits_walls);
+        let breaker = attack.prefer == Prefer::Class(Class::Wall) && !to_hall && !hits_walls;
         if breaker && self.choose_wall(id, attack) {
             return;
         }
@@ -311,8 +320,9 @@ impl Battle<'_> {
         let mut near: Vec<(f32, f32, usize)> = Vec::with_capacity(keep + 1);
         for (i, s) in self.sites.iter().enumerate() {
             let hall = to_hall && s.stats.class == Class::TownHall;
+            let wall = s.stats.class == Class::Wall;
             if !hall
-                && (s.stats.class == Class::Wall
+                && ((wall && !(hits_walls && s.alive && self.is_joined(s.center)))
                     || !self.targetable(s)
                     || (any && !wanted(s))
                     || to_hall)
@@ -461,18 +471,11 @@ impl Battle<'_> {
                 }
             }
         }
-        let walls: Vec<P> = self
-            .sites
-            .iter()
-            .filter(|s| s.alive && is_wall(s))
-            .map(|s| s.center)
-            .collect();
-        let joined = |at: P| walls.iter().filter(|&&w| dist(w, at) < 1.5).count() > 2;
         let near = self
             .sites
             .iter()
             .enumerate()
-            .filter(|(_, s)| s.alive && is_wall(s) && joined(s.center));
+            .filter(|(_, s)| s.alive && is_wall(s) && self.is_joined(s.center));
         let Some((_, wall)) = near
             .map(|(i, s)| (dist(s.center, pos), i))
             .min_by(|a, b| a.0.total_cmp(&b.0))
@@ -484,6 +487,15 @@ impl Battle<'_> {
             self.follow(id, path);
         }
         true
+    }
+
+    /// Whether a wall has at least two neighbors.
+    fn is_joined(&self, at: P) -> bool {
+        let walls = self
+            .sites
+            .iter()
+            .filter(|s| s.alive && s.stats.class == Class::Wall);
+        walls.filter(|s| dist(s.center, at) < 1.5).count() > 2
     }
 
     fn follow(&mut self, id: usize, path: Path) {
@@ -593,7 +605,7 @@ impl Battle<'_> {
         }
         self.set_target(id, Target::None);
         let radius = if self.bodies[id].home.is_some() {
-            10.0
+            tuning::GUARD_RADIUS
         } else {
             f32::INFINITY
         };
@@ -817,7 +829,10 @@ impl Battle<'_> {
         let e = &body.effects;
         let boost = if e.boost_until > now { e.speed } else { 0.0 };
         let mut speed = (body.stats.speed + boost.max(body.mods.speed)) * (1.0 - e.slow);
-        if body.stats.speed == 0.0 {
+        if let Some(dash) = body.mods.dash {
+            speed = dash;
+        }
+        if body.stats.speed == 0.0 || body.mods.rooted {
             speed = 0.0;
         }
         let mut left = speed * TICK_MS as f32 / 1000.0;

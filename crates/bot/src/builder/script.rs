@@ -23,7 +23,7 @@ use crate::screen::view::View;
 const FRESH: Duration = Duration::from_millis(600);
 const RECENT: Duration = Duration::from_secs(4);
 /// How many tiles further out a unit is tried. The red line isn't the same everywhere.
-const FURTHER: [f64; 3] = [0.0, 1.5, 3.0];
+pub(crate) const FURTHER: [f64; 3] = [0.0, 1.5, 3.0];
 /// How long a card can still show an ability that was just used.
 const RESTS: Duration = Duration::from_secs(2);
 /// How many looks in a row without any cards mean that it's over.
@@ -290,11 +290,7 @@ impl Screen {
                 "health": (slot.health * 100.0).round(),
                 "usable": slot.usable,
                 "charges": slot.charges,
-                "ability": ability.map(|ability| match ability {
-                    Ability::Once => "once",
-                    Ability::Again => "again",
-                    Ability::Switch => "switch",
-                }),
+                "ability": ability.map(|ability| named(*ability)),
             })
         });
         camps.collect()
@@ -326,7 +322,16 @@ impl Slot {
     }
 }
 
-fn building(building: &Standing, facts: &AllFacts) -> Value {
+/// What scripts call it.
+pub(crate) fn named(ability: Ability) -> &'static str {
+    match ability {
+        Ability::Once => "once",
+        Ability::Again => "again",
+        Ability::Switch => "switch",
+    }
+}
+
+pub(crate) fn building(building: &Standing, facts: &AllFacts) -> Value {
     let known = facts.get(&format!("BB {}", building.name));
     facts::building(&building.name, building.at, building.size, known)
 }

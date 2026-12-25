@@ -1,6 +1,6 @@
 # Battle simulator
 
-`crates/battle` plays attacks on a home village offline. It takes a base, an army and a plan, and says what gets destroyed, how many stars and how much loot that gives, how long it takes and who survives. The same input and seed always give the same battle.
+`crates/battle` plays attacks on a home village offline, and in the [Builder Base](#builder-base). It takes a base, an army and a plan, and says what gets destroyed, how many stars and how much loot that gives, how long it takes and who survives. The same input and seed always give the same battle.
 
     cargo run --release -p coc-battle -- example data/testset/truth/scout_013.json attack.json
     cargo run --release -p coc-battle -- run attack.json          # writes data/sim/battle.js
@@ -455,3 +455,122 @@ For the rest: friendly challenges on a test layout, with the camera still and th
 6. A Barbarian between two huts, to see the wait before the second. Settles `THINK_MS`.
 7. A slow troop passing a Cannon at 9, 9.25, 9.5 and 9.75 tiles. Settles `EXTRA_RANGE`.
 8. A real attack with the loot numbers in view, on a base with all levels known. Settles how loot is split.
+
+## Builder Base
+
+The same engine fights there. Each village is a `Battle`, and `BuilderBattle` (`crates/battle/src/builder.rs`) takes who survives from the first to the second. What only that place has is in `battle/builder.rs` and `stats/builder.rs`. `tests/same.rs` makes sure that none of it changes attacks at home.
+
+**No recorded battle speaks for any of this yet.** The numbers come from the tables and agree with public sources, but how units move and choose there is taken over from the home village.
+
+A scenario has one or two `villages`, and moves count cards from the left: the hero is 0, then the camps, then the reinforcements. Levels are the ones the game shows, so a Boxer Giant begins at 3. `at` counts from the start of each village's battle:
+
+    { "base": { "villages": [{ "buildings": [{ "type": "BB Cannon", "level": 5, "x": 20, "y": 18 }] }, { "buildings": [{ "type": "BB OTTOs Outpost", "level": 5, "x": 20, "y": 18 }] }] },
+      "army": { "hero": { "name": "BB Battle Machine", "level": 20 }, "camps": [{ "name": "BB Bomber", "level": 14 }],
+                "reinforcements": [{ "name": "BB Boxer Giant", "level": 14 }], "healing_hut": 2 },
+      "plan": [{ "village": 1, "at": 0, "do": "deploy", "card": 0, "x": 14, "y": 19 },
+               { "village": 1, "at": 9000, "do": "ability", "card": 0 }] }
+
+`run` and `compare` take these files, too. `run` writes a second replay with `-2` in its name. `alt` is the fast mode of an Archer Tower, air for an X-Bow, a Mine or a Mega Mine, and `facing` is where a Push Trap throws.
+
+In the app, a script for the Builder Base is tried on one of four made-up bases (`crates/bot/src/trial/builder.rs`), with an army at the highest levels its Builder Hall allows. As in the game, the script runs once for each village and the bot does what it leaves.
+
+### Rules there
+
+Sources besides T:
+
+- S: Supercell's [patch notes of May 2023](https://supercell.com/en/games/clashofclans/blog/release-notes/full-patch-notes-bb2/) and their [post about abilities](https://supercell.com/en/games/clashofclans/blog/news/new-battle-copter-and-troop-abilities/).
+- W: the [Clash of Clans Wiki](https://clashofclans.fandom.com/wiki/Builder_Battles), read as search excerpts only.
+- K: [1337wiki](https://clash-of-clans.1337wiki.com/builder-base/), the page of the thing in question.
+- C: a [guide of November 2026](https://trophycoach.com/clash-of-clans/guides/builder-base-guide).
+- F: our still pictures `data/screens/builder`.
+
+| Rule | Source | Sure |
+| --- | --- | --- |
+| Two minutes in each village (`ATTACK_LENGTH_VILLAGE2_SEC`) | T, W | high |
+| Each village gives a star for its hall or O.T.T.O's Outpost, at 50% and at 100%. Up to 6 stars and 200% | S, W | high |
+| The second village only opens at 100%. It has a clock of its own | S, W | high |
+| Survivors and camps that never landed go on, fallen ones stay gone, reinforcements only come there | S, F | high |
+| Troops get 4% of their full health back per level of the Healing Hut | T, W: 20% at level 5 | high for the number, mid that it's of the full health |
+| A hero gets nothing from the hut, but uses an ability that's charged once the first village is over, and starts the second with one charge | S, W, C | high. Which charge it uses is the one it has, mid |
+| What works once doesn't come back in the second village, what works again is ready there | W, C | high |
+| Rage, cloak and strong first hits begin anew when a troop lands in the second village | none | low |
+| Hog Riders of a Hog Glider go on, too (`CarryOverToNextStage`) | T | mid. That they keep their health is low |
+| Troops still under way when the last building falls lose nothing more | none | low |
+| No landing within a tile of anything that stands, walls too | F, the red line | mid |
+
+### Abilities
+
+| Rule | Source | Sure |
+| --- | --- | --- |
+| A hero lands with one charge, gets another every 14 s and up to three. After a use it's at none | T, W: 14 s. K says about 13 | high, 13 or 14 is mid |
+| The Battle Machine stands still for 0.4 s, heals itself and does three strong hits, from level 15 on with lightning on two or three targets | T, K | high |
+| The Battle Copter dives at 8 tiles per second until it's 2.5 tiles away, and drops one bomb | T | mid |
+| A hero that would fall uses a charged ability and lives on with what that heals | T (`SimulatePlayerInputOnDeath`) | mid |
+| Baby Dragon, Power P.E.K.K.A, Night Witch and Drop Ship use theirs when they fall | T, K for the Baby Dragon. K says the Drop Ship doesn't | mid, low for the Drop Ship |
+| A Boxer Giant's block doesn't save it when it falls | none, the table has the same flag | low |
+| `Damage` of an ability replaces the usual hit: 1400 instead of 258 for a Boxer Giant, 150 instead of 126 for a Beta Minion | T, W, K | high |
+| The Baby Dragon does more, and sneezes more, while no other flying unit is within 4 tiles | T, S. K says 4.5 | high, the distance is mid |
+| It sneezes a quarter circle towards its target | T | mid, where to is low |
+| A Cannon Cart can't move as a mortar, and only its shell's splash hurts. It takes 0.8 s to change | T, S, K. K also says that changing is instant since November 2025 | high, the time is mid |
+| An Electrofire Wizard changes at once, and can change again after 1.5 s | T | mid |
+| Neither can change for 0.8 and 1.5 s after landing | T | mid |
+| A Bomber's bouncing bomb lands three times, 4 tiles apart, again after 22 s | T, K for the 22 s. K says it explodes twice | high, how many times is low |
+
+### Targets, defenses and traps
+
+| Rule | Source | Sure |
+| --- | --- | --- |
+| Bombers take whatever is closest, walls too if they have two neighbors | S, K | mid |
+| Boxer Giants, Drop Ships, Hog Gliders and Hog Riders prefer defenses, and a Guard Post isn't one | T, S | high |
+| Drop Ships only let Skeletons out over a building | T (`SpawnOnAttack`), K | mid |
+| A Hog Glider stops the building it hits for 5 or 6 s | T | high |
+| A pause between volleys begins after the last shot | W: a Double Cannon's 220 per second only fit that, and so do the Roaster and the Multi Mortar | high |
+| Shots that scatter land anywhere within `TargetPosRandomRadius` of the target | T | mid, that all of the circle is equal is low |
+| Every ball of lava burns by itself, for ground troops only | T | mid |
+| Air Bombs reach their target after the time it was away when they started | none | low |
+| A Guard Post's Barbarian and Archer stand outside from the start, without abilities | F, K | high. That they stand up to 1.5 tiles away, fight what's within 10 and outlive their post is low |
+| O.T.T.O's Outpost lets 2 to 5 Zappies out when it falls | T, S | high, where they land is low |
+| Mines are for air or for ground, and push small units a tile away | T | high for the first, mid for the push |
+| A Push Trap throws the closest ground troops 6 tiles within a second, until it has had its housing | T | mid, the order is low |
+
+### Compared with public numbers
+
+Simulated on the tables of `data/assets`. The tests in `tests/builder.rs` hold them:
+
+| | public | simulated | off |
+| --- | --- | --- | --- |
+| Cannon, damage per second at level 10 | 165 (W) | 165.0 | 0% |
+| Double Cannon | 220 (W) | 220.6 | 0.3% |
+| Crusher | 296 (K) | 294.6 | 0.5% |
+| Roaster | 143 (W) | 141.4 | 1.1% |
+| Multi Mortar | 62 (K) | 62.8 | 1.3% |
+| Battle Machine at level 35, a hit with one charge | 716 (K) | 720 | 0.6% |
+| Boxer Giant at level 20, first and other hits | 1400, 258 (W, K) | 1400, 258 | 0% |
+| Beta Minion at level 20, strong hit | 150 (W, K) | 150 | 0% |
+| Cannon Cart at level 20, both modes | 288, 360 every 2.5 s (W, K) | the same | 0% |
+| Bomber at level 20, bouncing bomb | 240 (K) | 240 | 0% |
+| Drop Ship at level 20, bomb | 900 (K) | 900 | 0% |
+| Zappies at level 10 | 5 (W) | 5 | 0% |
+
+These only say that the tables are read right. They say nothing about whole battles.
+
+### Not simulated
+
+Changing the hero or unused troops between the villages, boosts, and that an Electrofire Wizard waits 0.6 s after each target.
+
+### Recordings
+
+A recording is a folder with a `sim.json` that `compare` reads. It's a scenario as above, with where and when everything landed, and what really happened in each village that was attacked:
+
+    "truth": [{ "percent": 100, "end": 61000, "destroyed": [[12400, 3], [15100, 0]] }, { "percent": 54, "end": 120000, "destroyed": [] }]
+
+Times are ms since the first landing in that village. `destroyed` has when each building fell and its place in the village's list. `left` says that the attacker gave up, and `unseen` lists buildings that nobody saw fall. Each village gets a line of its own in the table of errors. The second one is only as good as the first, because it starts with who survived there. To look at it alone, make a recording with that village as the only one.
+
+What would settle most, with the camera still:
+
+1. A hero alone, with the card in view, using its ability at one, two and three charges. Settles 13 or 14 s, and what's healed.
+2. A battle that gets 100% in the first village, with troops hurt and abilities both used and unused. The cards before and after show healing, what's ready again, and what a hero's last ability does.
+3. Each troop alone against a storage and a wall, with its ability tapped, and once left to die without. Settles what happens on death, how often the bomb lands and where the dragon sneezes.
+4. A Bomber alone at a closed ring, and one at an open one.
+5. Any troop alone past a Guard Post. Shows how far the guards go.
+6. Whole battles with one kind of troop. Only they show whether the rules for paths and walls hold there.

@@ -6,11 +6,15 @@ mod probes;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use coc_battle::{Action, Army, Base, Battle, GameData, Hero, Loot, Placed, Plan, Squad, Timed};
+use coc_battle::{
+    Action, Army, Base, Battle, BuilderArmy, BuilderBase, BuilderBattle, GameData, Hero, Loot,
+    Placed, Plan, Replay, Squad, Timed, TimedMove,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 const HELP: &str = "coc-battle run SCENARIO [--seed N] [--replay FILE]   play it, write a replay for viewer.html
+                                                     the Builder Base writes FILE for each village
 coc-battle bench SCENARIO... [--runs N]              attacks per second on one core
 coc-battle example BASE OUT [--army NAME]            a scenario from a scouted base, with troops all around it
                                                      armies: farm, giants, balloons, dragons, heroes
@@ -27,6 +31,15 @@ struct Scenario {
     base: Base,
     army: Army,
     plan: Plan,
+}
+
+/// The same in the Builder Base, whose base has "villages".
+#[derive(Serialize, Deserialize)]
+struct BuilderScenario {
+    base: BuilderBase,
+    army: BuilderArmy,
+    #[serde(default)]
+    plan: Vec<TimedMove>,
 }
 
 fn main() {
@@ -54,25 +67,26 @@ fn run() -> Result<(), Fail> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     match words[..] {
         ["run", file] => {
-            let s = read(file)?;
-            let (outcome, film) = Battle::record(&data()?, &s.base, &s.army, &s.plan, seed)?;
-            println!("{}", serde_json::to_string_pretty(&outcome)?);
             let out = replay.map_or(dir.join("sim/battle.js"), PathBuf::from);
-            if let Some(parent) = out.parent() {
-                std::fs::create_dir_all(parent)?;
+            let json = json(file)?;
+            if json["base"]["villages"].is_null() {
+                let s: Scenario = parse(file, json)?;
+                let (outcome, film) = Battle::record(&data()?, &s.base, &s.army, &s.plan, seed)?;
+                println!("{}", serde_json::to_string_pretty(&outcome)?);
+                save(&out, &film)?;
+            } else {
+                let s: BuilderScenario = parse(file, json)?;
+                let (outcome, films) =
+                    BuilderBattle::record(&data()?, &s.base, &s.army, &s.plan, seed)?;
+                println!("{}", serde_json::to_string_pretty(&outcome)?);
+                save(&out, &films[0])?;
+                if let Some(second) = films.get(1) {
+                    let name = out.file_stem().and_then(|name| name.to_str());
+                    let end = out.extension().and_then(|end| end.to_str());
+                    let name = format!("{}-2.{}", name.unwrap_or("battle"), end.unwrap_or("json"));
+                    save(&out.with_file_name(name), second)?;
+                }
             }
-            let json = serde_json::to_string(&film)?;
-            // A script can be loaded by a page without a server.
-            let script = out.extension().is_some_and(|e| e == "js");
-            std::fs::write(
-                &out,
-                if script {
-                    format!("window.REPLAY={json};")
-                } else {
-                    json
-                },
-            )?;
-            eprintln!("replay: {}", out.display());
         }
         ["bench", ref files @ ..] if !files.is_empty() => {
             let data = data()?;
@@ -101,9 +115,34 @@ fn run() -> Result<(), Fail> {
     Ok(())
 }
 
-fn read(file: &str) -> Result<Scenario, Fail> {
+fn json(file: &str) -> Result<Value, Fail> {
     let text = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
-    Ok(serde_json::from_slice(&text).map_err(|e| format!("{file}: {e}"))?)
+    parse(file, serde_json::from_slice(&text)?)
+}
+
+fn parse<T: serde::de::DeserializeOwned>(file: &str, json: Value) -> Result<T, Fail> {
+    Ok(serde_json::from_value(json).map_err(|e| format!("{file}: {e}"))?)
+}
+
+fn read(file: &str) -> Result<Scenario, Fail> {
+    parse(file, json(file)?)
+}
+
+fn save(out: &Path, film: &Replay) -> Result<(), Fail> {
+    if let Some(parent) = out.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let json = serde_json::to_string(film)?;
+    // A script can be loaded by a page without a server.
+    let script = out.extension().is_some_and(|e| e == "js");
+    let text = if script {
+        format!("window.REPLAY={json};")
+    } else {
+        json
+    };
+    std::fs::write(out, text)?;
+    eprintln!("replay: {}", out.display());
+    Ok(())
 }
 
 fn bench(data: &GameData, file: &str, runs: u64) -> Result<(), Fail> {

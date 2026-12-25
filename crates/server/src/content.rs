@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use coc_assets::playing;
 use coc_bot::attack::follow::Walk;
+use coc_bot::known::Ability;
 use coc_bot::known::facts::AllFacts;
 use coc_bot::known::{self, Choices, Folders, Known, Names};
 use coc_bot::screen::home::GAME;
@@ -38,6 +39,8 @@ pub struct Content {
     pub walks: HashMap<String, Walk>,
     /// How many tiles every spell reaches around its middle.
     pub spells: HashMap<String, f64>,
+    /// What tapping the troops of the Builder Base does.
+    pub abilities: HashMap<String, Ability>,
     /// Pictures of units, buildings and resources by their names.
     pub icons: HashMap<String, PathBuf>,
 }
@@ -55,6 +58,7 @@ impl Content {
             facts: known::building_facts(assets)?,
             walks: known::walks(assets)?,
             spells: known::spells(assets)?,
+            abilities: known::abilities(assets)?,
         })
     }
 }

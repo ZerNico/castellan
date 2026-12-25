@@ -246,23 +246,17 @@ impl Screen {
                 continue;
             };
             let since = camp.used.unwrap_or(camp.placed).elapsed();
-            if card.state != State::Fighting || since < WALKS {
+            if card.state != State::Fighting || !card.usable {
                 continue;
             }
-            let now = if !card.usable {
-                false
-            } else if card.hero {
-                card.charges == CHARGED || card.health < DYING
+            let ability = if card.hero {
+                None
             } else {
                 let name = self.known.units.builder_name(frame, card.at.0);
-                match name.and_then(|name| self.known.abilities.get(name)) {
-                    Some(Ability::Once) => card.health < HURT || since > LATE,
-                    Some(Ability::Again) => true,
-                    // What's better depends on the base, so it's up to scripts.
-                    Some(Ability::Switch) | None => false,
-                }
+                name.and_then(|name| self.known.abilities.get(name))
             };
-            if now {
+            let charges = card.hero.then_some(card.charges);
+            if helps(charges, ability.copied(), card.health, since) {
                 self.tap(card.at.0, card.at.1, 0.06, 0.06).await?;
                 self.pause(0.1, 0.3).await;
                 camp.used = Some(Instant::now());
@@ -348,6 +342,24 @@ impl Screen {
         }
         Ok(true)
     }
+}
+
+/// Whether an ability that's ready helps now. `charges` are a hero's, `since` is how long
+/// ago the unit was placed or used it.
+pub(crate) fn helps(
+    charges: Option<usize>,
+    ability: Option<Ability>,
+    health: f64,
+    since: Duration,
+) -> bool {
+    since >= WALKS
+        && match (charges, ability) {
+            (Some(charges), _) => charges == CHARGED || health < DYING,
+            (_, Some(Ability::Once)) => health < HURT || since > LATE,
+            (_, Some(Ability::Again)) => true,
+            // What's better depends on the base, so it's up to scripts.
+            (_, Some(Ability::Switch) | None) => false,
+        }
 }
 
 fn count(cards: &[Card], state: State) -> usize {
