@@ -15,6 +15,7 @@ pub mod donations;
 pub mod menu;
 pub mod name;
 pub mod obstacles;
+pub mod ranked;
 pub mod recipes;
 pub mod rewards;
 pub mod shop;

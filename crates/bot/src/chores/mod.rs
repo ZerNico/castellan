@@ -6,6 +6,7 @@ mod castle;
 mod clan_games;
 mod donate;
 mod helpers;
+mod ranked;
 mod rewards;
 mod supers;
 mod unplaced;
@@ -56,6 +57,8 @@ pub enum Chore {
     Donate,
     ClanGames,
     Capital,
+    /// Signs up for ranked battles.
+    Ranked,
     Obstacles,
     BuilderBase,
 }
@@ -63,7 +66,7 @@ pub enum Chore {
 impl Chore {
     /// In the order they're done: what brings loot, what spends it, and what speeds that up.
     /// Obstacles come after upgrades, which need builders more.
-    const ALL: [Self; 21] = [
+    const ALL: [Self; 22] = [
         Self::Collect,
         Self::Gifts,
         Self::Rewards(Rewards::Achievements),
@@ -83,6 +86,7 @@ impl Chore {
         Self::Donate,
         Self::ClanGames,
         Self::Capital,
+        Self::Ranked,
         Self::Obstacles,
         Self::BuilderBase,
     ];
@@ -105,6 +109,7 @@ impl Chore {
             Self::Donate => config.farming.donate.give != Give::Nothing,
             Self::ClanGames => config.farming.clan_games,
             Self::Capital => config.capital.collect || config.capital.contribute,
+            Self::Ranked => config.farming.ranked,
             Self::Obstacles => config.obstacles.on,
             Self::BuilderBase => config.builder.on,
         }
@@ -184,6 +189,7 @@ impl Player {
             Chore::Donate => self.screen().donate(&config.farming.donate).await?,
             Chore::ClanGames => return self.screen().take_challenge(config.builder.on).await,
             Chore::Capital => return self.screen().visit_capital(&config.capital).await,
+            Chore::Ranked => return self.screen().join_ranked().await,
             Chore::Obstacles => self.screen().clear_obstacles().await?,
             Chore::BuilderBase => {
                 self.visit_builder_base(&config.builder).await?;

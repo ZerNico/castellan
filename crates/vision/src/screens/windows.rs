@@ -31,6 +31,11 @@ pub const DELETE_RECIPE: Window = Window {
     title: text("Delete recipe?", 0.4, 207.1, 25.75),
     button: text("Okay", 122.6, 420.4, 22.25),
 };
+/// Asks whether to join the next ranked tournament.
+pub const JOIN_TOURNAMENT: Window = Window {
+    title: text("Join a Tournament", -2.6, 104.9, 20.5),
+    button: text("Tournament", 207.8, 526.2, 20.5),
+};
 /// Helpers who can start to work, with the first thing they can do.
 pub const LAB_ASSISTANT: Window = Window {
     title: text("Lab Assistant", -58.6, 53.3, 21.25).off(11.0, 3.0),

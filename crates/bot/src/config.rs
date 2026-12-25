@@ -74,6 +74,8 @@ pub struct Farming {
     pub donate: Donate,
     /// Whether it takes on challenges of the Clan Games that attacks fulfill anyway.
     pub clan_games: bool,
+    /// Whether it signs up for ranked battles every week.
+    pub ranked: bool,
     /// Units that are placed before all others, in this order.
     pub first: Vec<String>,
     /// Whether spells that help while farming are cast.
@@ -332,6 +334,7 @@ impl Default for Farming {
             request_text: String::new(),
             donate: Donate::default(),
             clan_games: false,
+            ranked: false,
             first: Vec::new(),
             spells: true,
             find_units: true,

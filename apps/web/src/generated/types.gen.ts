@@ -535,6 +535,10 @@ export type Farming = {
      */
     only_what_fits: boolean;
     /**
+     * Whether it signs up for ranked battles every week.
+     */
+    ranked: boolean;
+    /**
      * Whether the clan is asked for troops while the castle has room.
      */
     request: boolean;
