@@ -88,16 +88,12 @@ impl Ground {
             middle: (screen.width as f64 / 2.0, screen.height as f64 / 2.0),
         };
         let places = map.places(&seen);
-        let n = places.len() as f64;
-        let sum = places
-            .iter()
-            .fold((0.0, 0.0), |s, p| (s.0 + p.at.0, s.1 + p.at.1));
         Some(Self {
             covered: Covered::by(BUILDER_BATTLE, screen),
             size: (screen.width as f64, screen.height as f64),
             map,
+            center: middle(&places),
             places,
-            center: (sum.0 / n, sum.1 / n),
         })
     }
 
@@ -147,10 +143,8 @@ impl Ground {
     }
 
     /// The same place, but some tiles further away from the base.
-    pub fn further(&self, (a, b): (f64, f64), tiles: f64) -> (f64, f64) {
-        let (right, down) = (a - self.center.0, b - self.center.1);
-        let far = right.hypot(down).max(0.1);
-        (a + right / far * tiles, b + down / far * tiles)
+    pub fn further(&self, at: (f64, f64), tiles: f64) -> (f64, f64) {
+        further(self.center, at, tiles)
     }
 
     /// Where a place is on the screen, in pixels.
@@ -183,6 +177,36 @@ impl Ground {
         let (sin, cos) = angle.sin_cos();
         outside(&self.places, self.center, (cos, sin), away)
     }
+}
+
+/// Places all around some buildings where units can land, in tiles.
+pub(crate) fn around(buildings: &[Standing]) -> Vec<(f64, f64)> {
+    let place = |one: &Standing| Place {
+        at: one.at,
+        half: one.size / 2.0,
+        name: String::new(),
+    };
+    let places: Vec<Place> = buildings.iter().map(place).collect();
+    let center = middle(&places);
+    let ways = (0..EDGE).map(|i| (i as f64 / EDGE as f64 * TAU).sin_cos());
+    ways.map(|(sin, cos)| outside(&places, center, (cos, sin), AWAY[0]))
+        .collect()
+}
+
+/// The middle of all buildings.
+fn middle(places: &[Place]) -> (f64, f64) {
+    let n = places.len().max(1) as f64;
+    let sum = places
+        .iter()
+        .fold((0.0, 0.0), |s, p| (s.0 + p.at.0, s.1 + p.at.1));
+    (sum.0 / n, sum.1 / n)
+}
+
+/// The same place, but some tiles further away from the middle of a base.
+pub(crate) fn further(from: (f64, f64), (a, b): (f64, f64), tiles: f64) -> (f64, f64) {
+    let (right, down) = (a - from.0, b - from.1);
+    let far = right.hypot(down).max(0.1);
+    (a + right / far * tiles, b + down / far * tiles)
 }
 
 fn seen<'a>(found: &[Found], kinds: &'a [Kind]) -> Vec<(&'a Kind, [f64; 4])> {

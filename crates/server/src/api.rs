@@ -15,11 +15,12 @@ use axum::response::sse::{Event as Message, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use coc_battle::GameData;
 use coc_bot::check::Checked;
-use coc_bot::config::Config;
+use coc_bot::config::{BuilderArmy, Config};
 use coc_bot::known::Choices;
 use coc_bot::report::{Doing, Spot};
 use coc_bot::screen::home::{GAME, SIGNER};
 use coc_bot::trial;
+use coc_bot::trial::builder::{BuilderTrial, BuilderTrialBase};
 use coc_device::{Device as Android, Emulator};
 use coc_vision::screens::accounts;
 use serde::{Deserialize, Serialize};
@@ -87,6 +88,7 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(stop_emulator))
         .routes(routes!(set_up_emulator))
         .routes(routes!(trials, try_script))
+        .routes(routes!(builder_trials, try_builder_script))
         .routes(routes!(choices))
         .routes(routes!(session, login))
         .routes(routes!(version))
@@ -1196,6 +1198,54 @@ async fn try_script(
     let trial = tokio::task::spawn_blocking(play).await;
     let trial = trial.map_err(|e| Failure(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     Ok(Json(trial.map_err(wrong)?))
+}
+
+/// The same for scripts of the Builder Base.
+#[utoipa::path(get, path = "/api/scripts/trials/builder", responses(
+    (status = 200, body = Vec<BuilderTrialBase>), (status = 500, body = Problem)))]
+async fn builder_trials(
+    Shared(app): Shared<Arc<App>>,
+) -> Result<Json<Vec<BuilderTrialBase>>, Failure> {
+    let data = GameData::load(&app.library.content().tables);
+    let data = data.map_err(|e| Failure(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    Ok(Json(trial::builder::targets(&data)))
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, ToSchema)]
+pub struct BuilderAttempt {
+    /// In TypeScript.
+    pub text: String,
+    pub builder_hall: u32,
+    pub army: BuilderArmy,
+}
+
+/// Plays a script for the Builder Base in the simulator, in both villages.
+#[utoipa::path(post, path = "/api/scripts/trials/builder", request_body = BuilderAttempt, responses(
+    (status = 200, body = BuilderTrial), (status = 422, body = Problem)))]
+async fn try_builder_script(
+    Shared(app): Shared<Arc<App>>,
+    Json(attempt): Json<BuilderAttempt>,
+) -> Result<Json<BuilderTrial>, Failure> {
+    let runtime = tokio::runtime::Handle::current();
+    let content = app.library.content();
+    let play = move || {
+        let data = GameData::load(&content.tables)?;
+        let tables = trial::builder::Tables {
+            facts: &content.facts,
+            abilities: &content.abilities,
+        };
+        let BuilderAttempt {
+            text,
+            builder_hall,
+            army,
+        } = attempt;
+        let trial = trial::builder::run(&data, tables, &text, builder_hall, &army);
+        runtime.block_on(trial)
+    };
+    let trial = tokio::task::spawn_blocking(play).await;
+    let trial = trial.map_err(|e| Failure(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let trial = trial.map_err(|e| Failure(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
+    Ok(Json(trial))
 }
 
 /// What configs can name.

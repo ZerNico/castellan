@@ -1,9 +1,9 @@
 //! Visits the Builder Base: collects in both of its villages and plays battles.
 
 mod army;
-mod battle;
+pub(crate) mod battle;
 pub mod landing;
-mod script;
+pub(crate) mod script;
 
 use std::time::{Duration, Instant};
 
