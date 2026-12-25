@@ -24,6 +24,10 @@ use crate::screen::view::View;
 
 /// How old what a script gets to see may be.
 const FRESH: Duration = Duration::from_secs(1);
+/// When it was last watched so short ago, nothing has to be checked before a tap.
+const KNOWN: Duration = Duration::from_secs(3);
+/// How often to look closer, whether the game still runs and what covers the battle.
+const CLOSER: Duration = Duration::from_secs(5);
 /// A hero whose card shows no health for this long has fallen.
 const GONE: Duration = Duration::from_secs(3);
 /// How long a battle lasts from the first unit on.
@@ -44,8 +48,9 @@ struct Fight<'a> {
     /// Where Air Sweepers blow, in degrees, by their corners.
     facing: HashMap<(i32, i32), u32>,
     over: bool,
-    /// When it was last watched.
+    /// When it was last watched, and when more closely.
     looked: Instant,
+    closer: Instant,
     /// Whether the script placed anything, and when it did first.
     placed: bool,
     first: Option<Instant>,
@@ -97,6 +102,7 @@ impl Farm {
             facing: turned.iter().map(|one| (one.at, one.state)).collect(),
             over: false,
             looked: Instant::now(),
+            closer: Instant::now(),
             placed: false,
             first: None,
             loot: loot.unwrap_or_default(),
@@ -142,7 +148,9 @@ impl Farm {
                 self.watch(fight).await?;
             }
             // Nothing is tapped after the battle.
-            Request::Deploy { .. } | Request::Cast { .. } | Request::Ability { .. } => {
+            Request::Deploy { .. } | Request::Cast { .. } | Request::Ability { .. }
+                if fight.looked.elapsed() > KNOWN =>
+            {
                 let view = self.screen.look().await?.view;
                 fight.over = is_over(view);
             }
@@ -209,7 +217,7 @@ impl Farm {
                     sight.at_most(&unit, placed);
                 }
                 // The others walk on while many are placed.
-                self.see_all(fight).await?;
+                self.watch(fight).await?;
                 done
             }
             Request::Cast { spell, at } => {
@@ -327,16 +335,22 @@ impl Farm {
 
     /// Looks what changed: the damage, where units are, and whether it's over.
     async fn watch(&mut self, fight: &mut Fight<'_>) -> Result<(), Error> {
-        let look = self.screen.look().await?;
+        let frames = self.see_all(fight).await?;
+        let Some(frame) = frames.last() else {
+            return Ok(());
+        };
+        // The end shows in one picture, but only a closer look is sure.
+        if is_over(self.screen.view(frame)) || fight.closer.elapsed() > CLOSER {
+            fight.over = is_over(self.screen.look().await?.view);
+            fight.closer = Instant::now();
+        }
         fight.looked = Instant::now();
-        fight.over = is_over(look.view);
         if fight.over {
             return Ok(());
         }
-        let read = battle::damage(&self.screen.known.scene(&look.frame));
+        let read = battle::damage(&self.screen.known.scene(frame));
         fight.damage = read.unwrap_or(fight.damage);
-        fight.loot = self.loot(&look.frame).unwrap_or(fight.loot);
-        let frames = self.see_all(fight).await?;
+        fight.loot = self.loot(frame).unwrap_or(fight.loot);
         if let Some(sight) = &mut self.sight {
             let scene = sight.scene(&frames, fight.base);
             // Without damage nothing is gone, whatever it looks like. Some move by themselves.
@@ -375,7 +389,10 @@ impl Fight<'_> {
 
     /// Reads the heroes' cards. One can be out of view for a moment.
     fn see_heroes(&mut self, frame: &Frame) {
-        for slot in self.bar.slots.iter().filter(|s| s.kind == Kind::Hero) {
+        // A card that isn't used yet can look like it for a moment.
+        let slots = self.bar.slots.iter().zip(&self.left);
+        let placed = slots.filter(|(slot, left)| slot.kind == Kind::Hero && **left == 0);
+        for (slot, _) in placed {
             let (Some(name), Some(health)) = (&slot.name, self.bar.health(frame, slot)) else {
                 continue;
             };

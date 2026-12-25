@@ -78,13 +78,23 @@ battle.every(1, () => {
   raged.push(place);
 });
 
-// Freeze for the worst one that has been shooting at them for a bit, and what's around it.
+// Freeze for the worst one that has been shooting at them for a bit, and what's around it. Those
+// that shoot far only count close by.
+let frozen: Building[] = [];
 battle.every(1, () => {
-  const [group] = battle.groups;
-  if (!group || !battle.left("Freeze")) return;
-  const near = battle.find(...FREEZE).filter((one) => one.busy >= 1.5 && distance(one, group) < 9);
+  if (!battle.left("Freeze")) return;
+  const { groups } = battle;
+  const near = battle.find(...FREEZE).filter(
+    (one) =>
+      one.busy >= 1.5 &&
+      groups.some((group) => distance(one, group) < 9) &&
+      !frozen.some((other) => distance(one, other) < 1),
+  );
   const [worst] = near.toSorted((a, b) => FREEZE.indexOf(a.name) - FREEZE.indexOf(b.name));
-  if (worst) battle.cast("Freeze", battle.cover("Freeze", worst));
+  if (!worst) return;
+  const place = battle.cover("Freeze", worst);
+  battle.cast("Freeze", place);
+  frozen = battle.defenses.filter((one) => distance(one, place) < 3.5);
 });
 
 // The heroes, right behind them.

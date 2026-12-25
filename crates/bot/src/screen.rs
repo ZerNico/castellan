@@ -167,6 +167,11 @@ impl Screen {
         Err(Error::Odd("The game closed by itself".into()))
     }
 
+    /// What a single picture shows. It can be wrong while something moves, `look` isn't.
+    pub fn view(&self, frame: &Frame) -> View {
+        View::seen(frame, &self.words.find(frame))
+    }
+
     async fn steady(&mut self) -> Result<Look, Error> {
         let start = Instant::now();
         let mut last = None;

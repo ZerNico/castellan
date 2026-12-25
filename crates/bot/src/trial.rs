@@ -29,9 +29,9 @@ const TILES: std::ops::Range<i32> = -3..47;
 /// How long the bot takes to pick a card, for each tap, and to see what landed.
 const PICKS: i32 = 900;
 const TAPS: i32 = 200;
-const CHECKS: i32 = 900;
+const CHECKS: i32 = 600;
 /// How long a look takes, and how old it may get before the next one.
-const LOOKS: i32 = 750;
+const LOOKS: i32 = 1100;
 const FRESH: i32 = 1000;
 /// How long the bot sleeps between two looks while a script waits.
 const SLEEPS: i32 = 200;
@@ -692,9 +692,7 @@ mod tests {
             log("shoots", battle.waitUntil(() => shooting() !== undefined, 30));
             const target = shooting()!;
             const place = battle.cover("Freeze", target);
-            const off = (a: number, b: number, size: number) => Math.max(0, Math.abs(a - b) - size / 2);
-            const reaches = (one: Building, at: Place) =>
-                Math.hypot(off(one.x, at.x, one.size), off(one.y, at.y, one.size)) <= 3.1;
+            const reaches = (one: Building, at: Place) => distance(one, at) <= 3.1;
             const hit = (at: Place) => battle.defenses.filter((one) => reaches(one, at)).length;
             log("more", hit(place) >= hit(target), reaches(target, place));
             battle.cast("Freeze", place);
