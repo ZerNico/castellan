@@ -61,6 +61,12 @@ export function Clan({ config: { farming, capital }, choices, save }: SectionPro
         )}
       </Card>
       <Card title="Clan Capital">
+        <Row label="Raid attacks">
+          <Switch
+            checked={capital.raid}
+            onChange={(raid) => save({ capital: { ...capital, raid } })}
+          />
+        </Row>
         <Row label="Collect from the Forge">
           <Switch
             checked={capital.collect}

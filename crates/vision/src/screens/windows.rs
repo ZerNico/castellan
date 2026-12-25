@@ -36,6 +36,16 @@ pub const CONFIRM_ATTACK: Window = Window {
     title: text("Confirm Attack", 1.8, 176.0, 25.25),
     button: text("Attack!", 110.2, 432.0, 19.5),
 };
+/// Asks whether to start the clan's raid.
+pub const START_RAID: Window = Window {
+    title: text("Raid Weekend", 0.4, 258.7, 22.75),
+    button: text("Start Raid", 25.3, 550.2, 18.0),
+};
+/// Says that there's a new enemy.
+pub const NEW_RAID: Window = Window {
+    title: text("New Raid", -1.3, 400.9, 25.25),
+    button: text("Go", -0.9, 489.8, 19.5),
+};
 /// Asks whether to join the next ranked tournament.
 pub const JOIN_TOURNAMENT: Window = Window {
     title: text("Join a Tournament", -2.6, 104.9, 20.5),

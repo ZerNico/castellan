@@ -80,7 +80,8 @@ export const SECTIONS: Section[] = [
           (donate.give !== "only" || donate.units.length > 0) &&
           "Donate",
         clan_games && "Games",
-        (capital.collect || capital.contribute || capital.craft !== null) && "Capital",
+        (capital.raid || capital.collect || capital.contribute || capital.craft !== null) &&
+          "Capital",
       ),
   },
   {

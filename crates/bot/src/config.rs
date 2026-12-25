@@ -63,6 +63,8 @@ pub struct Capital {
     /// What builders make more of it from. It takes a free one, and leaves what upgrades leave.
     #[schema(required)]
     pub craft: Option<Craft>,
+    /// Plays the attacks of every raid weekend, and starts the clan's raid if nobody did.
+    pub raid: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]

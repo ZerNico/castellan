@@ -189,6 +189,17 @@ pub fn district(frame: &Frame, lettering: &Lettering, name: &str) -> Option<(f64
     Some((x, y + BELOW * scene.unit))
 }
 
+/// The middle of a district's name on the map, and the line it stands on.
+pub(crate) fn name_of(scene: &Scene<'_>, name: &str) -> Option<Place> {
+    let found = scene.search(name, NAME, NAMES, FIT)?;
+    let half = scene.wide(&Text::at(name, HEAD, NAME)) / 2.0;
+    Some(
+        scene
+            .origin(&Text::at(name, HEAD, NAME), found)
+            .plus(half, 0.0),
+    )
+}
+
 pub fn gold(frame: &Frame, lettering: &Lettering) -> Option<u32> {
     Scene::new(frame, lettering).number(&GOLD)
 }

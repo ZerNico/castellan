@@ -82,7 +82,7 @@ impl Screen {
     }
 
     /// Moves the shore into view and says where something there is.
-    async fn at_shore(
+    pub(super) async fn at_shore(
         &mut self,
         place: fn(&Frame) -> Option<(f64, f64)>,
     ) -> Result<Option<(f64, f64)>, Error> {
@@ -183,14 +183,9 @@ impl Screen {
     /// Gives all Capital Gold, first for what the clan has begun. `false` if there's no way there
     /// or nothing takes it.
     async fn contribute(&mut self) -> Result<bool, Error> {
-        let Some((x, y)) = self.at_shore(capital::airship).await? else {
-            return Ok(false);
-        };
-        self.tap(x, y, 0.02, 0.02).await?;
-        if !self.arrived_at(Shown::Map).await? {
+        if !self.fly_to_capital().await? {
             return Ok(false);
         }
-        self.pause(0.8, 1.5).await;
         let mut given = false;
         for name in capital::DISTRICTS {
             let frame = self.device.frame().await?;
@@ -276,7 +271,7 @@ impl Screen {
     }
 
     /// Closes what's over a district.
-    async fn close_window(&mut self) -> Result<(), Error> {
+    pub(super) async fn close_window(&mut self) -> Result<(), Error> {
         for _ in 0..3 {
             let look = self.look().await?;
             if capital::shown(&look.frame, &self.known.lettering).is_some()
@@ -293,14 +288,14 @@ impl Screen {
         Ok(())
     }
 
-    async fn arrived_at(&mut self, place: Shown) -> Result<bool, Error> {
+    pub(super) async fn arrived_at(&mut self, place: Shown) -> Result<bool, Error> {
         let there = |frame: &_, known: &Known| {
             (capital::shown(frame, &known.lettering) == Some(place)).then_some(())
         };
         Ok(self.until(TRAVELS, there).await?.is_some())
     }
 
-    async fn leave_capital(&mut self) -> Result<(), Error> {
+    pub(super) async fn leave_capital(&mut self) -> Result<(), Error> {
         for _ in 0..4 {
             self.close_window().await?;
             let frame = self.device.frame().await?;

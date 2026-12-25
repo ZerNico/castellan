@@ -214,6 +214,10 @@ export type Capital = {
      */
     contribute: boolean;
     craft: Craft | null;
+    /**
+     * Plays the attacks of every raid weekend, and starts the clan's raid if nobody did.
+     */
+    raid: boolean;
 };
 
 export type Checked = {
