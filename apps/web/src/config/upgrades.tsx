@@ -36,7 +36,7 @@ export function Upgrades({ config, choices, save }: SectionProps) {
         onChange={(next) => save({ pets: next })}
       />
       <SwitchCard
-        title="Helpers"
+        title="Lab Assistant and Builder's Apprentice"
         icon="Helper Hut"
         on={helpers}
         onChange={(on) => save({ helpers: on })}

@@ -20,7 +20,7 @@ use crate::attack::end::{self, Watch};
 use crate::attack::farm::Farm;
 use crate::attack::on_screen;
 use crate::attack::support::{self, Moment};
-use crate::config::{End, Goal};
+use crate::config::{Ability, End, Goal, WARDEN};
 use crate::report::{Attack, Village};
 use crate::screen::Look;
 use crate::screen::view::View;
@@ -46,7 +46,6 @@ const LAST: Duration = Duration::from_secs(165);
 /// How long what's left has to change something, before a battle that's stuck is ended.
 const GRACE: Duration = Duration::from_secs(12);
 /// His ability protects everyone around him.
-pub(crate) const WARDEN: &str = "Grand Warden";
 /// Time between two pictures to see what moves.
 const APART: Duration = Duration::from_millis(250);
 
@@ -64,10 +63,8 @@ pub(crate) struct Support {
     /// When to look for a place for the next one.
     pub next: Duration,
     pub spells: Vec<Slot>,
-    /// Those that didn't use their ability yet, and below which health in percent
-    /// they should.
-    pub heroes: Vec<Slot>,
-    pub limit: Option<u32>,
+    /// Those that didn't use their ability yet, and should at some time.
+    pub heroes: Vec<Hero>,
     pub goal: Goal,
     /// Since when all that's left is used, whatever the moment.
     pub hurry: Option<Instant>,
@@ -87,7 +84,6 @@ impl Support {
             next: FIRST_SPELL,
             spells: Vec::new(),
             heroes: Vec::new(),
-            limit: None,
             goal,
             hurry: None,
             anyone: false,
@@ -96,7 +92,7 @@ impl Support {
 
     /// Whether there's nothing more to do but to watch.
     fn is_done(&self) -> bool {
-        self.order.is_empty() && (self.heroes.is_empty() || self.limit.is_none())
+        self.order.is_empty() && self.heroes.is_empty()
     }
 
     /// Whether there's something left that can help someone who still fights.
@@ -106,13 +102,23 @@ impl Support {
                 .health(frame, hero)
                 .is_some_and(|health| health.ready)
         };
-        let ability = self.limit.is_some() && self.heroes.iter().any(ready);
+        let ability = self.heroes.iter().map(|hero| &hero.slot).any(ready);
         ability || self.anyone && !self.order.is_empty()
     }
 
     fn has_warden(&self) -> bool {
-        self.limit.is_some() && self.heroes.iter().any(is_warden)
+        let mut heroes = self.heroes.iter();
+        heroes.any(|hero| hero.ability.protect && is_warden(&hero.slot))
     }
+}
+
+/// A hero who may still use the ability.
+#[derive(Clone, Debug)]
+pub(crate) struct Hero {
+    pub slot: Slot,
+    pub ability: Ability,
+    /// Since when, once the health shows.
+    pub fights: Option<Instant>,
 }
 
 pub(crate) fn is_warden(hero: &Slot) -> bool {
@@ -236,28 +242,40 @@ impl Farm {
         Err(Error::Odd("a battle that doesn't end".into()))
     }
 
-    /// Lets heroes use their ability whose health is below `limit` in percent.
-    /// Forgets those that used it.
+    /// Lets heroes use their ability if it's time, or all who still have it. Forgets those that
+    /// used it.
     pub(crate) async fn abilities(
         &mut self,
         bar: &mut Bar,
-        heroes: &mut Vec<Slot>,
-        limit: Option<u32>,
+        heroes: &mut Vec<Hero>,
+        all: bool,
         frame: &Frame,
     ) -> Result<(), Error> {
-        let Some(limit) = limit else { return Ok(()) };
-        heroes.retain(|hero| bar.health(frame, hero).is_none_or(|health| health.ready));
-        for hero in heroes.iter() {
-            let Some(health) = bar.health(frame, hero) else {
+        let is_ready = |hero: &Hero| {
+            bar.health(frame, &hero.slot)
+                .is_none_or(|health| health.ready)
+        };
+        heroes.retain(is_ready);
+        for hero in heroes.iter_mut() {
+            let Some(health) = bar.health(frame, &hero.slot) else {
                 continue;
             };
+            let fights = hero
+                .fights
+                .get_or_insert_with(Instant::now)
+                .elapsed()
+                .as_secs();
             let left = (health.left * 100.0).round() as u32;
-            if left < limit {
-                let name = hero.name.as_deref().unwrap_or("A hero");
-                info!("{name} uses the ability at {left}% health");
-                bar.use_ability(&mut self.screen, hero).await?;
+            let Ability { below, after, .. } = hero.ability;
+            if all
+                || below.is_some_and(|below| left < below)
+                || after.is_some_and(|after| fights >= after.into())
+            {
+                let name = hero.slot.name.as_deref().unwrap_or("A hero");
+                info!("{name} uses the ability after {fights} s, at {left}% health");
+                bar.use_ability(&mut self.screen, &hero.slot).await?;
                 if let Some(recording) = &mut self.recording {
-                    recording.note("ability", json!({"unit": hero.name}));
+                    recording.note("ability", json!({"unit": hero.slot.name}));
                 }
             }
         }
@@ -273,9 +291,8 @@ impl Farm {
     ) -> Result<(), Error> {
         let now = support.since.elapsed();
         // Everyone who's healthy, too, once it's the last chance.
-        let all = support.hurry.is_some().then_some(101);
-        let limit = support.limit.map(|limit| all.unwrap_or(limit));
-        self.abilities(&mut support.bar, &mut support.heroes, limit, frame)
+        let all = support.hurry.is_some();
+        self.abilities(&mut support.bar, &mut support.heroes, all, frame)
             .await?;
         if support.order.is_empty() && !support.has_warden() {
             return Ok(());
@@ -385,7 +402,8 @@ impl Farm {
 
     /// The Grand Warden uses his ability for the others, however healthy he is.
     async fn protect(&mut self, support: &mut Support, frame: &Frame) -> Result<(), Error> {
-        let Some(warden) = support.heroes.iter().find(|hero| is_warden(hero)).cloned() else {
+        let mut heroes = support.heroes.iter().map(|hero| &hero.slot);
+        let Some(warden) = heroes.find(|hero| is_warden(hero)).cloned() else {
             return Ok(());
         };
         if support
@@ -397,7 +415,7 @@ impl Farm {
         }
         info!("{WARDEN} protects the others");
         support.bar.use_ability(&mut self.screen, &warden).await?;
-        support.heroes.retain(|hero| !is_warden(hero));
+        support.heroes.retain(|hero| !is_warden(&hero.slot));
         if let Some(recording) = &mut self.recording {
             recording.note("ability", json!({"unit": WARDEN}));
         }

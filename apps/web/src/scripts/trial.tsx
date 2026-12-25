@@ -3,15 +3,20 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Amount } from "../generated";
-import { tryScriptMutation, trialsOptions } from "../generated/@tanstack/react-query.gen";
+import {
+  choicesOptions,
+  tryScriptMutation,
+  trialsOptions,
+} from "../generated/@tanstack/react-query.gen";
 import { message } from "../settings";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { AddName, Choice, NumberField, RemoveButton, Row } from "../ui/controls";
+import { Icon } from "../ui/icon";
 import { Player } from "./replay";
 
-/** `names` are all units and spells there are. */
-export function Trial({ text, names }: { text: string; names: string[] }) {
+export function Trial({ text }: { text: string }) {
+  const { data: choices } = useQuery(choicesOptions());
   const { data: targets } = useQuery(trialsOptions());
   const attempt = useMutation(tryScriptMutation());
   const [hall, setHall] = useState(8);
@@ -21,17 +26,18 @@ export function Trial({ text, names }: { text: string; names: string[] }) {
   // What came out belongs to what was tried.
   const { reset } = attempt;
   useEffect(reset, [text, hall, reset]);
-  if (!targets || !target) return null;
+  if (!targets || !target || !choices) return null;
   const army = changed[hall] ?? target.army;
   const change = (next: Amount[]) => {
     reset();
     setChanged({ ...changed, [hall]: next });
   };
   const result = attempt.data;
-  const free = names.filter((name) => !army.some((one) => one.name === name));
+  const free = choices.parts.filter(({ name }) => !army.some((one) => one.name === name));
+  const labelOf = (name: string) => choices.parts.find((part) => part.name === name)?.label ?? name;
   return (
     <Card title="Test">
-      <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
+      <div className="grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
         <div>
           <Row label="Base">
             <Choice
@@ -46,7 +52,8 @@ export function Trial({ text, names }: { text: string; names: string[] }) {
           <ul aria-label="Army" className="border-t border-line">
             {army.map(({ name, count }) => (
               <li key={name} className="flex min-h-11 items-center gap-1.5">
-                <span className="min-w-0 flex-1 truncate">{name}</span>
+                <Icon name={name} small />
+                <span className="min-w-0 flex-1 truncate">{labelOf(name)}</span>
                 <div className="shrink-0">
                   <NumberField
                     label={`How many ${name}`}
@@ -67,7 +74,7 @@ export function Trial({ text, names }: { text: string; names: string[] }) {
           </ul>
           <AddName
             label="Add to the army"
-            options={free.map((name) => ({ value: name, label: name }))}
+            options={free.map(({ name, label }) => ({ value: name, label, icon: name }))}
             onAdd={(name) => change([...army, { name, count: 1 }])}
           />
           <div className="mt-3">

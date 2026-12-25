@@ -4,6 +4,37 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}` | (string & {});
 };
 
+/**
+ * When heroes use their abilities.
+ */
+export type Abilities = {
+    /**
+     * By the heroes' names. All others do what's usual.
+     */
+    heroes: {
+        [key: string]: Ability;
+    };
+    on: boolean;
+};
+
+/**
+ * When a hero uses the ability: at the first of these. Without any it's never used.
+ */
+export type Ability = {
+    /**
+     * After so many seconds of fighting.
+     */
+    after: number | null;
+    /**
+     * Below this health in percent.
+     */
+    below: number | null;
+    /**
+     * Once the others around are in danger. Only the Grand Warden's helps them.
+     */
+    protect: boolean;
+};
+
 export type Account = {
     config: string;
     id: string;
@@ -549,11 +580,7 @@ export type Event = {
 };
 
 export type Farming = {
-    /**
-     * Heroes use their abilities below this health in percent. `None` never
-     * uses them.
-     */
-    ability_health: number | null;
+    abilities: Abilities;
     /**
      * After so many bases in a row that no rule fits, the next one is attacked whatever it has.
      * Only its Town Hall still counts. `None` never does.

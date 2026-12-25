@@ -238,17 +238,10 @@ function Open({ script }: { script: Script }) {
         <p role="status" className="h-5 truncate text-danger" title={mistake ?? undefined}>
           {mistake}
         </p>
-        {types && village === "home" && (
-          <Trial
-            text={text}
-            names={[...(types.names["UnitName"] ?? []), ...(types.names["SpellName"] ?? [])]}
-          />
-        )}
+        {types && village === "home" && <Trial text={text} />}
         {types && (
           <Card title="Script reference">
-            <div className="max-h-96 overflow-y-auto">
-              <Editor label="Script reference" text={types.text} />
-            </div>
+            <Editor label="Script reference" text={types.text} low />
           </Card>
         )}
       </Suspense>

@@ -23,12 +23,12 @@ use serde_json::json;
 use tracing::{info, warn};
 
 use crate::attack::bar::{Bar, Slot};
-use crate::attack::battle::{FIRST_SPELL, Seen, Support};
+use crate::attack::battle::{FIRST_SPELL, Hero, Seen, Support};
 use crate::attack::farm::Farm;
 
 use crate::attack::sight::Sight;
 
-use crate::config::{Farming, Goal, Rule};
+use crate::config::{Abilities, Farming, Goal, Rule, WARDEN};
 use crate::record::Recording;
 use crate::report::{Attack, Doing};
 
@@ -94,7 +94,11 @@ impl Farm {
             true => support::order(&named.collect::<Vec<_>>()),
             false => Vec::new(),
         };
-        let warden = settings.ability_health.is_some() && units.iter().any(battle::is_warden);
+        let protects = settings
+            .abilities
+            .of(WARDEN)
+            .is_some_and(|ability| ability.protect);
+        let warden = protects && units.iter().any(battle::is_warden);
         if !order.is_empty() || warden {
             let calm = self.frames(5).await?;
             let known = &self.screen.known;
@@ -103,9 +107,10 @@ impl Farm {
 
         self.probe(base, goal, &mut bar, &units, &mut left, &mut waves)
             .await?;
-        let limit = settings.ability_health;
         let parts = deal(&mut left, &waves);
-        let heroes = self.place(base, &mut bar, &units, parts, limit).await?;
+        let heroes = self
+            .place(base, &mut bar, &units, parts, &settings.abilities)
+            .await?;
         self.screen.pause(0.6, 1.8).await;
         self.place_left(base, &mut bar, &waves).await?;
         let support = Support {
@@ -117,7 +122,6 @@ impl Farm {
             next: FIRST_SPELL,
             spells,
             heroes,
-            limit,
             goal,
             hurry: None,
             anyone: false,
@@ -142,12 +146,17 @@ impl Farm {
         bar: &mut Bar,
         units: &[Slot],
         parts: Vec<Vec<&[(f64, f64)]>>,
-        limit: Option<u32>,
-    ) -> Result<Vec<Slot>, Error> {
-        let mut heroes: Vec<Slot> = Vec::new();
+        abilities: &Abilities,
+    ) -> Result<Vec<Hero>, Error> {
+        let mut heroes: Vec<Hero> = Vec::new();
         for (slot, parts) in units.iter().zip(parts) {
             if slot.kind == Kind::Hero {
-                heroes.push(slot.clone());
+                let ability = abilities.of(slot.name.as_deref().unwrap_or_default());
+                heroes.extend(ability.map(|ability| Hero {
+                    slot: slot.clone(),
+                    ability,
+                    fights: None,
+                }));
             }
             if parts.is_empty() || !bar.pick(&mut self.screen, slot).await? {
                 continue;
@@ -164,7 +173,7 @@ impl Farm {
             // The first heroes already fight while the others are placed.
             if !heroes.is_empty() {
                 let frame = self.screen.device.frame().await?;
-                self.abilities(bar, &mut heroes, limit, &frame).await?;
+                self.abilities(bar, &mut heroes, false, &frame).await?;
             }
         }
         Ok(heroes)

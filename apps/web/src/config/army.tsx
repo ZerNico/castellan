@@ -4,12 +4,10 @@ import type { Army as ArmyChoice, Farming } from "../generated";
 import { Card } from "../ui/card";
 import { Choice, NumberField, Row, Switch } from "../ui/controls";
 import { useLastSetting } from "../ui/remember";
+import { Abilities } from "./abilities";
 import { ArmyEditor } from "./army-editor";
 import { FirstUnits } from "./first-units";
 import type { SectionProps } from "./sections";
-
-/** Below which health heroes use their abilities, if it's switched on again. */
-const HEALTH = 50;
 
 /** The game allows two at a time. */
 const SUPERS = 2;
@@ -35,7 +33,6 @@ export function Army({ config: { farming, super_troops: supers }, choices, save 
     kind: "link",
     code: START,
   });
-  const health = useLastSetting("ability", farming.ability_health, HEALTH);
   return (
     <>
       <Card>
@@ -107,22 +104,11 @@ export function Army({ config: { farming, super_troops: supers }, choices, save 
             <Switch checked={farming.find_units} onChange={(find_units) => set({ find_units })} />
           </Row>
         )}
-        <Row label="Use hero abilities">
-          <Switch
-            checked={farming.ability_health !== null}
-            onChange={(on) => set({ ability_health: on ? health : null })}
-          />
-        </Row>
-        {farming.ability_health !== null && (
-          <Row label="Below health (%)">
-            <NumberField
-              value={farming.ability_health}
-              min={1}
-              max={100}
-              onChange={(ability_health) => set({ ability_health })}
-            />
-          </Row>
-        )}
+        <Abilities
+          heroes={choices.parts.filter(({ kind }) => kind === "hero")}
+          abilities={farming.abilities}
+          onChange={(abilities) => set({ abilities })}
+        />
       </Card>
     </>
   );

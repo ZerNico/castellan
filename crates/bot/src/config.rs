@@ -5,6 +5,8 @@ pub mod limits;
 mod rules;
 mod schedule;
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -13,6 +15,8 @@ use crate::config::limits::{Action, Limit};
 pub use rules::*;
 pub use schedule::*;
 
+/// The hero whose ability helps the others.
+pub const WARDEN: &str = "Grand Warden";
 /// How long the text of a request can be.
 const REQUEST: usize = 100;
 
@@ -101,11 +105,59 @@ pub struct Farming {
     /// Whether a model finds every unit, so spells land where most of the army is. It needs
     /// more of the processor. Otherwise it's only what moves.
     pub find_units: bool,
-    /// Heroes use their abilities below this health in percent. `None` never
-    /// uses them.
-    pub ability_health: Option<u32>,
+    pub abilities: Abilities,
     /// Seconds to rest at home after an attack, at least and at most.
     pub rest: Range,
+}
+
+/// When heroes use their abilities.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Abilities {
+    pub on: bool,
+    /// By the heroes' names. All others do what's usual.
+    pub heroes: BTreeMap<String, Ability>,
+}
+
+/// When a hero uses the ability: at the first of these. Without any it's never used.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Ability {
+    /// Below this health in percent.
+    #[schema(required, minimum = 1, maximum = 100)]
+    pub below: Option<u32>,
+    /// After so many seconds of fighting.
+    #[schema(required, minimum = 1, maximum = 180)]
+    pub after: Option<u32>,
+    /// Once the others around are in danger. Only the Grand Warden's helps them.
+    pub protect: bool,
+}
+
+impl Default for Abilities {
+    fn default() -> Self {
+        let heroes = BTreeMap::new();
+        Self { on: true, heroes }
+    }
+}
+
+impl Abilities {
+    /// `None` if a hero never uses it.
+    pub fn of(&self, hero: &str) -> Option<Ability> {
+        let usual = Ability {
+            below: Some(50),
+            after: None,
+            protect: hero == WARDEN,
+        };
+        let ability = self.heroes.get(hero).copied().unwrap_or(usual);
+        (self.on && ability != Ability::default()).then_some(ability)
+    }
+
+    fn is_fine(&self) -> bool {
+        self.heroes.values().all(|one| {
+            one.below.is_none_or(|below| (1..=100).contains(&below))
+                && one.after.is_none_or(|after| (1..=180).contains(&after))
+        })
+    }
 }
 
 /// Which army attacks.
@@ -357,7 +409,7 @@ impl Default for Farming {
             first: Vec::new(),
             spells: true,
             find_units: true,
-            ability_health: Some(50),
+            abilities: Abilities::default(),
             rest: Range { from: 2, to: 8 },
         }
     }
@@ -384,6 +436,10 @@ impl Config {
         };
         let checks = [
             (farming.army.is_fine(), "That isn't an army"),
+            (
+                farming.abilities.is_fine(),
+                "Abilities are used below 1 to 100 percent, or after 1 to 180 seconds",
+            ),
             (
                 farming
                     .any_after

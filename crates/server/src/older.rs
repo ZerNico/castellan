@@ -1,9 +1,9 @@
 //! Settings that older versions saved or shared, brought up to date before they're read.
 
-use coc_bot::config::Config;
+use coc_bot::config::{Config, WARDEN};
 use serde::de::Error;
 use serde::{Deserialize, Deserializer};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::store::{VERSION, open_id};
 
@@ -120,6 +120,7 @@ fn update_config(config: &mut Value) {
     pause_when_full(config);
     walls(config);
     army(config);
+    abilities(config);
     // They're the device's since 0.3.
     if let Some(config) = config.as_object_mut() {
         config.remove("breaks");
@@ -139,6 +140,34 @@ fn army(config: &mut Value) {
     } else if army.is_number() {
         *army = json!({ "kind": "recipe", "place": army });
     }
+}
+
+/// It was one health for all heroes until 0.3.
+fn abilities(config: &mut Value) {
+    let farming = config.get_mut("farming").and_then(Value::as_object_mut);
+    let Some(farming) = farming else { return };
+    let Some(health) = farming.remove("ability_health") else {
+        return;
+    };
+    let hero = |name: &str| {
+        let ability = json!({ "below": health, "after": null, "protect": name == WARDEN });
+        (name.to_string(), ability)
+    };
+    let names = [
+        "Barbarian King",
+        "Archer Queen",
+        "Minion Prince",
+        WARDEN,
+        "Royal Champion",
+        "Dragon Duke",
+    ];
+    // Half was usual, and still is.
+    let changed = !health.is_null() && health != 50;
+    let heroes: Map<String, Value> = names.into_iter().filter(|_| changed).map(hero).collect();
+    farming.insert(
+        "abilities".into(),
+        json!({ "on": !health.is_null(), "heroes": heroes }),
+    );
 }
 
 /// It's a limit since 0.2, which is there unless it's taken away.
@@ -197,6 +226,28 @@ mod tests {
         assert!(new.limits.is_empty() && new.upgrades.walls.on);
         assert!(read(Value::Null).unwrap().is_none());
         assert!(read(json!({ "typo": 1 })).is_err());
+    }
+
+    #[test]
+    fn heroes_keep_the_health_they_had() {
+        let abilities = |old: Value| {
+            let mut config = json!({ "farming": { "ability_health": old } });
+            update_config(&mut config);
+            let config: Config = serde_json::from_value(config).unwrap();
+            config.farming.abilities
+        };
+        assert_eq!(abilities(json!(50)), Config::default().farming.abilities);
+        assert_eq!(abilities(Value::Null).of("Archer Queen"), None);
+        let changed = abilities(json!(30));
+        let (queen, warden) = (changed.of("Archer Queen"), changed.of(WARDEN));
+        assert_eq!(
+            queen.map(|one| (one.below, one.protect)),
+            Some((Some(30), false))
+        );
+        assert_eq!(
+            warden.map(|one| (one.below, one.protect)),
+            Some((Some(30), true))
+        );
     }
 
     #[test]
