@@ -17,6 +17,11 @@ const ELIXIR_END: Place = right(236.0, 71.1);
 /// The rim at the bottom of the cards, in units, and how wide it is at least.
 const RIM: f64 = 629.9;
 const RIM_WIDE: f64 = 48.0;
+/// How many units are left on a card, like 4x: from its middle to where that ends, its line and
+/// size. The first is for the card that's selected, which is larger. Those with only one say
+/// nothing.
+const LEFT: [(f64, f64, f64); 2] = [(36.0, 534.0, 15.5), (34.0, 540.5, 14.25)];
+const MOST_LEFT: u32 = 12;
 /// Where to tap a card, in units.
 const CARD: f64 = 570.0;
 /// Over a fighting hero's card are three charges for the ability. Places on their
@@ -63,6 +68,18 @@ const FIT: f32 = 0.75;
 /// The boat's bubble: its size in units and how well it has to fit.
 const BOAT: (f64, f64) = (29.6, 32.0);
 const BOAT_FIT: f32 = 0.72;
+/// How many units are left on a card, by its middle in pixels.
+pub fn left_on(frame: &Frame, lettering: &Lettering, card: f64) -> u32 {
+    let scene = Scene::new(frame, lettering);
+    let from_middle = (card - frame.width as f64 / 2.0) / scene.unit;
+    let read = |(end, line, size): (f64, f64, f64)| {
+        let place = Text::at("", middle(from_middle + end, line), size);
+        let counts = (1..=MOST_LEFT).map(|count| (count, format!("{count}x")));
+        scene.which(place.ends().off(2.0, 2.0), counts)
+    };
+    LEFT.into_iter().find_map(read).unwrap_or(1)
+}
+
 /// Whether there's a star bonus to battle for. Once it's collected nothing is counted until the
 /// next one.
 pub fn has_bonus(frame: &Frame, lettering: &Lettering) -> bool {

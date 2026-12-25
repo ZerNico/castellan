@@ -1,4 +1,4 @@
-// Night Witches behind something that draws the fire: the hero, and Power P.E.K.K.A.s if there
+// Night Witches behind something that draws the fire: the hero, and others from FRONT if there
 // are any. Made for six to eight Night Witches, or half of them with P.E.K.K.A.s.
 const BEHIND = 2.5; // seconds between the front and the witches
 const WIDTH = 5; // tiles from the first witch to the last
@@ -12,7 +12,8 @@ const deploy = (camps: Camp[], width: number) => {
   const places = battle.spread(start, width, camps.length);
   camps.forEach((camp, i) => battle.deploy(camp, places[i]));
 };
-const isFront = (camp: Camp) => camp.hero || camp.unit === "Power PEKKA";
+const FRONT = ["Power PEKKA", "Raged Barbarian"];
+const isFront = (camp: Camp) => camp.hero || FRONT.includes(camp.unit);
 deploy(battle.ready().filter(isFront), WIDTH);
 battle.wait(BEHIND);
 deploy(battle.ready(), WIDTH);

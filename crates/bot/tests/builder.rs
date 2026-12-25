@@ -267,6 +267,28 @@ fn names_troops_of_the_builder_base() {
 }
 
 #[test]
+fn counts_the_units_on_a_card() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let screens = data.join("screens/builder/counts");
+    if !screens.exists() {
+        return;
+    }
+    let font = std::fs::read(data.join("assets/font/Supercell-Magic.ttf")).unwrap();
+    let lettering = Lettering::new(font).unwrap();
+    for (file, expected) in [
+        ("minions", [1, 3, 4, 1, 1, 1, 1]),
+        ("minions-one", [1, 1, 4, 1, 1, 1, 1]),
+        ("barbarians", [1, 4, 4, 4, 1, 1, 1]),
+        ("archers", [1, 4, 4, 4, 4, 4, 4]),
+    ] {
+        let frame = common::read(&screens.join(format!("{file}.png")));
+        let cards = [129.5, 243.0, 344.5, 445.5, 546.5, 648.0, 749.5];
+        let left = cards.map(|card| builder::left_on(&frame, &lettering, card));
+        assert_eq!(left, expected, "{file}");
+    }
+}
+
+#[test]
 fn knows_who_can_be_chosen_for_the_army() {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let screens = data.join("screens/builder/army");

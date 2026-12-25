@@ -200,9 +200,11 @@ impl Screen {
             if !fight.ground.is_reachable(at) {
                 continue;
             }
+            let middle = fight.slots[card].at;
             let (x, y) = fight.slots[card].tap;
             self.tap(x, y, 0.06, 0.06).await?;
             self.pause(0.15, 0.35).await;
+            let count = self.left_on(middle).await?;
             let (x, y) = fight.ground.on_screen(at);
             self.tap(x, y, 0.012, 0.012).await?;
             let camp = Camp {
@@ -212,6 +214,10 @@ impl Screen {
             };
             for _ in 0..3 {
                 self.pause(0.2, 0.35).await;
+                // Once one of them landed, the others can, too.
+                if count > 1 && self.left_on(middle).await? < count {
+                    self.place_rest(middle, (x, y)).await?;
+                }
                 self.watch_cards(fight).await?;
                 if fight.slots[card].state != State::Ready {
                     fight.slots[card].camp = Some(camp);

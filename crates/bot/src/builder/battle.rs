@@ -39,6 +39,8 @@ const WALKS: Duration = Duration::from_secs(4);
 const OFF: f64 = 0.04;
 /// How often to look at a base that can't be read yet.
 const FADES: usize = 5;
+/// How often to tap for all units of a card.
+const TAPS: usize = 3;
 /// Places to put units if the base can't be read, from the screen's middle in
 /// parts of its height. They have to be outside of the red line, but still on
 /// the map.
@@ -223,6 +225,29 @@ impl Screen {
         Ok(())
     }
 
+    /// How many units are left on a card, by its middle.
+    pub(crate) async fn left_on(&mut self, card: f64) -> Result<u32, Error> {
+        let frame = self.device.frame().await?;
+        Ok(builder::left_on(&frame, &self.known.lettering, card))
+    }
+
+    /// Places all that's left on the card that's selected, where one of them landed.
+    pub(crate) async fn place_rest(&mut self, card: f64, at: (f64, f64)) -> Result<(), Error> {
+        // A tap can do nothing.
+        for _ in 0..TAPS {
+            let left = self.left_on(card).await?;
+            let is_there = |one: &Card| (one.at.0 - card).abs() < 0.03 * self.height();
+            let cards = builder::cards(&self.device.frame().await?);
+            let ready = cards.iter().find(|one| is_there(one));
+            if ready.is_none_or(|one| one.state != State::Ready) {
+                break;
+            }
+            self.taps(&vec![at; left as usize]).await?;
+            self.pause(0.15, 0.25).await;
+        }
+        Ok(())
+    }
+
     /// Notes who is on which card, by where that is.
     fn note_army(&self, fight: &mut Fight<'_>, frame: &Frame, cards: &[Card]) {
         let Some(recording) = &mut fight.recording else {
@@ -327,20 +352,28 @@ impl Screen {
         for (i, card) in ready.iter().enumerate() {
             self.tap(card.at.0, card.at.1, 0.06, 0.06).await?;
             self.pause(0.15, 0.4).await;
+            let units = self.left_on(card.at.0).await?;
             let (x, y) = landing[i % landing.len()];
             self.tap(x, y, 0.04, 0.04).await?;
             if let Some(recording) = recording {
-                recording.note("place", json!({ "card": card.at.0, "at": [x, y] }));
+                recording.note(
+                    "place",
+                    json!({ "card": card.at.0, "at": [x, y], "units": units }),
+                );
             }
             self.pause(0.2, 0.5).await;
             if i == 0 {
                 let now = builder::cards(&self.device.frame().await?);
-                if count(&now, State::Ready) >= ready.len() {
+                let landed = units > 1 && self.left_on(card.at.0).await? < units;
+                if count(&now, State::Ready) >= ready.len() && !landed {
                     return Ok(false);
                 }
                 if card.hero {
                     self.pause(1.0, 1.8).await;
                 }
+            }
+            if units > 1 {
+                self.place_rest(card.at.0, (x, y)).await?;
             }
         }
         Ok(true)
