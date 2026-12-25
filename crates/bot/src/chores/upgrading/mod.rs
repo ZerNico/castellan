@@ -157,12 +157,14 @@ impl Screen {
         };
         let asks = |frame: &_, known: &Known| confirm(frame, &known.lettering, offer);
         let Some((x, y)) = self.until(OPENS, asks).await? else {
+            record::keep("confirm", &self.device.frame().await?);
             return Ok(false);
         };
         self.pause(0.4, 1.2).await;
         self.tap(x, y, 0.12, 0.05).await?;
         self.pause(1.0, 1.8).await;
-        Ok(true)
+        // It closes once it's paid.
+        self.until_gone(OPENS, asks).await
     }
 
     /// Places a new building where the game suggests.

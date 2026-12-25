@@ -103,12 +103,17 @@ impl Screen {
     /// isn't found.
     pub(super) async fn take_gifts(&mut self) -> Result<bool, Error> {
         let (mut taken, mut found) = (0, true);
-        while taken < GIFTS {
+        loop {
             self.home().await?;
             let frame = self.device.frame().await?;
             let Some((x, y)) = shop::gift(&frame, &self.known.lettering) else {
                 break;
             };
+            // Something is still free, so tapping it doesn't help.
+            if taken == GIFTS {
+                found = false;
+                break;
+            }
             self.doing(Doing::Collecting);
             self.tap(x, y, 0.05, 0.05).await?;
             let Some((x, y)) = self.find_gift().await? else {

@@ -141,6 +141,8 @@ impl Farm {
             mut left,
         } = seen;
         let mut watch = Watch::default();
+        // Why it should have ended the last time.
+        let mut reason = None;
         // When it was last told to end.
         let mut ended: Option<Instant> = None;
         let end = (start + BATTLE).max(Instant::now() + RESULT);
@@ -207,7 +209,10 @@ impl Farm {
                         damage: done,
                         star,
                     };
-                    let mut why = watch.over(rule, state);
+                    // One picture can be misread, so two have to agree.
+                    let now = watch.over(rule, state);
+                    let mut why = now.filter(|_| now == reason);
+                    reason = now;
                     if ended.is_none() && why.is_some_and(end::is_stuck) {
                         if support.hurry.is_none() && support.has_more(&look.frame) {
                             self.screen

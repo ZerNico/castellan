@@ -7,6 +7,7 @@ use std::path::Path;
 
 use coc_bot::known;
 use coc_bot::screen::view::View;
+use coc_game::Frame;
 use coc_vision::Resource::{Elixir, Gems, Gold};
 use coc_vision::screens::upgrades;
 use coc_vision::screens::upgrades::List;
@@ -97,6 +98,23 @@ fn reads_offers_and_confirmations() {
     let mut other = mine.clone();
     other.resource = Gold;
     assert!(upgrades::confirm(&for_mine, &lettering, &other).is_none());
+
+    // Gems stay gems, even if an update moves their picture a bit.
+    let frame = open("list-top");
+    let mut huts = 0;
+    for right in -9..=9 {
+        let from = |x: usize| (x as i32 - right).clamp(0, frame.width as i32 - 1) as usize;
+        let places = (0..frame.height).flat_map(|y| (0..frame.width).map(move |x| (x, y)));
+        let pixels = places.flat_map(|(x, y)| frame.pixel(from(x), y));
+        let moved = Frame::new(frame.width, frame.height, pixels.collect());
+        for offer in upgrades::read(&moved, &lettering, &names) {
+            if offer.name == "Builder's Hut" {
+                huts += 1;
+                assert_eq!(offer.resource, Gems, "{right}: {offer:?}");
+            }
+        }
+    }
+    assert!(huts > 0);
 
     // The Town Hall's row is taller, and walls have a button in between.
     let frame = open("list-town-hall");

@@ -63,7 +63,7 @@ impl Screen {
                 let fits = upgrades::place(frame).map(|found| (true, found));
                 fits.or_else(|| upgrades::misplaced(frame).map(|found| (false, found)))
             };
-            let Some((fits, (yes, no))) = self.until_still(OPENS, buttons).await? else {
+            let Some((fits, (yes, no))) = self.until_sure(OPENS, buttons).await? else {
                 return Ok(false);
             };
             if fits {

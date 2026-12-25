@@ -5,11 +5,12 @@
 //! - `pictures.txt`: when each of its pictures began to arrive, in ms like everything.
 //! - `events.jsonl`: the base with its grid, and then everything the bot did.
 //!
-//! Next to them are pictures it couldn't read.
+//! Next to them are pictures it couldn't read. Those are always kept, see `keep_in`.
 
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::{Instant, SystemTime};
 
 use coc_device::{Device, Unit, Video};
@@ -77,20 +78,43 @@ impl Drop for Recording {
     }
 }
 
-/// Keeps a picture the bot can't make sense of, named by the time.
+/// Where pictures of problems go, and how many of them stay.
+static PROBLEMS: OnceLock<PathBuf> = OnceLock::new();
+const MOST: usize = 40;
+
+/// Keeps pictures of problems in a folder from now on, also without `CASTELLAN_RECORD`.
+pub fn keep_in(folder: PathBuf) {
+    let _ = PROBLEMS.set(folder);
+}
+
+/// Keeps a picture the bot can't make sense of, named by the time. The oldest ones go.
 pub fn keep(what: &str, frame: &Frame) {
-    let Some(folder) = std::env::var_os("CASTELLAN_RECORD") else {
+    let recorded = std::env::var_os("CASTELLAN_RECORD").map(PathBuf::from);
+    let Some(folder) = recorded.as_ref().or(PROBLEMS.get()) else {
         return;
     };
     let write = || -> Result<(), Box<dyn std::error::Error>> {
+        std::fs::create_dir_all(folder)?;
         let time = SystemTime::UNIX_EPOCH.elapsed()?.as_secs();
-        let file = File::create(PathBuf::from(folder).join(format!("{what}-{time}.png")))?;
+        let file = File::create(folder.join(format!("{what}-{time}.png")))?;
         let mut png = png::Encoder::new(file, frame.width as u32, frame.height as u32);
         png.set_color(png::ColorType::Rgb);
         png.write_header()?.write_image_data(&frame.pixels)?;
+        if recorded.is_none() {
+            let all = std::fs::read_dir(folder)?.flatten().map(|file| file.path());
+            let pictures = all.filter(|path| path.extension().is_some_and(|is| is == "png"));
+            let mut pictures: Vec<_> = pictures
+                .filter_map(|path| Some((path.metadata().ok()?.modified().ok()?, path)))
+                .collect();
+            pictures.sort();
+            let extra = pictures.len().saturating_sub(MOST);
+            for (_, path) in &pictures[..extra] {
+                std::fs::remove_file(path)?;
+            }
+        }
         Ok(())
     };
-    // It's only for developing.
+    // Nothing depends on it.
     let _ = write();
 }
 

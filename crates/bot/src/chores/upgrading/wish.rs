@@ -39,6 +39,9 @@ pub struct Saving {
     rank: usize,
 }
 
+/// New ones cost gems.
+const FOR_GEMS: &str = "Builder's Hut";
+
 impl<'a> Wish<'a> {
     pub fn new(wanted: Wanted<'a>) -> Self {
         Self {
@@ -114,7 +117,9 @@ impl<'a> Wish<'a> {
         let allowed = allowed && (choice.on || is_wall);
         let wanted = allowed
             && (is_wall || !choice.never.contains(&offer.name))
-            && offer.resource != Resource::Gems;
+            && offer.resource != Resource::Gems
+            // They only cost gems, whatever the picture beside the price looks like.
+            && !(offer.new && name == FOR_GEMS);
         // New ones are worth most, and the Town Hall needs them all. Walls take what's
         // left.
         let rest = match (name, offer.new) {

@@ -69,9 +69,15 @@ impl View {
                 .iter()
                 .any(|s| s.word == word && (s.lit || always.contains(&word)))
         };
+        // Only the question whether to skip a chest is answered with yes. The chest is behind it.
+        let chest = words
+            .iter()
+            .any(|s| [Word::Skip, Word::Tap].contains(&s.word));
+        if lit(Word::Yes) && chest {
+            return Self::SkipChest;
+        }
         // The most telling words first: some screens show others' words, too.
         let telling = [
-            (Word::Yes, Self::SkipChest),
             (Word::ConfirmExit, Self::Quit),
             (Word::LiveReplay, Self::Attacked),
             (Word::DailyReward, Self::DailyReward),

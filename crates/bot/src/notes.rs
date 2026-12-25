@@ -8,6 +8,10 @@ use crate::chores::upgrading::Memory;
 use crate::config::{Army, Config};
 use crate::report::Village;
 
+/// When a chore that failed is tried again. That doubles so often at most.
+const AGAIN: Duration = Duration::from_secs(60 * 60);
+const MOST: u32 = 3;
+
 #[derive(Default)]
 pub struct Notes {
     /// What's in the lists of upgrades, and what the game refused.
@@ -20,6 +24,8 @@ pub struct Notes {
     pub challenge: Option<Village>,
     /// When chores are due again. All others are.
     due: HashMap<Chore, Instant>,
+    /// How often chores failed in a row.
+    failed: HashMap<Chore, u32>,
     /// What the user wanted then.
     config: Option<Config>,
 }
@@ -29,6 +35,7 @@ impl Notes {
     pub fn follow(&mut self, config: &Config) {
         if self.config.as_ref() != Some(config) {
             self.due.clear();
+            self.failed.clear();
             self.upgrades.forget_refused();
             self.challenge = None;
             self.config = Some(config.clone());
@@ -47,6 +54,20 @@ impl Notes {
     /// Doesn't wait any longer with one.
     pub fn hurry(&mut self, chore: Chore) {
         self.due.remove(&chore);
+    }
+
+    /// Puts one off as if it failed, longer each time in a row. How long.
+    pub fn fail(&mut self, chore: Chore) -> Duration {
+        let times = self.failed.entry(chore).or_default();
+        let time = AGAIN * 2u32.pow((*times).min(MOST));
+        *times += 1;
+        self.put_off(chore, time);
+        time
+    }
+
+    /// It didn't fail.
+    pub fn worked(&mut self, chore: Chore) {
+        self.failed.remove(&chore);
     }
 
     pub fn put_off(&mut self, chore: Chore, time: Duration) {
@@ -75,5 +96,10 @@ mod tests {
         notes.put_off(Chore::BuilderBase, Duration::from_secs(60));
         notes.hurry(Chore::BuilderBase);
         assert!(notes.is_due(Chore::BuilderBase));
+        let hours = [1, 2, 4, 8, 8].map(|hours| Duration::from_secs(hours * 60 * 60));
+        assert_eq!(hours.map(|_| notes.fail(Chore::Gifts)), hours);
+        assert!(!notes.is_due(Chore::Gifts));
+        notes.worked(Chore::Gifts);
+        assert_eq!(notes.fail(Chore::Gifts), hours[0]);
     }
 }

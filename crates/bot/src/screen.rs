@@ -56,6 +56,8 @@ pub struct Screen {
     shown: Option<Instant>,
     /// How far an update of the game moved the loot of a base, in pixels.
     loot_moved: (i32, i32),
+    /// The same for the window that was found last away from its place.
+    window_moved: (i32, i32),
 }
 
 /// One steady look at the screen.
@@ -84,6 +86,7 @@ impl Screen {
             report,
             unknown: None,
             loot_moved: (0, 0),
+            window_moved: (0, 0),
             notes: Notes::default(),
             shown: None,
             awake: None,

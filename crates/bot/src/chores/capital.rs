@@ -231,7 +231,7 @@ impl Screen {
                 self.tap(x, y, 0.08, 0.02).await?;
             }
             let rows = |frame: &_, known: &Known| capital::rows(frame, &known.lettering);
-            let Some(rows) = self.until(OPENS, rows).await? else {
+            let Some(rows) = self.until_sure(OPENS, rows).await? else {
                 return Ok(true);
             };
             let Some((x, y)) = rows.get(row) else {

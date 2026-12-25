@@ -34,8 +34,12 @@ const BETTER: f64 = 0.15;
 const WORSE: f64 = 0.3;
 const VIEWS: usize = 3;
 
+/// How long to try to read a base that can't be skipped.
+const READS: Duration = Duration::from_secs(15);
 /// How long the loot may stay unreadable.
 const PATIENCE: Duration = Duration::from_secs(6);
+/// So many in a row aren't bad luck any more.
+const UNREAD: u32 = 3;
 
 pub struct Farm {
     pub screen: Screen,
@@ -67,6 +71,8 @@ impl Farm {
         let (mut seen, mut last) = (0, None);
         // Since when the loot can't be read.
         let mut unread = None;
+        // How many in a row couldn't be read at all.
+        let mut lost = 0;
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(180) {
             let look = self.screen.look().await?;
@@ -100,6 +106,11 @@ impl Farm {
                         if since.elapsed() > PATIENCE && self.screen.find_loot(&look.frame) {
                             unread = None;
                         } else if since.elapsed() > PATIENCE {
+                            lost += 1;
+                            if lost == UNREAD {
+                                record::keep("loot", &look.frame);
+                                return Err(Error::Odd("the loot can't be read".into()));
+                            }
                             self.screen.log("Can't read the loot, next base");
                             self.screen.go(&look, Word::Next).await?;
                             (unread, last) = (None, None);
@@ -107,7 +118,7 @@ impl Farm {
                         continue;
                     }
                     let Some(loot) = loot else { continue };
-                    unread = None;
+                    (unread, lost) = (None, 0);
                     seen += 1;
                     let Loot { gold, elixir, .. } = loot;
                     let dark = loot.dark_elixir.map(|dark| format!(", {dark} dark"));
@@ -153,6 +164,11 @@ impl Farm {
                 _ => self.screen.clear(&look).await?,
             }
         }
+        // If nothing came up at all, it's not about the bases.
+        if seen == 0 {
+            record::keep("search", &self.screen.device.frame().await?);
+            return Err(Error::Odd("no base came up".into()));
+        }
         self.screen.home().await?;
         Ok(None)
     }
@@ -165,9 +181,17 @@ impl Farm {
         rule: &Rule,
         loot: Loot,
     ) -> Result<Option<Attack>, Error> {
-        self.screen.zoom_out().await?;
-        let Some((base, _)) = self.read_base().await? else {
-            return Ok(None);
+        // It can't be skipped, so clouds or a message get some time to go away.
+        let start = Instant::now();
+        let base = loop {
+            self.screen.zoom_out().await?;
+            if let Some((base, _)) = self.read_base().await? {
+                break base;
+            }
+            if start.elapsed() > READS {
+                return Ok(None);
+            }
+            self.screen.pause(0.8, 1.4).await;
         };
         let attack = self.attack(settings, rule, loot, &base).await?;
         if let Some(attack) = attack {

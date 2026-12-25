@@ -23,6 +23,7 @@ use coc_vision::screens::upgrades::List;
 use crate::chores::upgrading::Wanted;
 use crate::config::{Capital, Config, Give, Range};
 use crate::player::Player;
+use crate::record;
 use crate::report::Village;
 
 pub use supers::Super;
@@ -35,6 +36,9 @@ const SOMETIMES: Range = Range { from: 5, to: 9 };
 const ORE: Duration = Duration::from_secs(60 * 60);
 /// How long one that failed, or found nothing, is put off.
 const FAILED: Duration = Duration::from_secs(60 * 60);
+/// No chore takes so long, and battles in the Builder Base neither.
+const LONG: Duration = Duration::from_secs(20 * 60);
+const LONGER: Duration = Duration::from_secs(60 * 60);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Chore {
@@ -141,16 +145,31 @@ impl Player {
             if !chore.is_wanted(config) || !self.screen().notes.is_due(chore) {
                 continue;
             }
-            let wait = match self.chore(chore, config).await {
-                Ok(wait) => wait,
+            // Before it runs, so one that ends the whole round doesn't come first again.
+            let failed = self.screen().notes.fail(chore);
+            let limit = if chore == Chore::BuilderBase {
+                LONGER
+            } else {
+                LONG
+            };
+            let done = tokio::time::timeout(limit, self.chore(chore, config)).await;
+            let done = done.unwrap_or_else(|_| Err(Error::Odd("it took too long".into())));
+            let wait = match done {
+                Ok(wait) => {
+                    self.screen().notes.worked(chore);
+                    wait
+                }
                 // The game says something, or the device is gone.
                 Err(e @ (Error::Told(_) | Error::Lost(_))) => return Err(e),
                 Err(e) => {
+                    let frame = self.screen().device.frame().await?;
+                    record::keep(&format!("{chore:?}").to_lowercase(), &frame);
                     // If it's more than this chore, there's no way home either.
                     self.screen().home().await?;
+                    let hours = failed.as_secs() / 3600;
                     self.screen()
-                        .log(format!("{chore:?} failed, trying again in an hour: {e}"));
-                    FAILED
+                        .log(format!("{chore:?} failed, trying again in {hours} h: {e}"));
+                    failed
                 }
             };
             self.screen().notes.put_off(chore, wait);

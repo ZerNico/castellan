@@ -97,13 +97,10 @@ impl Screen {
         Ok(true)
     }
 
-    /// The army from a link, which is the last one. The list mostly shows it already. Nothing if
-    /// the last one is the user's own.
+    /// The army from a link, which is the last one. It has to be the end of the list, because
+    /// another one further up can have the same name. Nothing if the last one is the user's own.
     async fn imported(&mut self) -> Result<Option<Imported>, Error> {
         let find = |frame: &_, known: &Known| recipes::imported(frame, &known.lettering);
-        if let Some(found) = self.until_still(SHOWS, find).await? {
-            return Ok(Some(found));
-        }
         self.last_button().await?;
         self.until_still(SHOWS, find).await
     }

@@ -15,6 +15,7 @@ use coc_vision::{Resource, Word};
 use super::OPENS;
 use super::wish::{Saving, WALL, Wish};
 use crate::known::Known;
+use crate::record;
 use crate::screen::{Look, Screen};
 
 /// How long something the game refused isn't tried again.
@@ -170,6 +171,12 @@ impl Screen {
                 self.turn(true).await?;
                 *page += 1;
             }
+            // Even a village with nothing to upgrade shows what comes next.
+            if rows.is_empty() {
+                record::keep("list", &self.device.frame().await?);
+                self.log(format!("Can't read the list of {list:?}"));
+                return Ok(None);
+            }
             self.notes.upgrades.lists.push((list, Instant::now(), rows));
         } else {
             let offers = self.offers(list).await?;
@@ -203,7 +210,10 @@ impl Screen {
         loop {
             let offers = self.offers(list).await?;
             if let Some(offer) = offers.iter().find(|offer| same(offer, &row.offer)) {
-                return Ok(wish.affordable(offer).then(|| offer.clone()));
+                // Right now its price is red if there isn't enough, whatever was read of the
+                // storages. A wall's can be paid with something else.
+                let white = offer.affordable || offer.name == WALL;
+                return Ok((white && wish.affordable(offer)).then(|| offer.clone()));
             }
             // Rows above it can have come or gone, so a page more than needed.
             let past = if down {

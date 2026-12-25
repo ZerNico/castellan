@@ -8,6 +8,7 @@ use coc_game::Frame;
 use coc_vision::scene;
 
 use crate::known::Known;
+use crate::record;
 use crate::screen::Screen;
 
 impl Screen {
@@ -20,7 +21,7 @@ impl Screen {
         let start = Instant::now();
         loop {
             let frame = self.device.frame().await?;
-            let found = find(&frame, &self.known);
+            let found = self.find_here(&frame, &find);
             if found.is_some() {
                 return Ok(found);
             }
@@ -37,8 +38,15 @@ impl Screen {
         time: Duration,
         find: impl Fn(&Frame, &Known) -> Option<T>,
     ) -> Result<Option<T>, Error> {
-        if let Some(found) = self.until_sure(time, &find).await? {
-            return Ok(Some(found));
+        let (start, mut last) = (Instant::now(), None);
+        while start.elapsed() < time {
+            let frame = self.device.frame().await?;
+            let found = self.find_here(&frame, &find);
+            if found.is_some() && found == last {
+                return Ok(found);
+            }
+            last = found;
+            self.pause(0.1, 0.2).await;
         }
         let frame = self.device.frame().await?;
         Ok(self.find_around(&frame, find))
@@ -63,6 +71,15 @@ impl Screen {
         Ok(None)
     }
 
+    /// Where it's known to be, or as far off as the last window that was moved. The next one that
+    /// belongs to it mostly is, too.
+    fn find_here<T>(&self, frame: &Frame, find: impl Fn(&Frame, &Known) -> Option<T>) -> Option<T> {
+        find(frame, &self.known).or_else(|| {
+            let moved = (self.window_moved != (0, 0)).then_some(self.window_moved)?;
+            find(&frame.clone().with_moved(moved), &self.known)
+        })
+    }
+
     /// The last try: an update of the game can have moved it.
     fn find_around<T>(
         &mut self,
@@ -70,7 +87,10 @@ impl Screen {
         find: impl Fn(&Frame, &Known) -> Option<T>,
     ) -> Option<T> {
         let known = &self.known;
-        let (found, (x, y)) = scene::around(frame, |frame| find(frame, known))?;
+        let find = |frame: &Frame| find(frame, known).map(|found| (found, frame.moved));
+        let ((found, moved), (x, y)) = scene::around(frame, find)?;
+        self.window_moved = moved;
+        record::keep("moved", frame);
         self.log(format!("Found something {x}, {y} from its usual place"));
         Some(found)
     }
