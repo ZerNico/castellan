@@ -11,6 +11,7 @@ import { useAccounts } from "../ui/account";
 import { buttonClass } from "../ui/button";
 import { Card } from "../ui/card";
 import { Segments } from "../ui/controls";
+import { spaced } from "../ui/format";
 import { Waiting } from "../ui/waiting";
 import { Head } from "./head";
 import { Video } from "./video";
@@ -119,7 +120,7 @@ function Log({ serial }: { serial: string }) {
             <li key={`${line.at}-${lines.length - i}`} className="flex gap-3 py-0.5">
               <time className="text-muted">{clock.format(line.at)}</time>
               <span className={`min-w-0 break-words ${line.level === "info" ? "" : "text-danger"}`}>
-                {line.text}
+                {spaced(line.text)}
               </span>
             </li>
           ))}

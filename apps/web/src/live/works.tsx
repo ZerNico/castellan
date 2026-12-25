@@ -80,7 +80,7 @@ export function UpgradesCard({ account }: { account: string }) {
               <ul>
                 {running.map(({ name, done }, i) => (
                   <li key={`${name}-${i}`} className="flex min-h-9 items-center gap-2">
-                    <Icon name={name} small />
+                    <Icon name={name === "Forge" ? "Capital Gold" : name} small />
                     <span className="min-w-0 flex-1 truncate">{name}</span>
                     <span className="shrink-0 font-semibold">{left(done - now)}</span>
                   </li>

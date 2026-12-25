@@ -141,12 +141,12 @@ function Row({ attack, named }: { attack: Attack; named: boolean }) {
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-3.5 py-2.5 sm:gap-x-5 first:border-0">
       <time className="text-muted sm:w-24">{when(at)}</time>
-      <span className="flex flex-1 flex-wrap gap-x-5 gap-y-1 max-sm:order-1 max-sm:basis-full">
+      <span className="flex flex-1 flex-wrap gap-y-1 max-sm:order-1 max-sm:basis-full *:w-1/3 sm:*:w-28">
         <Amount of="gold" value={gained.gold} />
         {village === "home" ? (
           <Amount of="elixir" value={gained.elixir} />
         ) : (
-          <span className="text-muted">Builder Base</span>
+          <span className="whitespace-nowrap text-muted">Builder Base</span>
         )}
         {gained.dark_elixir !== null && <Amount of="dark_elixir" value={gained.dark_elixir} />}
       </span>

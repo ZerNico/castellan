@@ -37,7 +37,7 @@ export function AccountsPage() {
   if (!settings || loading) return <Waiting error={error ?? missing} />;
   const shown = devices.find(({ serial }) => serial === open);
   return (
-    <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-3">
+    <div className="grid max-w-4xl grid-cols-[minmax(0,1fr)] gap-3">
       <Problem error={missing} />
       {devices.map((device) => (
         <DeviceCard
@@ -201,28 +201,40 @@ function AccountLink({
   const name = title ?? account.name ?? (account.open ? "Current village" : null);
   // The only one of a device also tells what's wrong with it.
   const problem = title ? device.bot.problem : null;
+  // Whose it is, below the device's name. A picture if nobody named it.
+  const village =
+    title && account.name ? (
+      <span className="truncate text-fg">{account.name}</span>
+    ) : !account.open && !account.name ? (
+      <AccountPicture id={account.id} />
+    ) : null;
   const about = [status, shared].filter(Boolean).join(", ");
   return (
     <div className="group relative flex min-w-0 flex-1 items-center gap-3">
       <span className={`min-w-0 flex-1 ${account.on ? "" : "text-muted"}`}>
         <span className="flex min-w-0 items-center gap-2">
           {name && <span className="truncate font-semibold">{name}</span>}
-          {title && account.name && <span className="truncate">{account.name}</span>}
-          {!account.open && !account.name && <AccountPicture id={account.id} />}
+          {!title && village}
         </span>
+        {title && village && (
+          <span className="flex h-5 min-w-0 items-center sm:hidden">{village}</span>
+        )}
         {/* One line, also without a status. */}
         {problem ? (
           <span className="relative z-10 flex w-fit max-w-full">
             <Status device={device} />
           </span>
         ) : (
-          <span className="block h-5 truncate text-muted">{about}</span>
+          <span className="flex h-5 min-w-0 items-center gap-2 text-muted">
+            {title && village && <span className="flex min-w-0 max-sm:hidden">{village}</span>}
+            <span className="truncate">{about}</span>
+          </span>
         )}
         <span className="flex h-5 items-center gap-x-3 overflow-hidden text-muted sm:hidden">
           <Crews account={account.id} />
         </span>
         <span className="flex h-5 items-center overflow-hidden text-muted sm:hidden">
-          <Won loot={loot} />
+          <Won loot={loot} brief />
         </span>
       </span>
       <span className="grid shrink-0 justify-items-end text-muted max-sm:hidden">
@@ -247,11 +259,18 @@ function AccountLink({
   );
 }
 
-const Won = ({ loot: { gold, elixir, dark_elixir } }: { loot: Loot }) => (
+const Won = ({
+  loot: { gold, elixir, dark_elixir },
+  brief = false,
+}: {
+  loot: Loot;
+  /** Only what fits on a phone. */
+  brief?: boolean;
+}) => (
   <span className="flex gap-x-3" title="Won today">
-    <Amount of="gold" value={gold} />
-    <Amount of="elixir" value={elixir} />
-    {dark_elixir !== null && <Amount of="dark_elixir" value={dark_elixir} />}
+    <Amount of="gold" value={gold} brief={brief} />
+    <Amount of="elixir" value={elixir} brief={brief} />
+    {dark_elixir !== null && !brief && <Amount of="dark_elixir" value={dark_elixir} />}
   </span>
 );
 
