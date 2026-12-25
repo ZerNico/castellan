@@ -1,5 +1,81 @@
 # Changelog
 
+## [0.3.0](https://github.com/byzeni/castellan/compare/v0.2.1...v0.3.0) (2026-12-25)
+
+
+### Features
+
+* a log with levels, and chores that say when they can't find something ([a9476dc](https://github.com/byzeni/castellan/commit/a9476dc9463a2ec16b429947959ec882871885e1))
+* a window adds devices step by step ([7483f8f](https://github.com/byzeni/castellan/commit/7483f8fee3f21cfd6f3591e9ec65f13ee55847b7))
+* alerts go to several services, and dark elixir has its own chart below ([7098abf](https://github.com/byzeni/castellan/commit/7098abfed6d2008826d753fd93ab435b04c5232f))
+* an account can move to another device ([9ac4730](https://github.com/byzeni/castellan/commit/9ac47303b60ed5ccf903dcdb34d3c6bd47dc7772))
+* an Electro Dragon attack, and scripts see where Air Sweepers blow ([fc48b2b](https://github.com/byzeni/castellan/commit/fc48b2b75510cf49725102858b62dec4ad929e1d))
+* as many alerts as you like, and control from Discord ([f90c820](https://github.com/byzeni/castellan/commit/f90c820c6727c577fa49135bc0425d52a292114b))
+* Clan Capital, collecting from the Forge and contributing ([0ea6c5b](https://github.com/byzeni/castellan/commit/0ea6c5b4d0186a1e45f57c86d5266386bde273ef))
+* craft Capital Gold in the Forge ([931ec25](https://github.com/byzeni/castellan/commit/931ec25bd21402f7aa0a01f80b72910b05a4cc94))
+* every account has the same row, with the arrow at its end ([688e6c7](https://github.com/byzeni/castellan/commit/688e6c7a3f37314f8492324c0108d32a041731a4))
+* gets the game's data itself after an update of the game ([8704cf7](https://github.com/byzeni/castellan/commit/8704cf7d361473a729bc1fc65439cd3f29ae7edf))
+* hides the emulator's window ([e9113cf](https://github.com/byzeni/castellan/commit/e9113cf40d0c9c26dbbf93d62078a12ce6091756))
+* one broken window costs one chore, not the bot ([d275443](https://github.com/byzeni/castellan/commit/d27544371b686ff01d93413b6ca8a3d21f6b0422))
+* pictures of units, buildings and resources, and readable device names ([9b02070](https://github.com/byzeni/castellan/commit/9b020708bb5eb9d88280b0f5a2e2dd0205c5ea70))
+* puts an army together, or takes one from a link ([5faf8c7](https://github.com/byzeni/castellan/commit/5faf8c7da84c9c4fa51f82c5d298c0a0432d4644))
+* raid spells go where the fight is ([62ffbf0](https://github.com/byzeni/castellan/commit/62ffbf09fad3439abf13febeede19998dd08fe01))
+* raid weekends in the Clan Capital ([16ecd5c](https://github.com/byzeni/castellan/commit/16ecd5cc281fc0667df5e3569ca0eb2b7e0eb032))
+* ranked battles ([bd32ac9](https://github.com/byzeni/castellan/commit/bd32ac9afc5a4eb304372fa09613aa7f5a6bbead))
+* ranked battles use the usual attack rule, or a script of their own ([0affb15](https://github.com/byzeni/castellan/commit/0affb15ee455e151b6fd543985a54e5544f0b812))
+* report a problem, update the game, and find windows that changed ([89bd40c](https://github.com/byzeni/castellan/commit/89bd40c4c1856715ba59cf5363eeae226d872e6f))
+* scripts know how long a defense has been shooting, and where a spell hits the most ([65f0a19](https://github.com/byzeni/castellan/commit/65f0a19306fc72aa32a0b9ada8183bb4446a56b4))
+* sets an army from a link in a third of the time ([8a50233](https://github.com/byzeni/castellan/commit/8a50233ef9d193214113f677a14cce487e3356f5))
+* settings belong to accounts ([cfba69d](https://github.com/byzeni/castellan/commit/cfba69d3efae4686e9f26335974b57960eca76b3))
+* sign up for ranked battles ([3871fc0](https://github.com/byzeni/castellan/commit/3871fc0b54ecb39df3768aa6b04d67e5ae52867d))
+* spells when they're needed, and a Grand Warden who protects the others ([99e8ecd](https://github.com/byzeni/castellan/commit/99e8ecd8585af619598fe55269b3f45851c25d1c))
+* star bonus as a limit, visits for finished upgrades, and control by Telegram ([625da07](https://github.com/byzeni/castellan/commit/625da07514c7c2aaa367b5a8f916527331745267))
+* the bot notices when another village is open ([dbea648](https://github.com/byzeni/castellan/commit/dbea648fed12f9264ec28b12dd5367ce57a87cf6))
+* the bot starts over after a crash, and keeps what helps to fix a problem ([633bfdc](https://github.com/byzeni/castellan/commit/633bfdc2ca4e948b6f46e2cac2fc34e23965f4f0))
+* upgrades at a glance, Play now, backups, and alerts with a picture ([1227f16](https://github.com/byzeni/castellan/commit/1227f16ed9ddc14ccb94c6c052e69edc36b15782))
+* walls alone, reserved builders, and pages that keep what's typed ([b6cf789](https://github.com/byzeni/castellan/commit/b6cf7897e43a08f179bd232241beac4fe1e925e5))
+* whoever waited longest plays next, and those with nothing to attack for make way ([d6ceb4d](https://github.com/byzeni/castellan/commit/d6ceb4de0347c14b7f2877acc126a320447650f6))
+* windows are found where an update of the game moved them ([bc2d869](https://github.com/byzeni/castellan/commit/bc2d8692a8ecda91ca103e24f5033f479ed1be23))
+
+
+### Bug Fixes
+
+* a broken picture doesn't stop a report ([1f8320d](https://github.com/byzeni/castellan/commit/1f8320d2e9e0e90ae69fcbcf60cc41ba4590d137))
+* a device that's gone, bans, rests and changes that overtake each other ([cfce87a](https://github.com/byzeni/castellan/commit/cfce87a30a0593bba14d9b13d837e27bf9089335))
+* a Freeze has to reach the middle of its target ([35b85af](https://github.com/byzeni/castellan/commit/35b85af20e75f285778addb47521cce31ec1fc34))
+* a goblin who wants gems isn't a free builder or laboratory ([a8d7ab5](https://github.com/byzeni/castellan/commit/a8d7ab53837df6ee2295b985bcc872435a3047fa))
+* a Golem isn't a Golemite, and nothing counts as started with a goblin ([676c01d](https://github.com/byzeni/castellan/commit/676c01d752caea2c974457a12c6daea73dcc0cf8))
+* a late answer from the server can't undo a newer change ([8ba938c](https://github.com/byzeni/castellan/commit/8ba938c0aebd000beaaaec6c591b5d3ec0686f45))
+* a list with only locked troops is no problem ([9423a8a](https://github.com/byzeni/castellan/commit/9423a8ae72d04be936a5783ae09b5126e5b6858c))
+* a long problem can be read on Accounts, too ([84050bb](https://github.com/byzeni/castellan/commit/84050bb969b500b122171ee6beb0a95ec2266393))
+* a spell behind the game's buttons doesn't end the script ([9afbdb6](https://github.com/byzeni/castellan/commit/9afbdb664e12e99211ec01d693ac0c1ff539d261))
+* an emulator moves to a free port when it's set up ([e1a6d0a](https://github.com/byzeni/castellan/commit/e1a6d0a2903c5bb6638e891f07d2cfa4d87a5cc1))
+* BlueStacks on Macs opens the chosen instance ([6cb6f4c](https://github.com/byzeni/castellan/commit/6cb6f4cdcb7124f58d5446dafeac80ff9eef6f13))
+* bots start again ([3535814](https://github.com/byzeni/castellan/commit/35358148ec99a41c92b0ba06e563e3c03465fec4))
+* defenses that turn aren't taken for destroyed ([b4f9995](https://github.com/byzeni/castellan/commit/b4f99958b9f3c60f1d0bdb1cf3e35c49efca6a24))
+* finds the only empty place for an army's recipe ([16fc14c](https://github.com/byzeni/castellan/commit/16fc14c9d11c1abba8cd8f97e47fdcfc92405b6f))
+* get out of a hanging Android ([8711591](https://github.com/byzeni/castellan/commit/8711591e306f666f2593e12fb88dba55ba68298e))
+* know when all raid attacks are used ([9f2e5d4](https://github.com/byzeni/castellan/commit/9f2e5d4c638dcae945de3763d510d331556eb253))
+* lists can be moved again, popups stand out, and what opens shows it ([b618848](https://github.com/byzeni/castellan/commit/b618848be8364d224b47c36c411d00dd8fabdda4))
+* lists move as far as they're dragged ([18a6f47](https://github.com/byzeni/castellan/commit/18a6f47dbe4f8798825319a39107db70c10b2c8d))
+* names fit on the accounts page, and loot lines up ([f758989](https://github.com/byzeni/castellan/commit/f758989ab2797749d2fd7589323a5ffce9a9e928))
+* plain and shorter labels ([3695e12](https://github.com/byzeni/castellan/commit/3695e12789556788e91b0f0c078227749283b138))
+* plays on BlueStacks without root ([017a1f8](https://github.com/byzeni/castellan/commit/017a1f85e3f4e53ec5f959626ccccfacfe000606))
+* rather nothing than a wrong number, resource or answer ([85e97f1](https://github.com/byzeni/castellan/commit/85e97f14e31e75a3583d71e50efaec0386efa675))
+* read how much of a district is destroyed ([00e47fc](https://github.com/byzeni/castellan/commit/00e47fc7be82a91f1aecff3171858fd94d831d00))
+* read the result when its numbers are closer together ([c3315c3](https://github.com/byzeni/castellan/commit/c3315c3256e6bd1e56334001f59a54abcf46ba44))
+* shows every busy builder, and days in the time that's left ([a200c8e](https://github.com/byzeni/castellan/commit/a200c8e491eec3ed68dd441bfa2d92909b91fd9c))
+* the list of scripts lines up ([6a5678d](https://github.com/byzeni/castellan/commit/6a5678d72e40ced24f7744919caef61d72b0d294))
+* the Town Hall is upgraded although the game recommends others first ([0dc5ed7](https://github.com/byzeni/castellan/commit/0dc5ed70995192b7c72165a75ab42c68f184f9de))
+* upgrades while they're cheaper, and at every level ([e04da1e](https://github.com/byzeni/castellan/commit/e04da1e1e3857e22bc9c313e75e3d1559094d8d6))
+* what the second look at the pages found ([820eb1f](https://github.com/byzeni/castellan/commit/820eb1f35c80da276757869bfeb72ca234252fd3))
+* X-Bows and Inferno Towers that stand aren't taken for destroyed ([92a9bb2](https://github.com/byzeni/castellan/commit/92a9bb27ecbcea4c189bbe179238d52b38feaea1))
+
+
+### Performance Improvements
+
+* scripts place units and cast spells a third faster ([2f92e39](https://github.com/byzeni/castellan/commit/2f92e39a39bebcc6e6bd04b64547c47d891c1f95))
+
 ## [0.2.1](https://github.com/byzeni/castellan/compare/v0.2.0...v0.2.1) (2026-12-24)
 
 
