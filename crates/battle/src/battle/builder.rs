@@ -16,8 +16,8 @@ pub(crate) struct Waiting {
 #[derive(Clone, Default)]
 pub(crate) struct Crew {
     pub waiting: Vec<Waiting>,
-    /// Once it's placed: when, and the health it had.
-    pub placed: Option<(i32, f32)>,
+    /// The health of the whole camp when nobody was hurt yet.
+    pub full: f32,
 }
 
 impl Crew {
@@ -30,7 +30,7 @@ impl Crew {
         let count = unit.crew.as_ref().map_or(1, |crew| crew.camp);
         Self {
             waiting: vec![one; count as usize],
-            placed: None,
+            full: unit.hp * count as f32,
         }
     }
 }
@@ -57,7 +57,6 @@ impl Battle<'_> {
         if waiting.is_empty() {
             return Err(Error(format!("card {card} is already placed")));
         }
-        crew.placed = Some((now, waiting.iter().map(|w| w.unit.hp).sum()));
         let alone = waiting.len() == 1;
         for Waiting { unit, hp, spent } in waiting {
             let spot = if alone { at } else { self.jitter(at) };
@@ -89,9 +88,10 @@ impl Battle<'_> {
 
     /// The health of all of a card's units together, from 0 to 1.
     pub(crate) fn crew_health(&self, card: usize) -> f32 {
-        let full = self.crews[card].placed.map_or(1.0, |placed| placed.1);
-        let hp = self.members(card).map(|i| self.bodies[i].hp).sum::<f32>();
-        (hp / full).clamp(0.0, 1.0)
+        let crew = &self.crews[card];
+        let fighting = self.members(card).map(|i| self.bodies[i].hp);
+        let hp = fighting.chain(crew.waiting.iter().map(|w| w.hp));
+        (hp.sum::<f32>() / crew.full).clamp(0.0, 1.0)
     }
 
     /// How many times a hero's ability is charged.
@@ -125,7 +125,6 @@ impl Battle<'_> {
     /// of their full health back. A hero doesn't, but uses the ability if it's charged.
     pub(crate) fn withdraw(&mut self, card: usize, recovery: f32) -> Crew {
         let mut crew = self.crews[card].clone();
-        crew.placed = None;
         let left: Vec<usize> = self.members(card).collect();
         for id in left {
             let hero = self.bodies[id].stats.kind == Kind::Hero;

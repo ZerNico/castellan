@@ -214,11 +214,13 @@ impl GameData {
         self.unit(table, name, level + 1 - first)
     }
 
-    /// The highest level of a troop or hero that a Builder Hall allows, as the game shows it.
+    /// The highest level of a troop, hero or building that a Builder Hall allows, as the
+    /// game shows it.
     pub fn builder_level(&self, name: &str, builder_hall: u32) -> Result<u32, Error> {
-        let hero = self.has("heroes", name);
-        let (table, needs) = if hero {
+        let (table, needs) = if self.has("heroes", name) {
             ("heroes", "RequiredTownHallLevel")
+        } else if self.has("buildings", name) {
+            ("buildings", "TownHallLevel")
         } else {
             ("characters", "LaboratoryLevel")
         };
@@ -230,8 +232,10 @@ impl GameData {
 
     /// How many of a building a Builder Hall allows, like "BB Army Camp".
     pub fn builder_count(&self, name: &str, builder_hall: u32) -> u32 {
-        let row = self.row("townhall_levels", &builder_hall.to_string(), 1);
-        row.map_or(0, |row| row.num(name) as u32)
+        // A level's row only has what it changes.
+        let rows =
+            (1..=builder_hall).filter_map(|n| self.row("townhall_levels", &n.to_string(), 1).ok());
+        rows.map(|row| row.num(name) as u32).max().unwrap_or(0)
     }
 
     /// The share of its full health that a Healing Hut gives every troop back, by its level.
