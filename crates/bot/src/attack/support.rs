@@ -13,6 +13,16 @@ const AHEAD: f64 = 2.5;
 const NEXT: usize = 3;
 /// Defenses this close to units can hit them, in tiles.
 const NEAR: f64 = 9.0;
+/// How dangerous the defenses around units have to be together, for Healing, for Rage and Haste,
+/// and for the Grand Warden. See `plan::danger`.
+const HEALS: f64 = 4.0;
+const PUSHES: f64 = 2.5;
+pub const PROTECTS: f64 = 4.0;
+/// So many buildings close by are worth a push, too.
+const CORE: usize = 6;
+/// How dangerous a defense has to be to freeze it. The Eagle Artillery is, however rarely it
+/// shoots.
+const FREEZES: f64 = 2.0;
 /// A circle on the map that holds a group of units, in tiles.
 pub const GROUP: f64 = 4.0;
 
@@ -36,6 +46,51 @@ fn aim(spell: &str) -> Option<Aim> {
     }
 }
 
+/// How things are when a spell is looked for.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Moment<'a> {
+    /// Whether it's better to cast it now than to wait for a better moment.
+    pub late: bool,
+    /// Where heroes are who lost much of their health.
+    pub hurt: &'a [(f64, f64)],
+}
+
+fn center(b: &Building) -> (f64, f64) {
+    let half = f64::from(b.size) / 2.0;
+    (f64::from(b.a) + half, f64::from(b.b) + half)
+}
+
+fn apart(a: (f64, f64), b: (f64, f64)) -> f64 {
+    (a.0 - b.0).hypot(a.1 - b.1)
+}
+
+/// How dangerous it is for units at a place, by the defenses that can hit them there.
+pub fn threat(place: (f64, f64), standing: &[&Building]) -> f64 {
+    let near = standing.iter().filter(|b| apart(place, center(b)) < NEAR);
+    near.map(|b| plan::danger(&b.name)).sum()
+}
+
+/// Whether units at a place have use for a spell right now.
+fn needs(spell: &str, place: (f64, f64), standing: &[&Building], moment: Moment<'_>) -> bool {
+    let threat = threat(place, standing);
+    match spell {
+        "Healing" => {
+            let hurt = moment
+                .hurt
+                .iter()
+                .any(|hero| apart(*hero, place) < 1.5 * GROUP);
+            // Without defenses nobody gets hurt any more.
+            threat >= HEALS || hurt && threat > 0.0
+        }
+        _ => {
+            let near = standing
+                .iter()
+                .filter(|b| apart(place, center(b)) < 1.5 * GROUP);
+            threat >= PUSHES || near.count() >= CORE
+        }
+    }
+}
+
 /// The order to cast spells in, given with how many there are: one of each in
 /// turn. Those farming has no use for are left out.
 pub fn order(spells: &[(&str, u32)]) -> Vec<usize> {
@@ -56,19 +111,15 @@ pub fn helps(spell: &str) -> bool {
 /// Where a spell helps most, on the map. `groups` are where units are, the
 /// largest first, and `standing` the buildings that are left. Places of
 /// spells that still work are `busy`. `None` if there's
-/// no good place at the moment.
+/// no good place at the moment, or nobody needs it yet.
 pub fn place(
     spell: &str,
     goal: Goal,
     groups: &[(f64, f64)],
     standing: &[&Building],
     busy: &[(f64, f64)],
+    moment: Moment<'_>,
 ) -> Option<(f64, f64)> {
-    let center = |b: &Building| {
-        let half = f64::from(b.size) / 2.0;
-        (f64::from(b.a) + half, f64::from(b.b) + half)
-    };
-    let apart = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).hypot(a.1 - b.1);
     // It destroys a drill in a few strikes, wherever it stands.
     if goal == Goal::DarkElixir && spell == "Lightning" {
         let drill = |b: &&&Building| b.name == "Dark Elixir Drill";
@@ -79,6 +130,9 @@ pub fn place(
     match aim(spell)? {
         Aim::Units => groups.iter().find_map(|group| {
             let group = *group;
+            if !moment.late && !needs(spell, group, standing, moment) {
+                return None;
+            }
             let mut next: Vec<(f64, f64)> = standing.iter().map(|b| center(b)).collect();
             next.sort_by(|a, b| apart(*a, group).total_cmp(&apart(*b, group)));
             next.truncate(NEXT);
@@ -96,7 +150,14 @@ pub fn place(
         }),
         Aim::Defenses => {
             let near = |b: &&&Building| {
-                plan::danger(&b.name) > 0.0
+                let danger = plan::danger(&b.name);
+                let waits = spell == "Freeze" && !moment.late;
+                let worth = !waits || danger >= FREEZES || b.name == "Eagle Artillery";
+                // A frozen one does nothing for a while.
+                let frozen = spell == "Freeze" && busy.iter().any(|at| apart(*at, center(b)) < 1.0);
+                danger > 0.0
+                    && worth
+                    && !frozen
                     && groups.iter().any(|group| apart(*group, center(b)) < NEAR)
             };
             let danger = |b: &&&Building| plan::danger(&b.name);
@@ -110,6 +171,11 @@ pub fn place(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const LATE: Moment<'static> = Moment {
+        late: true,
+        hurt: &[],
+    };
 
     fn building(name: &str, a: i32, b: i32) -> Building {
         Building {
@@ -132,7 +198,8 @@ mod tests {
         let tower = building("Archer Tower", 19, 9);
         let far = building("Gold Mine", 39, 39);
         let groups = [(10.0, 10.0), (30.0, 30.0)];
-        let place = |standing: &[&Building]| place("Rage", Goal::Loot, &groups, standing, &[]);
+        let place =
+            |standing: &[&Building]| place("Rage", Goal::Loot, &groups, standing, &[], LATE);
         assert_eq!(place(&[&tower]), Some((12.5, 10.0)));
         assert_eq!(place(&[]), None);
         // Not past what's next.
@@ -141,7 +208,7 @@ mod tests {
         assert!(place(&[&tower, &far]).is_some());
         // The first group has a spell already.
         let busy = [(12.0, 10.0)];
-        let next = super::place("Rage", Goal::Loot, &groups, &[&far], &busy).unwrap();
+        let next = super::place("Rage", Goal::Loot, &groups, &[&far], &busy, LATE).unwrap();
         assert!(next.0 > 30.0);
     }
 
@@ -152,7 +219,7 @@ mod tests {
         let scatter = building("Scattershot", 40, 10);
         let storage = building("Gold Storage", 10, 10);
         let standing = [&cannon, &inferno, &scatter, &storage];
-        let at = |groups: &[(f64, f64)]| place("Freeze", Goal::Loot, groups, &standing, &[]);
+        let at = |groups: &[(f64, f64)]| place("Freeze", Goal::Loot, groups, &standing, &[], LATE);
         assert_eq!(at(&[(10.0, 10.0)]), Some((16.0, 11.0)));
         assert_eq!(at(&[]), None);
         assert_eq!(at(&[(10.0, 40.0)]), None);
@@ -162,12 +229,43 @@ mod tests {
     fn lightning_hits_drills_for_dark_elixir() {
         let cannon = building("Cannon", 12, 10);
         let drill = building("Dark Elixir Drill", 40, 10);
-        let at =
-            |goal, standing: &[&Building]| place("Lightning", goal, &[(10.0, 10.0)], standing, &[]);
+        let at = |goal, standing: &[&Building]| {
+            place("Lightning", goal, &[(10.0, 10.0)], standing, &[], LATE)
+        };
         let both = [&cannon, &drill];
         assert_eq!(at(Goal::DarkElixir, &both), Some((41.0, 11.0)));
         assert_eq!(at(Goal::Loot, &both), Some((13.0, 11.0)));
         // Once they're gone it's like any other attack.
         assert_eq!(at(Goal::DarkElixir, &[&cannon]), Some((13.0, 11.0)));
+    }
+
+    #[test]
+    fn waits_until_someone_needs_it() {
+        let inferno = building("Inferno Tower", 14, 9);
+        let wizard = building("Wizard Tower", 9, 14);
+        let cannon = building("Cannon", 6, 9);
+        let mine = building("Gold Mine", 12, 9);
+        let units = [(10.0, 10.0)];
+        let at = |spell, standing: &[&Building], hurt: &[(f64, f64)], busy: &[(f64, f64)]| {
+            let moment = Moment { late: false, hurt };
+            place(spell, Goal::Loot, &units, standing, busy, moment)
+        };
+        assert_eq!(at("Healing", &[&cannon, &mine], &[], &[]), None);
+        assert!(at("Healing", &[&inferno, &wizard], &[], &[]).is_some());
+        // A hero who's hurt is reason enough, but not once it's quiet.
+        assert!(at("Healing", &[&cannon], &[(11.0, 10.0)], &[]).is_some());
+        assert_eq!(at("Healing", &[&mine], &[(11.0, 10.0)], &[]), None);
+        assert_eq!(at("Rage", &[&mine], &[], &[]), None);
+        assert!(at("Rage", &[&inferno], &[], &[]).is_some());
+        assert_eq!(at("Freeze", &[&cannon], &[], &[]), None);
+        let frozen = at("Freeze", &[&inferno, &wizard], &[], &[]).unwrap();
+        assert_eq!(frozen, (15.0, 10.0));
+        assert_eq!(
+            at("Freeze", &[&inferno, &wizard], &[], &[frozen]),
+            Some((10.0, 15.0))
+        );
+        // Later any of them is fine.
+        let late = |spell| place(spell, Goal::Loot, &units, &[&cannon], &[], LATE);
+        assert!(late("Freeze").is_some() && late("Rage").is_some());
     }
 }

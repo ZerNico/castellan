@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use coc_device::Error;
 use coc_game::Frame;
 use coc_vision::screens::battle;
+use coc_vision::screens::cards::Kind;
 use coc_vision::{Base, Loot, Outcome, Word};
 use serde_json::json;
 
@@ -14,7 +15,7 @@ use crate::attack::bar::{Bar, Slot};
 use crate::attack::end::{self, Watch};
 use crate::attack::farm::Farm;
 use crate::attack::on_screen;
-use crate::attack::support;
+use crate::attack::support::{self, Moment};
 use crate::config::{End, Goal};
 use crate::report::{Attack, Village};
 use crate::screen::Look;
@@ -24,12 +25,24 @@ use crate::screen::view::View;
 pub(crate) const BATTLE: Duration = Duration::from_secs(215);
 /// How long its result may take after a script played until the end.
 const RESULT: Duration = Duration::from_secs(20);
-/// When the first spell is cast after the last unit was placed, and the time
-/// between two.
-pub(crate) const FIRST_SPELL: Duration = Duration::from_secs(4);
-const EACH_SPELL: Duration = Duration::from_secs(5);
-/// How long a spell that helps units works. Most do it a bit longer.
+/// When the first spell can be cast after the last unit was placed, and the time between two.
+pub(crate) const FIRST_SPELL: Duration = Duration::from_secs(2);
+const EACH_SPELL: Duration = Duration::from_secs(3);
+/// How long spells wait for a good moment. After that they're cast wherever they do most.
+const PATIENCE: Duration = Duration::from_secs(30);
+/// The same for the Grand Warden's ability.
+const WARDEN_WAITS: Duration = Duration::from_secs(45);
+/// How long a spell that helps units works, and Freeze. Most do it a bit longer.
 const HELPS: Duration = Duration::from_secs(12);
+const FREEZES: Duration = Duration::from_secs(5);
+/// Below this health in percent a hero is hurt.
+const HURT: f64 = 0.6;
+/// When everything that's left is used, before the time is over.
+const LAST: Duration = Duration::from_secs(165);
+/// How long what's left has to change something, before a battle that's stuck is ended.
+const GRACE: Duration = Duration::from_secs(12);
+/// His ability protects everyone around him.
+pub(crate) const WARDEN: &str = "Grand Warden";
 /// Time between two pictures to see what moves.
 const APART: Duration = Duration::from_millis(250);
 
@@ -50,6 +63,10 @@ pub(crate) struct Support {
     pub heroes: Vec<Slot>,
     pub limit: Option<u32>,
     pub goal: Goal,
+    /// Since when all that's left is used, whatever the moment.
+    pub hurry: Option<Instant>,
+    /// Whether units were seen the last time.
+    pub anyone: bool,
 }
 
 impl Support {
@@ -65,6 +82,8 @@ impl Support {
             heroes: Vec::new(),
             limit: None,
             goal,
+            hurry: None,
+            anyone: false,
         }
     }
 
@@ -72,6 +91,25 @@ impl Support {
     fn is_done(&self) -> bool {
         self.order.is_empty() && (self.heroes.is_empty() || self.limit.is_none())
     }
+
+    /// Whether there's something left that can help someone who still fights.
+    fn has_more(&self, frame: &Frame) -> bool {
+        let ready = |hero| {
+            self.bar
+                .health(frame, hero)
+                .is_some_and(|health| health.ready)
+        };
+        let ability = self.limit.is_some() && self.heroes.iter().any(ready);
+        ability || self.anyone && !self.order.is_empty()
+    }
+
+    fn has_warden(&self) -> bool {
+        self.limit.is_some() && self.heroes.iter().any(is_warden)
+    }
+}
+
+pub(crate) fn is_warden(hero: &Slot) -> bool {
+    hero.name.as_deref() == Some(WARDEN)
 }
 
 impl Farm {
@@ -134,6 +172,9 @@ impl Farm {
                     left = now.unwrap_or(left);
                     damage = done.unwrap_or(damage);
                     if ended.is_none() {
+                        if start.elapsed() > LAST {
+                            support.hurry.get_or_insert_with(Instant::now);
+                        }
                         let faster = battle::faster(&scene).filter(|_| support.is_done());
                         self.help(&mut support, base, &look.frame).await?;
                         if let Some((x, y)) = faster {
@@ -148,7 +189,16 @@ impl Farm {
                         damage: done,
                         star,
                     };
-                    let why = watch.over(rule, state);
+                    let mut why = watch.over(rule, state);
+                    if ended.is_none() && why.is_some_and(end::is_stuck) {
+                        if support.hurry.is_none() && support.has_more(&look.frame) {
+                            self.screen
+                                .log("Using the spells and abilities that are left");
+                            support.hurry = Some(Instant::now());
+                        }
+                        let waits = support.hurry.is_some_and(|since| since.elapsed() < GRACE);
+                        why = why.filter(|_| !waits);
+                    }
                     let waited = ended.is_none_or(|at| at.elapsed() > Duration::from_secs(8));
                     if let Some(why) = why.filter(|_| waited) {
                         self.screen.log(format!("Ending the battle, {why}"));
@@ -200,25 +250,67 @@ impl Farm {
         frame: &Frame,
     ) -> Result<(), Error> {
         let now = support.since.elapsed();
-        self.abilities(&mut support.bar, &mut support.heroes, support.limit, frame)
+        // Everyone who's healthy, too, once it's the last chance.
+        let all = support.hurry.is_some().then_some(101);
+        let limit = support.limit.map(|limit| all.unwrap_or(limit));
+        self.abilities(&mut support.bar, &mut support.heroes, limit, frame)
             .await?;
-        let Some(spell) = support.order.front() else {
+        if support.order.is_empty() && !support.has_warden() {
             return Ok(());
-        };
-        let spell = &support.spells[*spell];
-        let name = spell.name.as_deref().unwrap_or("");
+        }
         // Also between spells, so units don't get lost.
         let frames = self.see(base, &support.bar).await?;
         let Some(sight) = &mut self.sight else {
             return Ok(());
         };
         let scene = sight.scene(&frames, base);
+        support.anyone = !scene.groups.is_empty();
+        let hurt = frames.last().map_or_else(Vec::new, |frame| {
+            let weak = |hero: &&Slot| {
+                let health = support.bar.health(frame, hero);
+                health.is_some_and(|health| health.left < HURT)
+            };
+            let heroes = support
+                .bar
+                .slots
+                .iter()
+                .filter(|slot| slot.kind == Kind::Hero);
+            let names: Vec<_> = heroes
+                .filter(weak)
+                .filter_map(|hero| hero.name.clone())
+                .collect();
+            let units = sight.field.units.iter();
+            let weak = units.filter(|unit| unit.ours && names.contains(&unit.name));
+            weak.map(|unit| unit.place).collect()
+        });
+        if support.has_warden() {
+            // Where he is, or the largest group, which he mostly follows.
+            let units = &mut sight.field.units.iter();
+            let warden = units.find(|unit| unit.ours && unit.name == WARDEN);
+            let place = warden
+                .map(|unit| unit.place)
+                .or(scene.groups.first().copied());
+            let threat = place.map_or(0.0, |place| support::threat(place, &scene.standing));
+            if threat >= support::PROTECTS || now > WARDEN_WAITS && threat > 0.0 {
+                self.protect(support, frame).await?;
+            }
+        }
+        let Some(spell) = support.order.front() else {
+            return Ok(());
+        };
+        let spell = &support.spells[*spell];
+        let name = spell.name.as_deref().unwrap_or("");
         if now < support.next {
             return Ok(());
         }
         support.busy.retain(|(_, until)| now < *until);
         let busy: Vec<(f64, f64)> = support.busy.iter().map(|(place, _)| *place).collect();
-        let place = support::place(name, support.goal, &scene.groups, &scene.standing, &busy);
+        let moment = Moment {
+            late: now > PATIENCE || support.hurry.is_some(),
+            hurt: &hurt,
+        };
+        let (groups, standing) = (&scene.groups, &scene.standing);
+        let place = support::place(name, support.goal, groups, standing, &busy, moment);
         let Some(place) = place else {
             // Another one may have a good place now.
             support.order.rotate_left(1);
@@ -241,9 +333,32 @@ impl Farm {
         }
         if support::helps(name) {
             support.busy.push((place, now + HELPS));
+        } else if name == "Freeze" {
+            support.busy.push((place, now + FREEZES));
         }
         support.order.pop_front();
         support.next = now + EACH_SPELL;
+        Ok(())
+    }
+
+    /// The Grand Warden uses his ability for the others, however healthy he is.
+    async fn protect(&mut self, support: &mut Support, frame: &Frame) -> Result<(), Error> {
+        let Some(warden) = support.heroes.iter().find(|hero| is_warden(hero)).cloned() else {
+            return Ok(());
+        };
+        if support
+            .bar
+            .health(frame, &warden)
+            .is_none_or(|health| !health.ready)
+        {
+            return Ok(());
+        }
+        self.screen.log(format!("{WARDEN} protects the others"));
+        support.bar.use_ability(&mut self.screen, &warden).await?;
+        support.heroes.retain(|hero| !is_warden(hero));
+        if let Some(recording) = &mut self.recording {
+            recording.note("ability", json!({"unit": WARDEN}));
+        }
         Ok(())
     }
 

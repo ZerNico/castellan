@@ -6,6 +6,14 @@ use coc_vision::Loot;
 
 use crate::config::End;
 
+const NO_LOOT: &str = "no new loot";
+const NO_DAMAGE: &str = "no new damage";
+
+/// Whether a battle is only ended because nothing happens any more. What's left can change that.
+pub fn is_stuck(why: &str) -> bool {
+    [NO_LOOT, NO_DAMAGE].contains(&why)
+}
+
 /// Follows a battle's loot and damage.
 #[derive(Default)]
 pub struct Watch {
@@ -51,13 +59,10 @@ impl Watch {
                     .is_some_and(|(left, least)| left <= least),
                 "hardly any loot left",
             ),
-            (
-                since(self.loot.map(|(_, at)| at), end.no_loot),
-                "no new loot",
-            ),
+            (since(self.loot.map(|(_, at)| at), end.no_loot), NO_LOOT),
             (
                 since(self.damage.map(|(_, at)| at), end.no_damage),
-                "no new damage",
+                NO_DAMAGE,
             ),
             (
                 seconds(end.seconds).is_some_and(|limit| look.time >= limit),

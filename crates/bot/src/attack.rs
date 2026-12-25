@@ -95,7 +95,8 @@ impl Farm {
             true => support::order(&named.collect::<Vec<_>>()),
             false => Vec::new(),
         };
-        if !order.is_empty() {
+        let warden = settings.ability_health.is_some() && units.iter().any(battle::is_warden);
+        if !order.is_empty() || warden {
             let calm = self.frames(5).await?;
             let known = &self.screen.known;
             self.sight = Some(Sight::new(known, base, calm, settings.find_units));
@@ -118,6 +119,8 @@ impl Farm {
             heroes,
             limit,
             goal,
+            hurry: None,
+            anyone: false,
         };
         let done = self
             .see_through(start, &rule.end, offered, base, support)
