@@ -11,7 +11,7 @@ use crate::{
 };
 
 /// Counts up when the bot needs something new.
-const NEEDS: u32 = 3;
+const NEEDS: u32 = 4;
 /// Says which needs a folder was made for, and with which version of the game.
 const MARK: &str = "playing.txt";
 /// Tables whose rows have an icon.
@@ -101,14 +101,14 @@ pub fn selection(game: &Game) -> Result<Selection> {
         frames,
         scale,
     };
-    // Buildings whose level or fill the bot reads.
+    // Buildings whose level, fill or direction the bot reads.
     let mut looks = Vec::new();
     let mut last = String::new();
     for row in game.table("logic/buildings.csv")? {
         if let Some(name) = row.get("Name").filter(|name| !name.is_empty()) {
             last.clone_from(name);
         }
-        if ["Town Hall", "Elixir Collector"].contains(&last.as_str())
+        if ["Town Hall", "Elixir Collector", "Air Sweeper"].contains(&last.as_str())
             && let Some(export) = row.get("ExportName")
         {
             looks.push(export.clone());

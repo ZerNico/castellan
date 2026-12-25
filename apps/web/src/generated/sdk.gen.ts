@@ -253,7 +253,7 @@ export const startEmulator = <ThrowOnError extends boolean = false>(options: Opt
 export const stopEmulator = <ThrowOnError extends boolean = false>(options: Options<StopEmulatorData, ThrowOnError>): RequestResult<StopEmulatorResponses, StopEmulatorErrors, ThrowOnError> => (options.client ?? client).post<StopEmulatorResponses, StopEmulatorErrors, ThrowOnError>({ url: '/api/emulators/{id}/stop', ...options });
 
 /**
- * Adds a script, which starts with an example.
+ * Adds a script, which starts as one of the templates.
  */
 export const addScript = <ThrowOnError extends boolean = false>(options: Options<AddScriptData, ThrowOnError>): RequestResult<AddScriptResponses, AddScriptErrors, ThrowOnError> => (options.client ?? client).post<AddScriptResponses, AddScriptErrors, ThrowOnError>({
     url: '/api/scripts',

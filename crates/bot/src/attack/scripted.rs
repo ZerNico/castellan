@@ -1,5 +1,6 @@
 //! Attacks played by a script, see `playing`.
 
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
@@ -40,6 +41,8 @@ struct Fight<'a> {
     heroes: Vec<Hero>,
     /// Which defenses have units in reach.
     busy: Busy,
+    /// Where Air Sweepers blow, in degrees, by their corners.
+    facing: HashMap<(i32, i32), u32>,
     over: bool,
     /// When it was last watched.
     looked: Instant,
@@ -77,7 +80,11 @@ impl Farm {
     ) -> Result<(Bar, Option<Seen>), Error> {
         let calm = self.frames(5).await?;
         let loot = calm.last().and_then(|frame| self.loot(frame));
-        self.sight = Some(Sight::new(&self.screen.known, base, calm, true));
+        let known = &self.screen.known;
+        let turned = calm.last().map_or_else(Vec::new, |frame| {
+            known.sweepers.read(frame, &base.grid, &base.buildings)
+        });
+        self.sight = Some(Sight::new(known, base, calm, true));
         let mut fight = Fight {
             since: Instant::now(),
             base,
@@ -87,6 +94,7 @@ impl Farm {
             standing: base.buildings.clone(),
             heroes: Vec::new(),
             busy: Busy::default(),
+            facing: turned.iter().map(|one| (one.at, one.state)).collect(),
             over: false,
             looked: Instant::now(),
             placed: false,
@@ -151,6 +159,8 @@ impl Farm {
                 let standing = fight.standing.iter().map(|one| {
                     let mut value = building(one, facts);
                     value["busy"] = json!(fight.busy.seconds(middle(one), now));
+                    let turned = fight.facing.get(&(one.a, one.b));
+                    value["facing"] = json!(turned.map(|turned| facts::step(f64::from(*turned))));
                     value
                 });
                 Answer::Is(standing.collect())

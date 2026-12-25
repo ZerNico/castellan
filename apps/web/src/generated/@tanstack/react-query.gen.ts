@@ -625,7 +625,7 @@ export const stopEmulatorMutation = (options?: Partial<Options<StopEmulatorData>
 };
 
 /**
- * Adds a script, which starts with an example.
+ * Adds a script, which starts as one of the templates.
  */
 export const addScriptMutation = (options?: Partial<Options<AddScriptData>>): UseMutationOptions<AddScriptResponse, AddScriptError, Options<AddScriptData>> => {
     const mutationOptions: UseMutationOptions<AddScriptResponse, AddScriptError, Options<AddScriptData>> = {

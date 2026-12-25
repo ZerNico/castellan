@@ -22,20 +22,33 @@ pub enum Village {
     Builder,
 }
 
+/// What a new script starts as.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Template {
+    /// Shows what scripts can do, with any army.
+    #[default]
+    Example,
+    /// An attack with Electro Dragons, only for the home village.
+    ElectroDragons,
+}
+
+impl Template {
+    pub fn text(self, village: Village) -> &'static str {
+        match (self, village) {
+            (Self::ElectroDragons, Village::Home) => include_str!("dragons.ts"),
+            (_, Village::Home) => include_str!("home.ts"),
+            (_, Village::Builder) => include_str!("builder.ts"),
+        }
+    }
+}
+
 impl Village {
     /// The types its scripts are written against.
     pub fn types(self) -> &'static str {
         match self {
             Self::Home => include_str!("home.d.ts"),
             Self::Builder => include_str!("builder.d.ts"),
-        }
-    }
-
-    /// What a new script starts as.
-    pub fn example(self) -> &'static str {
-        match self {
-            Self::Home => include_str!("home.ts"),
-            Self::Builder => include_str!("builder.ts"),
         }
     }
 }

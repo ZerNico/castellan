@@ -35,6 +35,8 @@ const LOOKS: i32 = 750;
 const FRESH: i32 = 1000;
 /// How long the bot sleeps between two looks while a script waits.
 const SLEEPS: i32 = 200;
+/// So many questions take one step of the battle.
+const QUESTIONS: u32 = 64;
 /// How long the whole thing may take for real.
 const LONGEST: Duration = Duration::from_secs(20);
 /// How long a battle lasts, in ms.
@@ -125,19 +127,31 @@ pub async fn run(
     if army.iter().map(|a| a.count).sum::<u32>() > MOST {
         return Err(Error(format!("The army is too large, {MOST} is the most")));
     }
-    let base = base(data, made);
+    fight(data, tables, script, &base(data, made), (town_hall, army)).await
+}
+
+/// Plays a script against any base, with an army at the levels usual for a Town Hall.
+pub async fn fight(
+    data: &GameData,
+    tables: Tables<'_>,
+    script: &str,
+    base: &Base,
+    (town_hall, army): (u32, &[Amount]),
+) -> Result<Trial, Error> {
     let brought = bring(data, town_hall, army)?;
     // The same script and army always play the same battle.
-    let battle = Battle::filmed(data, &base, &brought.army, 1)?;
+    let battle = Battle::filmed(data, base, &brought.army, 1)?;
     let mut fight = Fight {
         tables,
         busy: Busy::default(),
+        facing: base.buildings.iter().map(|b| b.facing).collect(),
         offers: base.loot,
         look: battle.state(),
         battle,
         cards: brought.cards,
         log: Vec::new(),
         used: Vec::new(),
+        asked: 0,
     };
     let start = Instant::now();
     let mut playing = Playing::start(script, Village::Home);
@@ -205,7 +219,7 @@ fn base(data: &GameData, made: Made) -> Base {
 }
 
 /// The level people usually have something at.
-fn usual(data: &GameData, table: &str, name: &str, town_hall: u32) -> u32 {
+pub fn usual(data: &GameData, table: &str, name: &str, town_hall: u32) -> u32 {
     let levels = data.levels(table, name);
     (levels * town_hall / 17).clamp(1, levels.max(1))
 }
@@ -296,11 +310,15 @@ struct Fight<'a> {
     tables: Tables<'a>,
     /// Which defenses have units in reach.
     busy: Busy,
+    /// Where each building of the base is turned to, in degrees.
+    facing: Vec<f32>,
     /// All that can be taken.
     offers: Loot,
     /// What the last look showed.
     look: State,
     log: Vec<Said>,
+    /// How much was asked since time went on for that.
+    asked: u32,
     /// Heroes that used their ability.
     used: Vec<String>,
 }
@@ -328,8 +346,13 @@ impl Fight<'_> {
     }
 
     fn give(&mut self, request: Request) -> Answer {
-        // Without this one that only asks for the time would never end.
-        self.pass(1);
+        // Without this one that only asks for the time would never end. A question takes about a
+        // millisecond, and the battle goes on in larger steps.
+        self.asked += 1;
+        if self.asked >= QUESTIONS {
+            self.asked = 0;
+            self.pass(1);
+        }
         if self.battle.over() {
             return Answer::Over;
         }
@@ -457,7 +480,7 @@ impl Fight<'_> {
         }
         self.cards[card].left -= landed;
         self.pass(CHECKS);
-        self.look = self.battle.state();
+        self.look();
         if landed == 0 {
             return Err(format!("{unit} can't land there"));
         }
@@ -496,6 +519,11 @@ impl Fight<'_> {
                 let (at, facts) = (seen([b.x, b.y]), self.tables.facts.get(&b.name));
                 let mut value = facts::building(&b.name, at, size, facts);
                 value["busy"] = json!(self.busy.seconds(at, now));
+                let turned = (b.name == "Air Sweeper").then(|| self.facing.get(b.id));
+                let turned = turned
+                    .flatten()
+                    .map(|turned| facts::step(f64::from(*turned)));
+                value["facing"] = json!(turned);
                 value
             })
             .collect()
@@ -570,6 +598,8 @@ fn seen([x, y]: [f32; 2]) -> (f64, f64) {
 
 #[cfg(test)]
 mod tests {
+    use coc_script::Template;
+
     use super::*;
 
     /// The game's tables, so tests are skipped without `data/`.
@@ -608,7 +638,7 @@ mod tests {
             return;
         };
         for TrialBase { town_hall, army } in targets() {
-            let script = Village::Home.example();
+            let script = Template::Example.text(Village::Home);
             let trial = game.run(script, town_hall, &army).await.unwrap();
             assert_eq!(trial.problem, None, "Town Hall {town_hall}");
             let outcome = trial.replay.outcome().unwrap();
@@ -673,5 +703,41 @@ mod tests {
         assert_eq!(trial.problem, None);
         let said: Vec<&str> = trial.log.iter().map(|one| one.text.as_str()).collect();
         assert_eq!(said, ["quiet true", "shoots true", "more true true"]);
+    }
+
+    #[tokio::test]
+    async fn dragons_win_against_what_is_usual() {
+        let Some(game) = Game::load() else {
+            return;
+        };
+        let army = [
+            ("Electro Dragon", 8),
+            ("Balloon", 8),
+            ("Stone Slammer", 1),
+            ("Rage", 4),
+            ("Freeze", 3),
+            ("Barbarian King", 1),
+            ("Archer Queen", 1),
+            ("Grand Warden", 1),
+        ];
+        let army = army.map(|(name, count)| Amount {
+            name: name.into(),
+            count,
+        });
+        let script = Template::ElectroDragons.text(Village::Home);
+        // It's an army of Town Hall 12.
+        for town_hall in [10, 12] {
+            let trial = game.run(script, town_hall, &army).await.unwrap();
+            assert_eq!(trial.problem, None, "Town Hall {town_hall}");
+            let outcome = trial.replay.outcome().unwrap();
+            let (percent, stars) = (outcome.percent, outcome.stars);
+            assert!(
+                stars >= 2,
+                "Town Hall {town_hall}: {percent}%, {stars} stars"
+            );
+        }
+        // It also gets by without most of it.
+        let trial = game.run(script, 8, &army[1..2]).await.unwrap();
+        assert_eq!(trial.problem, None);
     }
 }

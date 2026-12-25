@@ -88,6 +88,7 @@ pub struct Known {
     pub challenges: HashMap<String, Option<report::Village>>,
     pub collectors: Looks,
     pub halls: Looks,
+    pub sweepers: Looks,
     pub detector: Detector,
     /// The detector's classes.
     pub kinds: Vec<Kind>,
@@ -137,6 +138,7 @@ impl Known {
             challenges: challenges(assets)?,
             collectors: collectors(assets)?,
             halls: halls(assets)?,
+            sweepers: sweepers(assets)?,
             detector: Detector::open(&models::HOME.file(&folders.models))?,
             kinds: kinds(assets, HOME)?,
             fighters: Fighters::open(&models::UNITS.file(&folders.models), CORES)?,

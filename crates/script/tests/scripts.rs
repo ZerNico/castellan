@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use coc_script::{Answer, Battlefield, Request, Square, Village, run};
+use coc_script::{Answer, Battlefield, Request, Square, Template, Village, run};
 use serde_json::json;
 
 /// Notes everything down, and lets 10 seconds pass at most.
@@ -315,7 +315,7 @@ impl Battlefield for Camps {
 #[test]
 fn plays_in_the_builder_base() {
     let camps = Camps::default();
-    let example = Village::Builder.example();
+    let example = Template::Example.text(Village::Builder);
     assert_eq!(run(example, Village::Builder, camps.clone()), Ok(()));
     let done = camps.done.lock().unwrap().clone();
     // The hero first, the others behind, and abilities for the hurt and the charged.

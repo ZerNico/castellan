@@ -83,7 +83,10 @@
   const shared = {
     edge,
     wait(seconds) {
-      const end = battle.time + Math.max(0, Number(seconds) || 0);
+      const long = Math.max(0, Number(seconds) || 0);
+      // No time for a look, only for what `when` and `every` asked for.
+      if (!long) return checking ? undefined : check();
+      const end = battle.time + long;
       if (!rules.length || checking) return void call("wait", { seconds: end - battle.time });
       check();
       for (let rest = end - battle.time; rest > 0; rest = end - battle.time) {
@@ -126,7 +129,16 @@
       });
     },
   };
+  // An Air Sweeper blows this far to each side.
+  const BLOWS = Math.cos((60 * Math.PI) / 180);
   const home = {
+    swept: (at) =>
+      battle.find("Air Sweeper").filter((one) => {
+        const far = distance(one, at);
+        const { facing } = one;
+        const ahead = facing && (at.x - one.x) * facing.x + (at.y - one.y) * facing.y;
+        return far <= one.range && (!facing || ahead >= BLOWS * far);
+      }).length,
     deploy(unit, at, count) {
       const places = list(at).map(place);
       const all = count === undefined ? places : Array.from({ length: count }, (_, i) => places[i % places.length]);

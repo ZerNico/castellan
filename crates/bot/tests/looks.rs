@@ -45,7 +45,7 @@ fn reads_how_full_collectors_are() {
             }
             all += 1;
             let right = (at("level") as u32, at("fill") as u32);
-            let found = found.first().map(|r| (r.level, r.fill, r.rest));
+            let found = found.first().map(|r| (r.level, r.state, r.rest));
             if found.is_some_and(|(level, fill, _)| (level, fill) == right) {
                 same += 1;
             } else {
@@ -98,4 +98,39 @@ fn reads_town_halls_levels() {
     let each = time * 1000.0 / answers.len() as f64;
     println!("{right} of {} right, {each:.0} ms each", answers.len());
     assert!(wrong == 0 && right * 100 >= answers.len() * 95);
+}
+
+/// Looked at by eye.
+#[test]
+fn tells_where_air_sweepers_blow() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let folder = root.join("data/screens/sweepers");
+    let Ok(answers) = std::fs::read_to_string(folder.join("answers.json")) else {
+        eprintln!("skipped: no answers");
+        return;
+    };
+    let answers: Vec<serde_json::Value> = serde_json::from_str(&answers).unwrap();
+    let sweepers = known::sweepers(&root.join("data/assets")).unwrap();
+    for base in &answers {
+        let file = base["file"].as_str().unwrap();
+        let frame = common::read(&folder.join(file));
+        let number = |i: usize| base["grid"][i].as_f64().unwrap();
+        let grid = Grid {
+            x: number(0),
+            y: number(1),
+            tile: number(2),
+        };
+        for one in base["sweepers"].as_array().unwrap() {
+            let [a, b, turned] = [0, 1, 2].map(|i| one[i].as_i64().unwrap() as i32);
+            let building = Building {
+                name: "Air Sweeper".into(),
+                a,
+                b,
+                size: 2,
+            };
+            let found = sweepers.read(&frame, &grid, &[building]);
+            let found = found.first().map(|one| one.state as i32);
+            assert_eq!(found, Some(turned), "{file} at {a}, {b}");
+        }
+    }
 }

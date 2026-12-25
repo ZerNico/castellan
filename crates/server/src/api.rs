@@ -1,6 +1,6 @@
 //! The API. The web UI's client is generated from what's described here.
 
-use coc_script::Village;
+use coc_script::{Template, Village};
 use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::path::PathBuf;
@@ -938,6 +938,8 @@ async fn remove_config(
 pub struct NewScript {
     pub name: String,
     pub village: Village,
+    #[serde(default)]
+    pub template: Template,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, ToSchema)]
@@ -947,19 +949,23 @@ pub struct ScriptText {
     pub text: String,
 }
 
-/// Adds a script, which starts with an example.
+/// Adds a script, which starts as one of the templates.
 #[utoipa::path(post, path = "/api/scripts", request_body = NewScript, responses(
     (status = 200, body = Script), (status = 422, body = Problem)))]
 async fn add_script(
     Shared(app): Shared<Arc<App>>,
-    Json(NewScript { name, village }): Json<NewScript>,
+    Json(NewScript {
+        name,
+        village,
+        template,
+    }): Json<NewScript>,
 ) -> Result<Json<Script>, Failure> {
     let script = app.store.change(|settings| {
         let script = Script {
             id: store::id(),
             name,
             village,
-            text: village.example().into(),
+            text: template.text(village).into(),
         };
         settings.scripts.push(script.clone());
         Ok(script)

@@ -40,9 +40,18 @@ pub(super) fn image(folder: &Path, export: &Export) -> Result<Image, Error> {
     first.ok_or_else(|| format!("{} is empty", export.file).into())
 }
 
-/// The first and then every third frame of an animation, `most` of them. Those
-/// that only change a part of the picture are left out.
+/// The first and then every third frame of an animation, `most` of them.
 pub(super) fn images(folder: &Path, export: &Export, most: usize) -> Result<Vec<Image>, Error> {
+    frames(folder, export, (3, most))
+}
+
+/// The first of so many frames of an animation each, `most` of them. Those that only change a
+/// part of the picture are left out.
+fn frames(
+    folder: &Path,
+    export: &Export,
+    (step, most): (usize, usize),
+) -> Result<Vec<Image>, Error> {
     let file = std::io::BufReader::new(std::fs::File::open(folder.join(&export.file))?);
     let mut reader = png::Decoder::new(file).read_info()?;
     let mut rgba = vec![0; reader.output_buffer_size().ok_or("a huge picture")?];
@@ -57,7 +66,7 @@ pub(super) fn images(folder: &Path, export: &Export, most: usize) -> Result<Vec<
         if info.color_type != png::ColorType::Rgba {
             return Err(format!("{} isn't RGBA", export.file).into());
         }
-        if i % 3 == 0 && (info.width, info.height) == size {
+        if i % step == 0 && (info.width, info.height) == size {
             out.push(Image {
                 width: info.width as usize,
                 height: info.height as usize,
@@ -119,6 +128,54 @@ pub(super) fn looks(
     building: &str,
     folders: &[(&str, u32)],
 ) -> Result<Looks, Error> {
+    let levels = levels(assets, building)?;
+    let mut looks = Vec::new();
+    for (folder, state) in folders {
+        let folder = assets.join(folder);
+        let exports = exports(&folder)?;
+        for (i, name) in levels.iter().enumerate() {
+            if let Some(export) = exports.get(name) {
+                let images = images(&folder, export, 4)?.into_iter();
+                looks.extend(images.map(|image| Look {
+                    level: i as u32 + 1,
+                    state: *state,
+                    image,
+                }));
+            }
+        }
+    }
+    Ok(Looks::new(building, looks))
+}
+
+/// An Air Sweeper of each level in the directions it can blow in, which its animation has one
+/// after the other.
+pub fn sweepers(assets: &Path) -> Result<Looks, Error> {
+    const NAME: &str = "Air Sweeper";
+    const TURNS: usize = 8;
+    // Only its top turns, and walls often cover the rest. So far below the corner of its ground.
+    const TOP: f64 = 16.0;
+    let folder = assets.join("buildings");
+    let exports = exports(&folder)?;
+    let mut looks = Vec::new();
+    for (i, name) in levels(assets, NAME)?.iter().enumerate() {
+        let Some(export) = exports.get(name) else {
+            continue;
+        };
+        for (turn, mut image) in frames(&folder, export, (1, TURNS))?.into_iter().enumerate() {
+            image.height = ((image.origin.1 + TOP) as usize).min(image.height);
+            image.rgba.truncate(image.width * image.height * 4);
+            looks.push(Look {
+                level: i as u32 + 1,
+                state: (turn * 360 / TURNS) as u32,
+                image,
+            });
+        }
+    }
+    Ok(Looks::new(NAME, looks).around(6))
+}
+
+/// The names of a building's pictures by its levels, the first one first.
+fn levels(assets: &Path, building: &str) -> Result<Vec<String>, Error> {
     let rows = table(assets, "buildings")?;
     let first = rows
         .iter()
@@ -131,23 +188,10 @@ pub(super) fn looks(
         let name = row.get("Name").map_or("", String::as_str);
         *i == 0 || name.is_empty() || name == building
     });
-    let own: Vec<_> = own.map(|(_, row)| row).collect();
-    let mut looks = Vec::new();
-    for (folder, fill) in folders {
-        let folder = assets.join(folder);
-        let exports = exports(&folder)?;
-        for (i, row) in own.iter().enumerate() {
-            if let Some(export) = row.get("ExportName").and_then(|name| exports.get(name)) {
-                let images = images(&folder, export, 4)?.into_iter();
-                looks.extend(images.map(|image| Look {
-                    level: i as u32 + 1,
-                    fill: *fill,
-                    image,
-                }));
-            }
-        }
-    }
-    Ok(Looks::new(building, looks))
+    let export = |(_, row): (usize, &HashMap<String, String>)| {
+        row.get("ExportName").cloned().unwrap_or_default()
+    };
+    Ok(own.map(export).collect())
 }
 
 /// The units' pictures with their names in the game's tables.

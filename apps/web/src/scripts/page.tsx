@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
-import type { Script, Types, Village } from "../generated";
+import type { Script, Template, Types, Village } from "../generated";
 import {
   addScriptMutation,
   checkScriptMutation,
@@ -27,6 +27,12 @@ const VILLAGES: { village: Village; title: string }[] = [
   { village: "builder", title: "Builder Base" },
 ];
 
+/** What a new one starts as. */
+const TEMPLATES: { template: Template; title: string }[] = [
+  { template: "example", title: "Example" },
+  { template: "electro_dragons", title: "Electro Dragons" },
+];
+
 /** How long after typing the script is checked, in ms. */
 const REST = 600;
 
@@ -40,15 +46,22 @@ export function ScriptsPage() {
   const { scripts } = settings;
   const script = scripts.find((one) => one.id === id) ?? scripts[0];
   /** One that isn't taken. */
-  const free = (village: Village) => {
+  const free = (village: Village, template: Template) => {
     const taken = scripts.filter((one) => one.village === village).map((one) => one.name);
+    const title = TEMPLATES.find((one) => one.template === template)?.title;
+    const numbered = (count: number) => {
+      if (template === "example") return `Script ${count}`;
+      return count === 1 ? `${title}` : `${title} ${count}`;
+    };
     let count = 1;
-    while (taken.includes(`Script ${count}`)) count += 1;
-    return `Script ${count}`;
+    while (taken.includes(numbered(count))) count += 1;
+    return numbered(count);
   };
-  const create = async (village: Village) => {
+  const create = async (village: Village, template: Template = "example") => {
     try {
-      const made = await add.mutateAsync({ body: { name: free(village), village } });
+      const made = await add.mutateAsync({
+        body: { name: free(village, template), village, template },
+      });
       await queries.invalidateQueries({ queryKey: settingsOptions().queryKey });
       await navigate({ to: "/scripts/$id", params: { id: made.id } });
     } catch {
@@ -75,8 +88,14 @@ export function ScriptsPage() {
         )}
         <Add
           label="New"
-          options={VILLAGES.map(({ village, title }) => ({ value: village, label: title }))}
-          onAdd={(village) => void create(village === "home" ? "home" : "builder")}
+          options={[
+            ...TEMPLATES.map((one) => ({ value: one.template, label: one.title })),
+            { value: "builder", label: "Builder Base" },
+          ]}
+          onAdd={(value) => {
+            const start = TEMPLATES.find((one) => one.template === value);
+            void create(start ? "home" : "builder", start?.template);
+          }}
         />
       </div>
       <nav aria-label="Scripts" className="grid gap-5 max-md:hidden">
@@ -100,7 +119,18 @@ export function ScriptsPage() {
                 ))}
             </ul>
             <div>
-              <Button onClick={() => create(village)}>New script</Button>
+              {village === "home" ? (
+                <Add
+                  label="New script"
+                  options={TEMPLATES.map((one) => ({ value: one.template, label: one.title }))}
+                  onAdd={(value) => {
+                    const start = TEMPLATES.find((one) => one.template === value);
+                    void create(village, start?.template);
+                  }}
+                />
+              ) : (
+                <Button onClick={() => create(village)}>New script</Button>
+              )}
             </div>
           </section>
         ))}

@@ -235,7 +235,7 @@ impl Farm {
         let collectors = known.collectors.read(&frame, &base.grid, &base.buildings);
         let halls = known.halls.read(&frame, &base.grid, &base.buildings);
         let mut scouted = Scouted {
-            collectors: collectors.iter().map(|reading| reading.fill).collect(),
+            collectors: collectors.iter().map(|reading| reading.state).collect(),
             town_hall: halls.first().map(|reading| reading.level),
         };
         scouted.collectors.sort_by(|a, b| b.cmp(a));

@@ -28,6 +28,11 @@ interface Building extends Place {
    * shooting. 0 if there are none.
    */
   busy: number;
+  /**
+   * Where an Air Sweeper blows: a step of one tile in that direction. `null` for everything else,
+   * and if it can't be seen.
+   */
+  facing: Place | null;
 }
 
 /** One of eight sides of the base: a place on the edge where units can land. */
@@ -106,6 +111,7 @@ interface Battle {
   cover(spell: SpellName, target: Building | Place, others?: Building[]): Place;
   /** Uses a hero's ability. */
   ability(hero: UnitName): void;
+  /** With 0 it only does what `when` and `every` asked for, if it's time, like between two units. */
   wait(seconds: number): void;
   /** Waits until something is true, but not longer than some seconds. Tells whether it is. */
   waitUntil(what: () => boolean, seconds: number): boolean;
@@ -130,6 +136,8 @@ interface Battle {
   closest(to: Place): Place;
   /** How many defenses reach a place, all of them or those that hit air or ground. */
   danger(at: Place, to?: "air" | "ground"): number;
+  /** How many Air Sweepers blow at a place. One counts if it can't be seen where it blows. */
+  swept(at: Place): number;
   /** A place some tiles from another one towards the next buildings, 3 if you don't say. */
   ahead(from: Place, tiles?: number): Place;
   /** Places along the edge around one of them, `width` tiles from the first to the last. */

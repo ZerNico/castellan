@@ -691,6 +691,7 @@ export type Named = {
 
 export type NewScript = {
     name: string;
+    template: Template;
     village: Village;
 };
 
@@ -1105,6 +1106,11 @@ export type Target = {
      */
     url: string;
 };
+
+/**
+ * What a new script starts as.
+ */
+export type Template = 'example' | 'electro_dragons';
 
 export type Text = {
     text: string;

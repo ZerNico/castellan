@@ -65,6 +65,12 @@ pub fn building(name: &str, (x, y): (f64, f64), size: f64, facts: Option<&Facts>
     })
 }
 
+/// A step of one tile in a direction, given in degrees from the first side of the map.
+pub fn step(degrees: f64) -> Value {
+    let (y, x) = degrees.to_radians().sin_cos();
+    json!({ "x": x, "y": y })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

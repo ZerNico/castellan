@@ -1,5 +1,5 @@
-//! Which level a building has, and how full a collector is, by comparing it with
-//! the game's own pictures.
+//! Which level a building has, how full a collector is, and where an Air Sweeper blows, by
+//! comparing it with the game's own pictures.
 
 use coc_game::{Building, Frame, Grid};
 
@@ -14,15 +14,18 @@ const WORST: f32 = 0.7;
 /// One look of a building. The picture's origin is the top corner of its tiles.
 pub struct Look {
     pub level: u32,
-    /// In percent, for collectors. The game only shows a few steps.
-    pub fill: u32,
+    /// How full collectors are in percent, the game only shows a few steps. For Air Sweepers where
+    /// they blow, in degrees from the first side of the map to the second.
+    pub state: u32,
     pub image: Image,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Reading {
+    /// The corner of the building on the map.
+    pub at: (i32, i32),
     pub level: u32,
-    pub fill: u32,
+    pub state: u32,
     /// What's left over, see `WORST`.
     pub rest: f32,
 }
@@ -31,6 +34,8 @@ pub struct Reading {
 pub struct Looks {
     building: String,
     looks: Vec<Look>,
+    /// How many pixels off a building may be.
+    around: i32,
 }
 
 /// A picture in the base's size, only what's solid of it.
@@ -46,6 +51,15 @@ impl Looks {
         Self {
             building: building.into(),
             looks,
+            around: 2,
+        }
+    }
+
+    /// Looks for the buildings further around, which takes longer.
+    pub fn around(self, pixels: i32) -> Self {
+        Self {
+            around: pixels,
+            ..self
         }
     }
 
@@ -53,8 +67,10 @@ impl Looks {
     /// because something covers them, are left out.
     pub fn read(&self, frame: &Frame, grid: &Grid, buildings: &[Building]) -> Vec<Reading> {
         let own = buildings.iter().filter(|b| b.name == self.building);
-        let places: Vec<(f64, f64)> = own
-            .map(|b| grid.screen(f64::from(b.a), f64::from(b.b)))
+        let corners: Vec<(i32, i32)> = own.map(|b| (b.a, b.b)).collect();
+        let places = corners.iter();
+        let places: Vec<(f64, f64)> = places
+            .map(|(a, b)| grid.screen(f64::from(*a), f64::from(*b)))
             .collect();
         if places.is_empty() {
             return Vec::new();
@@ -62,14 +78,15 @@ impl Looks {
         let mut best: Vec<Option<Reading>> = vec![None; places.len()];
         for look in &self.looks {
             let small = shrink(&look.image, grid.tile / TILE);
-            for (place, best) in places.iter().zip(&mut best) {
-                let Some(rest) = compare(frame, &small, *place) else {
+            for ((place, at), best) in places.iter().zip(&corners).zip(&mut best) {
+                let Some(rest) = compare(frame, &small, *place, self.around) else {
                     continue;
                 };
                 if best.is_none_or(|b| rest < b.rest) {
                     *best = Some(Reading {
+                        at: *at,
                         level: look.level,
-                        fill: look.fill,
+                        state: look.state,
                         rest,
                     });
                 }
@@ -81,11 +98,11 @@ impl Looks {
 }
 
 /// The least difference around a place, for how varied the picture is.
-fn compare(frame: &Frame, small: &Small, (x, y): (f64, f64)) -> Option<f32> {
+fn compare(frame: &Frame, small: &Small, (x, y): (f64, f64), around: i32) -> Option<f32> {
     let (x, y) = (x.round() as i32, y.round() as i32);
     let (w, h) = (frame.width as i32, frame.height as i32);
     let inside = |&(dx, dy, _): &(i32, i32, _)| {
-        (2..w - 2).contains(&(x + dx)) && (2..h - 2).contains(&(y + dy))
+        (around..w - around).contains(&(x + dx)) && (around..h - around).contains(&(y + dy))
     };
     if small.pixels.len() < 25 || !small.pixels.iter().all(inside) {
         return None;
@@ -99,7 +116,7 @@ fn compare(frame: &Frame, small: &Small, (x, y): (f64, f64)) -> Option<f32> {
         };
         small.pixels.iter().map(one).sum::<f32>()
     };
-    let around = (-2..=2).flat_map(|u| (-2..=2).map(move |v| (u, v)));
+    let around = (-around..=around).flat_map(|u| (-around..=around).map(move |v| (u, v)));
     let least = around.map(|(u, v)| differ(u, v)).fold(f32::MAX, f32::min);
     Some(least / (3 * small.pixels.len()) as f32 / (small.varied + 150.0))
 }
