@@ -460,9 +460,9 @@ For the rest: friendly challenges on a test layout, with the camera still and th
 
 The same engine fights there. Each village is a `Battle`, and `BuilderBattle` (`crates/battle/src/builder.rs`) takes who survives from the first to the second. What only that place has is in `battle/builder.rs` and `stats/builder.rs`. `tests/same.rs` makes sure that none of it changes attacks at home.
 
-**No recorded battle speaks for any of this yet.** The numbers come from the tables and agree with public sources, but how units move and choose there is taken over from the home village.
+How units move, choose and deal with walls is taken over from the home village. Recorded battles speak for that, see [Compared with battles](#compared-with-battles).
 
-A scenario has one or two `villages`, and moves count cards from the left: the hero is 0, then the camps, then the reinforcements. Levels are the ones the game shows, so a Boxer Giant begins at 3. `at` counts from the start of each village's battle:
+A scenario has one or two `villages`, and moves count cards from the left: the hero is 0, then the camps, then the reinforcements. Every landing places one unit of a card, so a camp of four takes four. Levels are the ones the game shows, so a Boxer Giant begins at 3. `at` counts from the start of each village's battle:
 
     { "base": { "villages": [{ "buildings": [{ "type": "BB Cannon", "level": 5, "x": 20, "y": 18 }] }, { "buildings": [{ "type": "BB OTTOs Outpost", "level": 5, "x": 20, "y": 18 }] }] },
       "army": { "hero": { "name": "BB Battle Machine", "level": 20 }, "camps": [{ "name": "BB Bomber", "level": 14 }],
@@ -483,15 +483,17 @@ Sources besides T:
 - K: [1337wiki](https://clash-of-clans.1337wiki.com/builder-base/), the page of the thing in question.
 - C: a [guide of November 2026](https://trophycoach.com/clash-of-clans/guides/builder-base-guide).
 - F: our still pictures `data/screens/builder`.
+- V: recorded battles `data/loop/builder`, read as described below. Numbers are the time a recording began.
 
 | Rule | Source | Sure |
 | --- | --- | --- |
+| A tap places one unit. Cards with a count like 4x take several | V: counts go down one by one in all 11 battles with such cards, 164 landings | high |
 | Two minutes in each village (`ATTACK_LENGTH_VILLAGE2_SEC`) | T, W | high |
 | Each village gives a star for its hall or O.T.T.O's Outpost, at 50% and at 100%. Up to 6 stars and 200% | S, W | high |
 | The second village only opens at 100%. It has a clock of its own | S, W | high |
-| Survivors and camps that never landed go on, fallen ones stay gone, reinforcements only come there | S, F | high |
-| Troops get 4% of their full health back per level of the Healing Hut | T, W: 20% at level 5 | high for the number, mid that it's of the full health |
-| A hero gets nothing from the hut, but uses an ability that's charged once the first village is over, and starts the second with one charge | S, W, C | high. Which charge it uses is the one it has, mid |
+| Survivors and camps that never landed go on, fallen ones stay gone, reinforcements only come there | S, F, V | high |
+| Troops get 4% of their full health back per level of the Healing Hut | T, W: 20% at level 5. V: 6 Night Witches had 5 to 10% more of their full health, whether they had 0 or 65% left. The drill's hut must be level 2 | high |
+| A hero gets nothing from the hut, but uses an ability that's charged once the first village is over, and starts the second with one charge | S, W, C. V: in `1798238702` the Battle Machine has 25% and one charge. As the last building falls the charge is gone and it has 46%, one charge heals 21%. It starts the second village with 47% and a new charge | high |
 | What works once doesn't come back in the second village, what works again is ready there | W, C | high |
 | Rage, cloak and strong first hits begin anew when a troop lands in the second village | none | low |
 | Hog Riders of a Hog Glider go on, too (`CarryOverToNextStage`) | T | mid. That they keep their health is low |
@@ -502,15 +504,17 @@ Sources besides T:
 
 | Rule | Source | Sure |
 | --- | --- | --- |
-| A hero lands with one charge, gets another every 14 s and up to three. After a use it's at none | T, W: 14 s. K says about 13 | high, 13 or 14 is mid |
+| A hero lands with one charge, gets another every 13.4 s and up to three (`CHARGE_SHARE`). After a use it's at none, and charges again once the ability began, so 13.9 s after the tap | T and W say 14 s, K about 13. V: 13.4 s from landing to the second and to the third, 13.9 to 14.0 s after a use, in 19 battles. Why it isn't 14 is open | high |
 | The Battle Machine stands still for 0.4 s, heals itself and does three strong hits, from level 15 on with lightning on two or three targets | T, K | high |
 | The Battle Copter dives at 8 tiles per second until it's 2.5 tiles away, and drops one bomb | T | mid |
-| A hero that would fall uses a charged ability and lives on with what that heals | T (`SimulatePlayerInputOnDeath`) | mid |
+| A hero that would fall uses a charged ability and lives on with what that heals | T (`SimulatePlayerInputOnDeath`), V: 4 battles, both heroes | high |
 | Baby Dragon, Power P.E.K.K.A, Night Witch and Drop Ship use theirs when they fall | T, K for the Baby Dragon. K says the Drop Ship doesn't | mid, low for the Drop Ship |
-| A Boxer Giant's block doesn't save it when it falls | none, the table has the same flag | low |
+| A Boxer Giant that would fall blocks, if it still can, and fights on without health for as long as the block lasts | T, V: in `1798236529` one is at 0% at 11.1 s and gone at 18.6 s, and the block takes 7.5 s at its level. Without a hit afterwards it may live, that's a guess | high |
 | `Damage` of an ability replaces the usual hit: 1400 instead of 258 for a Boxer Giant, 150 instead of 126 for a Beta Minion | T, W, K | high |
 | The Baby Dragon does more, and sneezes more, while no other flying unit is within 4 tiles | T, S. K says 4.5 | high, the distance is mid |
 | It sneezes a quarter circle towards its target | T | mid, where to is low |
+| What shoots needs `NewTargetAttackDelay` for the first shot at a new target. At home it's a head start. Only Cannon Cart and X-Bow have it | V: a Cart's first ball hits 0.6 to 0.75 s after landing in 4 cases, 0.25 s of that is its way, and the next 1.2 s later. As a head start it would be 1.2 s | high for the Cart, mid for the X-Bow |
+| Bats have it, too, and it stays a head start for them | none. The other way witches get too weak in the battles for tuning | low |
 | A Cannon Cart can't move as a mortar, and only its shell's splash hurts. It takes 0.8 s to change | T, S, K. K also says that changing is instant since November 2025 | high, the time is mid |
 | An Electrofire Wizard changes at once, and can change again after 1.5 s | T | mid |
 | Neither can change for 0.8 and 1.5 s after landing | T | mid |
@@ -554,9 +558,43 @@ Simulated on the tables of `data/assets`. The tests in `tests/builder.rs` hold t
 
 These only say that the tables are read right. They say nothing about whole battles.
 
+### Compared with battles
+
+44 villages, attacked by the bot against real opponents of Builder Hall 9 and 10 on 2026-12-25 and 26, with a Battle Machine at level 30 or a Battle Copter at 18 and troops at 11 to 18. `training/builder.py` reads them, see Recordings. In the order of time two battles are for tuning, two held out, and so on. `1798236401` and `1798238003` were held out until Cannon Carts looked wrong, so they count as tuning. The fresh ones were recorded after rules and reader were frozen, and compared once. Two recordings can't be used, because units landed before the first note.
+
+Mean errors of first villages over 40 runs each. "Before" has the rules from before the recordings, but the same readings:
+
+| | percent | stars | length | time of a destruction | by chance | wrong buildings | wrong order |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 19 for tuning, before | 8.7 | | 15.9 s | 4.6 s | | 4.6 | 10% |
+| 19 for tuning, now | 8.3 | 0.25 | 14.7 s | 3.5 s | 1.8 s | 3.6 | 8% |
+| 15 held out, before | 13.3 | | 15.6 s | 6.2 s | | 5.6 | 12% |
+| 15 held out, now | 12.6 | 0.45 | 13.8 s | 5.7 s | 4.0 s | 5.4 | 13% |
+| 5 fresh, before | 8.8 | | 9.3 s | 5.1 s | | 6.5 | 12% |
+| 5 fresh, now | 9.6 | 0.32 | 9.8 s | 5.2 s | 3.5 s | 6.3 | 12% |
+
+Only the rule about landing one by one changes much, and only armies it goes for: Barbarians, Archers and Minions are 5.8 instead of 11.0 points and 1.3 instead of 6.5 s off in the 3 held-out battles with them, by chance 0.9 s. The other changes are proven by what single units do, but whole battles don't get better or worse with them.
+
+Second villages alone, with who landed there and how hurt they were: 4 of 5 are 1.1 to 2.6 s off per destruction, by chance 0.3 to 1.0 s, the fifth 3.4 by 2.8. `1798238702` ends after 43.1 s, simulated after 44. Together with the first village they're much worse, because the simulated army often doesn't get there.
+
+The game marks the first target of a unit with a crosshair. `builder_probes.py` compares it with what the simulator picks for the same unit. Of new crosshairs, 72 of 83 are the same in the battles for tuning, 45 of 50 in the held-out ones and 7 of 8 in the fresh ones. An old one can still be the unit's before. Most of the others are near ties. With walls counting less than 9 tiles more Barbarians choose wrong (81% right at 9 to 12, 77 at 5, 74 at 1), so the 12 from home hold here, too.
+
+The health on the cards follows the simulated one closely as long as the same buildings stand: a Copter in `1798236529` has 88, 67, 49 and 40% after 3, 7, 11 and 13 s, simulated 91, 73, 53 and 42. So range and damage of the defenses are right. Guards leave their post like simulated ones.
+
+What decides most is again the reading. A missing corner wall, a Hidden Tesla or landings 0.9 s late each were worth more than any rule: `1798238003` went from 25 points and 7.7 s to 6 and 1.9 with one wall, `1798238340` from 29 points to 4 with two Teslas.
+
+Open:
+
+- Traps. They aren't in the recordings, but show in the health: in `1798238003` a Cart loses 49% in one blow, in `1798238340` a dragon 50%.
+- Armies of Night Witches are often too weak in the simulation, on average by 13 points in the 7 first villages with only them that weren't used for tuning. In the 4 for tuning they're 4 too strong. In some a real witch lives on alone for a minute. How fast bats bite and what they draw away from the witches wasn't measured.
+- Cannon Carts with P.E.K.K.A.s get 9 points too much on average in the 8 battles that weren't for tuning, 30 at most (`1798238104`), and 1 in the 3 for tuning. Not looked into, because they're held out.
+- Bombers, Hog Gliders and Electrofire Wizards are in no recording yet. Nor are a Cart's or a Wizard's other mode, or a lone Baby Dragon.
+- What Boxer Giants do after a block that saved them, if nothing hits them.
+- Why charging takes 13.4 s and not 14, though a block takes exactly what the tables say.
+
 ### Not simulated
 
-Changing the hero or unused troops between the villages, boosts, and that an Electrofire Wizard waits 0.6 s after each target.
+Changing the hero or unused troops between the villages, boosts, and that an Electrofire Wizard waits 0.6 s after each target. Traps are, but recordings don't show where they are.
 
 ### Recordings
 
@@ -564,13 +602,28 @@ A recording is a folder with a `sim.json` that `compare` reads. It's a scenario 
 
     "truth": [{ "percent": 100, "end": 61000, "destroyed": [[12400, 3], [15100, 0]] }, { "percent": 54, "end": 120000, "destroyed": [] }]
 
-Times are ms since the first landing in that village. `destroyed` has when each building fell and its place in the village's list. `left` says that the attacker gave up, and `unseen` lists buildings that nobody saw fall. Each village gets a line of its own in the table of errors. The second one is only as good as the first, because it starts with who survived there. To look at it alone, make a recording with that village as the only one.
+Times are ms since the first landing in that village. `destroyed` has when each building fell and its place in the village's list. `left` says that the attacker gave up, and `unseen` lists buildings that nobody saw fall. `cards` has when the last unit of each card fell, and `health` what its bar showed, as `[ms, percent]`. Each village gets a line of its own in the table of errors. The second one is only as good as the first, because it starts with who survived there. To look at it alone, make a recording with that village as the only one, and say in the army's `health` how much each card had left, in percent.
 
-What would settle most, with the camera still:
+`training/builder.py` makes them from what the bot records with `CASTELLAN_RECORD`. A program of `coc-vision` reads damage and cards from the video first, with the bot's own eyes:
 
-1. A hero alone, with the card in view, using its ability at one, two and three charges. Settles 13 or 14 s, and what's healed.
-2. A battle that gets 100% in the first village, with troops hurt and abilities both used and unused. The cards before and after show healing, what's ready again, and what a hero's last ability does.
-3. Each troop alone against a storage and a wall, with its ability tapped, and once left to die without. Settles what happens on death, how often the bomb lands and where the dragon sneezes.
-4. A Bomber alone at a closed ring, and one at an open one.
-5. Any troop alone past a Guard Post. Shows how far the guards go.
-6. Whole battles with one kind of troop. Only they show whether the rules for paths and walls hold there.
+    ffmpeg -i battle.h264 -fps_mode passthrough -f rawvideo -pix_fmt rgb24 - | target/release/examples/builder_watch data/assets/font 1280 720 > watch.jsonl
+    cd training && python builder.py        # everything that's new
+    python builder_probes.py tuning -v      # first targets
+
+How it reads, and how dependable that is:
+
+- Levels, by the game's own sprites as at home. The best one fits with a third of the error of plain ground. No level was checked in the game.
+- Walls, on a picture with the night's shadow taken away, corners and holes on several. All bases that were looked at are closed where they should be, after two rounds of fixes. One hole opens a base, so look at `sim.png`.
+- Hidden Teslas once they show. In 16 of 44 villages 1 to 3 buildings stay unknown, most likely Teslas nobody came near. `fix.json` can add what the search misses, once so far.
+- Which building fell when: the damage says when, how the building looks says which. In three battles that weren't used to fix the reader, all 56 are right by eye, and none of the 29 that stand is wrong. In five others that were, 4 of 90 weren't right at first, and two still aren't.
+- Landings, from the bot's notes. The cards show that they're right to 0.05 s, 0.3 s after the bot's own notes and 0.6 s before a script's. Places are right to about half a tile.
+
+What would help most next, as armies for `builder_drill`:
+
+1. 8 Hog Gliders with a Battle Machine, 8 Electrofire Wizards, and 8 Bombers. Nothing is known about them in battle. The drill's one try with Bombers came out with Barbarians, so check the cards.
+2. 8 Night Witches with a Battle Machine, with and without `witches.ts`. They reach the second village most, in 7 of 11 tries, 3 Power P.E.K.K.A.s and 5 Night Witches in 1 of 5. Healing, reinforcements and abilities there have few cases so far. Other reinforcements, like 6 Night Witches and 2 Hog Gliders, show those troops there, too.
+3. One Night Witch, landed 10 s before all others, next to a storage out of reach of all defenses. Shows how fast bats bite, and settles `NewTargetAttackDelay` for them.
+4. 8 Cannon Carts, each switched 3 s after landing and back 10 s later. Settles how long that takes, and whether a Cart as a mortar can move.
+5. 6 Baby Dragons, 10 s apart and on different sides, the ability at 5 s. Shows the rage of a lone one and where it sneezes.
+6. 8 Boxer Giants and a Battle Machine, no ability used at all. Every block then comes at the end, and shows whether a Giant lives on after it.
+7. The same with the hero's ability at one, two and three charges in turn.

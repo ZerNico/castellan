@@ -72,11 +72,17 @@ impl GameData {
     pub(super) fn builder_attack(&self, row: &Row, alt: bool, attack: &mut Attack) {
         // The pause between two volleys begins after the last shot.
         attack.period += (attack.burst - 1) * attack.burst_ms;
+        // For what shoots it's how long the first shot takes, not a head start: a Cannon Cart
+        // shoots 0.4 s after landing. Bats have it, too, but theirs couldn't be measured.
+        let first = row.ms("NewTargetAttackDelay");
         let name = row.text(if alt { "AltProjectile" } else { "Projectile" });
         let (Some(shot), Ok(row)) = (&mut attack.projectile, self.row("projectiles", name, 1))
         else {
             return;
         };
+        if first > 0 {
+            attack.head_start = attack.windup - first;
+        }
         shot.scatter = row.tiles("TargetPosRandomRadius");
         if row.flag("HitSpellInheritAffectType")
             && !attack.air
@@ -145,13 +151,14 @@ impl GameData {
     pub(super) fn crewman(&self, row: &Row, abilities: &[Ability], ready_ms: i32) -> Crewman {
         let extras = || abilities.iter().filter_map(|a| a.extra.as_ref());
         let charged = || extras().filter(|e| e.charge > 0);
+        let charge_ms = |e: &Extra| (e.cooldown as f32 * tuning::CHARGE_SHARE) as i32;
         Crewman {
             camp: row.num("UnitsInCamp").max(1.0) as u32,
             ready_ms,
             carries: row.flag("CarryOverToNextStage"),
             hits_walls: row.flag("PreferredTargetNoTargeting"),
             charges: charged().map(|e| e.charge).max().unwrap_or(0),
-            charge_ms: charged().map(|e| e.cooldown).max().unwrap_or(0),
+            charge_ms: charged().map(charge_ms).max().unwrap_or(0),
         }
     }
 

@@ -209,6 +209,7 @@ fn bring(
         camps,
         reinforcements,
         healing_hut,
+        health: Vec::new(),
     })
 }
 

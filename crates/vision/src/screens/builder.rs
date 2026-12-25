@@ -132,7 +132,8 @@ pub struct Card {
 /// From one card to the next, in units, at least and at most.
 const APART: std::ops::Range<f64> = 78.0..112.0;
 
-/// The cards from left to right. Every one is a whole camp, placed with one tap.
+/// The cards from left to right. Every one is a camp. A tap places one of
+/// its units, so those with a count like 4x take several.
 /// Empty if it isn't a battle: then nothing stands side by side like cards do.
 pub fn cards(frame: &Frame) -> Vec<Card> {
     let unit = frame.height as f64 / UNITS;

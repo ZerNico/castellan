@@ -85,10 +85,10 @@ def on_top(first, other) -> tuple[float, float, float]:
     return float(m[0, 0]), float(m[0, 2]), float(m[1, 2])
 
 
-def settled(image, grid, found):
+def settled(image, grid, found, kinds=("Archer Tower", "Cannon", "Air Defense")):
     """The grid, moved if it clearly doesn't fit the picture. In a challenge the
     bot's is up to 12 pixels too low, and then no level can be read."""
-    towers = [f for f in found if f[0] in ("Archer Tower", "Cannon", "Air Defense") and 60 < grid.screen(*f[1:])[1] < 470][:9]
+    towers = [f for f in found if f[0] in kinds and 60 < grid.screen(*f[1:])[1] < 470][:9]
     image, middle = image.astype(np.float32), grid.tile(640, 300)
 
     def off(t, up, aside=0):
@@ -209,6 +209,25 @@ def stands(looks, at, k, shows=0) -> np.ndarray:
     # Everything stands at the start, also what's hard to see.
     early = max(6, int((at - at[0] < min(5000, (at[-1] - at[0]) / 5)).sum()))
     return np.clip(seen - min(2.0, float(np.median(seen[:early]))) + 1.5, -2, 2)
+
+
+def suits(sight, times, marks, total: int) -> np.ndarray:
+    """How badly each building suits each moment something fell, [moment, building]. `sight` is what
+    `stands` says about every building. A hidden one takes a moment when nothing in sight falls."""
+    count = len(sight)
+    # Ruins look more or less like the building did, so everything is measured
+    # between how it was and how it ends, 1 is standing and 0 fallen.
+    fallen_look = np.minimum(np.median(sight[:, -12:], 1), 1.15)[:, None]
+    up = np.clip((sight - fallen_look) / (1.5 - fallen_look), -0.3, 1.2)
+    cost = np.zeros((len(marks), total))
+    for n, mark in enumerate(marks):
+        after, near = times >= mark - 60, abs(times - mark)
+        around = lambda look, far: (look * (near < far)).sum(1) / max(1, (near < far).sum())
+        scaled = np.where(after, 2 * up - 1, 0).mean(1) + around(np.where(after, 4 * up - 2, 2 - 4 * up), 700)
+        # What never falls only shows in the plain look.
+        plain = np.where(after, 2 * sight, 0).mean(1) + around(np.where(after, sight, -sight), 1500)
+        cost[n, :count] = scaled + plain / 2
+    return cost
 
 
 def read(folder: Path) -> str:
@@ -360,19 +379,7 @@ def read(folder: Path) -> str:
     for k, i in enumerate(watched):
         if i < count:
             sight[i] = stands(looks, times, k, max(covered[i], shows.get(list(buildings)[i], 0)))
-    # A hidden one takes a moment when nothing in sight falls.
-    # Ruins look more or less like the building did, so everything is measured
-    # between how it was and how it ends, 1 is standing and 0 fallen.
-    fallen_look = np.minimum(np.median(sight[:, -12:], 1), 1.15)[:, None]
-    up = np.clip((sight - fallen_look) / (1.5 - fallen_look), -0.3, 1.2)
-    cost = np.zeros((len(marks), total))
-    for n, mark in enumerate(marks):
-        after, near = times >= mark - 60, abs(times - mark)
-        around = lambda look, far: (look * (near < far)).sum(1) / max(1, (near < far).sum())
-        scaled = np.where(after, 2 * up - 1, 0).mean(1) + around(np.where(after, 4 * up - 2, 2 - 4 * up), 700)
-        # What never falls only shows in the plain look.
-        plain = np.where(after, 2 * sight, 0).mean(1) + around(np.where(after, sight, -sight), 1500)
-        cost[n, :count] = scaled + plain / 2
+    cost = suits(sight, times, marks, total)
     # Who gets hit by lightning still stands, and often falls from it.
     bolts = json.loads((out / "bolts.json").read_text()) if (out / "bolts.json").exists() else {"order": [], "hits": []}
     ids = list(buildings)

@@ -3,7 +3,8 @@
 //! Builder Base are described in docs/battle.md.
 
 use coc_battle::{
-    Action, Base, Battle, BuilderArmy, BuilderBase, BuilderBattle, GameData, Loot, Move, TimedMove,
+    Action, Base, Battle, BuilderArmy, BuilderBase, BuilderBattle, CardState, GameData, Loot, Move,
+    TimedMove,
 };
 use serde::Deserialize;
 
@@ -26,6 +27,13 @@ struct Truth {
     /// count, not even in the percentage.
     #[serde(default)]
     unseen: Vec<usize>,
+    /// When the last unit of each card fell, in the Builder Base. Nothing if it lived or
+    /// can't be seen.
+    #[serde(default)]
+    cards: Vec<Option<i32>>,
+    /// What the cards showed: for each the ms and the health in percent.
+    #[serde(default)]
+    health: Vec<Vec<(i32, f32)>>,
 }
 
 #[derive(Default, Deserialize)]
@@ -61,7 +69,13 @@ struct Run {
     fell: Vec<Option<f32>>,
     /// Gold plus elixir every second.
     curve: Vec<f32>,
+    /// When each card's last unit fell.
+    cards: Vec<Option<f32>>,
+    /// The health of every card in percent, every [`LOOK`] ms.
+    health: Vec<Vec<f32>>,
 }
+
+const LOOK: i32 = 500;
 
 /// Mean errors of one recording.
 #[derive(Clone, Copy, Default)]
@@ -80,6 +94,9 @@ struct Errors {
     /// are down. Negative is too early.
     half: f32,
     last: f32,
+    /// How far the health on the cards is off, in percent.
+    health: f32,
+    stars: f32,
 }
 
 /// How far a tap is moved at most, in tiles and ms. A battle can depend on that
@@ -160,6 +177,18 @@ fn play_builder(data: &GameData, r: &BuilderRecording, seed: u64) -> Result<Vec<
             }
             battle.step();
             watch(battle.village(), &mut run.fell);
+            let now = seconds(battle.village().time());
+            let cards = battle.cards();
+            run.cards.resize(cards.len(), None);
+            if battle.village().time() >= run.health.len() as i32 * LOOK {
+                let health = cards.iter().map(|card| card.health * 100.0);
+                run.health.push(health.collect());
+            }
+            for (at, card) in run.cards.iter_mut().zip(&cards) {
+                if at.is_none() && card.state == CardState::Gone {
+                    *at = Some(now);
+                }
+            }
         }
         run.end = seconds(battle.village().time());
         runs.push(run);
@@ -204,6 +233,8 @@ fn play(data: &GameData, s: &Scenario, seed: u64, end: i32) -> Result<Run, Fail>
         loot,
         fell,
         curve,
+        cards: Vec::new(),
+        health: Vec::new(),
     })
 }
 
@@ -282,6 +313,18 @@ fn judge(
         (100 * fell).div_ceil(ids.len().max(1)) as f32
     };
 
+    let halls = ["Town Hall", "BB Builder Hall", "BB OTTOs Outpost"];
+    let hall = base
+        .buildings
+        .iter()
+        .position(|b| halls.contains(&b.name.as_str()));
+    let stars = |percent: f32, hall: bool| {
+        let won = [percent >= 50.0, hall, percent >= 100.0];
+        won.iter().filter(|&&star| star).count() as f32
+    };
+    let real_stars = stars(real_percent, hall.is_some_and(|id| real_at(id).is_some()));
+    let stars_of = |r: &Run| stars(percent(r), hall.is_some_and(|id| r.fell[id].is_some()));
+
     let span = |f: &dyn Fn(&Run) -> f32| {
         let low = played.iter().map(f).fold(f32::INFINITY, f32::min);
         let high = played.iter().map(f).fold(0.0, f32::max);
@@ -290,6 +333,7 @@ fn judge(
     if !brief {
         println!("{name}   real | simulated, mean and range");
         println!("  percent  {real_percent} | {}", span(&percent));
+        println!("  stars    {real_stars} | {}", span(&stars_of));
         println!("  gold     {gold} | {}", span(&|r| r.loot.gold));
         println!("  elixir   {elixir} | {}", span(&|r| r.loot.elixir));
         println!("  length   {real_end:.1} s | {}", span(&|r| r.end));
@@ -324,6 +368,33 @@ fn judge(
                 },
                 share * 100.0
             );
+        }
+    }
+    for (card, real) in truth.cards.iter().enumerate().filter(|_| !brief) {
+        let Some(real) = real else { continue };
+        let died = || played.iter().filter_map(|r| *r.cards.get(card)?);
+        println!(
+            "    card {card} gone {:>21.1} s | {:>4.1} s in {:.0}%",
+            seconds(*real),
+            mean(died()),
+            died().count() as f32 / played.len() as f32 * 100.0
+        );
+    }
+    for (card, seen) in truth.health.iter().enumerate().filter(|_| !brief) {
+        let told = seen.iter().step_by(4).map(|&(at, real)| {
+            let then = |r: &Run| {
+                let all = r.health.get((at.max(0) / LOOK) as usize);
+                all.and_then(|all| all.get(card)).copied().unwrap_or(0.0)
+            };
+            format!(
+                "{:.0}:{real:.0}|{:.0}",
+                seconds(at),
+                mean(played.iter().map(then))
+            )
+        });
+        let told: Vec<_> = told.collect();
+        if !told.is_empty() {
+            println!("    card {card} health {}", told.join(" "));
         }
     }
     let differs = |r: &Run| {
@@ -366,7 +437,19 @@ fn judge(
         all.sort_by(f32::total_cmp);
         all[all.len() / 2]
     };
+    // What was read in between counts for itself. Once a run is over, nobody is left.
+    let shown = truth.health.iter().enumerate().flat_map(|(card, seen)| {
+        seen.iter().flat_map(move |&(at, real)| {
+            played.iter().map(move |r| {
+                let then = r.health.get((at.max(0) / LOOK) as usize);
+                let there = then.and_then(|all| all.get(card));
+                (there.copied().unwrap_or(0.0) - real).abs()
+            })
+        })
+    });
     Errors {
+        health: mean(shown),
+        stars: mean(played.iter().map(|r| (stars_of(r) - real_stars).abs())),
         half: real.len().checked_sub(1).map_or(0.0, |n| middle(n / 2)),
         last: real.len().checked_sub(1).map_or(0.0, middle),
         percent: mean(played.iter().map(|r| (percent(r) - real_percent).abs())),
@@ -389,12 +472,23 @@ pub fn compare(data: &GameData, folders: &[&str], runs: u64, brief: bool) -> Res
         all.extend(recording(data, folder, runs, brief)?);
     }
     println!(
-        "\nmean errors           percent  loot %  loot over time %  length s  fall s  by chance  wrong buildings  wrong order %  half s  last s"
+        "\nmean errors           percent  loot %  loot over time %  length s  fall s  by chance  wrong buildings  wrong order %  half s  last s  health %  stars"
     );
     let line = |name: &str, e: &Errors| {
         println!(
-            "{name:20} {:8.1} {:7.1} {:17.1} {:9.1} {:7.1} {:10.1} {:16.1} {:14.0} {:+7.1} {:+7.1}",
-            e.percent, e.loot, e.curve, e.end, e.times, e.chance, e.set, e.order, e.half, e.last
+            "{name:20} {:8.1} {:7.1} {:17.1} {:9.1} {:7.1} {:10.1} {:16.1} {:14.0} {:+7.1} {:+7.1} {:9.1} {:6.1}",
+            e.percent,
+            e.loot,
+            e.curve,
+            e.end,
+            e.times,
+            e.chance,
+            e.set,
+            e.order,
+            e.half,
+            e.last,
+            e.health,
+            e.stars,
         );
     };
     for (name, e) in &all {
@@ -412,6 +506,8 @@ pub fn compare(data: &GameData, folders: &[&str], runs: u64, brief: bool) -> Res
         order: of(|e| e.order),
         half: of(|e| e.half.abs()),
         last: of(|e| e.last.abs()),
+        health: of(|e| e.health),
+        stars: of(|e| e.stars),
     };
     line("all", &total);
     Ok(())

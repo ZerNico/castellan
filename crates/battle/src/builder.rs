@@ -1,4 +1,4 @@
-//! Attacks in the Builder Base: one or two villages, a hero and whole camps.
+//! Attacks in the Builder Base: one or two villages, a hero and camps.
 //!
 //! Each village is a [`Battle`] of its own. Who survives the first one goes on to the
 //! second, with the reinforcements.
@@ -35,14 +35,24 @@ pub struct BuilderArmy {
     pub reinforcements: Vec<Camp>,
     /// The attacker's Healing Hut, 0 without one.
     pub healing_hut: u32,
+    /// How much health is left of the hero and each camp at the start, in percent. All of it
+    /// if nothing is said. For a second village on its own.
+    pub health: Vec<u32>,
 }
 
 /// Cards count from 0: the hero if there's one, the camps, the reinforcements.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "do", rename_all = "lowercase")]
 pub enum Move {
-    Deploy { card: usize, x: f32, y: f32 },
-    Ability { card: usize },
+    /// Places one unit of a card.
+    Deploy {
+        card: usize,
+        x: f32,
+        y: f32,
+    },
+    Ability {
+        card: usize,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -158,8 +168,11 @@ impl<'a> BuilderBattle<'a> {
             films,
             done: Vec::new(),
         };
-        for camp in army.hero.iter().chain(&army.camps) {
+        for (card, camp) in army.hero.iter().chain(&army.camps).enumerate() {
             attack.enlist(camp)?;
+            if let Some(&left) = army.health.get(card) {
+                attack.battle.weaken(card, left as f32 / 100.0);
+            }
         }
         Ok(attack)
     }

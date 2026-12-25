@@ -72,6 +72,12 @@ fn land(card: usize, x: f32, y: f32) -> Move {
     Move::Deploy { card, x, y }
 }
 
+/// Taps until nobody is left on the card.
+fn land_all(battle: &mut BuilderBattle, card: usize, x: f32, y: f32) {
+    battle.act(&land(card, x, y)).unwrap();
+    while battle.act(&land(card, x, y)).is_ok() {}
+}
+
 fn pass(battle: &mut BuilderBattle, ms: i32) {
     let end = battle.village().time() + ms;
     while battle.village().time() < end && !battle.over() {
@@ -127,18 +133,15 @@ fn everything_fights_without_anything_unknown() {
             at("Guard Post", 10, 26, 20),
             at("Wall", 5, 18, 20),
         ]);
-        let plan = [
-            TimedMove {
+        let moves = [(9000, Move::Ability { card: 0 })].into_iter();
+        let plan: Vec<_> = moves
+            .chain((0..4).map(|_| (0, land(0, 15.0, 22.0))))
+            .map(|(at, action)| TimedMove {
                 village: 1,
-                at: 0,
-                action: land(0, 15.0, 22.0),
-            },
-            TimedMove {
-                village: 1,
-                at: 9000,
-                action: Move::Ability { card: 0 },
-            },
-        ];
+                at,
+                action,
+            })
+            .collect();
         let outcome = BuilderBattle::run(data, &base, &army, &plan, 1).unwrap();
         let village = &outcome.villages[0];
         let unknown: Vec<_> = village
@@ -213,11 +216,26 @@ fn defenses_do_what_the_wiki_says() {
     }
 }
 
+#[test]
+fn every_tap_places_one_of_a_camp() {
+    let Some(data) = &*DATA else { return };
+    let base = one(vec![at("Builder Hall", 10, 20, 20)]);
+    let army = camps(&[("Raged Barbarian", 12)]);
+    let mut battle = BuilderBattle::new(data, &base, &army, 1).unwrap();
+    for n in 1..=4 {
+        assert_eq!(battle.cards()[0].state, CardState::Ready);
+        battle.act(&land(0, 17.0, 21.5)).unwrap();
+        assert_eq!(battle.village().state().units.len(), n);
+    }
+    assert_eq!(battle.cards()[0].state, CardState::Fighting);
+    assert!(battle.act(&land(0, 17.0, 21.5)).is_err());
+}
+
 /// Lands one camp left of a hall with much health.
 fn against_a_hall<'a>(data: &'a GameData, army: &BuilderArmy) -> BuilderBattle<'a> {
     let base = one(vec![at("Builder Hall", 10, 20, 20)]);
     let mut battle = BuilderBattle::new(data, &base, army, 1).unwrap();
-    battle.act(&land(0, 18.9, 22.0)).unwrap();
+    land_all(&mut battle, 0, 18.9, 22.0);
     battle
 }
 
@@ -287,7 +305,7 @@ fn abilities_that_work_by_themselves() {
     let Some(data) = &*DATA else { return };
     // 7 strong shots at level 20, then the usual ones.
     let mut minions = against_a_hall(data, &camps(&[("Beta Minion", 20)]));
-    let all = damages(&mut minions, 1200);
+    let all = damages(&mut minions, 2500);
     assert!(
         all.iter().all(|d| d % 150.0 == 0.0) && !all.is_empty(),
         "{all:?}"
@@ -346,12 +364,45 @@ fn the_wizard_changes_from_fire_to_lightning() {
     assert_eq!(bolts.iter().map(|b| b.1).collect::<Vec<_>>(), [819.0; 2]);
 }
 
+/// In 1798238003 its first ball hits 0.6 s after it landed, and the next 1.2 s later.
+#[test]
+fn a_cannon_cart_shoots_soon_after_landing() {
+    let Some(data) = &*DATA else { return };
+    let mut battle = against_a_hall(data, &camps(&[("Cannon Cart", 18)]));
+    let times: Vec<i32> = hits(&mut battle, 0, HALL, 2500)
+        .iter()
+        .map(|h| h.0)
+        .collect();
+    assert!((400..800).contains(&times[0]), "{times:?}");
+    assert!((1100..1300).contains(&(times[1] - times[0])), "{times:?}");
+}
+
+/// In 1798236529 a Giant without health left fights on for the 7.5 s of its block.
+#[test]
+fn a_block_saves_a_giant_until_it_ends() {
+    let Some(data) = &*DATA else { return };
+    let mut buildings = vec![at("Builder Hall", 10, 20, 20)];
+    buildings.extend([12, 28].map(|y| at("Double Cannon", 10, 20, y)));
+    let mut battle =
+        BuilderBattle::new(data, &one(buildings), &camps(&[("Boxer Giant", 18)]), 1).unwrap();
+    battle.act(&land(0, 18.0, 18.0)).unwrap();
+    let mut saved = None;
+    while battle.cards()[0].state == CardState::Fighting {
+        battle.step();
+        if saved.is_none() && battle.cards()[0].health < 0.001 {
+            saved = Some(battle.village().time());
+        }
+    }
+    let lasted = battle.village().time() - saved.unwrap();
+    assert!((7400..9000).contains(&lasted), "{lasted}");
+}
+
 #[test]
 fn a_glider_stuns_and_leaves_its_rider() {
     let Some(data) = &*DATA else { return };
     let base = one(vec![at("Cannon", 10, 20, 20), at("Gold Mine", 1, 30, 20)]);
     let mut battle = BuilderBattle::new(data, &base, &camps(&[("Hog Glider", 20)]), 1).unwrap();
-    battle.act(&land(0, 17.0, 21.5)).unwrap();
+    land_all(&mut battle, 0, 17.0, 21.5);
     pass(&mut battle, 3000);
     let units = battle.village().state().units;
     assert!(
@@ -378,6 +429,7 @@ fn who_survives_goes_on_to_the_second_village() {
         ],
         reinforcements: vec![camp("Raged Barbarian", 20)],
         healing_hut: 5,
+        ..BuilderArmy::default()
     };
     let base = two(first, Some(second));
     let mut battle = BuilderBattle::new(data, &base, &army, 1).unwrap();
