@@ -4,11 +4,11 @@ use std::time::Duration;
 
 use coc_device::Error;
 use coc_game::Frame;
-use coc_vision::Word;
 use coc_vision::screens::capital::{self, Shown};
+use coc_vision::{Resource, Stored, Word};
 
 use super::FAILED;
-use crate::config::Capital;
+use crate::config::{Capital, Craft, Keep, Upgrades};
 use crate::known::Known;
 use crate::report::Doing;
 use crate::screen::Screen;
@@ -22,12 +22,56 @@ const DAY: Duration = Duration::from_secs(6 * 60 * 60);
 const GIFTS: usize = 12;
 const LEAST: u32 = 100;
 
+/// Capital Gold that builders should make.
+struct Order {
+    resource: Resource,
+    /// How much of that may be spent.
+    left: u32,
+    /// How many builders may work on it.
+    builders: u32,
+}
+
+impl From<Craft> for Resource {
+    fn from(craft: Craft) -> Self {
+        match craft {
+            Craft::Gold => Self::Gold,
+            Craft::Elixir => Self::Elixir,
+            Craft::DarkElixir => Self::DarkElixir,
+        }
+    }
+}
+
+/// How much of something isn't kept for later.
+fn spare(craft: Craft, stored: Stored, keep: Keep) -> u32 {
+    let (has, keep) = match craft {
+        Craft::Gold => (stored.gold, keep.gold),
+        Craft::Elixir => (stored.elixir, keep.elixir),
+        Craft::DarkElixir => (stored.dark_elixir.unwrap_or(0), keep.dark_elixir),
+    };
+    has.saturating_sub(keep)
+}
+
 impl Screen {
     /// Does what's wanted there, and tells how long it can wait.
-    pub(super) async fn visit_capital(&mut self, wanted: &Capital) -> Result<Duration, Error> {
+    pub(super) async fn visit_capital(
+        &mut self,
+        wanted: &Capital,
+        upgrades: &Upgrades,
+        keep: Keep,
+    ) -> Result<Duration, Error> {
         self.doing(Doing::Collecting);
         self.home().await?;
-        let mut fine = !wanted.collect || self.empty_forge().await?;
+        let mut fine = true;
+        if wanted.collect || wanted.craft.is_some() {
+            let stored = self.stored().await?;
+            let free = self.free_builders().await?.unwrap_or(0);
+            let order = wanted.craft.zip(stored).map(|(craft, stored)| Order {
+                resource: craft.into(),
+                left: spare(craft, stored, keep),
+                builders: free.saturating_sub(upgrades.reserved),
+            });
+            fine = self.visit_forge(wanted.collect, order).await?;
+        }
         if wanted.contribute {
             let done = self.contribute().await;
             // Also after something went wrong, because no other way leads home.
@@ -57,7 +101,7 @@ impl Screen {
     }
 
     /// `false` if there's no Forge.
-    async fn empty_forge(&mut self) -> Result<bool, Error> {
+    async fn visit_forge(&mut self, collect: bool, order: Option<Order>) -> Result<bool, Error> {
         let Some((x, y)) = self.at_shore(capital::forge).await? else {
             return Ok(false);
         };
@@ -70,13 +114,70 @@ impl Screen {
         }
         self.pause(0.5, 1.0).await;
         let frame = self.device.frame().await?;
-        if let Some((x, y)) = capital::collect(&frame, &self.known.lettering) {
+        if collect && let Some((x, y)) = capital::collect(&frame, &self.known.lettering) {
             self.tap(x, y, 0.06, 0.02).await?;
             self.pause(1.0, 1.6).await;
             self.log("Collected from the Forge");
         }
+        if let Some(order) = order {
+            self.craft(order).await?;
+        }
         self.home().await?;
         Ok(true)
+    }
+
+    /// Lets builders make Capital Gold, for as long as there's enough for it. Without that the game
+    /// would ask for gems, so nothing is started that isn't sure.
+    async fn craft(&mut self, mut order: Order) -> Result<(), Error> {
+        while order.builders > 0 {
+            let button = |frame: &_, known: &Known| capital::craft(frame, &known.lettering);
+            let Some((x, y)) = self.until_still(OPENS, button).await? else {
+                return Ok(());
+            };
+            self.tap(x, y, 0.05, 0.02).await?;
+            let window = |frame: &_, known: &Known| capital::crafting(frame, &known.lettering);
+            let Some(mut shown) = self.until_still(OPENS, window).await? else {
+                return Ok(());
+            };
+            if shown.resource != order.resource {
+                let frame = self.device.frame().await?;
+                let Some((x, y)) = capital::pay_with(&frame, order.resource) else {
+                    return Ok(());
+                };
+                self.pause(0.4, 0.8).await;
+                self.tap(x, y, 0.04, 0.04).await?;
+                self.pause(0.6, 1.0).await;
+                let Some(now) = self.until_still(OPENS, window).await? else {
+                    return Ok(());
+                };
+                shown = now;
+            }
+            // A price of nothing was misread.
+            let price = shown.price.filter(|price| *price > 0);
+            let Some(price) =
+                price.filter(|price| shown.resource == order.resource && *price <= order.left)
+            else {
+                return Ok(());
+            };
+            self.pause(0.4, 0.9).await;
+            self.tap(shown.start.0, shown.start.1, 0.05, 0.02).await?;
+            self.pause(1.2, 1.8).await;
+            // Only the Forge is left if that worked.
+            let frame = self.device.frame().await?;
+            let lettering = &self.known.lettering;
+            if !capital::is_forge(&frame, lettering)
+                || capital::crafting(&frame, lettering).is_some()
+            {
+                return Ok(());
+            }
+            self.log(format!(
+                "Crafting Capital Gold for {price} {:?}",
+                order.resource
+            ));
+            order.left -= price;
+            order.builders -= 1;
+        }
+        Ok(())
     }
 
     /// Gives all Capital Gold, first for what the clan has begun. `false` if there's no way there

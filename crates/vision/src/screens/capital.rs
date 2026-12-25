@@ -3,7 +3,8 @@
 
 use coc_game::Frame;
 
-use crate::scene::{Area, Number, Place, Scene, Text, left, middle, right};
+use crate::scene::{Area, Number, Place, Scene, Text, color, left, middle, right};
+use crate::screens::bubbles::Resource;
 use crate::screens::builder;
 use crate::text::lettering::{Lettering, UNITS};
 
@@ -17,6 +18,22 @@ const LOWEST: f64 = 550.0;
 const FORGE_TITLE: Text<'static> = Text::at("Forge", middle(-0.6, 96.9), 21.0).in_front();
 /// The first card has what's made every day.
 const COLLECT: Text<'static> = Text::at("Collect", middle(-362.5, 366.2), 17.25).in_front();
+
+/// A card where a builder can start to make some, and between where they are.
+const CRAFT: (&str, f64) = ("Craft", 17.25);
+const CRAFTS: Area = Area::new(middle(60.0, 376.0), middle(480.0, 387.0));
+/// The window for that: its title, what it can be paid with, and its button.
+const START: Text<'static> = Text::at("Start Crafting?", middle(-4.8, 161.8), 16.75).in_front();
+const PAID: [(Resource, f64); 3] = [
+    (Resource::Gold, -226.7),
+    (Resource::Elixir, -116.4),
+    (Resource::DarkElixir, -5.8),
+];
+const PAID_LINE: f64 = 247.0;
+const START_BUTTON: Place = middle(4.4, 460.0);
+/// The price is centered together with its picture, so where it ends depends on how long it is.
+const PRICE: (f64, f64) = (353.8, 15.25);
+const PRICE_ENDS: std::ops::RangeInclusive<i32> = -125..=-85;
 
 const TITLE: Text<'static> = Text::at("Clan Capital", middle(24.6, 49.8), 14.25);
 const RETURN: Text<'static> = Text::at("Return", left(76.4, 591.1), 17.0);
@@ -85,6 +102,63 @@ pub fn collect(frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
     let scene = Scene::new(frame, lettering);
     let found = scene.find(&COLLECT)?;
     scene.shows(&FORGE_TITLE).then_some(found.at)
+}
+
+/// Where to tap to have a builder make some.
+pub fn craft(frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
+    let scene = Scene::new(frame, lettering);
+    if !scene.shows(&FORGE_TITLE) {
+        return None;
+    }
+    let mut all = scene.all(CRAFT.0, CRAFT.1, CRAFTS, FIT);
+    all.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
+    all.first().map(|found| found.at)
+}
+
+/// What the window for that shows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Crafting {
+    /// What it's paid with now.
+    pub resource: Resource,
+    /// `None` if it can't be read.
+    pub price: Option<u32>,
+    /// Where to tap to start.
+    pub start: (f64, f64),
+}
+
+/// `None` if the window isn't open.
+pub fn crafting(frame: &Frame, lettering: &Lettering) -> Option<Crafting> {
+    let scene = Scene::new(frame, lettering);
+    if !scene.shows(&START) {
+        return None;
+    }
+    // The chosen one is on green.
+    let green = |x: f64| {
+        let [r, g, b] = color(frame, middle(x - 35.0, PAID_LINE + 30.0));
+        g > 170 && g > r.saturating_add(40) && g > b.saturating_add(80)
+    };
+    let (resource, _) = PAID.into_iter().find(|(_, x)| green(*x))?;
+    let ends = PRICE_ENDS.map(|x| Number::ending(middle(f64::from(x), PRICE.0), PRICE.1));
+    let mut read: Vec<u32> = ends.filter_map(|number| scene.number(&number)).collect();
+    // From a place too far to the left only the front of it is read, and from the right a bit of
+    // the picture beside it can look like a digit. Most agree on what it really is.
+    read.sort_unstable();
+    let longest = read.last().map(|price| price.max(&1).ilog10());
+    let whole = read.chunk_by(|a, b| a == b);
+    let whole = whole.filter(|same| Some(same[0].max(1).ilog10()) == longest);
+    let price = whole.max_by_key(|same| same.len()).map(|same| same[0]);
+    Some(Crafting {
+        resource,
+        price,
+        start: START_BUTTON.on(frame),
+    })
+}
+
+/// Where to tap to pay with something else.
+pub fn pay_with(frame: &Frame, resource: Resource) -> Option<(f64, f64)> {
+    let mut all = PAID.into_iter();
+    let (_, x) = all.find(|(one, _)| *one == resource)?;
+    Some(middle(x, PAID_LINE).on(frame))
 }
 
 /// Where in the Capital the screen is.

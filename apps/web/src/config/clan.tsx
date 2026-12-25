@@ -1,10 +1,17 @@
 // What's done for the clan, and what it does for the village.
 
-import type { Farming, Give } from "../generated";
+import type { Craft, Farming, Give } from "../generated";
 import { Card } from "../ui/card";
 import { Choice, Row, Switch, TextField } from "../ui/controls";
 import { FirstUnits } from "./first-units";
 import type { SectionProps } from "./sections";
+
+const CRAFT: { value: Craft | "off"; label: string }[] = [
+  { value: "off", label: "Off" },
+  { value: "gold", label: "Gold" },
+  { value: "elixir", label: "Elixir" },
+  { value: "dark_elixir", label: "Dark elixir" },
+];
 
 const GIVE: { value: Give; label: string }[] = [
   { value: "nothing", label: "Off" },
@@ -58,6 +65,15 @@ export function Clan({ config: { farming, capital }, choices, save }: SectionPro
           <Switch
             checked={capital.collect}
             onChange={(collect) => save({ capital: { ...capital, collect } })}
+          />
+        </Row>
+        <Row label="Craft with">
+          <Choice
+            value={capital.craft ?? "off"}
+            options={CRAFT}
+            onChange={(craft) =>
+              save({ capital: { ...capital, craft: craft === "off" ? null : (craft as Craft) } })
+            }
           />
         </Row>
         <Row label="Contribute Capital Gold">

@@ -20,7 +20,7 @@ use coc_vision::screens::rewards::Rewards;
 use coc_vision::screens::upgrades::List;
 
 use crate::chores::upgrading::Wanted;
-use crate::config::{Config, Give, Range};
+use crate::config::{Capital, Config, Give, Range};
 use crate::player::Player;
 use crate::report::Village;
 
@@ -108,7 +108,14 @@ impl Chore {
             Self::Request => config.farming.request,
             Self::Donate => config.farming.donate.give != Give::Nothing,
             Self::ClanGames => config.farming.clan_games,
-            Self::Capital => config.capital.collect || config.capital.contribute,
+            Self::Capital => {
+                let Capital {
+                    collect,
+                    contribute,
+                    craft,
+                } = config.capital;
+                collect || contribute || craft.is_some()
+            }
             Self::Ranked => config.farming.ranked,
             Self::Obstacles => config.obstacles.on,
             Self::BuilderBase => config.builder.on,
@@ -188,7 +195,11 @@ impl Player {
             }
             Chore::Donate => self.screen().donate(&config.farming.donate).await?,
             Chore::ClanGames => return self.screen().take_challenge(config.builder.on).await,
-            Chore::Capital => return self.screen().visit_capital(&config.capital).await,
+            Chore::Capital => {
+                let (capital, upgrades) = (&config.capital, &config.upgrades);
+                let screen = self.screen();
+                return screen.visit_capital(capital, upgrades, config.keep).await;
+            }
             Chore::Ranked => return self.play_ranked(&config.farming).await,
             Chore::Obstacles => self.screen().clear_obstacles().await?,
             Chore::BuilderBase => {

@@ -2,8 +2,8 @@
 
 mod common;
 
-use coc_vision::Lettering;
 use coc_vision::screens::capital::{self, Shown};
+use coc_vision::{Lettering, Resource};
 
 #[test]
 fn reads_the_capital() {
@@ -30,6 +30,14 @@ fn reads_the_capital() {
     );
     let empty = read("forge-collected");
     assert!(capital::is_forge(&empty, &font) && capital::collect(&empty, &font).is_none());
+
+    near(capital::craft(&empty, &font), (744.0, 421.0), "craft");
+    assert!(capital::craft(&home, &font).is_none());
+    assert!(capital::crafting(&empty, &font).is_none());
+    let crafting = capital::crafting(&read("forge-craft"), &font).unwrap();
+    assert_eq!(crafting.resource, Resource::Gold);
+    assert_eq!(crafting.price, Some(3_000_000));
+    near(Some(crafting.start), (645.0, 518.0), "start");
 
     let map = read("ship2");
     assert_eq!(capital::shown(&map, &font), Some(Shown::Map));

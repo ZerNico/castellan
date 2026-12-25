@@ -43,6 +43,15 @@ pub struct Config {
     pub recovery: Recovery,
 }
 
+/// What Capital Gold can be made from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Craft {
+    Gold,
+    Elixir,
+    DarkElixir,
+}
+
 /// The Clan Capital.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -51,6 +60,9 @@ pub struct Capital {
     pub collect: bool,
     /// Gives all of it to the clan, first for what's begun already.
     pub contribute: bool,
+    /// What builders make more of it from. It takes a free one, and leaves what upgrades leave.
+    #[schema(required)]
+    pub craft: Option<Craft>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]

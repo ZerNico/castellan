@@ -213,6 +213,7 @@ export type Capital = {
      * Gives all of it to the clan, first for what's begun already.
      */
     contribute: boolean;
+    craft: Craft | null;
 };
 
 export type Checked = {
@@ -346,6 +347,11 @@ export type ConfigChange = {
      */
     name: string | null;
 };
+
+/**
+ * What Capital Gold can be made from.
+ */
+export type Craft = 'gold' | 'elixir' | 'dark_elixir';
 
 /**
  * Who upgrades something in the home village.
