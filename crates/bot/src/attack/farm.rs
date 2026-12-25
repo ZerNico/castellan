@@ -11,7 +11,8 @@ use coc_vision::{Base, Loot, Word, base};
 
 use crate::attack::plan;
 use crate::attack::sight::Sight;
-use crate::config::{Army, Farming, Full, Rule, Scouted};
+use crate::config::{Army, Config, Farming, Full, Rule, Scouted};
+use crate::live::Live;
 use crate::record::{self, Recording};
 use crate::report::{Attack, Doing, Event};
 use crate::screen::Screen;
@@ -54,21 +55,17 @@ pub struct Farm {
 }
 
 impl Farm {
-    /// One search and its attack, from home to home. `None` if nothing good came within `bases`.
-    pub async fn once(
-        &mut self,
-        settings: &Farming,
-        bases: usize,
-    ) -> Result<Option<Attack>, Error> {
+    /// One search and its attack, from home to home. `None` if nothing good came within `bases`,
+    /// or the user wants something else by now.
+    pub async fn once(&mut self, live: &Live, bases: usize) -> Result<Option<Attack>, Error> {
+        let Some(mut config) = live.now().filter(Config::attacks) else {
+            return Ok(None);
+        };
         self.screen.doing(Doing::Searching);
-        self.screen.set_army(&settings.army).await?;
+        self.screen.set_army(&config.farming.army).await?;
         self.screen.home().await?;
         self.screen.zoom_out().await?;
-        let full = if settings.only_what_fits {
-            Full::of(&battle::fills(&self.screen.device.frame().await?))
-        } else {
-            Full::default()
-        };
+        let fills = Full::of(&battle::fills(&self.screen.device.frame().await?));
         let (mut seen, mut last) = (0, None);
         // Since when the loot can't be read.
         let mut unread = None;
@@ -80,16 +77,16 @@ impl Farm {
             match look.view {
                 View::Home => self.screen.go(&look, Word::Battle).await?,
                 View::BattleMenu => self.screen.go(&look, Word::FindMatch).await?,
-                View::Army => match &settings.army {
+                View::Army => match &config.farming.army {
                     Army::Recipe { place }
-                        if self.screen.notes.army.as_ref() != Some(&settings.army) =>
+                        if self.screen.notes.army.as_ref() != Some(&config.farming.army) =>
                     {
                         // Also if it isn't there, so it isn't looked for again.
                         let found = self
                             .screen
                             .load_army(place.saturating_sub(1) as usize)
                             .await?;
-                        self.screen.notes.army = Some(settings.army.clone());
+                        self.screen.notes.army = Some(config.farming.army.clone());
                         if found {
                             info!("Loaded saved army {place}");
                         } else {
@@ -120,6 +117,22 @@ impl Farm {
                     }
                     let Some(loot) = loot else { continue };
                     (unread, lost) = (None, 0);
+                    // Another army needs another search.
+                    let army = &config.farming.army;
+                    let goes_on = |now: &Config| now.attacks() && now.farming.army == *army;
+                    let Some(now) = live.now().filter(goes_on) else {
+                        info!("Ending the search, the settings changed");
+                        self.screen.go(&look, Word::EndBattle).await?;
+                        self.screen.home().await?;
+                        return Ok(None);
+                    };
+                    config = now;
+                    let settings = &config.farming;
+                    let full = if settings.only_what_fits {
+                        fills
+                    } else {
+                        Full::default()
+                    };
                     seen += 1;
                     let Loot { gold, elixir, .. } = loot;
                     let dark = loot.dark_elixir.map(|dark| format!(", {dark} dark"));
@@ -152,6 +165,7 @@ impl Farm {
                     }
                     self.screen.notes.skipped += 1;
                     if seen == bases {
+                        info!("Nothing worth attacking");
                         self.screen.go(&look, Word::EndBattle).await?;
                         self.screen.home().await?;
                         return Ok(None);
@@ -172,6 +186,7 @@ impl Farm {
             record::keep("search", &self.screen.device.frame().await?);
             return Err(Error::Odd("no base came up".into()));
         }
+        info!("Nothing worth attacking");
         self.screen.home().await?;
         Ok(None)
     }

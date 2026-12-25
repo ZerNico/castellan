@@ -164,9 +164,15 @@ impl Fleet {
         self.lines.of(serial)
     }
 
-    /// Starts a bot, unless there's one already. `false` if something else is still going on
+    /// Starts a bot, or lets it go on if it's paused. `false` if something else is still going on
     /// there.
     pub fn start(&self, serial: &str) -> bool {
+        if self.shared.bot(serial).pausing {
+            self.shared
+                .change(serial, |entry| entry.bot.pausing = false);
+            self.resume.add(serial);
+            return true;
+        }
         let Some(stop) = self.claim(serial, State::Starting) else {
             let bots = self.shared.lock();
             let entry = bots.get(serial);
@@ -284,6 +290,19 @@ impl Fleet {
         })
     }
 
+    /// Pauses a bot once it can. After a restart of the server it's stopped, so it never plays on
+    /// by itself.
+    pub fn pause(&self, serial: &str) {
+        let pauses = self.shared.change(serial, |entry| {
+            let plays = entry.stop.is_some() && !entry.stopping;
+            entry.bot.pausing = plays && entry.bot.state != State::Looking;
+            entry.bot.pausing
+        });
+        if pauses {
+            self.resume.remove(serial);
+        }
+    }
+
     /// Stops a bot as soon as it waits for something, within a second or two.
     /// The game stays as it is.
     pub fn stop(&self, serial: &str) {
@@ -343,6 +362,7 @@ impl Drop for Stopped {
         self.0.change(&self.1, |entry| {
             (entry.stop, entry.stopping) = (None, false);
             entry.bot.state = State::Stopped;
+            entry.bot.pausing = false;
             entry.bot.doing = None;
             entry.bot.account = None;
             entry.bot.stored = None;

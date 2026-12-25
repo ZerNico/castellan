@@ -29,17 +29,23 @@ const PAGES: usize = 6;
 const GIFTS: usize = 4;
 
 impl Screen {
-    /// Reads what's in the storages and tells it.
+    /// Reads what's in the storages at home and tells it.
     pub async fn stored(&mut self) -> Result<Option<Stored>, Error> {
+        let stored = self.read_stored().await?;
+        if let Some(stored) = stored {
+            self.report(Event::Stored(stored));
+        }
+        Ok(stored)
+    }
+
+    /// The same in either village, without telling it. The numbers are in the same places.
+    pub(crate) async fn read_stored(&mut self) -> Result<Option<Stored>, Error> {
         // The numbers count up after an attack, so two have to agree.
         let mut last = None;
         for _ in 0..6 {
             let frame = self.device.frame().await?;
             let now = battle::stored(&self.known.scene(&frame));
-            if let Some(stored) = now
-                && now == last
-            {
-                self.report(Event::Stored(stored));
+            if now.is_some() && now == last {
                 return Ok(now);
             }
             last = now;

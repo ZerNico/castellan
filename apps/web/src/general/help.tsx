@@ -1,6 +1,7 @@
 // What to do if something doesn't work: a file with the log and pictures, to send along.
 
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { ExternalLinkIcon } from "lucide-react";
 import { useState } from "react";
 import { packReport } from "../generated";
 import { reportOptions } from "../generated/@tanstack/react-query.gen";
@@ -23,7 +24,8 @@ export function Help() {
       <div className="flex flex-wrap items-center gap-2">
         <Button onClick={() => setOpen(true)}>Report a problem</Button>
         <a href={ISSUES} target="_blank" rel="noreferrer" className={buttonClass("plain")}>
-          Known problems
+          Issues on GitHub
+          <ExternalLinkIcon aria-hidden="true" />
         </a>
       </div>
       {open && <Report onClose={() => setOpen(false)} />}
@@ -53,8 +55,8 @@ function Report({ onClose }: { onClose: () => void }) {
       {data ? (
         <>
           <p className="mb-3 text-muted">
-            Saves a file you can add to an issue on GitHub. Names are hidden where the bot knows
-            them, so check the pictures first.
+            A file with the log and the pictures of the last problems, to add to an issue on GitHub.
+            Names are hidden where the bot knows them, so check the pictures first.
           </p>
           {data.pictures.map(({ name, at }) => (
             <div key={name} className="border-t border-line pb-3">

@@ -1,6 +1,7 @@
 // What builders and the laboratory do, in either village.
 
 import type { Choice, Keep, Upgrades as Settings, Walls } from "../generated";
+import { useState } from "react";
 import { Card, SwitchCard } from "../ui/card";
 import { GroupRow, NumberField, OptionalNumberField, Row, Segments, Switch } from "../ui/controls";
 import { RESOURCES } from "../ui/icon";
@@ -13,7 +14,26 @@ type Props = {
   save: (next: Settings) => void;
 };
 
-export function Upgrades({ config, choices, save }: SectionProps) {
+const VILLAGES = [
+  { value: "home", label: "Home village" },
+  { value: "builder", label: "Builder Base" },
+];
+
+export function Upgrades(props: SectionProps) {
+  const [village, setVillage] = useState("home");
+  return (
+    <>
+      <div>
+        <span className="inline-flex">
+          <Segments label="Village" value={village} options={VILLAGES} onChange={setVillage} />
+        </span>
+      </div>
+      {village === "home" ? <Home {...props} /> : <BuilderBase {...props} />}
+    </>
+  );
+}
+
+function Home({ config, choices, save }: SectionProps) {
   const { upgrades, equipment, pets, helpers, keep } = config;
   const set = (next: Settings) => save({ upgrades: next });
   return (
@@ -48,7 +68,38 @@ export function Upgrades({ config, choices, save }: SectionProps) {
   );
 }
 
-export function Builders({ upgrades, names, save, hall }: Props & { hall: string }) {
+function BuilderBase({ config: { builder }, choices, save }: SectionProps) {
+  const { upgrades, keep } = builder;
+  const change = (next: Partial<typeof builder>) => save({ builder: { ...builder, ...next } });
+  const set = (next: Settings) => change({ upgrades: next });
+  // Without visits nothing is upgraded there.
+  if (!builder.on) {
+    return (
+      <Card>
+        <Row label="Play the Builder Base">
+          <Switch checked={false} onChange={(on) => change({ on })} />
+        </Row>
+      </Card>
+    );
+  }
+  return (
+    <>
+      <Builders
+        hall="Builder Hall"
+        upgrades={upgrades}
+        names={choices.builder_buildings}
+        save={set}
+      />
+      <WallsCard walls={upgrades.walls} onChange={(walls) => set({ ...upgrades, walls })} />
+      <Laboratory upgrades={upgrades} names={choices.builder_army} save={set} />
+      {(upgrades.buildings.on || upgrades.walls.on || upgrades.research.on) && (
+        <Kept keep={keep} builder onChange={(next) => change({ keep: next })} />
+      )}
+    </>
+  );
+}
+
+function Builders({ upgrades, names, save, hall }: Props & { hall: string }) {
   const set = (change: Partial<Settings>) => save({ ...upgrades, ...change });
   const { buildings } = upgrades;
   return (
@@ -89,7 +140,7 @@ const PAID = [
   { value: "elixir", label: "Elixir", gold: false, elixir: true },
 ];
 
-export function WallsCard({ walls, onChange }: { walls: Walls; onChange: (walls: Walls) => void }) {
+function WallsCard({ walls, onChange }: { walls: Walls; onChange: (walls: Walls) => void }) {
   const set = (change: Partial<Walls>) => onChange({ ...walls, ...change });
   const paid = PAID.find(({ gold, elixir }) => gold === walls.gold && elixir === walls.elixir);
   return (
@@ -118,7 +169,7 @@ export function WallsCard({ walls, onChange }: { walls: Walls; onChange: (walls:
   );
 }
 
-export function Laboratory({ upgrades, names, save }: Props) {
+function Laboratory({ upgrades, names, save }: Props) {
   return (
     <Chosen
       title="Laboratory"
@@ -162,10 +213,19 @@ const LOOT: { key: keyof Keep; name: string; max: number }[] = [
   { key: "dark_elixir", name: "Dark elixir", max: 999_999 },
 ];
 
-function Kept({ keep, onChange }: { keep: Keep; onChange: (keep: Keep) => void }) {
+function Kept({
+  keep,
+  builder = false,
+  onChange,
+}: {
+  keep: Keep;
+  /** There's no dark elixir in the Builder Base. */
+  builder?: boolean;
+  onChange: (keep: Keep) => void;
+}) {
   return (
     <Card title="Keep in storage">
-      {LOOT.map(({ key, name, max }) => (
+      {LOOT.filter(({ key }) => !builder || key !== "dark_elixir").map(({ key, name, max }) => (
         <Row key={key} label={name} icon={RESOURCES[key]}>
           <NumberField
             value={keep[key]}

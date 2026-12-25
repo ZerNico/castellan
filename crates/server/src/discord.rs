@@ -335,7 +335,8 @@ fn commands() -> Value {
     json!([
         command("status", "What all bots do", false),
         command("picture", "What a device shows", true),
-        command("start", "Starts a bot", true),
+        command("start", "Starts a bot, or lets it go on", true),
+        command("pause", "Pauses a bot", true),
         command("stop", "Stops a bot", true),
         command("next", "Plays an account next", true),
     ])

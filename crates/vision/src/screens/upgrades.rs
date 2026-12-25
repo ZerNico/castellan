@@ -3,7 +3,7 @@
 
 use coc_game::Frame;
 
-use crate::scene::{Area, Number, Place, Scene, Text, color, left, middle, right};
+use crate::scene::{Area, Number, Place, Scene, Text, color, left, middle, right, share};
 use crate::screens::bubbles::Resource;
 use crate::screens::obstacles::{free_and_all, free_of_all};
 use crate::text::lettering::{Lettering, UNITS};
@@ -123,6 +123,12 @@ const PARTS: usize = 4;
 const PART_NEXT: f64 = 109.3;
 /// What the goblin says who works for gems.
 const GOBLIN: Text<'static> = Text::at("Hey Chief!", middle(215.3, 149.3), 17.75).off(40.0, 20.0);
+/// The picture on a tab, above its number. While a goblin offers to help it's his face.
+const FACE: f64 = 590.0;
+/// How much of it is green then. Others have next to nothing of that green.
+const GREEN: f64 = 0.15;
+/// What the game says over everything once equipment is upgraded, and its line.
+const CELEBRATED: (&str, Place, f64) = (" upgraded to level ", middle(0.0, 453.0), 25.5);
 /// What's asked before the Town Hall is upgraded if other things could be first.
 const BEFORE: Text<'static> = Text::at("Before you upgrade...", middle(0.0, 43.6), 21.75);
 const ANYWAY: Text<'static> = Text::at("Continue", middle(98.7, 554.7), 17.25);
@@ -423,6 +429,25 @@ pub fn confirm(frame: &Frame, lettering: &Lettering, offer: &Offer) -> Option<(f
     let mut costs = [COST, SALE].into_iter().filter(|_| title);
     let cost = costs.find(|cost| cost.is_for(&scene, offer))?;
     Some(cost.button(frame, 15.0))
+}
+
+/// Whether a goblin is among those who are free. He wants gems. Also with a window over the list.
+pub fn has_goblin(frame: &Frame, list: List) -> bool {
+    // Darker with a window over it, so only how the colors compare counts. It's more yellow than
+    // the green of buttons and badges.
+    let is_green = |[r, g, b]: [u8; 3]| {
+        let [r, g, b] = [r, g, b].map(f64::from);
+        g > 60.0 && g > r * 1.03 && r > g * 0.75 && b < g * 0.55
+    };
+    share(frame, right(list.middle(), FACE), 11.0, is_green) > GREEN
+}
+
+/// Whether the game celebrates that this equipment was upgraded.
+pub fn is_celebrated(frame: &Frame, lettering: &Lettering, offer: &Offer) -> bool {
+    let (text, place, size) = CELEBRATED;
+    let text = format!("{}{}", offer.name, text.trim_end());
+    let title = Text::at("", place, size).off(6.0, 3.0);
+    titled(&Scene::new(frame, lettering), title, "", &text, " ")
 }
 
 /// Whether a goblin offers to do an upgrade for gems, because nobody else is free. The list counts

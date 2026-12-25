@@ -124,6 +124,43 @@ fn reads_offers_and_confirmations() {
         assert!(!upgrades::wants_gems(&open(file), &lettering), "{file}");
     }
 
+    // His face is on the tab of the laboratory then.
+    for entry in std::fs::read_dir(&screens).unwrap() {
+        let file = entry.unwrap().path();
+        let name = file.file_stem().unwrap().to_str().unwrap().to_string();
+        let frame = common::read(&file);
+        if upgrades::free(&frame, &lettering, List::Buildings).is_none() {
+            continue;
+        }
+        let there = [
+            "goblin-researcher",
+            "running-lab",
+            "running-heroes",
+            "lab-golem",
+        ];
+        let expected = there.contains(&name.as_str());
+        assert_eq!(upgrades::has_goblin(&frame, List::Army), expected, "{name}");
+        assert!(!upgrades::has_goblin(&frame, List::Buildings), "{name}");
+    }
+
+    // Upgraded equipment is celebrated over its window, which shows the next level already.
+    let mut worn = camp.clone();
+    for (file, name) in [
+        ("equipment-done", "Henchmen Puppet"),
+        ("equipment-done-2", "Dark Orb"),
+    ] {
+        let frame = common::read(&screens.join(format!("{file}.png")));
+        worn.name = name.into();
+        assert!(upgrades::is_celebrated(&frame, &lettering, &worn), "{file}");
+        worn.name = "Royal Gem".into();
+        assert!(
+            !upgrades::is_celebrated(&frame, &lettering, &worn),
+            "{file}"
+        );
+    }
+    let window = open("confirm-equipment");
+    assert!(!upgrades::is_celebrated(&window, &lettering, &worn));
+
     // Each thing about what's crafted has a button of its own, and only one is the right one.
     let craft = common::read(&screens.join("confirm-craft.png"));
     let mut part = camp.clone();

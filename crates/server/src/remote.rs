@@ -16,7 +16,7 @@ use crate::{discord, telegram};
 /// How often to look whether all still listen.
 const CHECK: Duration = Duration::from_secs(60);
 
-const HELP: &str = "/status\n/picture\n/start\n/stop\n/next\n\nWith several devices or accounts add the number from /status, like /stop 2";
+const HELP: &str = "/status\n/picture\n/start\n/pause\n/stop\n/next\n\nWith several devices or accounts add the number from /status, like /stop 2";
 
 const BUSY: &str = "The device is busy, try again in a moment";
 
@@ -27,6 +27,7 @@ pub enum Wish {
     Picture(Option<usize>),
     Start(Option<usize>),
     Stop(Option<usize>),
+    Pause(Option<usize>),
     /// Plays an account next.
     Next(Option<usize>),
     Help,
@@ -49,6 +50,7 @@ impl Wish {
             "picture" => Self::Picture(number),
             "start" => Self::Start(number),
             "stop" => Self::Stop(number),
+            "pause" => Self::Pause(number),
             "next" => Self::Next(number),
             _ => Self::Help,
         }
@@ -147,6 +149,13 @@ async fn fulfill(wish: Wish, fleet: &Fleet, store: &Store) -> (String, Option<Ve
             }
             None => which(&devices),
         },
+        Wish::Pause(number) => match choose(&devices, number) {
+            Some(device) => {
+                fleet.pause(&device.0);
+                format!("Pausing {}", name(device))
+            }
+            None => which(&devices),
+        },
         Wish::Next(number) => {
             let all = accounts(&devices);
             match choose(&all, number) {
@@ -206,7 +215,8 @@ fn status(devices: &Devices, fleet: &Fleet) -> String {
         let state = match (&bot.problem, bot.state) {
             (Some(problem), _) => problem.clone(),
             (None, State::Stopped) => "stopped".into(),
-            (None, State::Resting) => "paused".into(),
+            (None, State::Resting) => "away".into(),
+            (None, State::Paused) => "paused".into(),
             (None, _) => "playing".into(),
         };
         let playing = device.1.accounts.iter().enumerate();

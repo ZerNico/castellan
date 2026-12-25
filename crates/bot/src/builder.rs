@@ -15,8 +15,9 @@ use coc_vision::screens::windows::FREE_BOOST;
 use humantouch::Point;
 use tracing::{info, warn};
 
+use crate::chores::Still;
 use crate::chores::upgrading::Wanted;
-use crate::config::{Builder, Keep};
+use crate::config::Builder;
 use crate::report::{Doing, Village};
 use crate::screen::Screen;
 use crate::screen::view::View;
@@ -33,6 +34,7 @@ impl Screen {
         &mut self,
         settings: &Builder,
         script: Option<&str>,
+        still: Still<'_>,
     ) -> Result<(), Error> {
         self.home().await?;
         if !self.sail(false).await? {
@@ -44,7 +46,7 @@ impl Screen {
         if settings.boost {
             self.boost().await?;
         }
-        let fought = match self.builder_battles(settings, script).await {
+        let fought = match self.builder_battles(settings, script, still).await {
             Err(e @ (Error::Told(_) | Error::Lost(_))) => return Err(e),
             // Upgrades don't need battles.
             Err(e) => {
@@ -68,8 +70,8 @@ impl Screen {
                 list,
                 choice,
                 settings: upgrades,
-                // Storages aren't read there.
-                keep: Keep::default(),
+                keep: settings.keep,
+                still,
             })
             .await?;
         }
@@ -81,9 +83,10 @@ impl Screen {
         &mut self,
         settings: &Builder,
         script: Option<&str>,
+        still: Still<'_>,
     ) -> Result<(), Error> {
         let mut battles = 0;
-        while self.wants_battle(settings, battles).await? {
+        while still() && self.wants_battle(settings, battles).await? {
             self.builder_battle(script).await?;
             battles += 1;
         }

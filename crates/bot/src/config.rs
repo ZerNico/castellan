@@ -319,6 +319,8 @@ pub struct Builder {
     pub script: Option<String>,
     /// Its own upgrades. The Town Hall is the Builder Hall there.
     pub upgrades: Upgrades,
+    /// What upgrades leave in its storages. There's no dark elixir.
+    pub keep: Keep,
 }
 
 /// Spends what can't be taken back, so all of it is off until the user wants it.
@@ -546,6 +548,7 @@ impl Default for Builder {
             battles: 3,
             script: None,
             upgrades: Upgrades::default(),
+            keep: Keep::default(),
         }
     }
 }

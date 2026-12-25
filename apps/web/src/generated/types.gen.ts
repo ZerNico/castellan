@@ -174,6 +174,10 @@ export type Bot = {
      */
     next: string | null;
     /**
+     * Whether the user wants it to pause. It does once it can, like after an attack.
+     */
+    pausing: boolean;
+    /**
      * What went wrong last, if it hasn't played since.
      */
     problem: string | null;
@@ -217,6 +221,10 @@ export type Builder = {
      * Hours between two visits.
      */
     every: number;
+    /**
+     * What upgrades leave in its storages. There's no dark elixir.
+     */
+    keep: Keep;
     on: boolean;
     /**
      * The id of the script that plays them. `None` is the bot itself.
@@ -382,8 +390,8 @@ export type Config = {
 };
 
 /**
- * Parts of a config, so what someone else changed meanwhile stays. Bots follow it from their
- * next round on.
+ * Parts of a config, so what someone else changed meanwhile stays. Bots follow it at
+ * once, or once an attack is over.
  */
 export type ConfigChange = {
     /**
@@ -1174,7 +1182,7 @@ export type Squad = {
     name: string;
 };
 
-export type State = 'stopped' | 'starting' | 'looking' | 'playing' | 'waiting' | 'resting';
+export type State = 'stopped' | 'starting' | 'looking' | 'playing' | 'waiting' | 'resting' | 'paused';
 
 export type Step = 'game' | 'screen' | 'touch' | 'village';
 
@@ -1924,6 +1932,21 @@ export type LogResponses = {
 };
 
 export type LogResponse = LogResponses[keyof LogResponses];
+
+export type PauseData = {
+    body?: never;
+    path: {
+        serial: string;
+    };
+    query?: never;
+    url: '/api/devices/{serial}/pause';
+};
+
+export type PauseResponses = {
+    204: void;
+};
+
+export type PauseResponse = PauseResponses[keyof PauseResponses];
 
 export type ForgetDeviceData = {
     body?: never;

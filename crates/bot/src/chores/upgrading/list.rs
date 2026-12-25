@@ -21,8 +21,6 @@ use crate::screen::{Look, Screen};
 
 /// How long something the game refused isn't tried again.
 const REFUSED: Duration = Duration::from_secs(60 * 60);
-/// Goblins come for some days, so they're looked for again after that.
-const STAYS: Duration = Duration::from_secs(12 * 60 * 60);
 /// How long a list is remembered. Upgrades that finish change it.
 const REMEMBERED: Duration = Duration::from_secs(30 * 60);
 /// From where to where to drag the list, and back. It can roll on by two rows, and still none
@@ -43,8 +41,6 @@ pub struct Memory {
     lists: Vec<(List, Instant, Vec<Row>)>,
     /// What was said last that a list is saving for.
     saving: Vec<(List, String)>,
-    /// Where a goblin works for gems, and when it was seen last.
-    goblins: Vec<(List, Instant)>,
 }
 
 /// A row of a list, and how many pages down it was.
@@ -55,19 +51,6 @@ struct Row {
 }
 
 impl Memory {
-    pub fn saw_goblin(&mut self, list: List) {
-        self.goblins.retain(|(which, _)| *which != list);
-        self.goblins.push((list, Instant::now()));
-    }
-
-    /// How many are really free. The game counts goblins, too.
-    pub fn free(&self, list: List, shown: Option<u32>) -> Option<u32> {
-        let mut goblins = self.goblins.iter();
-        let is_there = |(which, when): &(List, Instant)| *which == list && when.elapsed() < STAYS;
-        let goblin = u32::from(goblins.any(is_there));
-        shown.map(|shown| shown.saturating_sub(goblin))
-    }
-
     pub fn refuse(&mut self, offer: Offer) {
         self.refused.push((offer.name, offer.price, Instant::now()));
     }
@@ -294,9 +277,16 @@ pub(super) fn names(known: &Known, list: List) -> &[String] {
     }
 }
 
+/// How many are free besides a goblin, who wants gems, and how many there are.
+pub(super) fn free_and_total(frame: &Frame, known: &Known, list: List) -> Option<(u32, u32)> {
+    let (free, all) = upgrades::free_and_total(frame, &known.lettering, list)?;
+    let goblin = u32::from(upgrades::has_goblin(frame, list));
+    Some((free.saturating_sub(goblin), all.saturating_sub(goblin)))
+}
+
 /// See `Screen::free`.
 fn free(frame: &Frame, known: &Known, list: List) -> Option<u32> {
-    let free = |list| upgrades::free(frame, &known.lettering, list);
+    let free = |list| Some(free_and_total(frame, known, list)?.0);
     match list {
         // Nobody has to be for equipment.
         List::Equipment => free(List::Buildings).map(|_| 1),

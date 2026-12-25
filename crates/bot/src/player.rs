@@ -10,16 +10,16 @@ use coc_vision::screens::battle;
 
 use crate::attack::farm::Farm;
 use crate::check;
-use crate::chores::Chore;
+use crate::chores::{Chore, Still};
 use crate::config::limits::{Limit, Standing, Today, strictest};
 use crate::config::{Builder, Config, Range};
 use crate::known::{Folders, Known};
+use crate::live::Live;
 use crate::notes::Notes;
 use crate::report::{Doing, Report};
 use crate::screen::Screen;
 use crate::screen::home::GAME;
 use humantouch::math::Rng;
-use tracing::info;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -134,13 +134,14 @@ impl Player {
     pub(crate) async fn visit_builder_base(
         &mut self,
         settings: &Builder,
+        still: Still<'_>,
     ) -> Result<(), coc_device::Error> {
         let Farm {
             screen, scripts, ..
         } = &mut self.farm;
         let script = settings.script.as_ref().and_then(|id| scripts.get(id));
         let done = screen
-            .visit_builder_base(settings, script.map(String::as_str))
+            .visit_builder_base(settings, script.map(String::as_str), still)
             .await;
         screen.known.leave_builder_base();
         done
@@ -163,9 +164,9 @@ impl Player {
     }
 
     /// Looks after the village once, also after what's upgraded.
-    pub async fn visit(&mut self, config: &Config) -> Result<(), Error> {
+    pub async fn visit(&mut self, live: &Live) -> Result<(), Error> {
         self.farm.screen.notes.hurry(Chore::Works);
-        Ok(self.chores(config).await?)
+        Ok(self.chores(live).await?)
     }
 
     /// The strictest limit that's reached, and why.
@@ -211,16 +212,17 @@ impl Player {
         self.farm.screen.notes.stays_in_builder_base()
     }
 
-    /// One search and its attack, and a rest.
-    pub async fn attack(&mut self, config: &Config) -> Result<(), Error> {
-        let farming = &config.farming;
-        if self.farm.once(farming, BASES).await?.is_none() {
-            info!("Nothing worth attacking");
-        }
-        let (from, to) = (farming.rest.from, farming.rest.to.max(farming.rest.from));
+    /// One search and its attack.
+    pub async fn attack(&mut self, live: &Live) -> Result<(), Error> {
+        self.farm.once(live, BASES).await?;
+        Ok(())
+    }
+
+    /// Waits after an attack, some seconds.
+    pub async fn rest(&mut self, range: Range) {
+        let (from, to) = (range.from, range.to.max(range.from));
         self.farm.screen.doing(Doing::Resting);
         self.farm.screen.pause(from.into(), to.into()).await;
-        Ok(())
     }
 }
 

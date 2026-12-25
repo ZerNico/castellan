@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { addDevice, addScript, addTarget, alerts, attacks, backup, changeTarget, check, checkScript, choices, connect, days, devices, findAccounts, findDevices, forgetDevice, game, installGame, listEmulators, log, login, openStore, type Options, packReport, playNow, removeAccount, removeConfig, removeScript, removeTarget, replaceConfig, report, restore, saveAccount, saveConfig, saveDevice, saveScript, saveWhen, scriptTypes, session, settings, setUpEmulator, start, startEmulator, stop, stopEmulator, takeOver, trials, tryScript, useConfig, version, works } from '../sdk.gen';
-import type { AddDeviceData, AddDeviceError, AddDeviceResponse, AddScriptData, AddScriptError, AddScriptResponse, AddTargetData, AddTargetError, AddTargetResponse, AlertsData, AlertsResponse, AttacksData, AttacksResponse, BackupData, BackupResponse, ChangeTargetData, ChangeTargetError, ChangeTargetResponse, CheckData, CheckError, CheckResponse, CheckScriptData, CheckScriptResponse, ChoicesData, ChoicesResponse, ConnectData, ConnectError, ConnectResponse, DaysData, DaysResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, FindDevicesData, FindDevicesError, FindDevicesResponse, ForgetDeviceData, ForgetDeviceError, ForgetDeviceResponse, GameData, GameError, GameResponse, InstallGameData, InstallGameError, InstallGameResponse, ListEmulatorsData, ListEmulatorsError, ListEmulatorsResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, OpenStoreData, OpenStoreError, OpenStoreResponse, PackReportData, PackReportError, PackReportResponse, PlayNowData, PlayNowError, PlayNowResponse, RemoveAccountData, RemoveAccountError, RemoveAccountResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, RemoveScriptData, RemoveScriptError, RemoveScriptResponse, RemoveTargetData, RemoveTargetResponse, ReplaceConfigData, ReplaceConfigError, ReplaceConfigResponse, ReportData, ReportError, ReportResponse, RestoreData, RestoreError, RestoreResponse, SaveAccountData, SaveAccountError, SaveAccountResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveDeviceData, SaveDeviceError, SaveDeviceResponse, SaveScriptData, SaveScriptError, SaveScriptResponse, SaveWhenData, SaveWhenError, SaveWhenResponse, ScriptTypesData, ScriptTypesResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, SetUpEmulatorData, SetUpEmulatorError, SetUpEmulatorResponse, StartData, StartEmulatorData, StartEmulatorError, StartEmulatorResponse, StartError, StartResponse, StopData, StopEmulatorData, StopEmulatorError, StopEmulatorResponse, StopResponse, TakeOverData, TakeOverError, TakeOverResponse, TrialsData, TrialsResponse, TryScriptData, TryScriptError, TryScriptResponse, UseConfigData, UseConfigError, UseConfigResponse, VersionData, VersionResponse, WorksData, WorksResponse } from '../types.gen';
+import { addDevice, addScript, addTarget, alerts, attacks, backup, changeTarget, check, checkScript, choices, connect, days, devices, findAccounts, findDevices, forgetDevice, game, installGame, listEmulators, log, login, openStore, type Options, packReport, pause, playNow, removeAccount, removeConfig, removeScript, removeTarget, replaceConfig, report, restore, saveAccount, saveConfig, saveDevice, saveScript, saveWhen, scriptTypes, session, settings, setUpEmulator, start, startEmulator, stop, stopEmulator, takeOver, trials, tryScript, useConfig, version, works } from '../sdk.gen';
+import type { AddDeviceData, AddDeviceError, AddDeviceResponse, AddScriptData, AddScriptError, AddScriptResponse, AddTargetData, AddTargetError, AddTargetResponse, AlertsData, AlertsResponse, AttacksData, AttacksResponse, BackupData, BackupResponse, ChangeTargetData, ChangeTargetError, ChangeTargetResponse, CheckData, CheckError, CheckResponse, CheckScriptData, CheckScriptResponse, ChoicesData, ChoicesResponse, ConnectData, ConnectError, ConnectResponse, DaysData, DaysResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, FindDevicesData, FindDevicesError, FindDevicesResponse, ForgetDeviceData, ForgetDeviceError, ForgetDeviceResponse, GameData, GameError, GameResponse, InstallGameData, InstallGameError, InstallGameResponse, ListEmulatorsData, ListEmulatorsError, ListEmulatorsResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, OpenStoreData, OpenStoreError, OpenStoreResponse, PackReportData, PackReportError, PackReportResponse, PauseData, PauseResponse, PlayNowData, PlayNowError, PlayNowResponse, RemoveAccountData, RemoveAccountError, RemoveAccountResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, RemoveScriptData, RemoveScriptError, RemoveScriptResponse, RemoveTargetData, RemoveTargetResponse, ReplaceConfigData, ReplaceConfigError, ReplaceConfigResponse, ReportData, ReportError, ReportResponse, RestoreData, RestoreError, RestoreResponse, SaveAccountData, SaveAccountError, SaveAccountResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveDeviceData, SaveDeviceError, SaveDeviceResponse, SaveScriptData, SaveScriptError, SaveScriptResponse, SaveWhenData, SaveWhenError, SaveWhenResponse, ScriptTypesData, ScriptTypesResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, SetUpEmulatorData, SetUpEmulatorError, SetUpEmulatorResponse, StartData, StartEmulatorData, StartEmulatorError, StartEmulatorResponse, StartError, StartResponse, StopData, StopEmulatorData, StopEmulatorError, StopEmulatorResponse, StopResponse, TakeOverData, TakeOverError, TakeOverResponse, TrialsData, TrialsResponse, TryScriptData, TryScriptError, TryScriptResponse, UseConfigData, UseConfigError, UseConfigResponse, VersionData, VersionResponse, WorksData, WorksResponse } from '../types.gen';
 
 /**
  * Forgets an account. A bot that plays it goes on with another one, or stops.
@@ -491,6 +491,23 @@ export const logOptions = (options: Options<LogData>) => queryOptions<LogRespons
 });
 
 /**
+ * Pauses the bot once it can, like after an attack. It goes on when it's started.
+ */
+export const pauseMutation = (options?: Partial<Options<PauseData>>): UseMutationOptions<PauseResponse, DefaultError, Options<PauseData>> => {
+    const mutationOptions: UseMutationOptions<PauseResponse, DefaultError, Options<PauseData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await pause({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
  * Forgets a device with its accounts, and stops its bot.
  */
 export const forgetDeviceMutation = (options?: Partial<Options<ForgetDeviceData>>): UseMutationOptions<ForgetDeviceResponse, ForgetDeviceError, Options<ForgetDeviceData>> => {
@@ -539,7 +556,7 @@ export const saveDeviceMutation = (options?: Partial<Options<SaveDeviceData>>): 
 };
 
 /**
- * Starts the bot on a device. Does nothing if it's already playing.
+ * Starts the bot on a device, or lets it go on if it's paused.
  */
 export const startMutation = (options?: Partial<Options<StartData>>): UseMutationOptions<StartResponse, StartError, Options<StartData>> => {
     const mutationOptions: UseMutationOptions<StartResponse, StartError, Options<StartData>> = {

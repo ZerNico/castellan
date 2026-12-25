@@ -7,8 +7,7 @@ use coc_vision::Word;
 use coc_vision::screens::upgrades::{self, List};
 
 use super::OPENS;
-use super::list::names;
-use crate::known::Known;
+use super::list::{free_and_total, names};
 use crate::report::{Crew, Event, Work};
 use crate::screen::Screen;
 use crate::screen::building::missing;
@@ -37,8 +36,7 @@ impl Screen {
         self.go(&look, Word::Build).await?;
         let mut works = Vec::new();
         for (crew, list) in CREWS {
-            let total =
-                |frame: &_, known: &Known| upgrades::free_and_total(frame, &known.lettering, list);
+            let total = |frame: &_, known: &_| free_and_total(frame, known, list);
             // The first one also waits until the list is open. Tabs without a number are locked.
             let wait = if works.is_empty() {
                 OPENS

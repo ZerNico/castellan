@@ -24,6 +24,7 @@ use tracing::{Instrument, debug, info_span, warn};
 
 use crate::chores::upgrading::Wanted;
 use crate::config::{Capital, Config, Give, Range};
+use crate::live::Live;
 use crate::player::Player;
 use crate::record;
 use crate::report::{Event, Village};
@@ -43,6 +44,10 @@ const TROUBLE: u32 = 3;
 /// No chore takes so long, and battles in the Builder Base neither.
 const LONG: Duration = Duration::from_secs(20 * 60);
 const LONGER: Duration = Duration::from_secs(60 * 60);
+
+/// Whether the settings are still the ones something started with. Long chores end early
+/// otherwise.
+pub(crate) type Still<'a> = &'a (dyn Fn() -> bool + Sync);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Chore {
@@ -168,25 +173,27 @@ impl Chore {
 }
 
 impl Player {
-    /// Does everything that's wanted and due.
-    pub async fn chores(&mut self, config: &Config) -> Result<(), Error> {
+    /// Does everything that's wanted and due, as the settings are when each one starts.
+    pub async fn chores(&mut self, live: &Live) -> Result<(), Error> {
         let screen = self.screen();
         screen.wake().await?;
         screen.home().await?;
         screen.stored().await?;
-        screen.notes.follow(config);
         for chore in Chore::ALL {
-            if !chore.is_wanted(config) || !self.screen().notes.is_due(chore) {
+            let Some(config) = live.now() else { break };
+            self.screen().notes.follow(&config);
+            if !chore.is_wanted(&config) || !self.screen().notes.is_due(chore) {
                 continue;
             }
+            let still = || live.is_still(&config);
             let span = info_span!("chore", %chore);
-            self.run(chore, config).instrument(span).await?;
+            self.run(chore, &config, &still).instrument(span).await?;
         }
         Ok(())
     }
 
     /// Does one, and puts it off for as long as it can wait. An error if nothing can go on.
-    async fn run(&mut self, chore: Chore, config: &Config) -> Result<(), Error> {
+    async fn run(&mut self, chore: Chore, config: &Config, still: Still<'_>) -> Result<(), Error> {
         // Before it runs, so one that ends the whole round doesn't come first again.
         let failed = self.screen().notes.fail(chore);
         let limit = if chore == Chore::BuilderBase {
@@ -195,13 +202,14 @@ impl Player {
             LONG
         };
         debug!("Starting");
-        let done = tokio::time::timeout(limit, self.chore(chore, config)).await;
+        let done = tokio::time::timeout(limit, self.chore(chore, config, still)).await;
         let done = done.unwrap_or_else(|_| Err(Error::Odd("it took too long".into())));
         let wait = match done {
             Ok(wait) => {
                 debug!("Done, due again in {} s", wait.as_secs());
                 self.screen().notes.worked(chore);
-                wait
+                // It may have stopped for that.
+                if still() { wait } else { EVERY_ROUND }
             }
             // The game says something, or the device is gone.
             Err(e @ (Error::Told(_) | Error::Lost(_))) => return Err(e),
@@ -225,7 +233,12 @@ impl Player {
     }
 
     /// Does one, and tells how long it can wait after that.
-    async fn chore(&mut self, chore: Chore, config: &Config) -> Result<Duration, Error> {
+    async fn chore(
+        &mut self,
+        chore: Chore,
+        config: &Config,
+        still: Still<'_>,
+    ) -> Result<Duration, Error> {
         let sometimes = self.minutes(SOMETIMES);
         match chore {
             Chore::Collect => self.screen().collect().await?,
@@ -248,10 +261,10 @@ impl Player {
                 self.screen().place_items().await?;
                 return Ok(EVERY_ROUND);
             }
-            Chore::Buildings => return self.start(List::Buildings, config).await,
-            Chore::Research => return self.start(List::Army, config).await,
-            Chore::Pets => return self.start(List::Pets, config).await,
-            Chore::Equipment => return self.start(List::Equipment, config).await,
+            Chore::Buildings => return self.start(List::Buildings, config, still).await,
+            Chore::Research => return self.start(List::Army, config, still).await,
+            Chore::Pets => return self.start(List::Pets, config, still).await,
+            Chore::Equipment => return self.start(List::Equipment, config, still).await,
             Chore::Works => return self.screen().look_at_works().await,
             Chore::Helpers => return self.screen().send_helpers().await,
             Chore::SuperTroops => {
@@ -272,7 +285,7 @@ impl Player {
             Chore::Ranked => return self.play_ranked(&config.farming).await,
             Chore::Obstacles => self.screen().clear_obstacles().await?,
             Chore::BuilderBase => {
-                self.visit_builder_base(&config.builder).await?;
+                self.visit_builder_base(&config.builder, still).await?;
                 if self.screen().notes.challenge == Some(Village::Builder) {
                     return Ok(EVERY_ROUND);
                 }
@@ -285,7 +298,12 @@ impl Player {
     }
 
     /// Starts upgrades from a list of the home village.
-    async fn start(&mut self, list: List, config: &Config) -> Result<Duration, Error> {
+    async fn start(
+        &mut self,
+        list: List,
+        config: &Config,
+        still: Still<'_>,
+    ) -> Result<Duration, Error> {
         let (choice, wait) = match list {
             List::Army => (&config.upgrades.research, EVERY_ROUND),
             List::Pets => (&config.pets, EVERY_ROUND),
@@ -297,6 +315,7 @@ impl Player {
             choice,
             settings: &config.upgrades,
             keep: config.keep,
+            still,
         };
         self.screen().upgrade(wanted).await?;
         Ok(wait)

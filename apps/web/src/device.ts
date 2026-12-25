@@ -96,6 +96,9 @@ const DOING: Record<Doing, string> = {
 };
 
 export function botStatus(bot: Bot): string {
+  if (bot.pausing && bot.state !== "paused") {
+    return bot.doing === "attacking" ? "Pausing after this attack" : "Pausing";
+  }
   switch (bot.state) {
     case "stopped":
       return "Stopped";
@@ -104,7 +107,9 @@ export function botStatus(bot: Bot): string {
     case "looking":
       return "Finding accounts";
     case "resting":
-      return bot.until === null ? "Paused" : `Paused until ${time.format(bot.until)}`;
+      return bot.until === null ? "Away" : `Away until ${time.format(bot.until)}`;
+    case "paused":
+      return "Paused";
     case "waiting":
       return "Waiting";
     case "playing":

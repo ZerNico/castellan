@@ -4,6 +4,7 @@ use coc_vision::Resource;
 use coc_vision::screens::battle::Stored;
 use coc_vision::screens::upgrades::{CRAFTING, List, Offer};
 
+use crate::chores::Still;
 use crate::config::{Choice, Full, Keep, Upgrades, Walls};
 
 /// What the game calls them.
@@ -16,12 +17,13 @@ pub struct Wanted<'a> {
     pub choice: &'a Choice,
     pub settings: &'a Upgrades,
     pub keep: Keep,
+    pub still: Still<'a>,
 }
 
 /// The same with what there is to pay it.
 pub struct Wish<'a> {
     pub wanted: Wanted<'a>,
-    /// `None` in the Builder Base, where it isn't read.
+    /// `None` if it can't be read in the Builder Base. Then a price's color tells.
     pub stored: Option<Stored>,
     pub full: Full,
     /// How many builders or laboratories are free, once that's known.
@@ -173,8 +175,10 @@ impl<'a> Wish<'a> {
             };
             chosen && self.is_spare(offer, resource)
         };
-        if self.stored.is_none() {
+        if self.stored.is_none() || self.wanted.list.is_builder() {
+            let enough = |one: &Resource| self.left(*one).is_none_or(|left| offer.price <= left);
             let one = Some(offer.resource).filter(|one| offer.affordable && allowed(*one));
+            let one = one.filter(enough);
             return one.into_iter().collect();
         }
         // The list only shows one of them.
@@ -188,8 +192,8 @@ impl<'a> Wish<'a> {
     pub fn left(&self, resource: Resource) -> Option<u32> {
         let (stored, keep) = (self.stored?, self.wanted.keep);
         let (has, keep) = match resource {
-            Resource::Gold => (stored.gold, keep.gold),
-            Resource::Elixir => (stored.elixir, keep.elixir),
+            Resource::Gold | Resource::BuilderGold => (stored.gold, keep.gold),
+            Resource::Elixir | Resource::BuilderElixir => (stored.elixir, keep.elixir),
             Resource::DarkElixir => (stored.dark_elixir.unwrap_or(0), keep.dark_elixir),
             _ => return None,
         };
@@ -208,8 +212,8 @@ impl<'a> Wish<'a> {
             return;
         };
         let has = match resource {
-            Resource::Gold => &mut stored.gold,
-            Resource::Elixir => &mut stored.elixir,
+            Resource::Gold | Resource::BuilderGold => &mut stored.gold,
+            Resource::Elixir | Resource::BuilderElixir => &mut stored.elixir,
             Resource::DarkElixir => match &mut stored.dark_elixir {
                 Some(has) => has,
                 None => return,
@@ -258,6 +262,7 @@ pub mod samples {
                 gold: 100,
                 ..Keep::default()
             },
+            still: &|| true,
         };
         let stored = stored.map(|(gold, elixir)| Stored {
             gold,
@@ -474,5 +479,26 @@ mod tests {
         };
         assert!(can(&off, 2, "Wall"));
         assert!(!can(&off, 2, "Cannon") && !can(&off, 2, "Laboratory"));
+    }
+
+    #[test]
+    fn the_builder_base_keeps_some_too() {
+        let (settings, choice) = (Upgrades::default(), on());
+        let mut wish = wish(&settings, &choice, Some((1000, 1000)));
+        wish.wanted.list = List::BuilderBuildings;
+        let costs = |price, resource| Offer {
+            price,
+            resource,
+            ..offer("Cannon")
+        };
+        // 100 gold stay, see `samples`.
+        assert!(wish.affordable(&costs(900, Resource::BuilderGold)));
+        assert!(!wish.affordable(&costs(901, Resource::BuilderGold)));
+        assert!(wish.affordable(&costs(1000, Resource::BuilderElixir)));
+        wish.spend(Resource::BuilderGold, 500);
+        assert!(!wish.affordable(&costs(401, Resource::BuilderGold)));
+        // If it can't be read, the price's color tells.
+        wish.stored = None;
+        assert!(wish.affordable(&costs(901, Resource::BuilderGold)));
     }
 }

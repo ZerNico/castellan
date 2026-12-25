@@ -190,7 +190,7 @@ Every account has settings for both villages, a `Config`. Without a name they're
 - Every setting has a default in `crates/bot/src/config.rs`, and a file only needs what's different. A typo is an error, not ignored.
 - It's a file that can be passed on. It holds no accounts, addresses or tokens.
 - What older versions saved is brought up to date by `crates/server/src/older.rs` when the server starts. Before 0.3 devices had a config, and the file from then is kept as `settings-before-0.3.json`.
-- Changes are saved at once, there's no Save button. Only the parts that changed are sent, so two open pages don't undo each other. Bots follow them from their next round on.
+- Changes are saved at once, there's no Save button. Only the parts that changed are sent, so two open pages don't undo each other. Bots follow them at once, or once an attack is over.
 
 A backup has all accounts and settings in one file, but no alerts, because those are secrets.
 

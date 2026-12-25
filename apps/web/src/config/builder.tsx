@@ -1,13 +1,12 @@
-// The Builder Base: visits, battles and upgrades there.
+// The Builder Base: visits and battles there. Its upgrades are with those of the home village.
 
 import type { Builder as Settings } from "../generated";
 import { SwitchCard } from "../ui/card";
 import { NumberField, Row, Switch } from "../ui/controls";
 import { PlayedBy } from "./played-by";
 import type { SectionProps } from "./sections";
-import { Builders, Laboratory, WallsCard } from "./upgrades";
 
-export function Builder({ config: { builder }, choices, save }: SectionProps) {
+export function Builder({ config: { builder }, save }: SectionProps) {
   const set = (change: Partial<Settings>) => save({ builder: { ...builder, ...change } });
   return (
     <>
@@ -45,25 +44,6 @@ export function Builder({ config: { builder }, choices, save }: SectionProps) {
           <Switch checked={builder.boost} onChange={(boost) => set({ boost })} />
         </Row>
       </SwitchCard>
-      {builder.on && (
-        <>
-          <Builders
-            hall="Builder Hall"
-            upgrades={builder.upgrades}
-            names={choices.builder_buildings}
-            save={(upgrades) => set({ upgrades })}
-          />
-          <WallsCard
-            walls={builder.upgrades.walls}
-            onChange={(walls) => set({ upgrades: { ...builder.upgrades, walls } })}
-          />
-          <Laboratory
-            upgrades={builder.upgrades}
-            names={choices.builder_army}
-            save={(upgrades) => set({ upgrades })}
-          />
-        </>
-      )}
     </>
   );
 }

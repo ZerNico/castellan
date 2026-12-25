@@ -57,6 +57,7 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(devices))
         .routes(routes!(start))
         .routes(routes!(stop))
+        .routes(routes!(pause))
         .routes(routes!(log))
         .routes(routes!(attacks))
         .routes(routes!(days))
@@ -151,6 +152,8 @@ pub struct Device {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, ToSchema)]
 pub struct Bot {
     pub state: State,
+    /// Whether the user wants it to pause. It does once it can, like after an attack.
+    pub pausing: bool,
     /// Whose village it plays, if there are accounts.
     #[schema(required)]
     pub account: Option<String>,
@@ -185,6 +188,8 @@ pub enum State {
     Waiting,
     /// Takes a break or it's outside the playing times, and the game is closed.
     Resting,
+    /// The user paused it. The game stays open for them.
+    Paused,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
@@ -284,7 +289,7 @@ async fn devices(Shared(app): Shared<Arc<App>>) -> Result<Json<Vec<Device>>, Fai
     Ok(Json(out))
 }
 
-/// Starts the bot on a device. Does nothing if it's already playing.
+/// Starts the bot on a device, or lets it go on if it's paused.
 #[utoipa::path(post, path = "/api/devices/{serial}/start",
     params(("serial" = String, Path)),
     responses((status = 204), (status = 422, body = Problem)))]
@@ -328,6 +333,14 @@ async fn known(app: &App, serial: &str) -> Result<(), Failure> {
     params(("serial" = String, Path)), responses((status = 204)))]
 async fn stop(Shared(app): Shared<Arc<App>>, Path(serial): Path<String>) -> StatusCode {
     app.fleet.stop(&serial);
+    StatusCode::NO_CONTENT
+}
+
+/// Pauses the bot once it can, like after an attack. It goes on when it's started.
+#[utoipa::path(post, path = "/api/devices/{serial}/pause",
+    params(("serial" = String, Path)), responses((status = 204)))]
+async fn pause(Shared(app): Shared<Arc<App>>, Path(serial): Path<String>) -> StatusCode {
+    app.fleet.pause(&serial);
     StatusCode::NO_CONTENT
 }
 
@@ -944,8 +957,8 @@ async fn replace_config(
     change_config(&app, &id, change)
 }
 
-/// Parts of a config, so what someone else changed meanwhile stays. Bots follow it from their
-/// next round on.
+/// Parts of a config, so what someone else changed meanwhile stays. Bots follow it at
+/// once, or once an attack is over.
 #[derive(Clone, Debug, PartialEq, Deserialize, ToSchema)]
 pub struct ConfigChange {
     /// Only for one that's shared.

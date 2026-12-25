@@ -9,7 +9,7 @@
 
 use std::path::PathBuf;
 
-use coc_bot::{config::Config, known::Folders, player::Player, report::Event};
+use coc_bot::{config::Config, known::Folders, live::Live, player::Player, report::Event};
 use coc_device::Server;
 
 #[tokio::main]
@@ -43,9 +43,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if here {
         return player.attack_in_view(&config).await;
     }
+    let rest = config.farming.rest;
+    let live = Live::always(config);
     for _ in 0..attacks {
-        player.chores(&config).await?;
-        player.attack(&config).await?;
+        player.chores(&live).await?;
+        player.attack(&live).await?;
+        player.rest(rest).await;
     }
-    Ok(player.chores(&config).await?)
+    Ok(player.chores(&live).await?)
 }

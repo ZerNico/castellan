@@ -2,7 +2,7 @@
 
 import { Link } from "@tanstack/react-router";
 import { useNames } from "../device";
-import { PlayButton } from "../devices/play-button";
+import { PauseButton, PlayButton } from "../devices/play-button";
 import { Status } from "../devices/status";
 import type { Device } from "../generated";
 import { AccountName } from "../ui/account";
@@ -30,14 +30,14 @@ export function Head({ device, devices }: { device: Device; devices: Device[] })
             >
               <span
                 aria-hidden="true"
-                className={`size-2 rounded-full ${one.bot.problem ? "bg-danger" : one.bot.state === "stopped" ? "bg-off" : "bg-accent"}`}
+                className={`size-2 rounded-full ${one.bot.problem ? "bg-danger" : ["stopped", "paused"].includes(one.bot.state) ? "bg-off" : "bg-accent"}`}
               />
               {nameOf(one.serial)}
             </Link>
           ))}
         </nav>
       )}
-      <div className="flex min-h-15 items-center gap-4 sm:min-h-12">
+      <div className="flex min-h-12 items-center gap-x-4 gap-y-2 max-sm:flex-wrap">
         <div className="min-w-0 flex-1">
           <div className="flex h-7 min-w-0 items-center text-lg font-semibold">
             {bot.account ? (
@@ -48,16 +48,22 @@ export function Head({ device, devices }: { device: Device; devices: Device[] })
           </div>
           <Status device={device} />
         </div>
-        {bot.stored && (
-          <div className="grid shrink-0 leading-5 max-sm:justify-items-end sm:flex sm:gap-4">
-            <Amount of="gold" value={bot.stored.gold} />
-            <Amount of="elixir" value={bot.stored.elixir} />
-            {bot.stored.dark_elixir !== null && (
-              <Amount of="dark_elixir" value={bot.stored.dark_elixir} />
-            )}
-          </div>
-        )}
-        <PlayButton device={device} />
+        {/* On phones a line of its own, which stays while it's empty so nothing moves. */}
+        <div className="flex h-5 shrink-0 gap-4 max-sm:order-last max-sm:w-full">
+          {bot.stored && (
+            <>
+              <Amount of="gold" value={bot.stored.gold} />
+              <Amount of="elixir" value={bot.stored.elixir} />
+              {bot.stored.dark_elixir !== null && (
+                <Amount of="dark_elixir" value={bot.stored.dark_elixir} />
+              )}
+            </>
+          )}
+        </div>
+        <div className="flex shrink-0 gap-2">
+          <PauseButton device={device} />
+          <PlayButton device={device} />
+        </div>
       </div>
     </div>
   );

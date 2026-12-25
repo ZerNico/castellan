@@ -12,7 +12,7 @@ use coc_vision::screens::upgrades::{self, List, Offer};
 use coc_vision::screens::{battle, builder, shop};
 
 use crate::chores::Chore;
-use crate::config::Full;
+use crate::config::{Full, Keep};
 use crate::known::Known;
 use crate::record;
 use crate::report::Doing;
@@ -40,6 +40,9 @@ impl Screen {
         // Which page the list shows, while it's open.
         let mut open: Option<i32> = None;
         for _ in 0..STARTS {
+            if !(wanted.still)() {
+                break;
+            }
             let mut page = match open.take() {
                 Some(page) => page,
                 None if self.open_for(&mut wish).await? => 0,
@@ -69,7 +72,6 @@ impl Screen {
                 let frame = self.device.frame().await?;
                 if upgrades::wants_gems(&frame, &self.known.lettering) {
                     warn!("Only a goblin is free, and wants gems for it");
-                    self.notes.upgrades.saw_goblin(list);
                     self.village(list).await?;
                     break;
                 }
@@ -81,8 +83,7 @@ impl Screen {
             wish.spend(resource, price);
             started.push(offer);
             // It stays open, except after placing something.
-            let shown = self.free(list).await?;
-            wish.free = self.notes.upgrades.free(list, shown);
+            wish.free = self.free(list).await?;
             match wish.free {
                 Some(0) => break,
                 Some(_) => open = Some(page),
@@ -108,14 +109,12 @@ impl Screen {
             return Ok(false);
         }
         if list == List::Buildings {
-            let shown = self.free_builders().await?;
-            wish.free = self.notes.upgrades.free(list, shown);
+            wish.free = self.free_builders().await?;
             if wish.free == Some(0) {
                 return Ok(false);
             }
         }
-        // In the Builder Base it's only read whether they're full. At home nothing is spent
-        // without knowing what stays.
+        // Nothing is spent without knowing what stays, if something should.
         if list.is_builder() {
             wish.full = {
                 let [gold, elixir] = builder::full(&look.frame);
@@ -125,6 +124,10 @@ impl Screen {
                     dark_elixir: false,
                 }
             };
+            wish.stored = self.read_stored().await?;
+            if wish.stored.is_none() && wish.wanted.keep != Keep::default() {
+                return Ok(false);
+            }
         } else {
             wish.full = Full::of(&battle::fills(&look.frame));
             wish.stored = self.stored().await?;
@@ -145,8 +148,7 @@ impl Screen {
         if !has {
             return Ok(false);
         }
-        let shown = self.open_list(&look, list).await?;
-        wish.free = self.notes.upgrades.free(list, shown);
+        wish.free = self.open_list(&look, list).await?;
         Ok(wish.free.is_some_and(|free| free > 0))
     }
 
@@ -184,12 +186,12 @@ impl Screen {
             self.tap(x, y, 0.1, 0.05).await?;
             self.pause(1.0, 1.8).await;
         }
-        self.is_back(list).await
+        self.is_back(offer, list).await
     }
 
     /// Whether no window is left after an upgrade. Otherwise the game wants something else, and
     /// nothing was started.
-    async fn is_back(&mut self, list: List) -> Result<bool, Error> {
+    async fn is_back(&mut self, offer: &Offer, list: List) -> Result<bool, Error> {
         // Equipment has no number of its own.
         let tab = match list {
             List::Equipment => List::Buildings,
@@ -198,6 +200,12 @@ impl Screen {
         let start = Instant::now();
         while start.elapsed() < OPENS {
             let look = self.look().await?;
+            // The game celebrates that until it's tapped.
+            if list == List::Equipment
+                && upgrades::is_celebrated(&look.frame, &self.known.lettering, offer)
+            {
+                return Ok(true);
+            }
             let village = [View::Home, View::BuilderHome].contains(&look.view);
             if village || upgrades::is_open(&look.frame, &self.known.lettering, tab) {
                 return Ok(true);

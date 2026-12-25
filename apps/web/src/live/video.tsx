@@ -1,8 +1,10 @@
 // The device's screen as video, which can be touched. The device only records while it's shown.
 
-import { EyeOffIcon, PlayIcon } from "lucide-react";
+import { AppWindowIcon, EyeOffIcon, PlayIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useDevice } from "../device";
+import { useEmulators } from "../devices/emulators";
+import { useSettings } from "../settings";
 import { Button } from "../ui/button";
 import { fingers } from "./fingers";
 import { watch } from "./stream";
@@ -15,17 +17,38 @@ const AGAIN = 5000;
 
 export function Video({ serial, disabled }: { serial: string; disabled: boolean }) {
   const [shown, setShown] = useState(false);
-  if (!shown) {
-    return <Preview serial={serial} disabled={disabled} onPlay={() => setShown(true)} />;
-  }
+  const canHide = useEmulators().some((one) => one.device === serial && one.can_hide);
   return (
-    <div className="grid justify-items-start gap-2">
-      <Player serial={serial} />
-      <Button onClick={() => setShown(false)}>
-        <EyeOffIcon aria-hidden="true" />
-        Hide video
-      </Button>
+    <div className="grid gap-2">
+      {shown ? (
+        <Player serial={serial} />
+      ) : (
+        <Preview serial={serial} disabled={disabled} onPlay={() => setShown(true)} />
+      )}
+      {(shown || canHide) && (
+        <div className="flex flex-wrap gap-2">
+          {canHide && <HideWindow serial={serial} />}
+          {shown && (
+            <Button onClick={() => setShown(false)}>
+              <EyeOffIcon aria-hidden="true" />
+              Hide video
+            </Button>
+          )}
+        </div>
+      )}
     </div>
+  );
+}
+
+/** Hides or shows the emulator's own window, which also counts for the next time it starts. */
+function HideWindow({ serial }: { serial: string }) {
+  const { setupOf, saveDevice } = useSettings();
+  const hidden = setupOf(serial).hide_emulator;
+  return (
+    <Button onClick={() => saveDevice(serial, { hide_emulator: !hidden })}>
+      <AppWindowIcon aria-hidden="true" />
+      {hidden ? "Show emulator" : "Hide emulator"}
+    </Button>
   );
 }
 

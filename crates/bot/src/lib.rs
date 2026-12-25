@@ -8,6 +8,7 @@ pub mod check;
 pub mod chores;
 pub mod config;
 pub mod known;
+pub mod live;
 pub mod notes;
 pub mod player;
 pub mod record;

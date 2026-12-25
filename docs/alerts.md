@@ -39,6 +39,7 @@ Choose a topic nobody can guess, subscribe to it in the [ntfy](https://ntfy.sh) 
 | `/status` | What all bots do, with their numbers |
 | `/picture` | What the device shows |
 | `/start`, `/stop` | Starts or stops a bot |
+| `/pause` | Pauses a bot after its attack, `/start` lets it go on |
 | `/next` | Plays an account next |
 
 With several devices or accounts, add the number from `/status`, like `/stop 2`.

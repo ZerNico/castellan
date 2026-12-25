@@ -10,6 +10,7 @@ use chrono::{Datelike, Local, Timelike};
 use coc_bot::config::Config;
 use coc_bot::config::limits::Action;
 use coc_bot::known::Folders;
+use coc_bot::live::Live;
 use coc_bot::notes::Notes;
 use coc_bot::player::Player;
 use coc_bot::screen::home::GAME;
@@ -38,6 +39,8 @@ const LOOKS: Duration = Duration::from_secs(60);
 const SWITCHES: usize = 2;
 /// The same while it waits for something to do.
 const GLANCES: Duration = Duration::from_secs(2);
+/// How often to look whether the user wants a pause.
+const PAUSED: Duration = Duration::from_millis(500);
 /// How long ago an upgrade may have been done to visit for it, in milliseconds.
 const VISITS: u64 = 10 * 60 * 1000;
 /// How often in a row an account may not work before it's another one's turn, and for how long.
@@ -261,7 +264,7 @@ impl Game {
         // Not before someone plays: opening the game ends it on the user's other devices.
         let mut open = None;
         loop {
-            // Changes count from the next round on.
+            self.pause(open.as_mut()).await;
             let settings = self.store.settings();
             if let Some(id) = self.shared.bot(&self.serial).next {
                 self.shared
@@ -319,7 +322,7 @@ impl Game {
             let others = setup.accounts.iter().filter(|account| account.on).count() > 1;
             memory.tried = true;
             let problem = match self
-                .round(open, account, config, memory, &setup.options, others)
+                .round(open, account, memory, &setup.options, others)
                 .instrument(info_span!("account", name = self.called(account)))
                 .await
             {
@@ -495,11 +498,58 @@ impl Game {
         account.name.clone().unwrap_or_else(place)
     }
 
-    /// Waits until the user changes something, or wants another account to play.
+    /// What the user wants for an account, for as long as it should play.
+    fn live(&self, account: &Account) -> Live {
+        let (store, shared) = (self.store.clone(), self.shared.clone());
+        let (serial, id) = (self.serial.clone(), account.id.clone());
+        Live::new(move || {
+            if shared.bot(&serial).pausing {
+                return None;
+            }
+            let settings = store.settings();
+            let mut accounts = settings.accounts();
+            let account = accounts.find(|account| account.id == id && account.on)?;
+            settings.config(&account.config).cloned()
+        })
+    }
+
+    /// Waits for as long as the user wants it to. They may play in the meantime.
+    async fn pause(&self, open: Option<&mut Open>) {
+        if !self.shared.bot(&self.serial).pausing {
+            return;
+        }
+        info!("Paused");
+        self.shared.change(&self.serial, |entry| {
+            entry.bot.state = State::Paused;
+            entry.bot.doing = None;
+            entry.bot.problem = None;
+            entry.bot.until = None;
+        });
+        while self.shared.bot(&self.serial).pausing {
+            tokio::time::sleep(PAUSED).await;
+        }
+        info!("Going on");
+        self.shared
+            .change(&self.serial, |entry| entry.bot.state = State::Starting);
+        if let Some(open) = open {
+            // Another village may be open by now.
+            open.account = None;
+        }
+    }
+
+    /// Waits until the user pauses it.
+    async fn paused(&self) {
+        while !self.shared.bot(&self.serial).pausing {
+            tokio::time::sleep(PAUSED).await;
+        }
+    }
+
+    /// Waits until the user changes something, or wants another account to play or a pause.
     async fn news(&self, settings: &Settings) {
         loop {
             tokio::time::sleep(GLANCES).await;
-            let wants = self.shared.bot(&self.serial).next.is_some();
+            let bot = self.shared.bot(&self.serial);
+            let wants = bot.next.is_some() || bot.pausing;
             if wants || self.store.settings() != *settings {
                 return;
             }
@@ -529,9 +579,6 @@ impl Game {
         let Some(account) = setup.accounts.iter().find(due) else {
             return Ok(false);
         };
-        let Some(config) = settings.config(&account.config) else {
-            return Ok(false);
-        };
         memory.visited.insert(account.id.clone(), now);
         info!("An upgrade is done, visiting {}", self.called(account));
         let open = match open {
@@ -551,7 +598,11 @@ impl Game {
             let mut notes = memory.notes.remove(&account.id).unwrap_or_default();
             open.player.swap_notes(&mut notes);
             let span = info_span!("account", name = self.called(account));
-            let done = open.player.visit(config).instrument(span).await;
+            let done = open
+                .player
+                .visit(&self.live(account))
+                .instrument(span)
+                .await;
             open.player.swap_notes(&mut notes);
             memory.notes.insert(account.id.clone(), notes);
             done?;
@@ -586,7 +637,6 @@ impl Game {
         &self,
         open: &mut Open,
         account: &Account,
-        config: &Config,
         memory: &mut Memory,
         options: &Options,
         others: bool,
@@ -613,7 +663,7 @@ impl Game {
         let mut notes = memory.notes.remove(village).unwrap_or_default();
         open.player.swap_notes(&mut notes);
         let done = self
-            .play_village(&mut open.player, account, config, memory, options, others)
+            .play_village(&mut open.player, account, memory, options, others)
             .await;
         open.player.swap_notes(&mut notes);
         memory.notes.insert(village.clone(), notes);
@@ -624,17 +674,20 @@ impl Game {
         &self,
         player: &mut Player,
         account: &Account,
-        config: &Config,
         memory: &mut Memory,
         options: &Options,
         others: bool,
     ) -> Result<Round, Failure> {
-        player.chores(config).await?;
+        let live = self.live(account);
+        player.chores(&live).await?;
+        let Some(config) = live.now() else {
+            return Ok(Round::Played);
+        };
         let today = self.shared.history.today(&account.id);
         let limit = if memory.is_chosen(account, options) {
             None
         } else {
-            player.limit(config, today).await?
+            player.limit(&config, today).await?
         };
         let Some((limit, why)) = limit else {
             memory.limited.remove(&account.id);
@@ -642,7 +695,11 @@ impl Game {
                 if !config.attacks() {
                     return Ok(Round::Nothing("attacks are off".into()));
                 }
-                player.attack(config).await?;
+                player.attack(&live).await?;
+                tokio::select! {
+                    () = player.rest(config.farming.rest) => {}
+                    () = self.paused() => {}
+                }
             }
             return Ok(Round::Played);
         };
@@ -683,7 +740,10 @@ impl Game {
             entry.bot.doing = None;
             entry.bot.problem = Some(problem);
         });
-        tokio::time::sleep(time).await;
+        tokio::select! {
+            () = tokio::time::sleep(time) => {}
+            () = self.paused() => {}
+        }
     }
 
     /// Closes the game, and waits a minute or until someone plays again.
