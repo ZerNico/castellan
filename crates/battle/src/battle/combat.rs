@@ -54,6 +54,8 @@ impl Battle<'_> {
             },
             home: None,
             deployed: false,
+            crew: None,
+            charging: self.now,
         });
         self.living.push(id);
         if let Some(aura) = unit.aura.clone() {
@@ -73,9 +75,18 @@ impl Battle<'_> {
         from: P,
         target: Target,
     ) {
-        let Some(point) = self.point_of(target, from) else {
+        let Some(mut point) = self.point_of(target, from) else {
             return;
         };
+        let scatter = attack.projectile.as_ref().map_or(0.0, |p| p.scatter);
+        if scatter > 0.0 {
+            // Anywhere in the circle.
+            let (turn, far) = (self.random() * std::f32::consts::TAU, self.random().sqrt());
+            point = [
+                point[0] + turn.cos() * far * scatter,
+                point[1] + turn.sin() * far * scatter,
+            ];
+        }
         let due = match &attack.projectile {
             None => self.now,
             Some(p) if p.fixed_ms > 0 => self.now + p.fixed_ms + p.delay_ms,
@@ -153,6 +164,7 @@ impl Battle<'_> {
         } else if attack.splash > 0.0 {
             let center = match shot.shooter {
                 Some(i) if attack.from_self => self.bodies[i].pos,
+                None if attack.from_self => shot.from,
                 _ => point,
             };
             self.area(&attack, shot.damage, shot.team, center, shot.target);
@@ -466,6 +478,10 @@ impl Battle<'_> {
                     let until = self.now + attack.frost_ms;
                     slow(&mut self.sites[i].effects, until, attack.frost);
                 }
+                if attack.stun_ms > 0 {
+                    let e = &mut self.sites[i].effects;
+                    e.freeze = e.freeze.max(self.now + attack.stun_ms);
+                }
                 self.hurt_site(i, damage);
             }
             Target::Body(i) => {
@@ -549,6 +565,12 @@ impl Battle<'_> {
         self.town_hall_down |= stats.class == Class::TownHall;
         if stats.name == "Clan Castle" {
             self.guards.clear();
+        }
+        if let Some(spawn) = &stats.leaves {
+            for _ in 0..spawn.count {
+                let at = self.around(center, spawn.distance);
+                self.spawn(&spawn.unit, Team::Defend, at);
+            }
         }
         if let Some(blast) = &stats.blast {
             self.fuse(blast, Team::Defend, center, blast.hits_air, None);
@@ -648,10 +670,13 @@ impl Battle<'_> {
 
     /// `by_enemy` is false for suicide attacks, which leave no death blast.
     pub(super) fn kill(&mut self, id: usize, by_enemy: bool) {
+        if by_enemy && self.last_ability(id) {
+            return;
+        }
         // Heroes use their ability before they fall.
         let is_hero =
             self.bodies[id].stats.kind == Kind::Hero && self.bodies[id].team == Team::Attack;
-        if by_enemy && is_hero {
+        if by_enemy && is_hero && self.bodies[id].crew.is_none() {
             self.bodies[id].hp = 1.0;
             if self.start_abilities(id, Trigger::Player) && self.bodies[id].hp > 1.0 {
                 return;
@@ -663,6 +688,7 @@ impl Battle<'_> {
         let (stats, team, pos, master) = (body.stats.clone(), body.team, body.pos, body.master);
         let cargo = std::mem::take(&mut body.cargo);
         let bunker = std::mem::take(&mut body.bunker);
+        let crew = body.crew;
         if by_enemy && let Some(blast) = &stats.leaves {
             self.fuse(blast, team, pos, blast.hits_air, Some(&stats.attack));
         }
@@ -675,6 +701,9 @@ impl Battle<'_> {
                 let at = self.around(pos, spawn.distance);
                 let child = self.spawn(&spawn.unit, team, at);
                 self.bodies[child].master = master;
+                if spawn.unit.crew.as_ref().is_some_and(|c| c.carries) {
+                    self.bodies[child].crew = crew;
+                }
             }
         }
         let inside = cargo
@@ -742,4 +771,11 @@ pub(super) fn push(body: &mut Body, from: P, tiles: f32, now: i32) {
     body.push = away.map(|v| v / length * tuning::PUSH_SPEED);
     body.push_until = now + (tiles / tuning::PUSH_SPEED * 1000.0) as i32;
     body.points.clear();
+}
+
+/// Throws a unit so many tiles along a way of length 1.
+pub(super) fn shove(body: &mut Body, way: P, tiles: f32, ms: i32, now: i32) {
+    body.push = way.map(|v| v * tiles * 1000.0 / ms as f32);
+    body.push_until = now + ms;
+    body.start_over();
 }

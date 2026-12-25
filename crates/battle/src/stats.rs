@@ -1,5 +1,7 @@
 //! What a unit, building, trap or spell can do, worked out from table rows.
 
+mod builder;
+
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
@@ -7,6 +9,9 @@ use coc_assets::Row;
 
 use crate::data::{Cells, GameData, unknown};
 use crate::{Error, tuning};
+
+use builder::is_builder;
+pub(crate) use builder::{Crewman, Extra, Throw};
 
 /// What a building counts as for preferred targets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +44,8 @@ pub(crate) struct Projectile {
     pub bounce: f32,
     pub bounce_keep: f32,
     pub hit_spell: Option<Arc<Spell>>,
+    /// Lands up to so many tiles beside its target.
+    pub scatter: f32,
 }
 
 /// Damage that gets less from `start` to `end`.
@@ -106,6 +113,10 @@ pub(crate) struct Attack {
     pub random: bool,
     /// A defense that shoots at heroes first.
     pub heroes_first: bool,
+    /// Buildings it hits stand still for so long.
+    pub stun_ms: i32,
+    /// Only the spell of its projectile hurts.
+    pub only_spell: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -130,6 +141,8 @@ pub(crate) struct Summon {
     pub limit: u32,
     pub cooldown: i32,
     pub time: i32,
+    /// Only while it attacks a building.
+    pub at_target: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -178,6 +191,7 @@ pub(crate) struct Ability {
     pub attack: Option<Arc<Attack>>,
     /// Fired once when it starts.
     pub shot: Option<Arc<Attack>>,
+    pub extra: Option<Extra>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -222,6 +236,7 @@ pub(crate) struct Unit {
     pub decay: f32,
     pub aura: Option<Arc<Spell>>,
     pub abilities: Vec<Ability>,
+    pub crew: Option<Crewman>,
     pub warnings: BTreeSet<String>,
 }
 
@@ -331,6 +346,10 @@ pub(crate) struct Building {
     pub spikes: Option<(Arc<Attack>, i32)>,
     /// Other attacks later in the battle. None is none at all.
     pub tiers: Vec<(Since, Option<Arc<Attack>>)>,
+    /// Troops that stand around it from the start.
+    pub guards: Vec<Arc<Unit>>,
+    /// What comes out once it's destroyed.
+    pub leaves: Option<Spawn>,
     pub warnings: BTreeSet<String>,
 }
 
@@ -355,6 +374,11 @@ pub(crate) struct Trap {
     pub spawn_air: Option<Spawn>,
     pub spawn_first_ms: i32,
     pub spawn_ms: i32,
+    /// Its mode says whether it's for air or ground.
+    pub by_mode: bool,
+    pub pushback: f32,
+    pub push_housing: f32,
+    pub throw: Option<Throw>,
     pub warnings: BTreeSet<String>,
 }
 
@@ -372,7 +396,7 @@ pub(crate) struct Cache {
 
 fn class(name: &str) -> Class {
     match name {
-        "Town Hall" | "Npc Town Hall" => Class::TownHall,
+        "Town Hall" | "Npc Town Hall" | "BB Builder Hall" => Class::TownHall,
         "Defense" | "Air Defense" => Class::Defense,
         "Resource" => Class::Resource,
         "Wall" => Class::Wall,
@@ -503,6 +527,7 @@ impl GameData {
             bounce: row.tiles("MaxBounceDistance"),
             bounce_keep: 1.0 - row.num("BounceDamageReductionPercent") / 100.0,
             hit_spell,
+            scatter: 0.0,
         }))
     }
 
@@ -597,7 +622,7 @@ impl GameData {
         let cone = row.num("TargetingConeAngle");
         let half = |degrees: f32| (degrees / 2.0).to_radians().cos();
         let push = row.tiles("ShockwavePushStrength");
-        Ok(Attack {
+        let mut attack = Attack {
             range: pick("AttackRange") / 100.0,
             min_range: row.tiles("MinAttackRange"),
             period,
@@ -676,7 +701,13 @@ impl GameData {
             },
             random: row.flag("RandomizeTarget"),
             heroes_first: row.flag("PreferHeroes"),
-        })
+            stun_ms: 0,
+            only_spell: false,
+        };
+        if is_builder(row) {
+            self.builder_attack(row, alt, &mut attack);
+        }
+        Ok(attack)
     }
 
     fn spawn(
@@ -841,13 +872,20 @@ impl GameData {
             gift,
             attack: replaces.then(|| Arc::new(attack)),
             shot: shot.map(Arc::new),
+            extra: None,
         };
         Ok((ability, warnings))
     }
 
     fn read_unit(&self, table: &'static str, name: &str, level: u32) -> Result<Unit, Error> {
         let row = self.row(table, name, level)?;
+        let builder = is_builder(row);
         let mut warnings = notes(name, row, &format!("{ATTACK} {UNIT}"));
+        if builder {
+            let known = format!("{ATTACK} {UNIT} {}", builder::UNIT);
+            warnings = notes(name, row, &known);
+        }
+        let mut ready_ms = 0;
         let kind = match table {
             "heroes" => Kind::Hero,
             "pets" => Kind::Pet,
@@ -858,7 +896,14 @@ impl GameData {
         let levels = row.list("SpecialAbilitiesLevel");
         for (i, ability) in row.list("SpecialAbilities").into_iter().enumerate() {
             let level = levels.get(i).and_then(|l| l.parse().ok()).unwrap_or(1);
-            let (ability, more) = self.ability(ability, level, level)?;
+            let (ability, more) = if !builder {
+                self.ability(ability, level, level)?
+            } else if let Some(wait) = self.waits(ability) {
+                ready_ms = wait;
+                continue;
+            } else {
+                self.builder_ability(ability, level)?
+            };
             warnings.extend(more);
             abilities.push(ability);
         }
@@ -892,6 +937,7 @@ impl GameData {
                 limit: row.num("SummonLimit").max(1.0) as u32,
                 cooldown: row.ms("SummonCooldown"),
                 time: row.ms("SummonTime"),
+                at_target: builder && row.flag("SpawnOnAttack"),
             }),
         };
         for u in death_spawn
@@ -923,7 +969,11 @@ impl GameData {
         let housing = row.num("HousingSpace");
         Ok(Unit {
             name: name.into(),
-            level,
+            level: if builder {
+                row.num("VisualLevel").max(1.0) as u32
+            } else {
+                level
+            },
             kind,
             hp: row.num("Hitpoints"),
             speed: row.tiles("Speed"),
@@ -969,6 +1019,7 @@ impl GameData {
             summon,
             decay: row.num("LoseHpPerTick") * 1000.0 / interval,
             aura,
+            crew: builder.then(|| self.crewman(row, &abilities, ready_ms)),
             abilities,
             warnings,
         })
@@ -1085,7 +1136,12 @@ impl GameData {
          ActivateAfterSeconds CombatActivationDelay ActivatedCombatAddBuildingClass UnlockWeaponMode \
          AlternatePickNewTargetDelay DefenceTroopLevel SpikeCooldownMS SpikeDamagePermilHp ReflectsDamage";
         let row = self.row("buildings", name, level)?;
+        let builder = is_builder(row);
         let mut warnings = notes(name, row, &format!("{ATTACK} {KNOWN}"));
+        if builder {
+            let known = format!("{ATTACK} {KNOWN} {}", builder::BUILDING);
+            warnings = notes(name, row, &known);
+        }
         let can_shoot = |r: &Row| {
             r.num("DPS") != 0.0 || r.num("Damage") != 0.0 || r.num("ShockwavePushStrength") > 0.0
         };
@@ -1182,7 +1238,7 @@ impl GameData {
             "" => None,
             c => Some(class(c)),
         };
-        Ok(Building {
+        let mut out = Building {
             name: name.into(),
             level,
             size,
@@ -1223,8 +1279,14 @@ impl GameData {
             loot_when_destroyed: row.flag("LootOnDestruction"),
             spikes,
             tiers,
+            guards: Vec::new(),
+            leaves: None,
             warnings,
-        })
+        };
+        if builder {
+            self.builder_building(row, &mut out)?;
+        }
+        Ok(out)
     }
 
     /// What stands on a Crafting Station, by the names in the table of archetypes,
@@ -1300,6 +1362,9 @@ impl GameData {
          RadialThrowDistance RadialThrowRadius ThrowDistance";
         let row = self.row("traps", name, level)?;
         let mut warnings = notes(name, row, KNOWN);
+        if is_builder(row) {
+            warnings = notes(name, row, &format!("{KNOWN} {}", builder::TRAP));
+        }
         if row.num("RadialThrowDistance") > 10.0 {
             warnings.insert(format!("{name}: it doesn't throw troops around"));
         }
@@ -1317,7 +1382,7 @@ impl GameData {
         };
         let shot = self.projectile(row.text("Projectile"))?;
         let is_spring = row.flag("EjectWhenKilling");
-        Ok(Trap {
+        let mut trap = Trap {
             name: name.into(),
             size: row.num("Width"),
             radius: row.tiles("TriggerRadius"),
@@ -1337,8 +1402,16 @@ impl GameData {
             spawn_air: spawn("SpawnedCharAir")?,
             spawn_first_ms: row.ms("SpawnInitialDelayMs"),
             spawn_ms: row.ms("TimeBetweenSpawnsMs"),
+            by_mode: false,
+            pushback: 0.0,
+            push_housing: 0.0,
+            throw: None,
             warnings,
-        })
+        };
+        if is_builder(row) {
+            self.builder_trap(row, &mut trap);
+        }
+        Ok(trap)
     }
 
     /// A hero with equipment: names and levels.

@@ -288,7 +288,7 @@ impl Battle<'_> {
                 continue;
             }
             let skeleton = stats.spawn.is_some();
-            let (air, ground) = if skeleton {
+            let (air, ground) = if skeleton || stats.by_mode {
                 (trap.air, !trap.air)
             } else {
                 (stats.air, stats.ground)
@@ -337,6 +337,12 @@ impl Battle<'_> {
     fn go_off(&mut self, sprung: Sprung) {
         let trap = &self.traps[sprung.trap];
         let (stats, center, air) = (trap.stats.clone(), trap.center, trap.air);
+        let facing = trap.facing;
+        let hits = |flying: bool| match (stats.by_mode, flying) {
+            (true, _) => air == flying,
+            (_, true) => stats.air,
+            _ => stats.ground,
+        };
         let shield = |kind: Kind| {
             if kind == Kind::Troop {
                 1.0
@@ -369,18 +375,20 @@ impl Battle<'_> {
             for n in 0..self.living.len() {
                 let i = self.living[n];
                 let b = &self.bodies[i];
-                let layer = if b.stats.flying {
-                    stats.air
-                } else {
-                    stats.ground
-                };
-                if b.alive && b.team == Team::Attack && layer && dist(b.pos, center) <= stats.splash
+                if b.alive
+                    && b.team == Team::Attack
+                    && hits(b.stats.flying)
+                    && dist(b.pos, center) <= stats.splash
                 {
                     let damage = stats.damage * shield(b.stats.kind);
+                    if stats.pushback > 0.0 && b.stats.housing <= stats.push_housing {
+                        combat::push(&mut self.bodies[i], center, stats.pushback, self.now);
+                    }
                     self.hurt_body(i, damage);
                 }
             }
         }
+        self.throw_away(&stats, center, facing);
         if let Some(spell) = &stats.spell {
             self.cast_from(spell.clone(), Team::Defend, center, center, 0);
         }

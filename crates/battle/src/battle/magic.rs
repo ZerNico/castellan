@@ -442,7 +442,7 @@ impl Battle<'_> {
         any
     }
 
-    fn begin(&mut self, id: usize, n: usize) {
+    pub(super) fn begin(&mut self, id: usize, n: usize) {
         let now = self.now;
         let a = &mut self.bodies[id].abilities[n];
         let ability = a.ability.clone();
@@ -465,9 +465,33 @@ impl Battle<'_> {
         if let Some(aura) = ability.aura.clone() {
             self.cast_aura(aura, id, ability.length.map_or(i32::MAX, |l| now + l));
         }
-        if let Some(spell) = ability.spell.clone() {
-            let delay = spell.first_ms;
-            self.push_cast(spell, team, pos, pos, delay, Some(id), false, i32::MAX);
+        if let Some(mut spell) = ability.spell.clone() {
+            let (delay, mut from) = (spell.first_ms, pos);
+            if ability.extra.as_ref().is_some_and(|e| e.boosted) {
+                Arc::make_mut(&mut spell).damage *= 1.0 + self.bodies[id].mods.damage;
+                Arc::make_mut(&mut spell).min_damage *= 1.0 + self.bodies[id].mods.damage;
+            }
+            // The Baby Dragon sneezes at its target.
+            if ability.extra.is_some()
+                && let Some(to) = self.point_of(self.bodies[id].target, pos)
+            {
+                from = [0, 1].map(|a| 2.0 * pos[a] - to[a]);
+            }
+            self.push_cast(spell, team, pos, from, delay, Some(id), false, i32::MAX);
+        }
+        if let Some(extra) = &ability.extra
+            && ability.is_tapped()
+            && ability.attack.is_some()
+        {
+            // The new attack has a rhythm of its own, and may reach something else.
+            let body = &mut self.bodies[id];
+            body.swing = Swing::default();
+            if extra.dash.is_some() {
+                body.points.clear();
+            }
+            if extra.toggles {
+                body.start_over();
+            }
         }
         if let Some(shot) = &ability.shot {
             self.throw(id, shot);
@@ -543,7 +567,7 @@ impl Battle<'_> {
             self.spawn_from(id, n);
             let a = &mut self.bodies[id].abilities[n];
             if a.active && now >= a.until {
-                a.active = false;
+                self.end_ability(id, n);
             }
         }
         self.sum_mods(id);
@@ -587,7 +611,7 @@ impl Battle<'_> {
         }
     }
 
-    fn sum_mods(&mut self, id: usize) {
+    pub(super) fn sum_mods(&mut self, id: usize) {
         let body = &mut self.bodies[id];
         let mut m = Mods::default();
         for a in body.abilities.iter().filter(|a| a.active) {
@@ -602,6 +626,10 @@ impl Battle<'_> {
             m.invisible |= b.invisible;
             m.untouchable |= b.untouchable;
             m.idle |= b.idle;
+            if let Some(extra) = &b.extra {
+                m.dash = m.dash.or(extra.dash);
+                m.rooted |= extra.roots;
+            }
             if let Some(change) = &b.attack {
                 m.attack = Some(merge(
                     m.attack.as_ref().unwrap_or(&body.stats.attack),
@@ -624,11 +652,17 @@ fn merge(base: &Arc<Attack>, change: &Attack) -> Arc<Attack> {
         a.windup = a.windup * change.period / a.period.max(1);
         a.period = change.period;
     }
-    if change.damage[0] != 0.0 {
+    if change.damage[0] != 0.0 || change.only_spell {
         a.damage = change.damage;
     }
     if change.splash > 0.0 {
         a.splash = change.splash;
+    }
+    if change.stun_ms > 0 {
+        a.stun_ms = change.stun_ms;
+    }
+    if change.rolls > 0.0 {
+        a.rolls = change.rolls;
     }
     if change.share > 0.0 {
         a.share = change.share;

@@ -1,6 +1,7 @@
 //! The battle itself: setup, the public interface and one time step.
 
 mod bodies;
+mod builder;
 mod combat;
 mod defense;
 mod magic;
@@ -13,7 +14,11 @@ use serde::Serialize;
 use crate::map::{Map, P, Square, dist};
 use crate::stats::{Ability, Attack, Building, Class, Kind, Spell, Trap, Trigger, Unit};
 use crate::tuning::{self, TICK_MS};
-use crate::{Action, Army, Base, Error, GameData, Loot, Outcome, Placed, Plan, Replay, Squad};
+use crate::{
+    Action, Army, BUILDER, Base, Error, GameData, Loot, Outcome, Placed, Plan, Replay, Squad,
+};
+
+pub(crate) use builder::Crew;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Team {
@@ -140,6 +145,8 @@ struct AbilityState {
     to_spawn: u32,
     next_spawn: i32,
     hurt: f32,
+    /// Builder Base: from when on it can be used again.
+    ready_at: i32,
 }
 
 impl AbilityState {
@@ -154,6 +161,7 @@ impl AbilityState {
             to_spawn: 0,
             next_spawn: 0,
             hurt: 0.0,
+            ready_at: 0,
         }
     }
 }
@@ -171,6 +179,9 @@ struct Mods {
     invisible: bool,
     untouchable: bool,
     idle: bool,
+    /// Moves this fast, whatever it's else.
+    dash: Option<f32>,
+    rooted: bool,
     attack: Option<Arc<Attack>>,
 }
 
@@ -215,6 +226,9 @@ struct Body {
     evolves_at: i32,
     home: Option<P>,
     deployed: bool,
+    /// Builder Base: the card it belongs to, and since when its ability charges.
+    crew: Option<usize>,
+    charging: i32,
 }
 
 struct Site {
@@ -259,6 +273,7 @@ struct TrapSite {
     stats: Arc<Trap>,
     center: P,
     air: bool,
+    facing: P,
     spent: bool,
 }
 
@@ -330,6 +345,7 @@ pub struct Battle<'a> {
     spells: Vec<(Arc<Spell>, u32)>,
     heroes: Vec<HeroSlot>,
     siege: Vec<Stock>,
+    crews: Vec<Crew>,
     ride: Vec<(Arc<Unit>, u32)>,
     guards: Vec<Arc<Unit>>,
     guards_next: i32,
@@ -385,12 +401,20 @@ impl<'a> Battle<'a> {
         let town_hall = base
             .buildings
             .iter()
-            .find(|b| b.name == "Town Hall")
+            .find(|b| {
+                ["Town Hall", "BB Builder Hall", "BB OTTOs Outpost"].contains(&b.name.as_str())
+            })
             .and_then(|b| b.level);
+        let builder = base.buildings.iter().any(|b| b.name.starts_with(BUILDER));
+        let length = if builder {
+            data.global("ATTACK_LENGTH_VILLAGE2_SEC", 120.0)
+        } else {
+            data.global("ATTACK_LENGTH_SEC", 180.0)
+        };
         let mut battle = Self {
             data,
             now: 0,
-            length: data.global("ATTACK_LENGTH_SEC", 180.0) as i32 * 1000,
+            length: length as i32 * 1000,
             rng: seed ^ 0x9e37_79b9_7f4a_7c15,
             map: Map::new(),
             sites: Vec::new(),
@@ -406,6 +430,7 @@ impl<'a> Battle<'a> {
             spells: Vec::new(),
             heroes: Vec::new(),
             siege: Vec::new(),
+            crews: Vec::new(),
             ride: Vec::new(),
             guards: Vec::new(),
             guards_next: 0,
@@ -430,6 +455,7 @@ impl<'a> Battle<'a> {
             let id = battle.spawn(&unit, Team::Defend, [guard.x, guard.y]);
             battle.bodies[id].home = Some([guard.x, guard.y]);
         }
+        battle.post_guards();
         battle.supply(army)?;
         Ok(battle)
     }
@@ -529,10 +555,12 @@ impl<'a> Battle<'a> {
             fits(stats.size)?;
             self.warnings.extend(stats.warnings.iter().cloned());
             let center = corner.map(|v| v + stats.size / 2.0);
+            let angle = placed.facing.to_radians();
             self.traps.push(TrapSite {
                 stats,
                 center,
                 air: placed.alt,
+                facing: [angle.cos(), angle.sin()],
                 spent: false,
             });
             return Ok(());
@@ -723,13 +751,7 @@ impl<'a> Battle<'a> {
                 }
                 next += 1;
             }
-            let fighting = self.fighting();
-            if next == actions.len()
-                && !fighting
-                && self.shots.is_empty()
-                && self.sprung.is_empty()
-                && !self.casting()
-            {
+            if next == actions.len() && !self.is_busy() {
                 break;
             }
             self.step();
@@ -741,16 +763,25 @@ impl<'a> Battle<'a> {
         if self.now >= self.length || (self.count > 0 && self.percent() == 100) {
             return true;
         }
-        let fighting = self.fighting();
-        let pending = !self.shots.is_empty() || self.casting() || !self.sprung.is_empty();
         let stock = self.troops.iter().chain(&self.siege).any(|s| s.left > 0)
             || self.heroes.iter().any(|h| h.body.is_none())
             || self.spells.iter().any(|s| {
                 s.1 > 0 && (s.0.damage > 0.0 || s.0.share_buildings > 0.0 || !s.0.spawns.is_empty())
             })
             || !self.ride.is_empty()
-            || !self.recalled.is_empty();
-        !fighting && !pending && !stock
+            || !self.recalled.is_empty()
+            || self.crews.iter().any(|crew| !crew.waiting.is_empty());
+        !self.is_busy() && !stock
+    }
+
+    /// Whether anything goes on without another deploy.
+    pub(crate) fn is_busy(&self) -> bool {
+        let pending = !self.shots.is_empty() || !self.sprung.is_empty() || self.casting();
+        self.fighting() || pending
+    }
+
+    pub(crate) fn warn(&mut self, what: String) {
+        self.warnings.insert(what);
     }
 
     /// Whether something the attacker cast still works. A defender's aura never ends.
@@ -1064,6 +1095,9 @@ impl<'a> Battle<'a> {
         };
         for stock in self.troops.iter().chain(&self.siege) {
             add(&mut survivors, &stock.unit, stock.left);
+        }
+        for one in self.crews.iter().flat_map(|crew| &crew.waiting) {
+            add(&mut survivors, &one.unit, 1);
         }
         for body in &self.recalled {
             add(&mut survivors, &body.stats, 1);

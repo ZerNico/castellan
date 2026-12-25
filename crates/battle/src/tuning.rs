@@ -87,3 +87,10 @@ pub const PUSH_SPEED: f32 = 4.0;
 pub const COLLECTOR_FILL: f32 = 1.0;
 /// The Town Hall's share of the storages' dark elixir.
 pub const TOWN_HALL_DARK_SHARE: f32 = 0.2;
+
+/// Builder Base: how far the troops of a Guard Post stand from it, and how close
+/// attackers have to be for them.
+pub const GUARD_SPREAD: f32 = 1.5;
+pub const GUARD_RADIUS: f32 = 10.0;
+/// How far Zappies land from O.T.T.O's Outpost.
+pub const OUTPOST_SPREAD: f32 = 2.0;
