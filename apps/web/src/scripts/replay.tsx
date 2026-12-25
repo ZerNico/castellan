@@ -21,7 +21,7 @@ const SPEEDS = ["1", "2", "4", "8"].map((value) => ({ value, label: `${value}×`
 
 /** The game's tables mark everything from the Builder Base. */
 const BUILDER = "BB ";
-/** How many tiles around a base of the Builder Base are shown. They're small. */
+/** How much is shown around a base of the Builder Base, in tiles on both sides together. */
 const AROUND = 6;
 
 const seconds = (ms: number) => `${Math.floor(ms / 1000)} s`;
@@ -88,7 +88,7 @@ export function Player({ replay, log }: { replay: Replay; log: Said[] }) {
         <Segments label="Speed" value={speed} options={SPEEDS} onChange={setSpeed} />
       </div>
       <p className="text-muted">
-        {seconds(now)}, {at?.percent ?? 0}%, {at?.stars ?? 0} stars
+        {seconds(now)}, {at?.percent ?? 0}%, {at?.stars ?? 0} {at?.stars === 1 ? "star" : "stars"}
       </p>
       {log.length > 0 && (
         <ol aria-label="What the script logged" className="max-h-48 overflow-y-auto">
@@ -128,11 +128,14 @@ function draw(canvas: HTMLCanvasElement, replay: Replay, now: number) {
   if (!context) return;
   const { width, height } = canvas;
   const whole = replay.map + 2 * replay.border;
-  const span = Math.min(whole, shown(replay));
+  const view = viewOf(replay);
   // A tile's width in pixels.
-  const k = width / span;
+  const k = width / Math.min(whole, view.span);
   const place = (x: number, y: number) =>
-    [width / 2 + ((x - y) / 2) * k, height / 2 + ((x + y - replay.map) / 2) * RATIO * k] as const;
+    [
+      width / 2 + ((x - y) / 2 - view.across) * k,
+      height / 2 + ((x + y) / 2 - view.down) * RATIO * k,
+    ] as const;
   const box = (x: number, y: number, size: number) => {
     context.beginPath();
     context.moveTo(...place(x, y));
@@ -247,14 +250,19 @@ function draw(canvas: HTMLCanvasElement, replay: Replay, now: number) {
 
 const plain = (name: string) => name.replace(BUILDER, "");
 
-/** How many tiles of the map are in view. */
-function shown({ map, buildings }: Replay) {
-  if (!buildings.some(({ name }) => name.startsWith(BUILDER))) return Infinity;
-  const off = buildings.map(({ x, y, size }) => {
-    const middle = map / 2 - size / 2;
-    return Math.max(Math.abs(x - middle), Math.abs(y - middle)) + size / 2;
-  });
-  return 2 * (Math.max(...off) + AROUND);
+/** What's in view: the middle, across the screen and down, and how many tiles are side by side. At
+ * home that's the whole map. */
+function viewOf({ map, buildings }: Replay) {
+  if (!buildings.some(({ name }) => name.startsWith(BUILDER))) {
+    return { across: 0, down: map / 2, span: Infinity };
+  }
+  const across = buildings.flatMap(({ x, y, size }) => [(x - y - size) / 2, (x - y + size) / 2]);
+  const down = buildings.flatMap(({ x, y, size }) => [(x + y) / 2, (x + y) / 2 + size]);
+  const [left, right] = [Math.min(...across), Math.max(...across)];
+  const [top, bottom] = [Math.min(...down), Math.max(...down)];
+  // The picture is 4 to 3, just like a tile.
+  const span = Math.max(right - left, bottom - top) + AROUND;
+  return { across: (left + right) / 2, down: (top + bottom) / 2, span };
 }
 
 const mix = (a: number, b: number, share: number) => a + (b - a) * share;

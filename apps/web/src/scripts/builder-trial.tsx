@@ -75,15 +75,17 @@ export function BuilderTrial({ text }: { text: string }) {
           }
         >
           {result && result.villages.length > 1 && (
-            <Segments
-              label="Village"
-              value={shown}
-              options={result.villages.map((_, i) => ({
-                value: String(i),
-                label: `Village ${i + 1}`,
-              }))}
-              onChange={setShown}
-            />
+            <div className="flex">
+              <Segments
+                label="Village"
+                value={shown}
+                options={result.villages.map((_, i) => ({
+                  value: String(i),
+                  label: `Village ${i + 1}`,
+                }))}
+                onChange={setShown}
+              />
+            </div>
           )}
           {village && (
             <Player
