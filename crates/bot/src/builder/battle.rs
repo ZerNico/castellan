@@ -192,7 +192,10 @@ impl Screen {
             }
             if let (Some(script), Some(ground), true) = (fight.script, &ground, new) {
                 info!("Attacking with a script");
-                let placed = self.play_builder(script, ground, fight.village).await?;
+                let recording = &mut fight.recording;
+                let placed = self
+                    .play_builder(script, ground, fight.village, recording)
+                    .await?;
                 if !placed.is_empty() {
                     (fight.camps, fight.lasts) = (placed, 0);
                     return Ok(());

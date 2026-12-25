@@ -32,10 +32,26 @@ const VILLAGES: { village: Village; title: string }[] = [
 ];
 
 /** What a new one starts as. */
-const TEMPLATES: { template: Template; title: string }[] = [
-  { template: "example", title: "Example" },
-  { template: "electro_dragons", title: "Electro Dragons" },
-];
+const TEMPLATES: Record<Village, { template: Template; title: string }[]> = {
+  home: [
+    { template: "example", title: "Example" },
+    { template: "electro_dragons", title: "Electro Dragons" },
+  ],
+  builder: [
+    { template: "example", title: "Example" },
+    { template: "night_witches", title: "Night Witches" },
+    { template: "power_pekkas", title: "Power P.E.K.K.A.s" },
+    { template: "baby_dragons", title: "Baby Dragons" },
+  ],
+};
+
+/** The same as choices, and back. */
+const optionsOf = (village: Village, about = "") =>
+  TEMPLATES[village].map(({ template, title }) => ({
+    value: `${village} ${template}`,
+    label: title + about,
+  }));
+const chosen = (value: string) => value.split(" ") as [Village, Template];
 
 /** How long after typing the script is checked, in ms. */
 const REST = 600;
@@ -52,7 +68,7 @@ export function ScriptsPage() {
   /** One that isn't taken. */
   const free = (village: Village, template: Template) => {
     const taken = scripts.filter((one) => one.village === village).map((one) => one.name);
-    const title = TEMPLATES.find((one) => one.template === template)?.title;
+    const title = TEMPLATES[village].find((one) => one.template === template)?.title;
     const numbered = (count: number) => {
       if (template === "example") return `Script ${count}`;
       return count === 1 ? `${title}` : `${title} ${count}`;
@@ -91,9 +107,9 @@ export function ScriptsPage() {
             onClick={() => void create("home")}
           />
           <Option
-            title="Builder Base"
-            about="A simple attack for there"
-            onClick={() => void create("builder")}
+            title="Night Witches"
+            about="A ready attack for the Builder Base"
+            onClick={() => void create("builder", "night_witches")}
           />
         </div>
         <Problem error={add.error} />
@@ -120,14 +136,8 @@ export function ScriptsPage() {
         )}
         <Add
           label="New"
-          options={[
-            ...TEMPLATES.map((one) => ({ value: one.template, label: one.title })),
-            { value: "builder", label: "Builder Base" },
-          ]}
-          onAdd={(value) => {
-            const start = TEMPLATES.find((one) => one.template === value);
-            void create(start ? "home" : "builder", start?.template);
-          }}
+          options={[...optionsOf("home"), ...optionsOf("builder", ", Builder Base")]}
+          onAdd={(value) => void create(...chosen(value))}
         />
       </div>
       <nav
@@ -156,24 +166,11 @@ export function ScriptsPage() {
             </ul>
             {/* In line with the names above it. */}
             <div className="px-2.5">
-              {village === "home" ? (
-                <Add
-                  label="New script"
-                  options={TEMPLATES.map((one) => ({ value: one.template, label: one.title }))}
-                  onAdd={(value) => {
-                    const start = TEMPLATES.find((one) => one.template === value);
-                    void create(village, start?.template);
-                  }}
-                />
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void create(village)}
-                  className="h-11 rounded font-semibold text-accent-deep"
-                >
-                  New script
-                </button>
-              )}
+              <Add
+                label="New script"
+                options={optionsOf(village)}
+                onAdd={(value) => void create(...chosen(value))}
+              />
             </div>
           </section>
         ))}

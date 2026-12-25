@@ -543,6 +543,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_ready_attacks_play_everywhere() {
+        let Some(game) = Game::load() else {
+            return;
+        };
+        let (witch, pekka) = ("BB Night Witch", "BB Power PEKKA");
+        for (template, troops) in [
+            (Template::NightWitches, [witch, witch]),
+            (Template::NightWitches, [pekka, witch]),
+            (Template::PowerPekkas, ["BB Cannon Cart", pekka]),
+            (Template::BabyDragons, ["BB Beta Minion", "BB Baby Dragon"]),
+        ] {
+            let army = config::BuilderArmy {
+                hero: "BB Battle Machine".into(),
+                troops: troops.map(String::from).to_vec(),
+            };
+            for target in targets(&game.data) {
+                let (script, hall) = (template.text(Village::Builder), target.builder_hall);
+                let trial = game.run(script, hall, &army).await.unwrap();
+                assert_eq!(trial.problem, None, "{template:?}, Builder Hall {hall}");
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn a_script_sees_and_does_what_it_does_in_the_game() {
         let Some(game) = Game::load() else {
             return;

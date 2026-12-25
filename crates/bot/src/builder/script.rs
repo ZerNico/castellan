@@ -15,6 +15,7 @@ use crate::builder::battle::{BATTLE, Camp, LASTS};
 use crate::builder::landing::{Ground, Standing};
 use crate::known::Ability;
 use crate::known::facts::{self, AllFacts};
+use crate::record::Recording;
 use crate::screen::Screen;
 use crate::screen::view::View;
 
@@ -66,6 +67,7 @@ impl Screen {
         script: &str,
         ground: &Ground,
         village: u32,
+        recording: &mut Option<Recording>,
     ) -> Result<Vec<Camp>, Error> {
         let now = Instant::now();
         let mut fight = Fight {
@@ -86,7 +88,14 @@ impl Screen {
             match playing.next().await {
                 Ok(Some(request)) => {
                     fight.over |= fight.since.elapsed() > BATTLE;
-                    playing.answer(self.answer(&mut fight, request).await?);
+                    let what = noted(&fight, &request);
+                    let answer = self.answer(&mut fight, request).await?;
+                    if let (Some(recording), Some((what, details)), Answer::Is(_)) =
+                        (&mut *recording, what, &answer)
+                    {
+                        recording.note(what, details);
+                    }
+                    playing.answer(answer);
                 }
                 Ok(None) => break,
                 Err(problem) => {
@@ -329,6 +338,19 @@ pub(crate) fn named(ability: Ability) -> &'static str {
         Ability::Again => "again",
         Ability::Switch => "switch",
     }
+}
+
+/// What a request does in the battle, for a recording.
+fn noted(fight: &Fight<'_>, request: &Request) -> Option<(&'static str, Value)> {
+    let card = |card: &usize| Some(fight.slots.get(*card)?.at);
+    Some(match request {
+        Request::Place { card: which, at } => {
+            let (x, y) = fight.ground.on_screen((at.x, at.y));
+            ("place", json!({ "card": card(which)?, "at": [x, y] }))
+        }
+        Request::Tap { card: which } => ("ability", json!({ "card": card(which)? })),
+        _ => return None,
+    })
 }
 
 pub(crate) fn building(building: &Standing, facts: &AllFacts) -> Value {

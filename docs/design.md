@@ -81,7 +81,7 @@ A rule can name a script, and then it plays the attack instead of the bot. It's 
 - The editor runs TypeScript in the browser, so it finds mistakes while writing and suggests what's in the types, with the names from the game's tables. Mistakes while playing go to the log with their line, and the battle goes on.
 - What can be calculated from the few things the bot tells is in `prelude.js`, so it's the same in the game, the simulator and the Builder Base. Whether a defense shoots can't be seen, so `busy` tells for how long units it can hit have been in its reach. `when` and `every` are looked at while the script waits, there's only one thread.
 - It can be tried without the game: `trial.rs` plays it in the [battle simulator](battle.md) on one of seven made-up bases. Taps and looks take as long there as they do for the bot, so a script that's too slow shows it. The bases defend themselves with heroes and castle troops, too.
-- A new one starts as an example, or as an attack with Electro Dragons (`dragons.ts`). Its numbers are tuned in the simulator on 35 layouts of real bases.
+- A new one starts as an example, or as a ready attack: Electro Dragons (`dragons.ts`) at home, and those in `builder/` for the Builder Base. The numbers for Electro Dragons are tuned in the simulator on 35 layouts of real bases.
 - An Air Sweeper has eight directions, and the game's files have a picture of each. The bot compares only the barrel with them (`looks.rs`), because walls often cover the rest.
 - Movement doesn't tell which unit it is. A second model finds units in the picture, and the bot follows each one from where it was placed, see [units.md](units.md).
 
