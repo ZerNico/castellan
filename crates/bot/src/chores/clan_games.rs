@@ -16,7 +16,6 @@ use crate::known::Known;
 use crate::record;
 use crate::report::{Doing, Village};
 use crate::screen::Screen;
-use crate::screen::building::missing;
 
 /// What opens the list of events at home.
 const EVENTS: Place = left(281.0, 594.0);
@@ -42,7 +41,7 @@ impl Screen {
     /// for the Builder Base.
     pub(super) async fn take_challenge(&mut self, builder: bool) -> Result<Duration, Error> {
         self.home().await?;
-        self.doing(Doing::Collecting);
+        self.doing(Doing::Challenges);
         self.tap_place(EVENTS, 0.03, 0.03).await?;
         let mut entry = self.wait_for_button(clan_games::entry).await?;
         if entry.is_none() {
@@ -57,7 +56,8 @@ impl Screen {
             self.pause(4.0, 5.0).await;
             wait = self.choose_challenge(builder).await?;
         } else if DAYS.contains(&Utc::now().day()) {
-            return Err(missing("the Clan Games"));
+            // Without a clan, or in a small village.
+            info!("Found no Clan Games");
         } else {
             debug!("There are no Clan Games now");
         }

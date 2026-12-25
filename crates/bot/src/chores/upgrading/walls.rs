@@ -64,7 +64,7 @@ impl Screen {
         self.pause(0.3, 0.8).await;
         self.tap(x, y, 0.05, 0.05).await?;
         let done = if count > 1 {
-            info!("That's {count} walls for {price}");
+            info!("Upgrading {count} walls together for {price}");
             self.use_window(&UPGRADE_WALLS).await?
         } else {
             self.confirm(&offer, wish.wanted.list).await?

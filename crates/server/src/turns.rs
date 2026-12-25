@@ -11,6 +11,8 @@ use coc_bot::config::limits::Limit;
 
 use crate::store::{Account, Setup};
 
+/// Switching to one just for a moment isn't worth it.
+const SOONEST: Duration = Duration::from_secs(10 * 60);
 /// How long until an account with nothing to attack for is looked after again, while others play.
 const LOOKS: Duration = Duration::from_secs(60 * 60);
 
@@ -116,10 +118,11 @@ impl Away {
         self.add(village, Why::Trouble, text, time);
     }
 
-    /// For one with nothing to attack for, so others can play.
-    pub fn idle(&mut self, village: &str, config: &Config, text: &str) {
+    /// For one with nothing to attack for, so others can play. `next` is when an upgrade is done.
+    pub fn idle(&mut self, village: &str, config: &Config, text: &str, next: Option<Duration>) {
         let why = Why::Idle(Box::new(config.clone()));
-        self.add(village, why, text, Some(LOOKS));
+        let time = next.map_or(LOOKS, |next| next.clamp(SOONEST, LOOKS));
+        self.add(village, why, text, Some(time));
     }
 
     /// Whether something is wrong with one that the user can't change here.
@@ -345,7 +348,7 @@ mod tests {
     fn changed_settings_end_idling() {
         let mut config = Config::default();
         let mut away = Away::default();
-        away.idle("a", &config, "all full");
+        away.idle("a", &config, "all full", None);
         assert!(matches!(away.wait("a", &config, 0), Wait::Idle(_)));
         config.farming.spells = !config.farming.spells;
         assert_eq!(away.wait("a", &config, 0), Wait::Ready);

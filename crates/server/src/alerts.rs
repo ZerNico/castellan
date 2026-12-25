@@ -21,7 +21,7 @@ use crate::discord;
 use crate::fleet::{Fleet, now, picture};
 use crate::history::{Attack, History};
 use crate::store::{Store, write_secret};
-use coc_bot::report::Village;
+use coc_bot::report::{Doing, Village};
 use tracing::warn;
 
 /// How long a bot has to be stuck. Most problems go away by themselves.
@@ -690,6 +690,11 @@ impl Stuck {
                 (State::Stopped, None) => {
                     self.bots.remove(serial);
                     None
+                }
+                // It got through all the chores, and has nothing to attack for.
+                (State::Playing, None) if bot.doing == Some(Doing::Resting) => {
+                    let known = self.bots.remove(serial)?;
+                    known.told.then(|| News::new(serial, "Plays again"))
                 }
                 _ => None,
             },

@@ -79,6 +79,7 @@ impl Player {
             farm: Farm {
                 screen,
                 rng: Rng::new(seed),
+                fruitless: 0,
                 recording: None,
                 sight: None,
                 scripts: HashMap::new(),
@@ -166,7 +167,7 @@ impl Player {
     /// Looks after the village once, also after what's upgraded.
     pub async fn visit(&mut self, live: &Live) -> Result<(), Error> {
         self.farm.screen.notes.hurry(Chore::Works);
-        Ok(self.chores(live).await?)
+        Ok(self.chores(live, true).await?)
     }
 
     /// The strictest limit that's reached, and why.
@@ -204,7 +205,11 @@ impl Player {
             return;
         }
         self.farm.screen.doing(Doing::Resting);
-        tokio::time::sleep(IDLE).await;
+        tokio::time::sleep(IDLE / 2).await;
+        // The game disconnects who does nothing for some minutes. It's fine if that didn't work,
+        // the next round comes home from anywhere.
+        let _ = self.farm.screen.stir().await;
+        tokio::time::sleep(IDLE / 2).await;
     }
 
     /// Whether a challenge wants battles in the Builder Base, whatever else there is.

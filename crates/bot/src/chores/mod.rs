@@ -22,7 +22,7 @@ use coc_vision::screens::rewards::Rewards;
 use coc_vision::screens::upgrades::List;
 use tracing::{Instrument, debug, info_span, warn};
 
-use crate::chores::upgrading::Wanted;
+use crate::chores::upgrading::{WALL, Wanted};
 use crate::config::{Capital, Config, Give, Range};
 use crate::live::Live;
 use crate::player::Player;
@@ -63,6 +63,8 @@ pub enum Chore {
     Research,
     Pets,
     Equipment,
+    /// After everything else that costs the same.
+    Walls,
     /// Looks up what's upgraded and for how long.
     Works,
     Helpers,
@@ -94,6 +96,7 @@ impl fmt::Display for Chore {
             Self::Research => "Research",
             Self::Pets => "Pets",
             Self::Equipment => "Equipment",
+            Self::Walls => "Walls",
             Self::Works => "Reading upgrades",
             Self::Helpers => "Helpers",
             Self::SuperTroops => "Super troops",
@@ -112,7 +115,7 @@ impl fmt::Display for Chore {
 impl Chore {
     /// In the order they're done: what brings loot, what spends it, and what speeds that up.
     /// Obstacles come after upgrades, which need builders more.
-    const ALL: [Self; 23] = [
+    pub(crate) const ALL: [Self; 24] = [
         Self::Collect,
         Self::Gifts,
         Self::Rewards(Rewards::Achievements),
@@ -125,6 +128,7 @@ impl Chore {
         Self::Research,
         Self::Pets,
         Self::Equipment,
+        Self::Walls,
         Self::Works,
         Self::Helpers,
         Self::SuperTroops,
@@ -138,6 +142,44 @@ impl Chore {
         Self::BuilderBase,
     ];
 
+    fn takes_battles(self) -> bool {
+        matches!(
+            self,
+            Self::SuperTroops | Self::ClanGames | Self::Raid | Self::Ranked | Self::BuilderBase
+        )
+    }
+
+    /// The settings it depends on. Once they change it's due again.
+    pub fn part(self, config: &Config) -> String {
+        let Config {
+            farming,
+            upgrades,
+            keep,
+            ..
+        } = config;
+        match self {
+            Self::Collect | Self::Gifts | Self::Rewards(_) | Self::Journey | Self::Treasury => {
+                format!("{:?}", config.collect)
+            }
+            Self::Unplaced | Self::Buildings | Self::Research | Self::Walls => {
+                format!("{upgrades:?} {keep:?}")
+            }
+            Self::Pets => format!("{:?} {keep:?}", config.pets),
+            Self::Equipment => format!("{:?}", config.equipment),
+            Self::Works => String::new(),
+            Self::Helpers => config.helpers.to_string(),
+            Self::SuperTroops => format!("{:?}", config.super_troops),
+            Self::Request => format!("{} {}", farming.request, farming.request_text),
+            Self::Donate => format!("{:?}", farming.donate),
+            Self::ClanGames => format!("{} {}", farming.clan_games, config.builder.on),
+            Self::Capital => format!("{:?} {keep:?} {}", config.capital, upgrades.reserved),
+            Self::Raid => config.capital.raid.to_string(),
+            Self::Ranked => format!("{} {:?}", farming.ranked, farming.ranked_script),
+            Self::Obstacles => format!("{:?}", config.obstacles),
+            Self::BuilderBase => format!("{:?}", config.builder),
+        }
+    }
+
     fn is_wanted(self, config: &Config) -> bool {
         match self {
             Self::Collect => config.collect.on,
@@ -145,16 +187,19 @@ impl Chore {
             Self::Rewards(_) | Self::Journey => config.collect.rewards,
             Self::Treasury => config.collect.treasury.is_some(),
             Self::Unplaced => config.upgrades.buildings.on && config.upgrades.new_buildings,
-            Self::Buildings => config.upgrades.buildings.on || config.upgrades.walls.on,
+            Self::Buildings => config.upgrades.buildings.on || walls_are_first(config),
+            Self::Walls => config.upgrades.walls.on && !walls_are_first(config),
             Self::Research => config.upgrades.research.on,
             Self::Pets => config.pets.on,
             Self::Equipment => config.equipment.on,
             Self::Works => true,
             Self::Helpers => config.helpers,
-            Self::SuperTroops => !config.super_troops.active.is_empty(),
+            // They're only for attacks.
+            Self::SuperTroops => config.attacks() && !config.super_troops.active.is_empty(),
             Self::Request => config.farming.request,
             Self::Donate => config.farming.donate.give != Give::Nothing,
-            Self::ClanGames => config.farming.clan_games,
+            // Most of them want attacks at home.
+            Self::ClanGames => config.farming.clan_games && config.attacks(),
             Self::Capital => {
                 let Capital {
                     collect,
@@ -172,9 +217,16 @@ impl Chore {
     }
 }
 
+/// Whether the user put walls before other upgrades. Otherwise they take what's left.
+fn walls_are_first(config: &Config) -> bool {
+    let first = &config.upgrades.buildings.first;
+    config.upgrades.walls.on && first.iter().any(|name| name == WALL)
+}
+
 impl Player {
-    /// Does everything that's wanted and due, as the settings are when each one starts.
-    pub async fn chores(&mut self, live: &Live) -> Result<(), Error> {
+    /// Does everything that's wanted and due, as the settings are when each one starts. For a
+    /// visit while nobody plays that's only what doesn't take battles.
+    pub async fn chores(&mut self, live: &Live, visit: bool) -> Result<(), Error> {
         let screen = self.screen();
         screen.wake().await?;
         screen.home().await?;
@@ -182,6 +234,9 @@ impl Player {
         for chore in Chore::ALL {
             let Some(config) = live.now() else { break };
             self.screen().notes.follow(&config);
+            if visit && chore.takes_battles() {
+                continue;
+            }
             if !chore.is_wanted(&config) || !self.screen().notes.is_due(chore) {
                 continue;
             }
@@ -265,6 +320,7 @@ impl Player {
             Chore::Research => return self.start(List::Army, config, still).await,
             Chore::Pets => return self.start(List::Pets, config, still).await,
             Chore::Equipment => return self.start(List::Equipment, config, still).await,
+            Chore::Walls => return self.start_walls(config, still).await,
             Chore::Works => return self.screen().look_at_works().await,
             Chore::Helpers => return self.screen().send_helpers().await,
             Chore::SuperTroops => {
@@ -283,7 +339,11 @@ impl Player {
             }
             Chore::Raid => return self.screen().raid().await,
             Chore::Ranked => return self.play_ranked(&config.farming).await,
-            Chore::Obstacles => self.screen().clear_obstacles().await?,
+            Chore::Obstacles => {
+                self.screen()
+                    .clear_obstacles(config.upgrades.reserved)
+                    .await?
+            }
             Chore::BuilderBase => {
                 self.visit_builder_base(&config.builder, still).await?;
                 if self.screen().notes.challenge == Some(Village::Builder) {
@@ -310,15 +370,31 @@ impl Player {
             List::Equipment => (&config.equipment, ORE),
             _ => (&config.upgrades.buildings, EVERY_ROUND),
         };
+        let mut settings = config.upgrades.clone();
+        settings.walls.on = walls_are_first(config);
         let wanted = Wanted {
             list,
             choice,
-            settings: &config.upgrades,
+            settings: &settings,
             keep: config.keep,
+            only_walls: false,
             still,
         };
         self.screen().upgrade(wanted).await?;
         Ok(wait)
+    }
+
+    async fn start_walls(&mut self, config: &Config, still: Still<'_>) -> Result<Duration, Error> {
+        let wanted = Wanted {
+            list: List::Buildings,
+            choice: &config.upgrades.buildings,
+            settings: &config.upgrades,
+            keep: config.keep,
+            only_walls: true,
+            still,
+        };
+        self.screen().upgrade(wanted).await?;
+        Ok(EVERY_ROUND)
     }
 }
 

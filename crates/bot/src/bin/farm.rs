@@ -46,9 +46,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let rest = config.farming.rest;
     let live = Live::always(config);
     for _ in 0..attacks {
-        player.chores(&live).await?;
+        player.chores(&live, false).await?;
         player.attack(&live).await?;
         player.rest(rest).await;
     }
-    Ok(player.chores(&live).await?)
+    Ok(player.chores(&live, false).await?)
 }

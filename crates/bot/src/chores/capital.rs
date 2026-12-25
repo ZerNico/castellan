@@ -13,6 +13,7 @@ use crate::config::{Capital, Craft, Keep, Upgrades};
 use crate::known::Known;
 use crate::report::Doing;
 use crate::screen::Screen;
+use crate::screen::building::missing;
 
 /// How long the way there takes at most, and a window.
 const TRAVELS: Duration = Duration::from_secs(20);
@@ -60,7 +61,7 @@ impl Screen {
         upgrades: &Upgrades,
         keep: Keep,
     ) -> Result<Duration, Error> {
-        self.doing(Doing::Collecting);
+        self.doing(Doing::Capital);
         self.home().await?;
         let mut fine = true;
         if wanted.collect || wanted.craft.is_some() {
@@ -68,7 +69,12 @@ impl Screen {
             let free = self.free_builders().await?.unwrap_or(0);
             let order = wanted.craft.zip(stored).map(|(craft, stored)| Order {
                 resource: craft.into(),
-                left: spare(craft, stored, keep),
+                // Upgrades that are saved for come first.
+                left: if self.notes.upgrades.saves_up(craft.into()) {
+                    0
+                } else {
+                    spare(craft, stored, keep)
+                },
                 builders: free.saturating_sub(upgrades.reserved),
             });
             fine = self.visit_forge(wanted.collect, order).await?;
@@ -104,14 +110,14 @@ impl Screen {
     /// `false` if there's no Forge.
     async fn visit_forge(&mut self, collect: bool, order: Option<Order>) -> Result<bool, Error> {
         let Some((x, y)) = self.at_shore(capital::forge).await? else {
-            return Ok(false);
+            info!("Found no Forge");
+            return Ok(true);
         };
         self.tap(x, y, 0.015, 0.015).await?;
         let open =
             |frame: &_, known: &Known| capital::is_forge(frame, &known.lettering).then_some(());
         if self.until(OPENS, open).await?.is_none() {
-            self.home().await?;
-            return Ok(false);
+            return Err(missing("the Forge's window"));
         }
         self.pause(0.5, 1.0).await;
         let frame = self.device.frame().await?;
@@ -171,7 +177,7 @@ impl Screen {
             {
                 return Ok(());
             }
-            info!("Crafting Capital Gold for {price} {:?}", order.resource);
+            info!("Crafting Capital Gold for {price} {}", order.resource);
             order.left -= price;
             order.builders -= 1;
         }
@@ -182,7 +188,7 @@ impl Screen {
     /// or nothing takes it.
     async fn contribute(&mut self) -> Result<bool, Error> {
         if !self.fly_to_capital().await? {
-            return Ok(false);
+            return Ok(true);
         }
         let mut given = false;
         for name in capital::DISTRICTS {

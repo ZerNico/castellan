@@ -60,13 +60,15 @@ export function DeleteButton({
 }) {
   const [asking, setAsking] = useState(false);
   const ask = () => setAsking(true);
+  // Like its button says it, because what's removed here can still be there elsewhere.
+  const verb = label.split(" ")[0] ?? label;
   return (
     <>
       {children ? children(ask) : <Button onClick={ask}>{label}</Button>}
       <Confirm
-        title={`Delete ${name}?`}
+        title={`${verb} ${name}?`}
         about="This can't be undone."
-        action="Delete"
+        action={verb}
         open={asking}
         onClose={() => setAsking(false)}
         onConfirm={onDelete}

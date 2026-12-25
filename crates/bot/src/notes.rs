@@ -1,6 +1,6 @@
 //! What the bot remembers about one village. It outlives errors and other accounts' turns.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::time::{Duration, Instant};
 
 use crate::chores::Chore;
@@ -11,6 +11,8 @@ use crate::report::Village;
 /// When a chore that failed is tried again. That doubles so often at most.
 const AGAIN: Duration = Duration::from_secs(60 * 60);
 const MOST: u32 = 3;
+/// Shorter waits aren't worth remembering over a restart.
+const LONG: Duration = Duration::from_secs(20 * 60);
 
 #[derive(Default)]
 pub struct Notes {
@@ -18,6 +20,8 @@ pub struct Notes {
     pub upgrades: Memory,
     /// The army that was set last.
     pub army: Option<Army>,
+    /// When that didn't work last.
+    pub army_failed: Option<Instant>,
     /// The same in the Builder Base.
     pub builder_army: Option<BuilderArmy>,
     /// How many bases in a row weren't attacked.
@@ -33,14 +37,19 @@ pub struct Notes {
 }
 
 impl Notes {
-    /// Once the user changed something, everything is due again.
+    /// Once the user changed something, what depends on it is due again.
     pub fn follow(&mut self, config: &Config) {
-        if self.config.as_ref() != Some(config) {
-            self.due.clear();
-            self.failed.clear();
+        let Some(last) = self.config.replace(config.clone()) else {
+            return;
+        };
+        let same = |chore: &Chore| chore.part(&last) == chore.part(config);
+        self.due.retain(|chore, _| same(chore));
+        self.failed.retain(|chore, _| same(chore));
+        if !same(&Chore::Buildings) {
             self.upgrades.forget_refused();
+        }
+        if !same(&Chore::ClanGames) {
             self.challenge = None;
-            self.config = Some(config.clone());
         }
     }
 
@@ -51,6 +60,27 @@ impl Notes {
     /// Whether a challenge wants battles in the Builder Base, and the bot can get there.
     pub fn stays_in_builder_base(&self) -> bool {
         self.challenge == Some(Village::Builder) && self.is_due(Chore::BuilderBase)
+    }
+
+    /// The chores that wait for long, by their names, and for how many milliseconds.
+    pub fn waits(&self) -> BTreeMap<String, u64> {
+        let left = self
+            .due
+            .iter()
+            .filter(|(chore, _)| self.failed(**chore) == 0);
+        let left = left.map(|(chore, at)| (chore, at.saturating_duration_since(Instant::now())));
+        let long = left.filter(|(_, time)| *time > LONG);
+        long.map(|(chore, time)| (format!("{chore:?}"), time.as_millis() as u64))
+            .collect()
+    }
+
+    /// Goes on with what `waits` told before the server was restarted.
+    pub fn wait(&mut self, waits: &BTreeMap<String, u64>) {
+        for chore in Chore::ALL {
+            if let Some(time) = waits.get(&format!("{chore:?}")) {
+                self.put_off(chore, Duration::from_millis(*time));
+            }
+        }
     }
 
     /// Doesn't wait any longer with one.
@@ -85,6 +115,18 @@ impl Notes {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_waits_survive_a_restart() {
+        let mut notes = Notes::default();
+        notes.put_off(Chore::BuilderBase, Duration::from_secs(8 * 60 * 60));
+        notes.put_off(Chore::Gifts, Duration::from_secs(60));
+        notes.fail(Chore::Helpers);
+        let mut next = Notes::default();
+        next.wait(&notes.waits());
+        assert!(!next.is_due(Chore::BuilderBase));
+        assert!(next.is_due(Chore::Gifts) && next.is_due(Chore::Helpers));
+    }
 
     #[test]
     fn a_chore_is_put_off_until_something_changes() {

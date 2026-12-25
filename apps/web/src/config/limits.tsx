@@ -18,27 +18,27 @@ const REACHED: Condition<
   "full" | "gold" | "elixir" | "dark_elixir" | "builders_busy" | "star_bonus" | "attacks" | "gained"
 >[] = [
   { key: "full", name: "All storages are full" },
-  { key: "gold", name: "Gold in storages", icons: ["Gold"], start: 1_000_000, max: 99_999_999 },
+  { key: "gold", name: "Gold in storages ≥", icons: ["Gold"], start: 1_000_000, max: 99_999_999 },
   {
     key: "elixir",
-    name: "Elixir in storages",
+    name: "Elixir in storages ≥",
     icons: ["Elixir"],
     start: 1_000_000,
     max: 99_999_999,
   },
   {
     key: "dark_elixir",
-    name: "Dark elixir in storages",
+    name: "Dark elixir in storages ≥",
     icons: ["DarkElixir"],
     start: 10_000,
     max: 999_999,
   },
   { key: "builders_busy", name: "All builders are busy" },
   { key: "star_bonus", name: "Star bonus is done" },
-  { key: "attacks", name: "Attacks today", start: 100, max: 9999 },
+  { key: "attacks", name: "Attacks today ≥", start: 100, max: 9999 },
   {
     key: "gained",
-    name: "Gold + elixir won today",
+    name: "Gold + elixir won today ≥",
     icons: ["Gold", "Elixir"],
     start: 5_000_000,
     max: 999_999_999,
@@ -48,9 +48,9 @@ const REACHED: Condition<
 const BREAK: Extract<Action, { kind: "break" }> = { kind: "break", minutes: 60 };
 const ACTIONS: { value: Action["kind"]; label: string; action: Action }[] = [
   { value: "dont_attack", label: "Don't attack", action: { kind: "dont_attack" } },
-  { value: "break", label: "Pause", action: BREAK },
-  { value: "tomorrow", label: "Pause until tomorrow", action: { kind: "tomorrow" } },
-  { value: "stop", label: "Stop", action: { kind: "stop" } },
+  { value: "break", label: "Take a break", action: BREAK },
+  { value: "tomorrow", label: "Break until tomorrow", action: { kind: "tomorrow" } },
+  { value: "stop", label: "Stop this account", action: { kind: "stop" } },
 ];
 
 const NEW: Limit = {
@@ -68,7 +68,7 @@ const NEW: Limit = {
 
 /** What happens then. */
 function name(action: Action): string {
-  if (action.kind === "break") return `Pause for ${action.minutes} min`;
+  if (action.kind === "break") return `Break for ${action.minutes} min`;
   return ACTIONS.find(({ value }) => value === action.kind)?.label ?? "";
 }
 

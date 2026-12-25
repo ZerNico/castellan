@@ -29,7 +29,7 @@ const PAGES: usize = 6;
 const GIFTS: usize = 4;
 
 impl Screen {
-    /// Reads what's in the storages at home and tells it.
+    /// Reads what's in the storages of the village that's open, and tells it.
     pub async fn stored(&mut self) -> Result<Option<Stored>, Error> {
         let stored = self.read_stored().await?;
         if let Some(stored) = stored {
@@ -88,8 +88,7 @@ impl Screen {
             }
         }
         if count > 0 {
-            let taps = if count == 1 { "tap" } else { "taps" };
-            info!("Collected with {count} {taps}");
+            info!("Collected resources");
         }
         if let Some((x, y)) = cart::cart(&frame, &self.known.signs) {
             self.collect_cart(x, y).await?;
@@ -152,7 +151,7 @@ impl Screen {
     }
 
     /// Removes a few ordinary obstacles, while a builder is free.
-    pub(super) async fn clear_obstacles(&mut self) -> Result<(), Error> {
+    pub(super) async fn clear_obstacles(&mut self, reserved: u32) -> Result<(), Error> {
         self.doing(Doing::Clearing);
         self.home().await?;
         self.zoom_out().await?;
@@ -163,7 +162,8 @@ impl Screen {
             let at = self.random(things.len());
             let (x, y) = things.swap_remove(at);
             let free = self.free_builders().await?;
-            if free == Some(0) {
+            // Whoever isn't there for sure could want gems.
+            if free.is_none_or(|free| free <= reserved) {
                 break;
             }
             tapped += 1;
@@ -176,7 +176,8 @@ impl Screen {
                 info!("Removing a {name}");
                 self.tap(x, y, 0.06, 0.06).await?;
                 self.pause(1.0, 2.0).await;
-            } else if self.look().await?.view != View::Home {
+            }
+            if self.look().await?.view != View::Home {
                 self.home().await?;
             }
         }

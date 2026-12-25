@@ -92,7 +92,7 @@ impl Screen {
         let ((found, moved), (x, y)) = scene::around(frame, find)?;
         self.window_moved = moved;
         record::keep("moved", frame);
-        warn!("Found something {x}, {y} from its usual place");
+        warn!("A window is {x}, {y} pixels from its usual place");
         Some(found)
     }
 

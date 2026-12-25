@@ -129,7 +129,9 @@ impl Screen {
             let what = if count == 1 { "reward" } else { "rewards" };
             info!("Claimed {count} {what}");
         }
-        if claimed.waits {
+        let waiting = &mut self.notes.upgrades.waiting;
+        if claimed.waits && !waiting.contains(&rewards) {
+            waiting.push(rewards);
             info!("A reward waits for room in the storages");
         }
         Ok(count)

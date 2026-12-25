@@ -17,6 +17,7 @@ use crate::attack::farm::{LEAST, SIDE};
 use crate::known::Known;
 use crate::record;
 use crate::screen::Screen;
+use crate::screen::view::View;
 
 /// How long buttons and windows may take to come.
 const OPENS: Duration = Duration::from_secs(4);
@@ -87,6 +88,14 @@ impl Screen {
     pub async fn let_go(&mut self) -> Result<(), Error> {
         self.tap_place(BESIDE, 0.02, 0.02).await?;
         self.pause(0.6, 1.0).await;
+        Ok(())
+    }
+
+    /// Taps where nothing happens, if the village is in view.
+    pub async fn stir(&mut self) -> Result<(), Error> {
+        if self.look().await?.view == View::Home {
+            self.let_go().await?;
+        }
         Ok(())
     }
 

@@ -65,6 +65,8 @@ pub struct Game {
     pub library: Arc<Library>,
     pub store: Arc<Store>,
     pub shared: Arc<Shared>,
+    /// Whether it goes on after the server was restarted, not because the user started it.
+    pub resumed: bool,
 }
 
 /// What's still true after an error.
@@ -137,6 +139,11 @@ pub async fn keep_playing(game: &Game, mut reviver: Reviver) {
         last: game.store.turns(),
         ..Memory::default()
     };
+    if game.resumed {
+        for (village, waits) in game.store.waits(now()) {
+            memory.notes.entry(village).or_default().wait(&waits);
+        }
+    }
     loop {
         let problem = match game.play(&mut memory).await {
             Ok(Over(problem)) => {
@@ -332,7 +339,11 @@ impl Game {
                     self.note_turn(memory);
                     if let Round::Nothing(why) = done {
                         // It makes way, unless nobody else can play either.
-                        memory.away.idle(&account.id, config, &why);
+                        // Once an upgrade is done there's something to do again.
+                        let at = now();
+                        let next = self.shared.works.next(&account.id, at);
+                        let next = next.map(|next| Duration::from_millis(next - at));
+                        memory.away.idle(&account.id, config, &why, next);
                         self.tell_waits(memory);
                         let stays = match turn(&settings, &setup, memory) {
                             Turn::Play(next, _) => next.id == account.id,
@@ -352,19 +363,20 @@ impl Game {
             let Some(Error::Told(dialog)) = problem.downcast_ref() else {
                 return Err(problem);
             };
-            info!("The game says {dialog}");
+            info!("The game says: {}", dialog.message);
             // The message stays until it's opened again.
             open.close().await?;
             match recovery::after(dialog) {
-                Recovery::Reload => self.wait(dialog.title.clone(), RETRY).await,
+                Recovery::Reload => self.wait("Opening the game again".into(), RETRY).await,
                 Recovery::Elsewhere => {
                     // Whoever it is can change anything there.
                     memory.notes.clear();
                     let minutes = u64::from(config.recovery.elsewhere);
                     let time = Duration::from_secs(minutes * 60);
-                    self.wait("Played on another device".into(), time).await;
+                    let why = "Played on another device";
+                    self.leave(memory, others, why, time).await;
                 }
-                Recovery::Break(time) => self.wait(dialog.title.clone(), time).await,
+                Recovery::Break(time) => self.leave(memory, others, &dialog.title, time).await,
                 // The others go on. If it's still shown with them, nobody can be played.
                 Recovery::Banned(problem) => {
                     let whose = memory.whose.clone();
@@ -666,6 +678,9 @@ impl Game {
             .play_village(&mut open.player, account, memory, options, others)
             .await;
         open.player.swap_notes(&mut notes);
+        if let Err(e) = self.store.save_waits(village, &notes.waits(), now()) {
+            warn!("Can't save what waits: {e}");
+        }
         memory.notes.insert(village.clone(), notes);
         done
     }
@@ -679,7 +694,7 @@ impl Game {
         others: bool,
     ) -> Result<Round, Failure> {
         let live = self.live(account);
-        player.chores(&live).await?;
+        player.chores(&live, false).await?;
         let Some(config) = live.now() else {
             return Ok(Round::Played);
         };
@@ -727,6 +742,17 @@ impl Game {
         Ok(Round::Played)
     }
 
+    /// One village can't be played for some time. The others on the device go on.
+    async fn leave(&self, memory: &mut Memory, others: bool, why: &str, time: Duration) {
+        match memory.whose.clone().filter(|_| others) {
+            Some(id) => {
+                info!("{why}, playing the others until {}", clock(time));
+                memory.away.skip(&id, why, Some(time));
+            }
+            None => self.wait(why.into(), time).await,
+        }
+    }
+
     /// Waits before going on, and tells why and until when.
     async fn wait(&self, why: String, time: Duration) {
         let problem = if time > Duration::from_secs(60) {
@@ -740,9 +766,10 @@ impl Game {
             entry.bot.doing = None;
             entry.bot.problem = Some(problem);
         });
+        let settings = self.store.settings();
         tokio::select! {
             () = tokio::time::sleep(time) => {}
-            () = self.paused() => {}
+            () = self.news(&settings) => {}
         }
     }
 
@@ -846,7 +873,7 @@ fn turn<'a>(settings: &'a Settings, setup: &'a Setup, memory: &mut Memory) -> Tu
 }
 
 /// The week begins on Monday.
-fn second_of_week() -> u32 {
+pub fn second_of_week() -> u32 {
     let now = Local::now();
     let days = now.weekday().num_days_from_monday();
     days * 24 * 60 * 60 + now.num_seconds_from_midnight()

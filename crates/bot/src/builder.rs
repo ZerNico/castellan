@@ -19,7 +19,7 @@ use tracing::{info, warn};
 use crate::chores::Still;
 use crate::chores::upgrading::Wanted;
 use crate::config::Builder;
-use crate::report::{Doing, Village};
+use crate::report::{Doing, Event, Village};
 use crate::screen::Screen;
 use crate::screen::view::View;
 
@@ -39,25 +39,37 @@ impl Screen {
     ) -> Result<(), Error> {
         self.home().await?;
         if !self.sail(false).await? {
-            return Err(Error::Odd("there's no boat to the Builder Base".into()));
+            info!("Found no boat to the Builder Base");
+            return self.home().await;
         }
         if settings.collect {
             self.collect_builder().await?;
         }
-        if settings.boost {
-            self.boost().await?;
-        }
         // First, because what battles bring is lost while the storages are full.
         let upgraded = self.builder_upgrades(settings, still).await;
         let upgraded = self.goes_on("Upgrading", upgraded).await?;
+        // It speeds up what was just started, too.
+        if settings.boost {
+            self.boost().await?;
+        }
         let fought = self.builder_battles(settings, script, still).await;
         let fought = self.goes_on("A battle", fought).await?;
         // And again with what they brought.
-        if upgraded.is_ok() && !matches!(fought, Ok(0)) {
-            self.builder_upgrades(settings, still).await?;
-        }
+        let more = upgraded.is_ok() && !matches!(fought, Ok(0));
+        let again = if more {
+            let again = self.builder_upgrades(settings, still).await;
+            self.goes_on("Upgrading", again).await?
+        } else {
+            Ok(())
+        };
+        self.stored().await?;
+        self.look_at_builder_works().await?;
         self.home().await?;
-        upgraded.and(fought.map(|_| ()))
+        match fought? {
+            // Without battles nothing is repeated by trying again.
+            0 => upgraded.and(again),
+            _ => Ok(()),
+        }
     }
 
     /// One part of a visit doesn't need the others. An error if nothing can go on.
@@ -96,6 +108,7 @@ impl Screen {
                 choice,
                 settings: upgrades,
                 keep: settings.keep,
+                only_walls: false,
                 still,
             })
             .await?;
@@ -221,6 +234,7 @@ impl Screen {
             // Nothing is tapped or dragged on any other page.
             let look = self.look().await?;
             if look.view == there {
+                self.tell_village(back).await?;
                 return Ok(true);
             }
             if look.view != here {
@@ -232,6 +246,7 @@ impl Screen {
             if let Some((x, y)) = self.still_place(builder::boat).await? {
                 self.tap(x, y, 0.02, 0.02).await?;
                 if self.arrived(back).await? {
+                    self.tell_village(back).await?;
                     return Ok(true);
                 }
             } else if let Some(by) = left.next() {
@@ -245,6 +260,18 @@ impl Screen {
             }
         }
         Ok(false)
+    }
+
+    /// Tells which village it is now, and what it has.
+    async fn tell_village(&mut self, home: bool) -> Result<(), Error> {
+        let village = if home {
+            Village::Home
+        } else {
+            Village::Builder
+        };
+        self.report(Event::Arrived(village));
+        self.stored().await?;
+        Ok(())
     }
 
     /// Where something is that moves with the map, once that doesn't roll any more.

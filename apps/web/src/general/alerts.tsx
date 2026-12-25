@@ -15,6 +15,7 @@ import { Card } from "../ui/card";
 import { DeleteButton } from "../ui/confirm";
 import { Add, Choice, Row, Switch, TextField, TimeField, field } from "../ui/controls";
 import { Problem } from "../ui/problem";
+import { Waiting } from "../ui/waiting";
 
 const KINDS: Record<Kind, { name: string; fields: { key: string; label: string }[] }> = {
   discord: { name: "Discord channel", fields: [{ key: "webhook", label: "Webhook URL" }] },
@@ -43,11 +44,17 @@ const EVENING = 20 * 60;
 export function Alerts() {
   const queries = useQueryClient();
   const { queryKey } = alertsOptions();
-  const { data } = useQuery(alertsOptions());
+  const { data, error } = useQuery(alertsOptions());
   const onSuccess = (shown: Shown) => queries.setQueryData(queryKey, shown);
   const saveWhen = useMutation({ ...saveWhenMutation(), onSuccess });
   const [adding, setAdding] = useState<Kind | null>(null);
-  if (!data) return null;
+  if (!data) {
+    return (
+      <Card title="Alerts">
+        <Waiting error={error} />
+      </Card>
+    );
+  }
   const { targets, when } = data;
   const set = (change: Partial<When>) => saveWhen.mutate({ body: { ...when, ...change } });
   const saved = (shown: Shown) => {

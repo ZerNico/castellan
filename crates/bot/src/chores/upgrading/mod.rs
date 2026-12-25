@@ -8,6 +8,7 @@ mod works;
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
+use coc_vision::screens::rewards::Rewards;
 use coc_vision::screens::upgrades::{self, List, Offer};
 use coc_vision::screens::{battle, builder, shop};
 
@@ -20,9 +21,9 @@ use crate::screen::Screen;
 use crate::screen::view::View;
 
 pub use list::Memory;
-use tracing::{info, warn};
-pub use wish::Wanted;
-use wish::{Saving, WALL, Wish};
+use tracing::{debug, info, warn};
+use wish::{Saving, Wish};
+pub use wish::{WALL, Wanted};
 
 /// How many upgrades to start in one go. More than there are builders, because new
 /// walls come one by one and need none for long.
@@ -37,6 +38,7 @@ impl Screen {
         self.doing(Doing::Upgrading);
         self.village(list).await?;
         let mut wish = Wish::new(wanted);
+        wish.others = self.notes.upgrades.others(list, wanted.only_walls);
         // Which page the list shows, while it's open.
         let mut open: Option<i32> = None;
         for _ in 0..STARTS {
@@ -58,7 +60,8 @@ impl Screen {
                 resource,
                 ..
             } = &offer;
-            info!("{what} {name} for {price} {resource:?}");
+            let news = format!("{what} {name} for {price} {resource}");
+            debug!("Tapping {name} in the list");
             self.tap(offer.at.0, offer.at.1, 0.1, 0.03).await?;
             let price = (*resource, *price);
             let paid = if offer.new {
@@ -75,11 +78,12 @@ impl Screen {
                     self.village(list).await?;
                     break;
                 }
-                warn!("Not possible now, trying again in an hour");
+                warn!("Can't start {} now, trying again in an hour", offer.name);
                 self.notes.upgrades.refuse(offer);
                 self.village(list).await?;
                 continue;
             };
+            info!("{news}");
             wish.spend(resource, price);
             started.push(offer);
             // It stays open, except after placing something.
@@ -96,6 +100,14 @@ impl Screen {
         }
         if !started.is_empty() {
             self.notes.hurry(Chore::Works);
+            self.notes.hurry(Chore::Helpers);
+            // There's room for them now.
+            for rewards in std::mem::take(&mut self.notes.upgrades.waiting) {
+                self.notes.hurry(Chore::Rewards(rewards));
+                if rewards == Rewards::Journey {
+                    self.notes.hurry(Chore::Journey);
+                }
+            }
         }
         self.village(list).await?;
         Ok(started)
@@ -104,6 +116,9 @@ impl Screen {
     /// Opens the list if someone is free and there may be something to pay for.
     async fn open_for(&mut self, wish: &mut Wish<'_>) -> Result<bool, Error> {
         let list = wish.wanted.list;
+        if self.notes.upgrades.is_busy(list) {
+            return Ok(false);
+        }
         let look = self.look().await?;
         if ![View::Home, View::BuilderHome].contains(&look.view) {
             return Ok(false);
@@ -136,14 +151,16 @@ impl Screen {
             }
         }
         let has = self.notes.upgrades.has(list, wish);
-        if let Some(one) = self.notes.upgrades.saves(list, wish) {
+        if !wish.wanted.only_walls
+            && let Some(one) = self.notes.upgrades.saves(list, wish)
+        {
             let Saving {
                 name,
                 price,
                 resource,
                 ..
             } = one;
-            info!("Saving for {name}, {price} {resource:?}");
+            info!("Saving {price} {resource} for {name}");
         }
         if !has {
             return Ok(false);

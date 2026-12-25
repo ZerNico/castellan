@@ -60,7 +60,8 @@ export function AccountPicture({ id }: { id: string }) {
 export function AccountName({ id }: { id: string }) {
   const account = useAccounts().find((known) => known.account.id === id)?.account;
   const label = useAccountLabel()(id);
-  const pictured = account ? !account.name && !account.open : !id.startsWith(OPEN);
+  // One that was removed has no picture any more.
+  const pictured = account && !account.name && !account.open;
   if (pictured) return <AccountPicture id={id} />;
   return <span className="min-w-0 truncate">{label}</span>;
 }

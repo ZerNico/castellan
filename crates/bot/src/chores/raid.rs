@@ -18,6 +18,7 @@ use crate::known::Known;
 use crate::record;
 use crate::report::Doing;
 use crate::screen::Screen;
+use crate::screen::building::missing;
 use crate::screen::view::View;
 
 const OPENS: Duration = Duration::from_secs(6);
@@ -53,7 +54,7 @@ impl Screen {
             return Ok(LATER);
         }
         if !self.fly_to_capital().await? {
-            return Ok(FAILED);
+            return Ok(LATER);
         }
         let done = self.raid_there().await;
         // Also after something went wrong, because no other way leads home.
@@ -64,7 +65,7 @@ impl Screen {
     async fn raid_there(&mut self) -> Result<Duration, Error> {
         let state = |frame: &_, known: &Known| raid::state(frame, &known.lettering);
         let Some((state, (x, y))) = self.until_still(OPENS, state).await? else {
-            return Ok(FAILED);
+            return Err(missing("the raid"));
         };
         if state == Raid::Open(0) {
             return Ok(LATER);
@@ -90,7 +91,7 @@ impl Screen {
                 self.tap(x, y, 0.05, 0.02).await?;
             }
             if start.elapsed() > TRAVELS {
-                return Ok(FAILED);
+                return Err(missing("the other clan's capital"));
             }
             self.pause(0.6, 1.0).await;
         }
@@ -106,7 +107,7 @@ impl Screen {
             };
             self.tap(x, y, 0.04, 0.03).await?;
             if !self.enter_raid().await? {
-                return Ok(FAILED);
+                return Err(missing("the way into the raid's battle"));
             }
             info!("Raiding {}, {}% so far", district.name, district.share);
             return Ok(if self.raid_battle().await? {
@@ -162,7 +163,7 @@ impl Screen {
 
     /// Places everything at the front, and waits until it's over. `false` if it didn't work.
     async fn raid_battle(&mut self) -> Result<bool, Error> {
-        self.doing(Doing::Attacking);
+        self.doing(Doing::Raiding);
         let front = self.raid_front().await?;
         let Some(front) = front else {
             record::keep("raid", &self.device.frame().await?);
@@ -287,15 +288,22 @@ impl Screen {
         Ok(None)
     }
 
-    /// Whether the airship brought it to the clan's own capital.
+    /// Takes the airship to the clan's own capital. `false` if there's none, like without a clan.
     pub(super) async fn fly_to_capital(&mut self) -> Result<bool, Error> {
-        let Some((x, y)) = self.at_shore(capital::airship).await? else {
-            return Ok(false);
-        };
-        self.tap(x, y, 0.02, 0.02).await?;
-        let there = self.arrived_at(capital::Shown::Map).await?;
-        self.pause(0.8, 1.5).await;
-        Ok(there)
+        for _ in 0..2 {
+            let Some((x, y)) = self.at_shore(capital::airship).await? else {
+                info!("Found no airship to the Clan Capital");
+                return Ok(false);
+            };
+            self.tap(x, y, 0.02, 0.02).await?;
+            if self.arrived_at(capital::Shown::Map).await? {
+                self.pause(0.8, 1.5).await;
+                return Ok(true);
+            }
+            // Something can be in front of it, like news about the raid.
+            record::keep("capital", &self.device.frame().await?);
+        }
+        Err(missing("the Clan Capital"))
     }
 }
 

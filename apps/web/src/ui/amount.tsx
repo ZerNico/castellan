@@ -18,7 +18,8 @@ export function Amount({
   brief = false,
 }: {
   of: Resource;
-  value: number;
+  /** Not known yet without one. */
+  value: number | undefined;
   /** Where there's little room. */
   brief?: boolean;
 }) {
@@ -27,7 +28,7 @@ export function Amount({
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap" title={name}>
       <Icon name={RESOURCES[of]} small />
       <span className="sr-only">{name}</span>
-      {brief ? rounded(value) : number(value)}
+      {value === undefined ? "–" : brief ? rounded(value) : number(value)}
     </span>
   );
 }

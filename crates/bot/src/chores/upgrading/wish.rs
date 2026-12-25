@@ -17,6 +17,8 @@ pub struct Wanted<'a> {
     pub choice: &'a Choice,
     pub settings: &'a Upgrades,
     pub keep: Keep,
+    /// Whether it's only about walls, after everything else took what it needs.
+    pub only_walls: bool,
     pub still: Still<'a>,
 }
 
@@ -30,6 +32,8 @@ pub struct Wish<'a> {
     pub free: Option<u32>,
     /// What the user put first but is too expensive yet. See `save`.
     pub saving: Vec<Saving>,
+    /// What other lists save for.
+    pub others: Vec<Saving>,
 }
 
 /// Something that comes before others, which leave the resource it costs.
@@ -41,6 +45,7 @@ pub struct Saving {
     rank: usize,
 }
 
+const HALLS: [&str; 2] = ["Town Hall", "Builder Hall"];
 /// New ones cost gems.
 const FOR_GEMS: &str = "Builder's Hut";
 
@@ -52,6 +57,7 @@ impl<'a> Wish<'a> {
             full: Full::default(),
             free: None,
             saving: Vec::new(),
+            others: Vec::new(),
         }
     }
 
@@ -87,8 +93,15 @@ impl<'a> Wish<'a> {
     /// Whether nothing that comes before an upgrade needs what it would cost.
     fn is_spare(&self, offer: &Offer, resource: Resource) -> bool {
         let rank = self.wanted_rank(offer);
-        let before = |one: &Saving| one.resource == resource && rank.is_none_or(|r| one.rank < r);
-        !self.saving.iter().any(before)
+        // The Town Hall needs new buildings before it can be upgraded at all.
+        let needs = |one: &Saving| offer.new && HALLS.contains(&one.name.as_str());
+        let before = |one: &Saving| {
+            one.resource == resource && rank.is_none_or(|r| one.rank < r) && !needs(one)
+        };
+        // What the user put first in one list doesn't wait for what's first in another.
+        let is_first = rank.is_some_and(|rank| rank < self.wanted.choice.first.len());
+        let other = |one: &Saving| one.resource == resource && !needs(one);
+        !self.saving.iter().any(before) && (is_first || !self.others.iter().any(other))
     }
 
     /// How early an upgrade comes, or `None` if it shouldn't or can't be paid.
@@ -118,7 +131,7 @@ impl<'a> Wish<'a> {
             (_, false) => !offer.spare || first.is_some(),
         };
         // Without the rest it's only walls.
-        let allowed = allowed && (choice.on || is_wall);
+        let allowed = allowed && (choice.on || is_wall) && (is_wall || !self.wanted.only_walls);
         let wanted = allowed
             && (is_wall || !choice.never.contains(&offer.name))
             && offer.resource != Resource::Gems
@@ -262,6 +275,7 @@ pub mod samples {
                 gold: 100,
                 ..Keep::default()
             },
+            only_walls: false,
             still: &|| true,
         };
         let stored = stored.map(|(gold, elixir)| Stored {

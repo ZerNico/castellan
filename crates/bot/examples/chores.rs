@@ -27,7 +27,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .init();
     let report = Box::new(|_| {});
     let mut player = Player::open(Server::new(None), serial, &folders, report).await?;
-    player.chores(&Live::always(config)).await?;
+    player.chores(&Live::always(config), false).await?;
     println!("{:5.1} done", start.elapsed().as_secs_f64());
     Ok(())
 }

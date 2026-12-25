@@ -130,7 +130,7 @@ export function Attacks({ config: { farming }, save }: SectionProps) {
             onChange={(only_what_fits) => set({ only_what_fits })}
           />
         </Row>
-        <Row label="Attack any base after skipping">
+        <Row label="Attack any base after (skipped)">
           <OptionalNumberField
             value={farming.any_after}
             min={1}
@@ -141,6 +141,9 @@ export function Attacks({ config: { farming }, save }: SectionProps) {
         </Row>
       </SwitchCard>
       <SwitchCard title="Ranked battles" on={farming.ranked} onChange={(ranked) => set({ ranked })}>
+        <Row label="Army">
+          <span className="text-muted">Set in the game</span>
+        </Row>
         <PlayedBy
           village="home"
           none="Same as rules"
@@ -176,7 +179,13 @@ export function Attacks({ config: { farming }, save }: SectionProps) {
           );
         }}
       />
-      {!rules.length && <p className="text-muted">No rules, nothing is attacked</p>}
+      {farming.on && !rules.some(({ on }) => on) && (
+        <p className="text-muted">
+          {farming.ranked
+            ? "No active rule, only ranked battles"
+            : "No active rule, nothing is attacked"}
+        </p>
+      )}
       <div>
         <Button
           onClick={() => {
@@ -299,15 +308,17 @@ function RuleCard({
         values={rule.end}
         onChange={setEnd}
       />
-      <Row label="Minimum damage before that (%)">
-        <OptionalNumberField
-          value={rule.end.not_before}
-          min={1}
-          max={100}
-          empty="Off"
-          onChange={(not_before) => setEnd({ not_before })}
-        />
-      </Row>
+      {ENDS.some(({ key }) => rule.end[key]) && (
+        <Row label="Never end below damage (%)">
+          <OptionalNumberField
+            value={rule.end.not_before}
+            min={1}
+            max={100}
+            empty="Off"
+            onChange={(not_before) => setEnd({ not_before })}
+          />
+        </Row>
+      )}
       <div>
         <DeleteButton name={rule.name} label="Delete rule" onDelete={onRemove} />
       </div>

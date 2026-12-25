@@ -88,6 +88,9 @@ export function Army({ config: { farming, super_troops: supers }, choices, save 
           </Row>
         )}
       </Card>
+      {farming.rules.some(({ on, script }) => on && script !== null) && (
+        <h3 className="mt-2 font-semibold">Only for attacks without a script</h3>
+      )}
       <Card title="Deploy first">
         <FirstUnits
           first={farming.first}

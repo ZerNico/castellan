@@ -1,6 +1,8 @@
 //! The bubbles over mines, collectors and drills that have something to
 //! collect, found with the game's own pictures of them.
 
+use std::fmt;
+
 use coc_game::Frame;
 
 use crate::scene::Place;
@@ -19,6 +21,22 @@ pub enum Resource {
     Ore,
     /// Not a resource: the clock tower's free boost.
     ClockTower,
+}
+
+/// As the log calls it.
+impl fmt::Display for Resource {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Gold => "gold",
+            Self::Elixir => "elixir",
+            Self::DarkElixir => "dark elixir",
+            Self::Gems => "gems",
+            Self::BuilderGold => "builder gold",
+            Self::BuilderElixir => "builder elixir",
+            Self::Ore => "ore",
+            Self::ClockTower => "the clock tower",
+        })
+    }
 }
 
 impl Resource {

@@ -1,6 +1,6 @@
 // What's done in the village between attacks.
 
-import { Card } from "../ui/card";
+import { Card, SwitchCard } from "../ui/card";
 import { NumberField, Row, Switch } from "../ui/controls";
 import { useLastSetting } from "../ui/remember";
 import type { SectionProps } from "./sections";
@@ -53,14 +53,11 @@ export function Village({ config: { collect, obstacles }, save }: SectionProps) 
           </Row>
         )}
       </Card>
-      <Card title="Obstacles">
-        <Row label="Remove obstacles">
-          <Switch
-            checked={obstacles.on}
-            onChange={(on) => save({ obstacles: { ...obstacles, on } })}
-          />
-        </Row>
-      </Card>
+      <SwitchCard
+        title="Remove obstacles"
+        on={obstacles.on}
+        onChange={(on) => save({ obstacles: { ...obstacles, on } })}
+      />
     </>
   );
 }

@@ -12,6 +12,8 @@ const CREWS: Record<Crew, { name: string; icon: string }> = {
   builders: { name: "Builders", icon: "Builder's Hut" },
   laboratory: { name: "Laboratory", icon: "Laboratory" },
   pet_house: { name: "Pet House", icon: "Pet House" },
+  builder_base: { name: "Builder Base", icon: "Builder Hall" },
+  star_laboratory: { name: "Star Laboratory", icon: "Star Laboratory" },
 };
 
 /** The time, which goes on every half a minute. */
@@ -38,13 +40,14 @@ const runningOf = ({ running }: Works, now: number) =>
 
 /** What every village has. */
 const USUAL: Crew[] = ["builders", "laboratory"];
+const HOME: Crew[] = [...USUAL, "pet_house"];
 
 /** How many builders and laboratories are free, each with its picture. As long as the bot hasn't
  * looked, there's a dash. */
 export function Crews({ account }: { account: string }) {
   const { data } = useQuery(worksOptions());
   const now = useNow();
-  const all = data?.[account];
+  const all = data?.[account]?.filter(({ crew }) => HOME.includes(crew));
   if (!all?.length) {
     return USUAL.map((crew) => {
       const { name, icon } = CREWS[crew];

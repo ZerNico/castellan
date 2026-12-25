@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use coc_device::Error;
 use coc_game::Frame;
 use coc_vision::scene::{Place, right};
+use coc_vision::screens::rewards::Rewards;
 use coc_vision::screens::upgrades::{self, List, Offer};
 use coc_vision::{Resource, Word};
 use tracing::warn;
@@ -39,8 +40,12 @@ pub struct Memory {
     refused: Vec<(String, u32, Instant)>,
     /// The lists that were read to their end, and when.
     lists: Vec<(List, Instant, Vec<Row>)>,
-    /// What was said last that a list is saving for.
-    saving: Vec<(List, String)>,
+    /// What each list is saving for.
+    saving: Vec<(List, Saving)>,
+    /// Lists nobody works for until then, because everyone is busy.
+    busy: Vec<(List, Instant)>,
+    /// Rewards that wait for room in the storages.
+    pub waiting: Vec<Rewards>,
 }
 
 /// A row of a list, and how many pages down it was.
@@ -82,15 +87,15 @@ impl Memory {
     /// What a list is saving for, if that's news.
     pub fn saves(&mut self, list: List, wish: &Wish<'_>) -> Option<Saving> {
         let now = wish.saving.first();
-        let same = |(which, name): &(List, String)| {
-            *which == list && now.is_some_and(|now| now.name == *name)
+        let same = |(which, one): &(List, Saving)| {
+            *which == list && now.is_some_and(|now| now.name == one.name)
         };
         if self.saving.iter().any(same) {
             return None;
         }
         self.saving.retain(|(which, _)| *which != list);
         let now = now?;
-        self.saving.push((list, now.name.clone()));
+        self.saving.push((list, now.clone()));
         Some(now.clone())
     }
 
@@ -98,7 +103,36 @@ impl Memory {
     pub fn saving(&self, list: List) -> Option<String> {
         let mut all = self.saving.iter();
         all.find(|(which, _)| *which == list)
-            .map(|(_, name)| name.clone())
+            .map(|(_, one)| one.name.clone())
+    }
+
+    /// What other lists are saving for, or all of them for walls, which come last.
+    pub fn others(&self, list: List, only_walls: bool) -> Vec<Saving> {
+        let others = self.saving.iter();
+        let others = others.filter(|(which, _)| only_walls || *which != list);
+        others
+            .filter(|(which, _)| which.is_builder() == list.is_builder())
+            .map(|(_, one)| one.clone())
+            .collect()
+    }
+
+    /// Whether a list saves for something that costs this.
+    pub fn saves_up(&self, resource: Resource) -> bool {
+        self.saving.iter().any(|(_, one)| one.resource == resource)
+    }
+
+    /// Notes for how long nobody is free.
+    pub fn set_busy(&mut self, list: List, time: Option<Duration>) {
+        self.busy.retain(|(which, _)| *which != list);
+        self.busy
+            .extend(time.map(|time| (list, Instant::now() + time)));
+    }
+
+    pub fn is_busy(&self, list: List) -> bool {
+        let now = Instant::now();
+        self.busy
+            .iter()
+            .any(|(which, until)| *which == list && *until > now)
     }
 
     /// The best of some rows that can be paid, and how early it comes. Saves for what's better
@@ -131,7 +165,8 @@ impl Screen {
         list: List,
     ) -> Result<Option<u32>, Error> {
         self.go(look, Word::Build).await?;
-        let free = self.until(OPENS, |frame, known| free(frame, known, list));
+        // While it slides in its numbers look like others.
+        let free = self.until_still(OPENS, |frame, known| free(frame, known, list));
         let free = free.await?;
         if free > Some(0) && ![List::Buildings, List::BuilderBuildings].contains(&list) {
             self.tap_place(list.tab(), 0.05, 0.05).await?;

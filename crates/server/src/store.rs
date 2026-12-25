@@ -19,6 +19,7 @@ use crate::api::Event;
 use crate::older;
 
 const TURNS: &str = "turns.json";
+const WAITS: &str = "chores.json";
 
 /// Which kind of settings this version saves. Older ones have none, see `older`.
 pub const VERSION: u32 = 1;
@@ -685,6 +686,37 @@ impl Store {
         let mut all = self.turns();
         all.insert(account.into(), at);
         write(&self.folder.join(TURNS), &serde_json::to_vec(&all)?)
+    }
+
+    /// How many milliseconds chores of each account still wait, for `Notes::wait`.
+    pub fn waits(&self, now: u64) -> HashMap<String, BTreeMap<String, u64>> {
+        let mut all = self.waiting();
+        for waits in all.values_mut() {
+            waits.retain(|_, until| *until > now);
+            waits.values_mut().for_each(|until| *until -= now);
+        }
+        all
+    }
+
+    /// By accounts and chores, in milliseconds since 1970. Without it all are due.
+    fn waiting(&self) -> HashMap<String, BTreeMap<String, u64>> {
+        let text = std::fs::read(self.folder.join(WAITS)).unwrap_or_default();
+        serde_json::from_slice(&text).unwrap_or_default()
+    }
+
+    pub fn save_waits(
+        &self,
+        account: &str,
+        waits: &BTreeMap<String, u64>,
+        now: u64,
+    ) -> io::Result<()> {
+        let _own = self.lock();
+        let mut all = self.waiting();
+        let until = waits
+            .iter()
+            .map(|(chore, time)| (chore.clone(), now + time));
+        all.insert(account.into(), until.collect());
+        write(&self.folder.join(WAITS), &serde_json::to_vec(&all)?)
     }
 
     /// An empty folder for something large, which is gone once it's dropped.

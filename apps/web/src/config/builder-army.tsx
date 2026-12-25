@@ -5,7 +5,7 @@ import { Icon } from "../ui/icon";
 
 const PLACES = 8;
 const picture =
-  "rounded-xl border border-line p-1.5 hover:bg-tint disabled:pointer-events-none disabled:opacity-45";
+  "flex min-w-0 items-center gap-2 rounded-xl border border-line p-1.5 pr-2.5 text-left hover:bg-tint disabled:pointer-events-none disabled:opacity-45";
 
 export function BuilderArmy({
   army: { hero, troops },
@@ -38,7 +38,7 @@ export function BuilderArmy({
         ))}
       </div>
       <section>
-        <h3 className="mb-2 text-muted">Places</h3>
+        <h3 className="mb-2 text-muted">Places, the last troop fills the rest</h3>
         <ol className="grid max-w-lg grid-cols-8 gap-1.5">
           {Array.from({ length: PLACES }, (_, place) => {
             const troop = troops[place];
@@ -64,18 +64,17 @@ export function BuilderArmy({
       </section>
       <section>
         <h3 className="mb-2 text-muted">Add a troop</h3>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-1.5">
           {units.map(({ name, label }) => (
             <button
               key={name}
               type="button"
-              aria-label={label}
-              title={label}
               disabled={troops.length >= PLACES}
               onClick={() => onChange({ hero, troops: [...troops, name] })}
               className={picture}
             >
               <Icon name={name} />
+              <span className="min-w-0 truncate">{label}</span>
             </button>
           ))}
         </div>

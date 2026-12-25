@@ -91,6 +91,10 @@ const DOING: Record<Doing, string> = {
   donating: "Donating troops",
   searching: "Searching",
   attacking: "Attacking",
+  raiding: "Raiding",
+  challenges: "Clan Games",
+  capital: "Clan Capital",
+  helpers: "Sending helpers",
   switching: "Switching accounts",
   resting: "Idle",
 };
@@ -113,7 +117,10 @@ export function botStatus(bot: Bot): string {
     case "waiting":
       return "Waiting";
     case "playing":
-      return bot.doing ? DOING[bot.doing] : "Playing";
+      return (
+        (bot.doing ? DOING[bot.doing] : "Playing") +
+        (bot.village === "builder" ? ", Builder Base" : "")
+      );
   }
 }
 

@@ -10,6 +10,7 @@ use tracing::{info, warn};
 
 use crate::config::Army;
 use crate::known::Known;
+use crate::report::Event;
 use crate::screen::Screen;
 use crate::screen::home::GAME;
 
@@ -23,6 +24,8 @@ const SWIPES: [f64; 2] = [0.56, 0.37];
 const OPENS: Duration = Duration::from_secs(6);
 /// How long to look for something that's most likely there.
 const SHOWS: Duration = Duration::from_secs(2);
+/// How long until it's tried again after it didn't work.
+const AGAIN: Duration = Duration::from_secs(30 * 60);
 /// More than anyone can save.
 const MOST: usize = 40;
 /// How often to scroll at most, a bit more than twice for each.
@@ -37,7 +40,8 @@ impl Screen {
         let Army::Link { code } = army else {
             return Ok(());
         };
-        if self.notes.army.as_ref() == Some(army) {
+        let failed = self.notes.army_failed;
+        if self.notes.army.as_ref() == Some(army) || failed.is_some_and(|at| at.elapsed() < AGAIN) {
             return Ok(());
         }
         self.home().await?;
@@ -45,13 +49,18 @@ impl Screen {
         let set = self.save_shared().await? && self.use_last().await?;
         if set {
             info!("Set the army");
+            self.notes.army = Some(army.clone());
+            self.notes.army_failed = None;
         } else {
             warn!(
                 "Can't set the army, using the one in the game. It takes an empty place for a recipe"
             );
+            // Once is enough to tell.
+            if self.notes.army_failed.replace(Instant::now()).is_none() {
+                let text = "Can't set the army. It takes an empty place for a saved army";
+                self.report(Event::Trouble(text.into()));
+            }
         }
-        // Also if it didn't work, so it isn't tried before every attack.
-        self.notes.army = Some(army.clone());
         self.home().await
     }
 

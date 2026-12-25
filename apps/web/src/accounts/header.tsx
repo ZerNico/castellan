@@ -24,7 +24,8 @@ const SHARE = "share";
 type Asking =
   | { what: "share" | "rename" | "defaults" | "delete" | "copy" | "account" | "move" }
   | { what: "use"; id: string }
-  | { what: "import"; config: Config };
+  | { what: "import"; config: Config; scripts: boolean }
+  | { what: "take"; config: Config };
 
 export function Header({
   known: { account, serial, alone },
@@ -57,8 +58,8 @@ export function Header({
       if (what === "export") {
         exportConfig(named.name ?? labelOf(account.id), named.config);
       } else if (what === "import") {
-        const config = await importConfig();
-        if (config) setAsking({ what, config });
+        const file = await importConfig();
+        if (file) setAsking({ what, ...file });
       } else {
         setAsking({ what } as Asking);
       }
@@ -156,14 +157,13 @@ export function Header({
       {asking?.what === "copy" && (
         <CopyWindow
           to={named}
-          whose={whose}
           onClose={close}
-          onCopy={(config) => replaceConfig(named.id, config)}
+          onCopy={(config) => setAsking({ what: "take", config })}
         />
       )}
       {(asking?.what === "share" || asking?.what === "rename") && (
         <NameWindow
-          title={asking.what === "share" ? "Name" : "New name"}
+          title={asking.what === "share" ? "Name for the shared settings" : "New name"}
           value={named.name ?? ""}
           taken={shared.flatMap(({ id, name }) => (id === named.id ? [] : (name ?? [])))}
           onClose={close}
@@ -184,14 +184,20 @@ export function Header({
           onConfirm={() => chooseConfig(account.id, { kind: "shared", id: asking.id })}
         />
       )}
-      {(asking?.what === "defaults" || asking?.what === "import") && (
+      {(asking?.what === "defaults" || asking?.what === "import" || asking?.what === "take") && (
         <Confirm
           open
-          title={asking.what === "import" ? "Use this file?" : "Back to defaults?"}
-          about={`It replaces ${whose}.`}
+          title={
+            {
+              import: "Use this file?",
+              take: "Copy these settings?",
+              defaults: "Back to defaults?",
+            }[asking.what]
+          }
+          about={`It replaces ${whose}.${asking.what === "import" && asking.scripts ? " Scripts aren't in the file, choose them again." : ""}`}
           action="Replace"
           onClose={close}
-          onConfirm={() => replaceConfig(named.id, asking.what === "import" ? asking.config : null)}
+          onConfirm={() => replaceConfig(named.id, "config" in asking ? asking.config : null)}
         />
       )}
       {asking?.what === "delete" && (

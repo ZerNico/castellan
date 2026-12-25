@@ -64,8 +64,19 @@ impl Kept {
     pub fn is_done(&self, account: &str, since: u64, now: u64) -> bool {
         let all = self.lock();
         let works = all.get(account).into_iter().flatten();
+        // Nobody visits the Builder Base just for that.
+        let works = works.filter(|works| !works.crew.is_builder());
         let mut running = works.flat_map(|works| &works.running);
         running.any(|upgrade| since < upgrade.done && upgrade.done <= now)
+    }
+
+    /// When the next upgrade is done.
+    pub fn next(&self, account: &str, now: u64) -> Option<u64> {
+        let all = self.lock();
+        let works = all.get(account).into_iter().flatten();
+        let works = works.filter(|works| !works.crew.is_builder());
+        let running = works.flat_map(|works| &works.running);
+        running.map(|one| one.done).filter(|done| *done > now).min()
     }
 
     /// What was seen in a village at a time.
@@ -81,7 +92,11 @@ impl Kept {
             saving: work.saving,
         };
         let mut all = self.lock();
-        all.insert(account.into(), works.into_iter().map(one).collect());
+        let known = all.entry(account.into()).or_default();
+        let new: Vec<Works> = works.into_iter().map(one).collect();
+        known.retain(|old| new.iter().all(|new| new.crew != old.crew));
+        known.extend(new);
+        known.sort_by_key(|works| works.crew);
         write(&self.file, &serde_json::to_vec(&*all)?)
     }
 }

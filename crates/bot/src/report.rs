@@ -16,15 +16,24 @@ pub enum Doing {
     Donating,
     Searching,
     Attacking,
+    /// Attacks in the Clan Capital's raid.
+    Raiding,
+    /// Looks after a challenge of the Clan Games.
+    Challenges,
+    /// Collects and gives Capital Gold.
+    Capital,
+    /// Sends the Lab Assistant and the Builder's Apprentice to work.
+    Helpers,
     Switching,
     /// Waits at home.
     Resting,
 }
 
 /// A player's two villages.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Village {
+    #[default]
     Home,
     /// The Builder Base, with gold and elixir of its own.
     Builder,
@@ -54,13 +63,21 @@ pub struct Spot {
     pub y: f64,
 }
 
-/// Who upgrades something in the home village.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+/// Who upgrades something, the last two in the Builder Base.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Crew {
     Builders,
     Laboratory,
     PetHouse,
+    BuilderBase,
+    StarLaboratory,
+}
+
+impl Crew {
+    pub fn is_builder(self) -> bool {
+        matches!(self, Self::BuilderBase | Self::StarLaboratory)
+    }
 }
 
 /// What a crew does.
@@ -79,9 +96,11 @@ pub struct Work {
 pub enum Event {
     Doing(Doing),
     Attacked(Attack),
-    /// What the village has now.
+    /// Which village is open.
+    Arrived(Village),
+    /// What that village has now.
     Stored(Stored),
-    /// What's upgraded in the home village.
+    /// What some crews do. Others stay as they were.
     Works(Vec<Work>),
     /// Where units are while a script plays. Empty once it's done.
     Units(Vec<Spot>),

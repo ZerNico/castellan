@@ -11,7 +11,7 @@ use coc_bot::check::{Checked, check};
 use coc_bot::known::Folders;
 use coc_bot::player::{self, Player};
 use coc_bot::record;
-use coc_bot::report::Event as Report;
+use coc_bot::report::{Event as Report, Village};
 use coc_bot::screen::PREVIEW;
 use coc_device::{Device, Emulator, NoSleep, Server as Adb, emulators};
 use coc_game::Frame;
@@ -167,6 +167,10 @@ impl Fleet {
     /// Starts a bot, or lets it go on if it's paused. `false` if something else is still going on
     /// there.
     pub fn start(&self, serial: &str) -> bool {
+        self.begin(serial, false)
+    }
+
+    fn begin(&self, serial: &str, resumed: bool) -> bool {
         if self.shared.bot(serial).pausing {
             self.shared
                 .change(serial, |entry| entry.bot.pausing = false);
@@ -188,7 +192,9 @@ impl Fleet {
             library: self.library.clone(),
             store: self.store.clone(),
             shared: shared.clone(),
+            resumed,
         };
+        info!(serial = serial.as_str(), "Started");
         let resume = self.resume.clone();
         resume.add(&serial);
         let runtime = Handle::current();
@@ -237,7 +243,7 @@ impl Fleet {
     pub fn resume(&self) {
         for serial in self.resume.all() {
             info!(serial, "Playing on after a restart");
-            self.start(&serial);
+            self.begin(&serial, true);
         }
     }
 
@@ -291,8 +297,8 @@ impl Fleet {
     }
 
     /// Pauses a bot once it can. After a restart of the server it's stopped, so it never plays on
-    /// by itself.
-    pub fn pause(&self, serial: &str) {
+    /// by itself. `false` if there's none.
+    pub fn pause(&self, serial: &str) -> bool {
         let pauses = self.shared.change(serial, |entry| {
             let plays = entry.stop.is_some() && !entry.stopping;
             entry.bot.pausing = plays && entry.bot.state != State::Looking;
@@ -301,18 +307,23 @@ impl Fleet {
         if pauses {
             self.resume.remove(serial);
         }
+        pauses
     }
 
     /// Stops a bot as soon as it waits for something, within a second or two.
-    /// The game stays as it is.
-    pub fn stop(&self, serial: &str) {
+    /// The game stays as it is. `false` if there's none.
+    pub fn stop(&self, serial: &str) -> bool {
         let mut bots = self.shared.lock();
         if let Some(entry) = bots.get_mut(serial)
             && let Some(stop) = &entry.stop
         {
             stop.notify_one();
-            entry.stopping = true;
+            if !std::mem::replace(&mut entry.stopping, true) {
+                info!(serial, "Stopped");
+            }
+            return true;
         }
+        false
     }
 }
 
@@ -366,6 +377,7 @@ impl Drop for Stopped {
             entry.bot.doing = None;
             entry.bot.account = None;
             entry.bot.stored = None;
+            entry.bot.village = Village::Home;
             entry.bot.until = None;
             entry.bot.waits.clear();
             entry.bot.next = None;
@@ -426,6 +438,11 @@ impl Shared {
                 entry.bot.doing = Some(doing);
                 entry.bot.problem = None;
                 entry.bot.until = None;
+            }),
+            Report::Arrived(village) => self.change(serial, |entry| {
+                if std::mem::replace(&mut entry.bot.village, village) != village {
+                    entry.bot.stored = None;
+                }
             }),
             Report::Stored(stored) => self.change(serial, |entry| {
                 entry.bot.stored = Some(stored.into());

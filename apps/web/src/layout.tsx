@@ -59,7 +59,7 @@ export function Layout() {
 function Playing({ devices }: { devices: Device[] }) {
   if (!devices.length) return null;
   const wrong = devices.filter(({ bot }) => bot.problem).length;
-  const playing = devices.filter(({ bot }) => bot.state !== "stopped").length;
+  const playing = devices.filter(({ bot }) => !["stopped", "paused"].includes(bot.state)).length;
   const text = wrong ? `${wrong} ${wrong === 1 ? "problem" : "problems"}` : `${playing} running`;
   return (
     <Link

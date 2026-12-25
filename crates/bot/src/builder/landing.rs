@@ -15,6 +15,8 @@ const SURE: f32 = 0.5;
 const FEWEST: usize = 5;
 /// A tile is this high compared to its width.
 const FLAT: f64 = 0.75;
+/// Nothing lands closer to the edge of the screen than this, in parts of its height.
+const RIM: f64 = 0.02;
 /// Directions to look at.
 const AROUND: usize = 24;
 /// Places around the base that scripts can choose from.
@@ -51,6 +53,8 @@ pub type Landing = Vec<(f64, f64)>;
 /// A base on the ground, once it's in view.
 pub struct Ground {
     covered: Covered,
+    /// Of the screen.
+    size: (f64, f64),
     map: Map,
     places: Vec<Place>,
     /// The middle of all buildings.
@@ -90,6 +94,7 @@ impl Ground {
             .fold((0.0, 0.0), |s, p| (s.0 + p.at.0, s.1 + p.at.1));
         Some(Self {
             covered: Covered::by(BUILDER_BATTLE, screen),
+            size: (screen.width as f64, screen.height as f64),
             map,
             places,
             center: (sum.0 / n, sum.1 / n),
@@ -106,7 +111,7 @@ impl Ground {
                 let landing = |away: &f64| -> Option<Landing> {
                     let spots =
                         [0.0, FAN, -FAN].map(|turn| self.on_screen(self.at(angle + turn, *away)));
-                    let mut free = spots.into_iter().filter(|at| !self.covered.has(*at));
+                    let mut free = spots.into_iter().filter(|at| self.is_free(*at));
                     // The middle has to be free, the sides are a bonus.
                     let middle = free.next().filter(|at| *at == spots[0])?;
                     Some([middle].into_iter().chain(free).collect())
@@ -126,13 +131,19 @@ impl Ground {
     /// Places all around the base where units can land, in tiles.
     pub fn edge(&self) -> Vec<(f64, f64)> {
         let around = (0..EDGE).map(|i| self.at(i as f64 / EDGE as f64 * TAU, AWAY[0]));
-        around
-            .filter(|at| !self.covered.has(self.on_screen(*at)))
-            .collect()
+        around.filter(|at| self.is_reachable(*at)).collect()
     }
 
     pub fn is_reachable(&self, at: (f64, f64)) -> bool {
-        !self.covered.has(self.on_screen(at))
+        self.is_free(self.on_screen(at))
+    }
+
+    /// Whether that's in view, and no button is over it.
+    fn is_free(&self, (x, y): (f64, f64)) -> bool {
+        let (w, h) = self.size;
+        let rim = RIM * h;
+        let inside = |at: f64, end: f64| (rim..end - rim).contains(&at);
+        inside(x, w) && inside(y, h) && !self.covered.has((x, y))
     }
 
     /// The same place, but some tiles further away from the base.

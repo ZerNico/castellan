@@ -162,7 +162,9 @@ pub struct Bot {
     /// What went wrong last, if it hasn't played since.
     #[schema(required)]
     pub problem: Option<String>,
-    /// What the village had when it was last looked at.
+    /// Which of the account's two villages is open.
+    pub village: coc_bot::report::Village,
+    /// What that village had when it was last looked at.
     #[schema(required)]
     pub stored: Option<Loot>,
     /// When a rest is over, in milliseconds since 1970.
@@ -960,6 +962,7 @@ async fn replace_config(
 /// Parts of a config, so what someone else changed meanwhile stays. Bots follow it at
 /// once, or once an attack is over.
 #[derive(Clone, Debug, PartialEq, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ConfigChange {
     /// Only for one that's shared.
     pub name: Option<String>,

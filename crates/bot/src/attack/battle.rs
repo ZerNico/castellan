@@ -12,7 +12,7 @@ use coc_vision::screens::battle;
 use coc_vision::screens::cards::Kind;
 use coc_vision::{Base, Loot, Outcome, Word};
 use serde_json::json;
-use tracing::info;
+use tracing::{debug, info};
 
 use crate::attack::aim;
 use crate::attack::bar::{Bar, Slot};
@@ -382,7 +382,7 @@ impl Farm {
                     return Ok(());
                 }
             }
-            info!("Casting {name}");
+            debug!("Casting {name}");
             self.screen.taps(&on_screen(base, &[at])).await?;
             if let Some(recording) = &mut self.recording {
                 recording.note("spell", json!({"unit": name, "on": [at]}));

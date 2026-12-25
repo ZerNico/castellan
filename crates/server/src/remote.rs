@@ -10,6 +10,7 @@ use tokio::task::JoinHandle;
 use crate::alerts::{Alerts, Remote, Service};
 use crate::api::State;
 use crate::fleet::{Fleet, picture};
+use crate::play::second_of_week;
 use crate::store::{Account, Setup, Store};
 use crate::{discord, telegram};
 
@@ -144,15 +145,21 @@ async fn fulfill(wish: Wish, fleet: &Fleet, store: &Store) -> (String, Option<Ve
         },
         Wish::Stop(number) => match choose(&devices, number) {
             Some(device) => {
-                fleet.stop(&device.0);
-                format!("Stopping {}", name(device))
+                if fleet.stop(&device.0) {
+                    format!("Stopping {}", name(device))
+                } else {
+                    format!("{} isn't running", name(device))
+                }
             }
             None => which(&devices),
         },
         Wish::Pause(number) => match choose(&devices, number) {
             Some(device) => {
-                fleet.pause(&device.0);
-                format!("Pausing {}", name(device))
+                if fleet.pause(&device.0) {
+                    format!("Pausing {}", name(device))
+                } else {
+                    format!("{} isn't running", name(device))
+                }
             }
             None => which(&devices),
         },
@@ -160,6 +167,9 @@ async fn fulfill(wish: Wish, fleet: &Fleet, store: &Store) -> (String, Option<Ve
             let all = accounts(&devices);
             match choose(&all, number) {
                 Some((_, account, _)) if !account.on => "This account is off".into(),
+                Some((_, account, _)) if !plays_now(store, account) => {
+                    "It's outside this account's playing times".into()
+                }
                 Some((serial, account, called)) => {
                     if fleet.play_next(serial, account.id.clone()) {
                         format!("{called} plays next")
@@ -172,6 +182,13 @@ async fn fulfill(wish: Wish, fleet: &Fleet, store: &Store) -> (String, Option<Ve
         }
     };
     (text, None)
+}
+
+/// Whether an account may play at this time.
+fn plays_now(store: &Store, account: &Account) -> bool {
+    let settings = store.settings();
+    let config = settings.config(&account.config);
+    config.is_some_and(|config| config.starts_in(second_of_week()) == 0)
 }
 
 /// All accounts, with their devices and what they're called.

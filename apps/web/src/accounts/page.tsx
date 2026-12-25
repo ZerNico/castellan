@@ -5,7 +5,7 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRightIcon, EllipsisIcon, PlayIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { canStart, useDevice, useNames } from "../device";
-import { PlayButton } from "../devices/play-button";
+import { PauseButton, PlayButton } from "../devices/play-button";
 import { Status } from "../devices/status";
 import { Welcome } from "../devices/welcome";
 import { DeviceWindow } from "../devices/window";
@@ -20,7 +20,7 @@ import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { DeleteButton } from "../ui/confirm";
 import { Switch } from "../ui/controls";
-import { Problem } from "../ui/problem";
+import { Failed, Problem } from "../ui/problem";
 import { Waiting } from "../ui/waiting";
 import { Twin } from "./twin";
 import { accountStatus, lootToday } from "./status";
@@ -100,13 +100,16 @@ function DeviceCard({
         </Link>
         <div className="min-w-0 flex-1">
           <h2 className="truncate font-semibold">{name}</h2>
-          {device.bot.account && !device.bot.problem ? (
+          {device.bot.account && !device.bot.problem && !device.bot.pausing ? (
             // What it does is told below, by the account.
             <p className="h-5 truncate text-muted">Running</p>
           ) : (
             <Status device={device} />
           )}
         </div>
+        <span className="max-sm:hidden">
+          <PauseButton device={device} />
+        </span>
         <PlayButton device={device} />
         <button
           type="button"
@@ -143,7 +146,7 @@ function AccountRow({ account, device }: { account: Account; device: Device }) {
   const about = [accountStatus(account, device), shared].filter(Boolean).join(", ");
   const name = account.name ?? (account.open ? "Current village" : null);
   return (
-    <li className="grid gap-2 border-t border-line px-3 py-2.5">
+    <li className="grid grid-cols-[minmax(0,1fr)] gap-2 border-t border-line px-3 py-2.5">
       <div className="group relative flex items-center gap-3">
         <div className={`min-w-0 flex-1 ${account.on ? "" : "text-muted"}`}>
           <p className="flex min-w-0 items-center font-semibold">
@@ -151,14 +154,16 @@ function AccountRow({ account, device }: { account: Account; device: Device }) {
           </p>
           {/* One line, also without a status. */}
           <p className="h-5 truncate text-muted">{about}</p>
-          <div className="grid grid-cols-[5rem_5rem] text-muted sm:hidden">
+          <div className="grid grid-cols-[3.25rem_5rem_5rem] text-muted *:first:col-start-2 sm:hidden">
             <Crews account={account.id} />
+            <span className="col-start-1">Today</span>
             <Won loot={loot} brief />
           </div>
         </div>
         {/* In columns, so they line up from one account to the next. */}
-        <div className="grid shrink-0 grid-cols-[7rem_7rem_5.5rem] gap-y-0.5 text-muted max-sm:hidden">
+        <div className="grid shrink-0 grid-cols-[3.5rem_7rem_7rem_5.5rem] gap-y-0.5 text-muted *:first:col-start-2 max-sm:hidden">
           <Crews account={account.id} />
+          <span className="col-start-1">Today</span>
           <Won loot={loot} />
         </div>
         {/* Always as wide, whoever plays. */}
@@ -199,16 +204,19 @@ function PlayNow({
   if (bot.account === id) return null;
   if (bot.next === id) return <span className="font-semibold">Next</span>;
   return (
-    <button
-      type="button"
-      title="Play now"
-      aria-label={`Play now: ${label}`}
-      disabled={!canStart({ ready, status })}
-      onClick={() => play.mutate({ path: { id } })}
-      className="grid size-9 place-items-center rounded-lg text-accent-deep hover:bg-tint disabled:opacity-40"
-    >
-      <PlayIcon aria-hidden="true" className="size-4.5" />
-    </button>
+    <>
+      <Failed error={play.error} />
+      <button
+        type="button"
+        title="Play now"
+        aria-label={`Play now: ${label}`}
+        disabled={!canStart({ ready, status })}
+        onClick={() => play.mutate({ path: { id } })}
+        className="grid size-9 place-items-center rounded-lg text-accent-deep hover:bg-tint disabled:opacity-40"
+      >
+        <PlayIcon aria-hidden="true" className="size-4.5" />
+      </button>
+    </>
   );
 }
 
@@ -223,9 +231,7 @@ function Won({
 }) {
   return (
     <>
-      <span className="col-start-1 flex" title="Won today">
-        <Amount of="gold" value={gold} brief={brief} />
-      </span>
+      <Amount of="gold" value={gold} brief={brief} />
       <Amount of="elixir" value={elixir} brief={brief} />
       {dark_elixir !== null && !brief && <Amount of="dark_elixir" value={dark_elixir} />}
     </>

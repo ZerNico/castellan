@@ -86,7 +86,7 @@ function Works({ device }: { device: Device }) {
 
 function DeviceToday({ serial }: { serial: string }) {
   const { data } = useQuery(attacksOptions());
-  return <Today attacks={data?.filter((attack) => attack.serial === serial) ?? []} />;
+  return <Today attacks={data?.filter((attack) => attack.serial === serial)} />;
 }
 
 const clock = new Intl.DateTimeFormat("en-GB", { timeStyle: "medium" });

@@ -139,7 +139,7 @@ impl Screen {
             warn!("Can't read the result");
             return Ok(());
         };
-        info!("Got {gold} gold, {damage}% in {seconds} s");
+        info!("Got {gold} builder gold, {damage}% in {seconds} s");
         let gained = Loot {
             gold,
             elixir: 0,

@@ -54,8 +54,14 @@ export function Head({ device, devices }: { device: Device; devices: Device[] })
         <div className="flex h-5 shrink-0 gap-4 max-sm:order-last max-sm:w-full">
           {bot.stored && (
             <>
-              <Amount of="gold" value={bot.stored.gold} />
-              <Amount of="elixir" value={bot.stored.elixir} />
+              <Amount
+                of={bot.village === "builder" ? "builder_gold" : "gold"}
+                value={bot.stored.gold}
+              />
+              <Amount
+                of={bot.village === "builder" ? "builder_elixir" : "elixir"}
+                value={bot.stored.elixir}
+              />
               {bot.stored.dark_elixir !== null && (
                 <Amount of="dark_elixir" value={bot.stored.dark_elixir} />
               )}

@@ -12,7 +12,7 @@ export function exportConfig(name: string, config: Config) {
 }
 
 /** Lets the user choose a file. The server checks what's in it. */
-export async function importConfig(): Promise<Config | null> {
+export async function importConfig(): Promise<{ config: Config; scripts: boolean } | null> {
   const file = await openJson();
   if (!file) return null;
   const { config, version } = (file.data ?? {}) as { config?: Config; version?: number };
@@ -28,8 +28,11 @@ export async function importConfig(): Promise<Config | null> {
     }
   }
   // Scripts aren't in the file.
+  const { farming, builder } = config;
+  const played = [...(farming?.rules ?? []).map(({ script }) => script), farming?.ranked_script];
+  const scripts = [...played, builder?.script].some(Boolean);
   for (const rule of config.farming?.rules ?? []) rule.script = null;
   if (config.farming) config.farming.ranked_script = null;
   if (config.builder) config.builder.script = null;
-  return config;
+  return { config, scripts };
 }

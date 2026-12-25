@@ -34,7 +34,11 @@ impl Screen {
             return Ok(EVERY_ROUND);
         }
         self.doing(Doing::Collecting);
-        self.select_castle().await?;
+        if !self.select(CASTLE, CASTLE).await? {
+            info!("Found no {CASTLE}");
+            self.home().await?;
+            return Ok(FILLS);
+        }
         self.choose_button("Treasury").await?;
         if self.use_opened(&TREASURY).await? {
             info!("Collected from the treasury");

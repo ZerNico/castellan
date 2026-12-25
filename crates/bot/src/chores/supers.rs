@@ -59,7 +59,7 @@ impl Screen {
             }
             let after = self.dark_elixir().await?;
             if after.is_some_and(|after| after < before) {
-                info!("Activated {name} for {price} DarkElixir");
+                info!("Activated {name} for {price} dark elixir");
             } else {
                 warn!("{name} wasn't activated, trying again in an hour");
             }

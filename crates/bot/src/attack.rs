@@ -65,7 +65,7 @@ impl Farm {
                 return done.map(Some);
             }
             // Better than giving up a battle.
-            warn!("It placed nothing, so the bot attacks itself");
+            warn!("The script placed nothing, attacking without it");
             bar = left;
         }
 

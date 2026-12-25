@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Card, SwitchCard } from "../ui/card";
 import { GroupRow, NumberField, OptionalNumberField, Row, Segments, Switch } from "../ui/controls";
 import { RESOURCES } from "../ui/icon";
+import { useLast } from "../ui/remember";
 import { Names } from "./names";
 import type { SectionProps } from "./sections";
 
@@ -20,7 +21,8 @@ const VILLAGES = [
 ];
 
 export function Upgrades(props: SectionProps) {
-  const [village, setVillage] = useState("home");
+  const [chosen, setVillage] = useState<string | null>(null);
+  const village = useLast("village of upgrades", chosen, "home");
   return (
     <>
       <div>
@@ -34,7 +36,7 @@ export function Upgrades(props: SectionProps) {
 }
 
 function Home({ config, choices, save }: SectionProps) {
-  const { upgrades, equipment, pets, helpers, keep } = config;
+  const { upgrades, equipment, pets, helpers, keep, capital } = config;
   const set = (next: Settings) => save({ upgrades: next });
   return (
     <>
@@ -61,9 +63,11 @@ function Home({ config, choices, save }: SectionProps) {
         on={helpers}
         onChange={(on) => save({ helpers: on })}
       />
-      {(upgrades.buildings.on || upgrades.walls.on || upgrades.research.on || pets.on) && (
-        <Kept keep={keep} onChange={(next) => save({ keep: next })} />
-      )}
+      {(upgrades.buildings.on ||
+        upgrades.walls.on ||
+        upgrades.research.on ||
+        pets.on ||
+        capital.craft !== null) && <Kept keep={keep} onChange={(next) => save({ keep: next })} />}
     </>
   );
 }
@@ -102,6 +106,9 @@ function BuilderBase({ config: { builder }, choices, save }: SectionProps) {
 function Builders({ upgrades, names, save, hall }: Props & { hall: string }) {
   const set = (change: Partial<Settings>) => save({ ...upgrades, ...change });
   const { buildings } = upgrades;
+  // Only what may be upgraded at all can come first.
+  const others = names.filter((name) => name !== hall && (name !== "Wall" || upgrades.walls.on));
+  const possible = upgrades.town_hall ? [hall, ...others] : others;
   return (
     <SwitchCard
       title={hall === "Town Hall" ? "Buildings and heroes" : "Buildings"}
@@ -128,7 +135,7 @@ function Builders({ upgrades, names, save, hall }: Props & { hall: string }) {
           />
         </Row>
       )}
-      <Names choice={buildings} names={names} onChange={(next) => set({ buildings: next })} />
+      <Names choice={buildings} names={possible} onChange={(next) => set({ buildings: next })} />
     </SwitchCard>
   );
 }

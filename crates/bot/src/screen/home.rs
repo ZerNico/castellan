@@ -6,7 +6,7 @@ use coc_device::{Error, Signer};
 use coc_vision::Word;
 use coc_vision::scene::{Place, middle};
 use coc_vision::screens::{capital, daily, speech};
-use tracing::{info, warn};
+use tracing::{debug, warn};
 
 use crate::record;
 use crate::screen::view::View;
@@ -45,7 +45,7 @@ impl Screen {
     pub async fn clear(&mut self, look: &Look) -> Result<(), Error> {
         // These two come all the time.
         if !matches!(look.view, View::Popup | View::Result) {
-            info!("Closing {:?}", look.view);
+            debug!("Closing {:?}", look.view);
         }
         match look.view {
             View::Result => self.go(look, Word::Return).await,

@@ -406,7 +406,7 @@ export function Segments({
       onValueChange={(next) => {
         if (next) onChange(next);
       }}
-      className="relative flex shrink-0 rounded-lg bg-page p-0.75"
+      className="relative flex shrink-0 rounded-lg bg-line/60 p-0.75"
     >
       <SegmentedControlIndicator className="absolute top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left) h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) rounded-md bg-card shadow-sm transition-all not-data-visible:hidden data-[activation-direction=none]:transition-none" />
       {options.map(({ value: key, label: text }) => (

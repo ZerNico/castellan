@@ -19,7 +19,7 @@ export function Times({ serial }: { serial: string }) {
   return (
     <>
       {setup.accounts.length > 1 && (
-        <Row label="Minutes per account">
+        <Row label="Minutes per turn">
           <NumberField
             value={minutes}
             min={5}

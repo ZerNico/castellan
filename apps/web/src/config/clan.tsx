@@ -15,9 +15,9 @@ const CRAFT: { value: Craft | "off"; label: string }[] = [
 
 const GIVE: { value: Give; label: string }[] = [
   { value: "nothing", label: "Off" },
-  { value: "everything", label: "Everything" },
+  { value: "everything", label: "Whatever is asked for" },
   { value: "only", label: "Only selected" },
-  { value: "except", label: "All except selected" },
+  { value: "except", label: "Asked for, except selected" },
 ];
 
 export function Clan({ config: { farming, capital }, choices, save }: SectionProps) {
@@ -36,6 +36,8 @@ export function Clan({ config: { farming, capital }, choices, save }: SectionPro
                 value={farming.request_text}
                 ifEmpty="Optional"
                 maxLength={100}
+                // The bot can't type anything else.
+                isWrong={(text) => /[^ -~]/.test(text)}
                 onChange={(request_text) => set({ request_text })}
               />
             </span>
@@ -55,7 +57,7 @@ export function Clan({ config: { farming, capital }, choices, save }: SectionPro
           <FirstUnits
             label={donate.give === "only" ? "Only donate" : "Never donate"}
             first={donate.units}
-            units={choices.units}
+            units={choices.parts.filter(({ kind }) => kind !== "hero")}
             onChange={(units) => set({ donate: { ...donate, units } })}
           />
         )}
@@ -73,7 +75,7 @@ export function Clan({ config: { farming, capital }, choices, save }: SectionPro
             onChange={(collect) => save({ capital: { ...capital, collect } })}
           />
         </Row>
-        <Row label="Craft with">
+        <Row label="Craft Capital Gold with">
           <Choice
             value={capital.craft ?? "off"}
             options={CRAFT}

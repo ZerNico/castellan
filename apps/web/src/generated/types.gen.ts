@@ -188,6 +188,10 @@ export type Bot = {
      */
     until: number | null;
     /**
+     * Which of the account's two villages is open.
+     */
+    village: Village;
+    /**
      * The accounts that don't play for now, by their ids, and why.
      */
     waits: {
@@ -445,9 +449,9 @@ export type Connected = {
 export type Craft = 'gold' | 'elixir' | 'dark_elixir';
 
 /**
- * Who upgrades something in the home village.
+ * Who upgrades something, the last two in the Builder Base.
  */
-export type Crew = 'builders' | 'laboratory' | 'pet_house';
+export type Crew = 'builders' | 'laboratory' | 'pet_house' | 'builder_base' | 'star_laboratory';
 
 /**
  * What a village did on one day.
@@ -495,7 +499,7 @@ export type DeviceChange = {
     options: Options;
 };
 
-export type Doing = 'collecting' | 'upgrading' | 'clearing' | 'donating' | 'searching' | 'attacking' | 'switching' | 'resting';
+export type Doing = 'collecting' | 'upgrading' | 'clearing' | 'donating' | 'searching' | 'attacking' | 'raiding' | 'challenges' | 'capital' | 'helpers' | 'switching' | 'resting';
 
 /**
  * What clan mates get of the troops, spells and sieges they ask for. It costs elixir or dark
