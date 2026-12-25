@@ -8,6 +8,7 @@ use std::path::Path;
 use coc_bot::known::{self, Ability};
 use coc_bot::screen::view::View;
 use coc_vision::screens::builder::{self, Outcome, State};
+use coc_vision::screens::builder_army;
 use coc_vision::{Lettering, Resource, Words};
 
 #[test]
@@ -263,6 +264,48 @@ fn names_troops_of_the_builder_base() {
         "BB Boxer Giant",
     ];
     assert_eq!(names.collect::<Vec<_>>(), expected);
+}
+
+#[test]
+fn knows_who_can_be_chosen_for_the_army() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let screens = data.join("screens/builder/army");
+    if !screens.exists() {
+        return;
+    }
+    let units = known::units(&data.join("assets")).unwrap();
+    let font = std::fs::read(data.join("assets/font/Supercell-Magic.ttf")).unwrap();
+    let lettering = Lettering::new(font).unwrap();
+    let open = |file: &str| common::read(&screens.join(format!("{file}.png")));
+    let names = |file: &str| {
+        let cards = builder_army::cards(&open(file), &units).into_iter();
+        cards.map(|card| card.name).collect::<Vec<_>>()
+    };
+    let troops = [
+        ["Raged Barbarian", "Boxer Giant", "Bomber"].as_slice(),
+        &["Cannon Cart", "Drop Ship", "Hog Glider"],
+        &["Sneaky Archer", "Beta Minion", "Baby Dragon"],
+        &["Night Witch", "Power PEKKA"],
+    ];
+    let troops: Vec<String> = troops.concat().iter().map(|t| format!("BB {t}")).collect();
+    // One is locked, and so is a second hero.
+    assert_eq!(names("half"), troops);
+    let (above, below) = troops.split_at(6);
+    let heroes = ["BB Battle Machine".to_string(), "BB Battle Copter".into()];
+    let all = [&heroes[..1], above, &heroes[1..], below].concat();
+    assert_eq!(names("empty"), all);
+    // All places are taken.
+    assert!(names("full").is_empty() && names("mixed").is_empty());
+
+    for (file, is_open) in [
+        ("empty", true),
+        ("half", true),
+        ("full", true),
+        ("menu", false),
+    ] {
+        let found = builder_army::trash(&open(file), &lettering);
+        assert_eq!(found.is_some(), is_open, "{file}");
+    }
 }
 
 #[test]

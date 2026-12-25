@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use crate::chores::Chore;
 use crate::chores::upgrading::Memory;
-use crate::config::{Army, Config};
+use crate::config::{Army, BuilderArmy, Config};
 use crate::report::Village;
 
 /// When a chore that failed is tried again. That doubles so often at most.
@@ -18,6 +18,8 @@ pub struct Notes {
     pub upgrades: Memory,
     /// The army that was set last.
     pub army: Option<Army>,
+    /// The same in the Builder Base.
+    pub builder_army: Option<BuilderArmy>,
     /// How many bases in a row weren't attacked.
     pub skipped: u32,
     /// The village whose battles a challenge of the Clan Games wants, while one runs.

@@ -80,6 +80,14 @@ impl Units {
             .map(|(name, _)| name)
     }
 
+    /// The name of a troop of the Builder Base whose picture has its middle at a place,
+    /// `scale` times as large as on a card at home.
+    pub fn builder_at(&self, frame: &Frame, middle: (f64, f64), scale: f64) -> Option<&str> {
+        let troop = |kind, name: &str| kind == Kind::Troop && name.starts_with(BUILDER);
+        self.closest(frame, middle, scale, troop)
+            .map(|(name, _)| name)
+    }
+
     /// The name of a unit of the home village whose picture has its middle at a place, `scale`
     /// times as large as on a card.
     pub fn at(

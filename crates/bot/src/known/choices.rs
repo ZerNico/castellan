@@ -48,6 +48,13 @@ pub enum PartKind {
 /// The names attack scripts get, by their types in `home.d.ts` and `builder.d.ts`.
 pub type Names = BTreeMap<&'static str, Vec<String>>;
 
+/// Whether someone is trained in the Builder Base. The tables also have some that aren't any
+/// more.
+pub(super) fn is_trained_there(row: &HashMap<String, String>) -> bool {
+    let is = |key: &str, value: &str| row.get(key).is_some_and(|v| v.eq_ignore_ascii_case(value));
+    is("ProductionBuilding", "BB Barracks") && !is("DisableProduction", "true")
+}
+
 /// The names for a village. They're those of the game's tables, not what it shows.
 pub fn names(assets: &Path, village: Village) -> Result<Names, Error> {
     let own = |name: &String| name.strip_prefix("BB ").map(String::from);
@@ -72,10 +79,7 @@ pub fn names(assets: &Path, village: Village) -> Result<Names, Error> {
         Village::Builder => {
             let mut units = Vec::new();
             for row in table(assets, "characters")? {
-                if row
-                    .get("ProductionBuilding")
-                    .is_some_and(|from| from == "BB Barracks")
-                {
+                if is_trained_there(&row) {
                     units.extend(row.get("Name").and_then(own));
                 }
             }
@@ -108,6 +112,9 @@ pub struct Choices {
     /// The same two for the Builder Base.
     pub builder_buildings: Vec<String>,
     pub builder_army: Vec<String>,
+    /// Who can battle there.
+    pub builder_heroes: Vec<Unit>,
+    pub builder_troops: Vec<Unit>,
     /// What heroes can wear.
     pub equipment: Vec<String>,
     pub pets: Vec<String>,
@@ -190,15 +197,29 @@ pub fn choices(assets: &Path) -> Result<Choices, Error> {
     let mut builder_buildings = upgrades(assets, List::BuilderBuildings)?;
     builder_buildings.retain(|label| !label.is_empty());
     // Only what the barracks train, not what others bring along.
-    let mut builder_army = Vec::new();
-    for row in table(assets, "characters")? {
-        let trained = row
-            .get("ProductionBuilding")
-            .is_some_and(|from| from == "BB Barracks");
-        if let Some(label) = label(&row).filter(|l| trained && !builder_army.contains(l)) {
-            builder_army.push(label);
+    let mut builder_troops = Vec::new();
+    let mut builder_heroes = Vec::new();
+    for (file, all) in [
+        ("characters", &mut builder_troops),
+        ("heroes", &mut builder_heroes),
+    ] {
+        for row in table(assets, file)? {
+            let ours = match file {
+                "heroes" => !home(&row),
+                _ => is_trained_there(&row),
+            };
+            let (Some(name), Some(label), true) = (row.get("Name"), label(&row), ours) else {
+                continue;
+            };
+            // Every level of a hero has a row.
+            if name.starts_with("BB ") && !all.iter().any(|unit: &Unit| unit.name == *name) {
+                let name = name.clone();
+                all.push(Unit { name, label });
+            }
         }
     }
+    let builder_army = builder_troops.iter().map(|unit| unit.label.clone());
+    let builder_army = builder_army.collect();
     let parts = parts(assets, &units, &army)?;
     Ok(Choices {
         units,
@@ -207,6 +228,8 @@ pub fn choices(assets: &Path) -> Result<Choices, Error> {
         army,
         builder_buildings,
         builder_army,
+        builder_heroes,
+        builder_troops,
         equipment: upgrades(assets, List::Equipment)?,
         pets: upgrades(assets, List::Pets)?,
         super_troops: supers(assets)?.into_iter().map(|one| one.name).collect(),

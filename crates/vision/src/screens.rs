@@ -5,6 +5,7 @@ pub mod accounts;
 pub mod battle;
 pub mod bubbles;
 pub mod builder;
+pub mod builder_army;
 pub mod buttons;
 pub mod capital;
 pub mod cards;

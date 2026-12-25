@@ -8,6 +8,7 @@ use coc_vision::screens::cards;
 use coc_vision::{Bubbles, Image, Picture, Resource, Units};
 
 use super::Error;
+use super::choices::is_trained_there;
 use super::stats::table;
 
 #[derive(serde::Deserialize)]
@@ -208,6 +209,10 @@ pub fn units(assets: &Path) -> Result<Units, Error> {
             let (Some(icon), Some(unit)) = (icon, row.get("Name")) else {
                 continue;
             };
+            // One that isn't trained any more looks like one that is.
+            if unit.starts_with("BB ") && name == "characters" && !is_trained_there(&row) {
+                continue;
+            }
             if !taken.insert((&icon.name, unit.starts_with("BB "))) {
                 continue;
             }

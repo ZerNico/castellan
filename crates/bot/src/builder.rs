@@ -1,5 +1,6 @@
 //! Visits the Builder Base: collects in both of its villages and plays battles.
 
+mod army;
 mod battle;
 pub mod landing;
 mod script;
@@ -111,6 +112,9 @@ impl Screen {
     ) -> Result<u32, Error> {
         let mut battles = 0;
         while still() && self.wants_battle(settings, battles).await? {
+            if let Some(army) = &settings.army {
+                self.set_builder_army(army).await?;
+            }
             self.builder_battle(script).await?;
             battles += 1;
         }

@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::config::limits::{Action, Limit};
+use coc_vision::screens::builder_army::PLACES;
 
 pub use rules::*;
 pub use schedule::*;
@@ -299,6 +300,16 @@ pub struct Recovery {
     pub elsewhere: u32,
 }
 
+/// An army for the Builder Base, by names of the game's tables.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BuilderArmy {
+    pub hero: String,
+    /// In their order. The last one takes all places that are left.
+    #[schema(min_items = 1, max_items = 8)]
+    pub troops: Vec<String>,
+}
+
 /// Visits to the Builder Base.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -315,6 +326,8 @@ pub struct Builder {
     /// How many battles in each visit otherwise.
     #[schema(maximum = 20)]
     pub battles: u32,
+    /// Who battles. `None` is the army that's set in the game.
+    pub army: Option<BuilderArmy>,
     /// The id of the script that plays them. `None` is the bot itself.
     pub script: Option<String>,
     /// Its own upgrades. The Town Hall is the Builder Hall there.
@@ -436,7 +449,12 @@ impl Config {
             Action::Break { minutes } => (5..=1440).contains(&minutes),
             Action::DontAttack | Action::Tomorrow | Action::Stop => true,
         };
+        let army = builder.army.as_ref();
         let checks = [
+            (
+                army.is_none_or(|army| (1..=PLACES).contains(&army.troops.len())),
+                "An army of the Builder Base has 1 to 8 troops",
+            ),
             (farming.army.is_fine(), "That isn't an army"),
             (
                 farming.abilities.is_fine(),
@@ -546,6 +564,7 @@ impl Default for Builder {
             boost: true,
             star_bonus: true,
             battles: 3,
+            army: None,
             script: None,
             upgrades: Upgrades::default(),
             keep: Keep::default(),

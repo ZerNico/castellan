@@ -1,13 +1,23 @@
 // The Builder Base: visits and battles there. Its upgrades are with those of the home village.
 
-import type { Builder as Settings } from "../generated";
-import { SwitchCard } from "../ui/card";
-import { NumberField, Row, Switch } from "../ui/controls";
+import type { BuilderArmy as Army, Builder as Settings } from "../generated";
+import { Card, SwitchCard } from "../ui/card";
+import { Choice, NumberField, Row, Switch } from "../ui/controls";
+import { useLastSetting } from "../ui/remember";
+import { BuilderArmy } from "./builder-army";
 import { PlayedBy } from "./played-by";
 import type { SectionProps } from "./sections";
 
-export function Builder({ config: { builder }, save }: SectionProps) {
+const ARMIES = [
+  { value: "current", label: "Current army" },
+  { value: "custom", label: "Custom army" },
+];
+/** Everyone has them from the start. */
+const START: Army = { hero: "BB Battle Machine", troops: ["BB Raged Barbarian"] };
+
+export function Builder({ config: { builder }, choices, save }: SectionProps) {
   const set = (change: Partial<Settings>) => save({ builder: { ...builder, ...change } });
+  const army = useLastSetting<Army>("builder army", builder.army, START);
   return (
     <>
       <SwitchCard title="Play the Builder Base" on={builder.on} onChange={(on) => set({ on })}>
@@ -44,6 +54,25 @@ export function Builder({ config: { builder }, save }: SectionProps) {
           <Switch checked={builder.boost} onChange={(boost) => set({ boost })} />
         </Row>
       </SwitchCard>
+      {builder.on && (
+        <Card title="Army">
+          <Row label="Attack with">
+            <Choice
+              value={builder.army ? "custom" : "current"}
+              options={ARMIES}
+              onChange={(kind) => set({ army: kind === "custom" ? army : null })}
+            />
+          </Row>
+          {builder.army && (
+            <BuilderArmy
+              army={builder.army}
+              heroes={choices.builder_heroes}
+              units={choices.builder_troops}
+              onChange={(next) => set({ army: next })}
+            />
+          )}
+        </Card>
+      )}
     </>
   );
 }

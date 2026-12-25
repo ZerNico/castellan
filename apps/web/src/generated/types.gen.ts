@@ -208,6 +208,7 @@ export type Breaks = {
  * Visits to the Builder Base.
  */
 export type Builder = {
+    army: BuilderArmy | null;
     /**
      * How many battles in each visit otherwise.
      */
@@ -238,6 +239,17 @@ export type Builder = {
      * Its own upgrades. The Town Hall is the Builder Hall there.
      */
     upgrades: Upgrades;
+};
+
+/**
+ * An army for the Builder Base, by names of the game's tables.
+ */
+export type BuilderArmy = {
+    hero: string;
+    /**
+     * In their order. The last one takes all places that are left.
+     */
+    troops: Array<string>;
 };
 
 /**
@@ -302,6 +314,11 @@ export type Choices = {
      * The same two for the Builder Base.
      */
     builder_buildings: Array<string>;
+    /**
+     * Who can battle there.
+     */
+    builder_heroes: Array<Unit>;
+    builder_troops: Array<Unit>;
     /**
      * Buildings, traps and heroes, for builders.
      */
