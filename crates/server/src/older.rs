@@ -69,7 +69,7 @@ fn accounts(settings: &mut Value, playing: &[String]) {
     for named in settings["configs"].as_array_mut().into_iter().flatten() {
         for upgrades in ["/config/upgrades", "/config/builder/upgrades"] {
             if let Some(upgrades) = named.pointer_mut(upgrades)
-                && upgrades.pointer("/buildings/on") != Some(&json!(true))
+                && !had_walls(upgrades)
                 && let Some(walls) = upgrades.get_mut("walls")
             {
                 match walls {
@@ -96,6 +96,15 @@ fn is_changed(named: &Value) -> bool {
     let mut config = named["config"].clone();
     update_config(&mut config);
     serde_json::from_value::<Config>(config).map_or(true, |config| config != Config::default())
+}
+
+/// Whether walls were upgraded, if that was switched on.
+fn had_walls(upgrades: &Value) -> bool {
+    let never = upgrades
+        .pointer("/buildings/never")
+        .and_then(Value::as_array);
+    let left_out = never.is_some_and(|never| never.contains(&json!("Wall")));
+    upgrades.pointer("/buildings/on") == Some(&json!(true)) && !left_out
 }
 
 /// A config that someone shared, for serde.

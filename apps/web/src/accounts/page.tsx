@@ -164,13 +164,14 @@ function PlayNow({
   device: Device;
 }) {
   const play = useMutation(playNowMutation());
+  const label = useAccountLabel()(id);
   if (bot.account === id) return null;
   if (bot.next === id) return <span className="font-semibold">Next</span>;
   return (
     <button
       type="button"
       title="Play now"
-      aria-label="Play now"
+      aria-label={`Play now: ${label}`}
       disabled={!canStart({ ready, status })}
       onClick={() => play.mutate({ path: { id } })}
       className="grid size-9 place-items-center rounded-lg text-accent-deep hover:bg-tint disabled:opacity-40"

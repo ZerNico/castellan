@@ -10,6 +10,7 @@ import type { Config } from "../generated";
 import { choicesOptions } from "../generated/@tanstack/react-query.gen";
 import { useSettings } from "../settings";
 import { AccountName, useAccounts } from "../ui/account";
+import { ConfigId } from "../ui/remember";
 import { buttonClass } from "../ui/button";
 import { Waiting } from "../ui/waiting";
 import { Header } from "./header";
@@ -62,15 +63,16 @@ export function AccountPage() {
             >
               <ChevronLeftIcon aria-hidden="true" className="size-5" />
             </Link>
-            <h2 className="text-lg font-semibold">{section.name}</h2>
+            <h2 className="shrink-0 text-lg font-semibold">{section.name}</h2>
             <span className="ml-auto flex min-w-0 items-center gap-3 text-muted">
               <span className="flex min-w-0 md:hidden">
                 {named.name === null ? (
                   <AccountName id={account.id} />
                 ) : (
-                  <span className="flex items-center gap-1.5">
-                    <UsersIcon aria-label="Shared" className="size-4" />
-                    {named.name} ({users})
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <UsersIcon aria-label="Shared" className="size-4 shrink-0" />
+                    <span className="truncate">{named.name}</span>
+                    <span className="shrink-0">({users})</span>
                   </span>
                 )}
               </span>
@@ -79,12 +81,14 @@ export function AccountPage() {
               </span>
             </span>
           </div>
-          <section.Page
-            key={`${named.id}-${section.id}`}
-            config={named.config}
-            choices={choices}
-            save={(change) => saveConfig(named.id, change)}
-          />
+          <ConfigId.Provider value={named.id}>
+            <section.Page
+              key={`${named.id}-${section.id}`}
+              config={named.config}
+              choices={choices}
+              save={(change) => saveConfig(named.id, change)}
+            />
+          </ConfigId.Provider>
         </div>
       </div>
     </div>

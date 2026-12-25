@@ -1,7 +1,7 @@
 // Starts and stops a device's bot.
 
 import { useMutation } from "@tanstack/react-query";
-import { canStart } from "../device";
+import { canStart, useNames } from "../device";
 import type { Device } from "../generated";
 import { startMutation, stopMutation } from "../generated/@tanstack/react-query.gen";
 import { Button } from "../ui/button";
@@ -9,6 +9,7 @@ import { Problem } from "../ui/problem";
 
 export function PlayButton({ device }: { device: Device }) {
   const { serial, bot } = device;
+  const name = useNames()(serial);
   const start = useMutation(startMutation());
   const stop = useMutation(stopMutation());
   const act = (what: typeof start | typeof stop) =>
@@ -17,11 +18,16 @@ export function PlayButton({ device }: { device: Device }) {
   return (
     <div className="relative grid w-20 shrink-0">
       {bot.state === "stopped" ? (
-        <Button variant="primary" disabled={!canStart(device)} onClick={() => act(start)}>
+        <Button
+          aria-label={`Start ${name}`}
+          variant="primary"
+          disabled={!canStart(device)}
+          onClick={() => act(start)}
+        >
           Start
         </Button>
       ) : (
-        <Button variant="stop" onClick={() => act(stop)}>
+        <Button aria-label={`Stop ${name}`} variant="stop" onClick={() => act(stop)}>
           Stop
         </Button>
       )}

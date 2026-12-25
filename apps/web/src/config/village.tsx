@@ -2,14 +2,14 @@
 
 import { Card } from "../ui/card";
 import { NumberField, Row, Switch } from "../ui/controls";
-import { useLast } from "../ui/remember";
+import { useLastSetting } from "../ui/remember";
 import type { SectionProps } from "./sections";
 
 /** Below how much the treasury is emptied, if it's switched on again. */
 const HALF = 50;
 
 export function Village({ config: { collect, obstacles }, save }: SectionProps) {
-  const below = useLast("treasury", collect.treasury, HALF);
+  const below = useLastSetting("treasury", collect.treasury, HALF);
   return (
     <>
       <Card title="Collect">

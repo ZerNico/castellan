@@ -21,6 +21,8 @@ export function Names({
   const free = names
     .filter((name) => !first.includes(name) && !never.includes(name))
     .map((name) => ({ value: name, label: name, icon: name }));
+  // They have a card of their own.
+  const others = free.filter(({ value }) => value !== "Wall");
   return (
     <>
       <Part title="Priority">
@@ -58,7 +60,7 @@ export function Names({
         </ul>
         <AddName
           label="Add exclusion"
-          options={free}
+          options={others}
           onAdd={(name) => onChange({ ...choice, never: [...never, name] })}
         />
       </Part>

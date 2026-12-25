@@ -73,11 +73,15 @@ export function useSettings() {
     onSuccess: (settings: Settings, _: unknown, { told }: { told: unknown }) => {
       if (queries.getQueryData(PROBLEM.queryKey) === told) setProblem(null);
       // Later changes are already shown, but not in this answer.
-      if (queries.isMutating({ mutationKey }) === 1) queries.setQueryData(queryKey, settings);
+      if (queries.isMutating({ mutationKey }) > 1) return;
+      // One that was asked for before knows less.
+      void queries.cancelQueries({ queryKey }, { revert: false });
+      queries.setQueryData(queryKey, settings);
     },
     onError: (failure: unknown) => {
       setProblem(failure);
-      void queries.invalidateQueries({ queryKey });
+      // With others on their way, the last one's answer has everything.
+      if (queries.isMutating({ mutationKey }) === 1) void queries.invalidateQueries({ queryKey });
     },
   };
   const config = useMutation({ ...saveConfigMutation(), ...outcome });
@@ -224,6 +228,16 @@ export function useScriptDraft({ id, name, text }: Script) {
     },
     /** After it didn't work. */
     retry: () => draft && void save(draft),
+    /** Before it's deleted, so it isn't saved again. Gives back what does that after all. */
+    drop: () => {
+      drafts.delete(id);
+      setDraft(null);
+      return () => {
+        if (!draft) return;
+        drafts.set(id, draft);
+        setDraft(draft);
+      };
+    },
   };
 }
 

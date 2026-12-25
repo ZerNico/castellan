@@ -112,8 +112,9 @@ impl<'a> Wish<'a> {
         };
         // Without the rest it's only walls.
         let allowed = allowed && (choice.on || is_wall);
-        let wanted =
-            allowed && !choice.never.contains(&offer.name) && offer.resource != Resource::Gems;
+        let wanted = allowed
+            && (is_wall || !choice.never.contains(&offer.name))
+            && offer.resource != Resource::Gems;
         // New ones are worth most, and the Town Hall needs them all. Walls take what's
         // left.
         let rest = match (name, offer.new) {

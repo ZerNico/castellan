@@ -1,11 +1,16 @@
-import { useParams } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
+
+/** Whose settings a page is about, by their id. */
+export const ConfigId = createContext("");
+
+/** `useLast` for one of those settings. */
+export const useLastSetting = <T>(key: string, value: T | null, start: T): T =>
+  useLast(`${useContext(ConfigId)} ${key}`, value, start);
 
 /** What something was before it was switched off, also on another day in this browser. `key` tells
- * settings apart, those of each account by themselves. */
+ * apart what it is. */
 export function useLast<T>(key: string, value: T | null, start: T): T {
-  const { id = "" } = useParams({ strict: false });
-  const name = `last ${id} ${key}`;
+  const name = `last ${key}`;
   const now = value === null ? null : JSON.stringify(value);
   useEffect(() => {
     try {

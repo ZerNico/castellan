@@ -3,7 +3,7 @@
 import type { Army as ArmyChoice, Farming } from "../generated";
 import { Card } from "../ui/card";
 import { Choice, NumberField, Row, Switch } from "../ui/controls";
-import { useLast } from "../ui/remember";
+import { useLastSetting } from "../ui/remember";
 import { ArmyEditor } from "./army-editor";
 import { FirstUnits } from "./first-units";
 import type { SectionProps } from "./sections";
@@ -27,15 +27,15 @@ const START = "u10x0-10x1";
 export function Army({ config: { farming, super_troops: supers }, choices, save }: SectionProps) {
   const set = (change: Partial<Farming>) => save({ farming: { ...farming, ...change } });
   const { army } = farming;
-  const recipe = useLast<Of<"recipe">>("recipe", army.kind === "recipe" ? army : null, {
+  const recipe = useLastSetting<Of<"recipe">>("recipe", army.kind === "recipe" ? army : null, {
     kind: "recipe",
     place: 1,
   });
-  const link = useLast<Of<"link">>("link", army.kind === "link" ? army : null, {
+  const link = useLastSetting<Of<"link">>("link", army.kind === "link" ? army : null, {
     kind: "link",
     code: START,
   });
-  const health = useLast("ability", farming.ability_health, HEALTH);
+  const health = useLastSetting("ability", farming.ability_health, HEALTH);
   return (
     <>
       <Card>

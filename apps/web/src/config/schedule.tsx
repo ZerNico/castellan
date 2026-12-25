@@ -10,7 +10,7 @@ import { Button } from "../ui/button";
 import { Card, SwitchCard } from "../ui/card";
 import { NumberField, RemoveButton, Row, TimeField } from "../ui/controls";
 import { clock } from "../ui/format";
-import { useLast } from "../ui/remember";
+import { useLastSetting } from "../ui/remember";
 import type { SectionProps } from "./sections";
 
 const WEEK: Weekday[] = [
@@ -28,7 +28,7 @@ const TIMES: Hours = { from: 8 * 60, to: 23 * 60, days: WEEK };
 
 export function Schedule({ config: { playing, visits, recovery }, save }: SectionProps) {
   const setTimes = (next: Hours[]) => save({ playing: next });
-  const lastTimes = useLast("times", playing.length ? playing : null, [TIMES]);
+  const lastTimes = useLastSetting("times", playing.length ? playing : null, [TIMES]);
   return (
     <>
       <SwitchCard

@@ -12,6 +12,19 @@ import { Problem } from "../ui/problem";
 
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Enough to show what's in it. The server looks at all of it. */
+function isBackup(data: unknown): data is File {
+  if (!isObject(data) || typeof data["castellan"] !== "string") return false;
+  const { settings, pictures } = data;
+  if (!isObject(settings) || !isObject(pictures) || !isObject(settings["devices"])) return false;
+  return Object.values(settings["devices"]).every(
+    (setup) => isObject(setup) && Array.isArray(setup["accounts"] ?? []),
+  );
+}
+
 function contents(file: File | undefined): string {
   const { devices = {} } = (file?.settings ?? {}) as Partial<Settings>;
   const accounts = Object.values(devices).flatMap((setup) => setup.accounts ?? []).length;
@@ -32,9 +45,8 @@ export function Backup() {
     mutationFn: async () => {
       const chosen = await openJson();
       if (!chosen) return;
-      const data = chosen.data as Partial<File> | null;
-      if (!data?.settings || !data.pictures) throw new Error("This isn't a backup");
-      setFile({ name: chosen.name, data: data as File });
+      if (!isBackup(chosen.data)) throw new Error("This isn't a backup");
+      setFile({ name: chosen.name, data: chosen.data });
     },
   });
   const restore = useMutation({

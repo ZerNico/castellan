@@ -120,12 +120,12 @@ export function ScriptsPage() {
 function Open({ script }: { script: Script }) {
   const { id, village } = script;
   const navigate = useNavigate();
-  const { settings, removeScript, problem: refused } = useSettings();
+  const { settings, removeScript } = useSettings();
   const used = settings?.configs.some(
     ({ config: { farming, builder } }) =>
       builder.script === id || farming.rules.some((rule) => rule.script === id),
   );
-  const { name, text, saved, problem, change, retry } = useScriptDraft(script);
+  const { name, text, saved, problem, change, retry, drop } = useScriptDraft(script);
   const check = useMutation(checkScriptMutation());
   const { data: types } = useQuery(scriptTypesOptions({ path: { village } }));
   const [wrong, setWrong] = useState<string | null>(null);
@@ -137,7 +137,13 @@ function Open({ script }: { script: Script }) {
   }, [text, look]);
 
   const remove = async () => {
-    await removeScript(id);
+    const keep = drop();
+    try {
+      await removeScript(id);
+    } catch {
+      // Why is told below the page.
+      return keep();
+    }
     await navigate({ to: "/scripts" });
   };
   const mistake = wrong ?? check.data?.mistake;
@@ -148,7 +154,7 @@ function Open({ script }: { script: Script }) {
           <TextField label="Name" value={name} onChange={(next) => change({ name: next })} />
         </div>
         {/* If it's still used, it stays and says so. */}
-        <DeleteButton name={name} onDelete={() => void remove().catch(() => {})} />
+        <DeleteButton name={name} onDelete={() => void remove()} />
         <span role="status" className="w-18 text-muted">
           {saved ? "Saved" : problem ? "Not saved" : "Saving"}
         </span>
@@ -159,7 +165,6 @@ function Open({ script }: { script: Script }) {
         )}
         {problem !== null && <Button onClick={retry}>Try again</Button>}
       </div>
-      <Problem error={problem ?? refused} />
       <Suspense fallback={<Waiting />}>
         {types && (
           <Editor

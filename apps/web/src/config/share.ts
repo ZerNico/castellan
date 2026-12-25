@@ -20,7 +20,10 @@ export async function importConfig(): Promise<Config | null> {
   if (version === undefined) {
     // Walls only did something together with buildings.
     for (const upgrades of [config.upgrades, config.builder?.upgrades]) {
-      if (upgrades?.walls && !upgrades.buildings?.on)
+      if (
+        upgrades?.walls &&
+        (!upgrades.buildings?.on || upgrades.buildings.never?.includes("Wall"))
+      )
         upgrades.walls = { ...upgrades.walls, on: false };
     }
   }

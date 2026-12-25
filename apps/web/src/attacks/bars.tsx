@@ -2,6 +2,7 @@
 
 import { type KeyboardEvent, useState } from "react";
 import { Amount } from "../ui/amount";
+import { number } from "../ui/format";
 
 export type Bar = {
   key: string;
@@ -33,6 +34,7 @@ export function Bars({ bars, dark }: { bars: Bar[]; dark: boolean }) {
       <div
         role="listbox"
         aria-label="Loot"
+        aria-orientation="horizontal"
         aria-activedescendant={`bar-${shown.key}`}
         tabIndex={0}
         onKeyDown={move}
@@ -44,7 +46,11 @@ export function Bars({ bars, dark }: { bars: Bar[]; dark: boolean }) {
             id={`bar-${bar.key}`}
             role="option"
             aria-selected={bar === shown}
-            aria-label={bar.title}
+            aria-label={
+              dark
+                ? `${bar.title}, ${number(bar.dark)} dark elixir`
+                : `${bar.title}, ${number(bar.gold)} gold, ${number(bar.elixir)} elixir`
+            }
             onPointerEnter={() => setChosen(bar.key)}
             onClick={() => setChosen(bar.key)}
             className="flex h-full max-w-14 min-w-0 flex-1 flex-col justify-end gap-0.5 rounded-t px-0.5 aria-selected:bg-tint"
