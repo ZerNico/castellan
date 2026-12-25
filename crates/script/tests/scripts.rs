@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use coc_script::{Answer, Battlefield, Request, Village, run};
+use coc_script::{Answer, Battlefield, Request, Square, Village, run};
 use serde_json::json;
 
 /// Notes everything down, and lets 10 seconds pass at most.
@@ -58,6 +58,17 @@ impl Battlefield for Notes {
                 note(format!("{unit} {at:?}"))
             }
             Request::Cast { spell, at } => note(format!("{spell} {},{}", at.x, at.y)),
+            Request::Cover {
+                spell,
+                target: Square { x, y, size },
+                others,
+            } => {
+                note(format!(
+                    "{spell} around {x},{y} of {size} with {}",
+                    others.len()
+                ));
+                Answer::Is(json!({ "x": x + 1.0, "y": y }))
+            }
             Request::Ability { hero } => note(hero),
             Request::Wait { seconds } => {
                 self.time += seconds;
@@ -319,4 +330,16 @@ fn plays_in_the_builder_base() {
     let script = "log(battle.village, battle.ready('Night Witch').length, typeof battle.cast)";
     assert_eq!(run(script, Village::Builder, camps.clone()), Ok(()));
     assert_eq!(*camps.done.lock().unwrap(), ["1 5 undefined"]);
+}
+
+#[test]
+fn asks_where_a_spell_hits_the_most() {
+    let (result, done) = play(
+        r#"
+        const [cannon] = battle.defenses;
+        battle.cast("Rage", battle.cover("Rage", cannon));
+        "#,
+    );
+    assert_eq!(result, Ok(()));
+    assert_eq!(done, ["Rage around 10,10 of 3 with 1", "Rage 11,10"]);
 }

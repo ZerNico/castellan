@@ -132,6 +132,19 @@ pub fn building_facts(assets: &Path) -> Result<AllFacts, Error> {
     Ok(facts::facts(&table(assets, "buildings")?))
 }
 
+/// How many tiles every spell reaches around its middle, by its name.
+pub fn spells(assets: &Path) -> Result<HashMap<String, f64>, Error> {
+    let mut all = HashMap::new();
+    // The first level's row. The others reach as far.
+    for row in table(assets, "spells")? {
+        let radius = row.get("Radius").and_then(|v| v.parse::<f64>().ok());
+        if let (Some(name), Some(radius)) = (row.get("Name"), radius) {
+            all.entry(name.clone()).or_insert(radius / 100.0);
+        }
+    }
+    Ok(all)
+}
+
 /// How every unit gets around, by its name.
 pub fn walks(assets: &Path) -> Result<HashMap<String, Walk>, Error> {
     let groups = groups(assets)?;
@@ -144,11 +157,14 @@ pub fn walks(assets: &Path) -> Result<HashMap<String, Walk>, Error> {
             let (Some(name), Some(speed)) = (row.get("Name"), speed) else {
                 continue;
             };
-            let digs = row.get("IsUnderground");
-            let digs = digs.is_some_and(|v| v.eq_ignore_ascii_case("true"));
+            let is = |key| {
+                row.get(key)
+                    .is_some_and(|v: &String| v.eq_ignore_ascii_case("true"))
+            };
             walks.entry(name.clone()).or_insert(Walk {
                 speed: speed / 100.0,
-                digs,
+                digs: is("IsUnderground"),
+                flies: is("IsFlying"),
                 weight: match groups.get(name) {
                     Some(Group::Healers) => 1.0,
                     // Heroes need no space, but matter as much as large troops.

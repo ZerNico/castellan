@@ -34,6 +34,8 @@ battle.every(8, () => {
 
 battle.every(4, () => {
   const [group] = battle.groups;
-  const strong = battle.find(...STRONG).find((one) => group && distance(one, group) < 8);
-  if (strong && battle.left("Freeze")) battle.cast("Freeze", strong);
+  // One close by that has been shooting for a bit, with as many others around it as possible.
+  const near = battle.find(...STRONG).filter((one) => group && distance(one, group) < 8);
+  const strong = near.find((one) => one.busy >= 2);
+  if (strong && battle.left("Freeze")) battle.cast("Freeze", battle.cover("Freeze", strong));
 });

@@ -1088,7 +1088,11 @@ async fn try_script(
         } = attempt;
         let trial = runtime.block_on(trial::run(
             &data,
-            (&content.facts, &content.walks),
+            trial::Tables {
+                facts: &content.facts,
+                walks: &content.walks,
+                spells: &content.spells,
+            },
             &text,
             town_hall,
             &army,

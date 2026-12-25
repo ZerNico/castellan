@@ -10,8 +10,9 @@ use coc_vision::screens::cards::Kind;
 use coc_vision::{Base, Loot};
 use serde_json::{Map, Value, json};
 
+use crate::attack::aim::{self, Busy};
 use crate::attack::bar::{Bar, Slot};
-use crate::attack::battle::BATTLE;
+use crate::attack::battle::{BATTLE, Seen};
 use crate::attack::farm::Farm;
 use crate::attack::follow::{Group, Unit};
 use crate::attack::on_screen;
@@ -37,6 +38,8 @@ struct Fight<'a> {
     damage: u32,
     standing: Vec<Building>,
     heroes: Vec<Hero>,
+    /// Which defenses have units in reach.
+    busy: Busy,
     over: bool,
     /// When it was last watched.
     looked: Instant,
@@ -65,13 +68,13 @@ impl Hero {
 
 impl Farm {
     /// Lets a script play until it's done or the battle is over. The bar is as
-    /// the script left it. `false` if it did nothing at all.
+    /// the script left it. `None` if it did nothing at all.
     pub(crate) async fn scripted(
         &mut self,
         script: &str,
         base: &Base,
         bar: Bar,
-    ) -> Result<(Bar, bool), Error> {
+    ) -> Result<(Bar, Option<Seen>), Error> {
         let calm = self.frames(5).await?;
         let loot = calm.last().and_then(|frame| self.loot(frame));
         self.sight = Some(Sight::new(&self.screen.known, base, calm, true));
@@ -83,6 +86,7 @@ impl Farm {
             damage: 0,
             standing: base.buildings.clone(),
             heroes: Vec::new(),
+            busy: Busy::default(),
             over: false,
             looked: Instant::now(),
             placed: false,
@@ -104,7 +108,12 @@ impl Farm {
             }
         }
         self.stop_seeing();
-        Ok((fight.bar, fight.placed || fight.over))
+        let seen = Seen {
+            damage: fight.damage,
+            left: fight.loot,
+        };
+        let played = fight.placed || fight.over;
+        Ok((fight.bar, played.then_some(seen)))
     }
 
     async fn give(&mut self, fight: &mut Fight<'_>, request: Request) -> Result<Answer, Error> {
@@ -138,8 +147,13 @@ impl Farm {
             Request::Army => Answer::Is(fight.army()),
             Request::Buildings => {
                 let facts = &self.screen.known.facts;
-                let standing = fight.standing.iter();
-                Answer::Is(standing.map(|b| building(b, facts)).collect())
+                let now = fight.since.elapsed();
+                let standing = fight.standing.iter().map(|one| {
+                    let mut value = building(one, facts);
+                    value["busy"] = json!(fight.busy.seconds(middle(one), now));
+                    value
+                });
+                Answer::Is(standing.collect())
             }
             Request::Groups => {
                 let sight = self.sight.iter();
@@ -201,6 +215,18 @@ impl Farm {
                     Err(why) => return Ok(Answer::Wrong(why)),
                 }
                 done
+            }
+            Request::Cover {
+                spell,
+                target,
+                others,
+            } => {
+                let Some(radius) = self.screen.known.spells.get(&spell) else {
+                    return Ok(Answer::Wrong(format!("There's no {spell}")));
+                };
+                let can = |(x, y)| fight.base.in_reach(x, y);
+                let (x, y) = aim::cover(*radius, &target, &others, can);
+                Answer::Is(place(x, y))
             }
             Request::Ability { hero } => {
                 let is = |s: &&Slot| s.kind == Kind::Hero && s.name.as_deref() == Some(&*hero);
@@ -309,6 +335,13 @@ impl Farm {
             } else {
                 scene.standing.into_iter().cloned().collect()
             };
+            let known = &self.screen.known;
+            let flies = |name: &str| known.walks.get(name).is_some_and(|walk| walk.flies);
+            let units = sight.field.units.iter().filter(|unit| unit.ours);
+            let units: Vec<_> = units.map(|u| (u.place, flies(&u.name))).collect();
+            let standing = fight.standing.iter().map(|b| (b.name.as_str(), middle(b)));
+            let now = fight.since.elapsed();
+            fight.busy.look(standing, &units, &known.facts, now);
         }
         Ok(())
     }
@@ -411,9 +444,12 @@ pub(crate) fn group(group: &Group) -> Value {
     json!({ "x": x, "y": y, "counts": counts })
 }
 
-fn building(building: &Building, facts: &AllFacts) -> Value {
+fn middle(building: &Building) -> (f64, f64) {
     let half = f64::from(building.size) / 2.0;
-    let middle = (f64::from(building.a) + half, f64::from(building.b) + half);
-    let known = facts.get(&building.name);
-    facts::building(&building.name, middle, f64::from(building.size), known)
+    (f64::from(building.a) + half, f64::from(building.b) + half)
+}
+
+fn building(building: &Building, facts: &AllFacts) -> Value {
+    let (at, size) = (middle(building), f64::from(building.size));
+    facts::building(&building.name, at, size, facts.get(&building.name))
 }

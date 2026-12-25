@@ -6,11 +6,13 @@ use std::time::{Duration, Instant};
 
 use coc_device::Error;
 use coc_game::Frame;
+use coc_script::Square;
 use coc_vision::screens::battle;
 use coc_vision::screens::cards::Kind;
 use coc_vision::{Base, Loot, Outcome, Word};
 use serde_json::json;
 
+use crate::attack::aim;
 use crate::attack::bar::{Bar, Slot};
 use crate::attack::end::{self, Watch};
 use crate::attack::farm::Farm;
@@ -53,6 +55,8 @@ pub(crate) struct Support {
     pub bar: Bar,
     /// Where spells that help units still work, and until when.
     pub busy: Vec<((f64, f64), Duration)>,
+    /// The middles of frozen defenses, and until when they are.
+    pub frozen: Vec<((f64, f64), Duration)>,
     /// Which spells are still to come.
     pub order: VecDeque<usize>,
     /// When to look for a place for the next one.
@@ -76,6 +80,7 @@ impl Support {
             since: Instant::now(),
             bar,
             busy: Vec::new(),
+            frozen: Vec::new(),
             order: VecDeque::new(),
             next: FIRST_SPELL,
             spells: Vec::new(),
@@ -112,17 +117,29 @@ pub(crate) fn is_warden(hero: &Slot) -> bool {
     hero.name.as_deref() == Some(WARDEN)
 }
 
+/// What a battle showed last.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Seen {
+    pub damage: u32,
+    /// What was left to take.
+    pub left: Loot,
+}
+
 impl Farm {
     /// Follows the battle and ends it if the rule says so, until the result.
     pub(crate) async fn see_through(
         &mut self,
         start: Instant,
         rule: &End,
-        offered: Loot,
+        (offered, seen): (Loot, Seen),
         base: &Base,
         mut support: Support,
     ) -> Result<Attack, Error> {
-        let (mut watch, mut left, mut damage) = (Watch::default(), offered, 0);
+        let Seen {
+            mut damage,
+            mut left,
+        } = seen;
+        let mut watch = Watch::default();
         // When it was last told to end.
         let mut ended: Option<Instant> = None;
         let end = (start + BATTLE).max(Instant::now() + RESULT);
@@ -145,7 +162,7 @@ impl Farm {
                     };
                     if look.view == View::Result {
                         let seen = outcome.loot;
-                        outcome = self.outcome().await?.unwrap_or(outcome);
+                        outcome = self.outcome(damage).await?.unwrap_or(outcome);
                         // A digit that can't be read makes it too small.
                         let loot = &mut outcome.loot;
                         loot.gold = loot.gold.max(seen.gold);
@@ -304,10 +321,13 @@ impl Farm {
             return Ok(());
         }
         support.busy.retain(|(_, until)| now < *until);
+        support.frozen.retain(|(_, until)| now < *until);
+        let frozen: Vec<(f64, f64)> = support.frozen.iter().map(|(place, _)| *place).collect();
         let busy: Vec<(f64, f64)> = support.busy.iter().map(|(place, _)| *place).collect();
         let moment = Moment {
             late: now > PATIENCE || support.hurry.is_some(),
             hurt: &hurt,
+            frozen: &frozen,
         };
         let (groups, standing) = (&scene.groups, &scene.standing);
         let place = support::place(name, support.goal, groups, standing, &busy, moment);
@@ -316,6 +336,21 @@ impl Farm {
             support.order.rotate_left(1);
             return Ok(());
         };
+        // It lasts long enough for others around its target, too.
+        let radius = self.screen.known.spells.get(name).copied();
+        let ice = radius.filter(|_| name == "Freeze").map(|radius| {
+            let others = support::defenses(standing, &frozen);
+            let target = others.iter().find(|one| (one.x, one.y) == place);
+            let target = target.copied().unwrap_or(Square {
+                x: place.0,
+                y: place.1,
+                size: 0.0,
+            });
+            let at = aim::cover(radius, &target, &others, |(x, y)| base.in_reach(x, y));
+            let hit = others.into_iter().filter(|one| aim::hits(radius, at, one));
+            (at, hit.map(|one| (one.x, one.y)).collect::<Vec<_>>())
+        });
+        let at = ice.as_ref().map_or(place, |(at, _)| *at);
         if support.bar.pick(&mut self.screen, spell).await? {
             // Its target can be gone by now. Then there's another one the next time.
             if !support::helps(name) {
@@ -326,16 +361,18 @@ impl Farm {
                 }
             }
             self.screen.log(format!("Casting {name}"));
-            self.screen.taps(&on_screen(base, &[place])).await?;
+            self.screen.taps(&on_screen(base, &[at])).await?;
             if let Some(recording) = &mut self.recording {
-                recording.note("spell", json!({"unit": name, "on": [place]}));
+                recording.note("spell", json!({"unit": name, "on": [at]}));
             }
         }
         if support::helps(name) {
             support.busy.push((place, now + HELPS));
-        } else if name == "Freeze" {
-            support.busy.push((place, now + FREEZES));
         }
+        let hit = ice.into_iter().flat_map(|(_, hit)| hit);
+        support
+            .frozen
+            .extend(hit.map(|place| (place, now + FREEZES)));
         support.order.pop_front();
         support.next = now + EACH_SPELL;
         Ok(())
@@ -373,13 +410,14 @@ impl Farm {
         Ok(out)
     }
 
-    /// The result, once its numbers stopped counting up.
-    async fn outcome(&mut self) -> Result<Option<Outcome>, Error> {
+    /// The result, once its numbers stopped counting up. They start at 0, but there was at least
+    /// so much damage.
+    async fn outcome(&mut self, least: u32) -> Result<Option<Outcome>, Error> {
         let (start, mut last) = (Instant::now(), None);
         while start.elapsed() < Duration::from_secs(8) {
             let frame = self.screen.device.frame().await?;
             let now = battle::outcome(&self.screen.known.scene(&frame));
-            if now.is_some() && now == last {
+            if now == last && now.as_ref().is_some_and(|now| now.damage >= least) {
                 return Ok(now);
             }
             last = now;

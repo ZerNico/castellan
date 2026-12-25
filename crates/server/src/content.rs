@@ -36,6 +36,8 @@ pub struct Content {
     pub facts: AllFacts,
     /// How units get around, and how much they matter.
     pub walks: HashMap<String, Walk>,
+    /// How many tiles every spell reaches around its middle.
+    pub spells: HashMap<String, f64>,
     /// Pictures of units, buildings and resources by their names.
     pub icons: HashMap<String, PathBuf>,
 }
@@ -52,6 +54,7 @@ impl Content {
             tables: assets.join("tables/logic"),
             facts: known::building_facts(assets)?,
             walks: known::walks(assets)?,
+            spells: known::spells(assets)?,
         })
     }
 }

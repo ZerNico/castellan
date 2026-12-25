@@ -54,6 +54,16 @@ pub struct Place {
     pub y: f64,
 }
 
+/// The ground a building stands on: its middle and its tiles along each side.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Square {
+    pub x: f64,
+    pub y: f64,
+    /// 0 for only a place.
+    #[serde(default)]
+    pub size: f64,
+}
+
 /// What a script asks for.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(tag = "what", rename_all = "snake_case")]
@@ -79,6 +89,12 @@ pub enum Request {
     Cast {
         spell: String,
         at: Place,
+    },
+    /// Where a spell hits its target and the most others.
+    Cover {
+        spell: String,
+        target: Square,
+        others: Vec<Square>,
     },
     Ability {
         hero: String,

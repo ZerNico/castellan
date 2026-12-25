@@ -85,6 +85,7 @@ pub struct Walk {
     pub speed: f64,
     /// Whether it walks below the ground, like Miners.
     pub digs: bool,
+    pub flies: bool,
     /// How much it counts in a group: its housing space, but little for Healers, which only
     /// follow others.
     pub weight: f64,
@@ -329,6 +330,7 @@ impl Follow {
         let usual = Walk {
             speed: 2.0,
             digs: false,
+            flies: false,
             weight: 5.0,
         };
         self.walks.get(name).copied().unwrap_or(usual)
@@ -663,6 +665,7 @@ mod tests {
         let walk = |digs| Walk {
             speed: 2.0,
             digs,
+            flies: false,
             weight: 5.0,
         };
         let walks = [("Archer", false), ("Giant", false), ("Miner", true)];

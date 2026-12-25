@@ -96,6 +96,8 @@ pub struct Known {
     pub supers: Vec<Super>,
     /// How every unit gets around, by its name.
     pub walks: HashMap<String, Walk>,
+    /// How many tiles every spell reaches around its middle.
+    pub spells: HashMap<String, f64>,
     /// What troops of the Builder Base do when their card is tapped, by their names.
     pub abilities: HashMap<String, Ability>,
     /// How many tiles each defense shoots.
@@ -139,6 +141,7 @@ impl Known {
             kinds: kinds(assets, HOME)?,
             fighters: Fighters::open(&models::UNITS.file(&folders.models), CORES)?,
             walks: walks(assets)?,
+            spells: spells(assets)?,
             supers: supers(assets)?,
             abilities: abilities(assets)?,
             reach,

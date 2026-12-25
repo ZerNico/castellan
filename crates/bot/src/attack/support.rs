@@ -2,6 +2,7 @@
 //! Attack scripts don't use this, they decide themselves.
 
 use coc_game::Building;
+use coc_script::Square;
 
 use crate::attack::plan;
 use crate::config::Goal;
@@ -53,11 +54,29 @@ pub struct Moment<'a> {
     pub late: bool,
     /// Where heroes are who lost much of their health.
     pub hurt: &'a [(f64, f64)],
+    /// The middles of defenses that are frozen.
+    pub frozen: &'a [(f64, f64)],
 }
 
 fn center(b: &Building) -> (f64, f64) {
     let half = f64::from(b.size) / 2.0;
     (f64::from(b.a) + half, f64::from(b.b) + half)
+}
+
+/// The defenses that aren't frozen.
+pub fn defenses(standing: &[&Building], frozen: &[(f64, f64)]) -> Vec<Square> {
+    let defenses = standing.iter().filter(|b| plan::danger(&b.name) > 0.0);
+    let squares = defenses.map(|b| {
+        let (x, y) = center(b);
+        Square {
+            x,
+            y,
+            size: f64::from(b.size),
+        }
+    });
+    squares
+        .filter(|one| !frozen.contains(&(one.x, one.y)))
+        .collect()
 }
 
 fn apart(a: (f64, f64), b: (f64, f64)) -> f64 {
@@ -153,8 +172,8 @@ pub fn place(
                 let danger = plan::danger(&b.name);
                 let waits = spell == "Freeze" && !moment.late;
                 let worth = !waits || danger >= FREEZES || b.name == "Eagle Artillery";
-                // A frozen one does nothing for a while.
-                let frozen = spell == "Freeze" && busy.iter().any(|at| apart(*at, center(b)) < 1.0);
+                // It does nothing for a while.
+                let frozen = spell == "Freeze" && moment.frozen.contains(&center(b));
                 danger > 0.0
                     && worth
                     && !frozen
@@ -175,6 +194,7 @@ mod tests {
     const LATE: Moment<'static> = Moment {
         late: true,
         hurt: &[],
+        frozen: &[],
     };
 
     fn building(name: &str, a: i32, b: i32) -> Building {
@@ -247,7 +267,11 @@ mod tests {
         let mine = building("Gold Mine", 12, 9);
         let units = [(10.0, 10.0)];
         let at = |spell, standing: &[&Building], hurt: &[(f64, f64)], busy: &[(f64, f64)]| {
-            let moment = Moment { late: false, hurt };
+            let moment = Moment {
+                late: false,
+                hurt,
+                frozen: busy,
+            };
             place(spell, Goal::Loot, &units, standing, busy, moment)
         };
         assert_eq!(at("Healing", &[&cannon, &mine], &[], &[]), None);

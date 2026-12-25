@@ -1,5 +1,6 @@
 //! Plays an attack: decides where units go, places them, and follows the battle.
 
+pub mod aim;
 pub mod bar;
 pub mod battle;
 pub mod end;
@@ -21,7 +22,7 @@ use coc_vision::{Base, Loot};
 use serde_json::json;
 
 use crate::attack::bar::{Bar, Slot};
-use crate::attack::battle::{FIRST_SPELL, Support};
+use crate::attack::battle::{FIRST_SPELL, Seen, Support};
 use crate::attack::farm::Farm;
 
 use crate::attack::sight::Sight;
@@ -54,10 +55,10 @@ impl Farm {
         if let Some(script) = script.and_then(|id| self.scripts.get(id)).cloned() {
             self.screen.log("Attacking with a script");
             self.recording = Recording::start(&self.screen.device, base).await;
-            let (left, played) = self.scripted(&script, base, bar).await?;
-            if played {
+            let (left, seen) = self.scripted(&script, base, bar).await?;
+            if let Some(seen) = seen {
                 let support = Support::none(left, rule.goal);
-                let done = self.see_through(start, &rule.end, offered, base, support);
+                let done = self.see_through(start, &rule.end, (offered, seen), base, support);
                 let done = done.await;
                 self.recording = None;
                 return done.map(Some);
@@ -113,6 +114,7 @@ impl Farm {
             since: Instant::now(),
             bar,
             busy: Vec::new(),
+            frozen: Vec::new(),
             order: order.into(),
             next: FIRST_SPELL,
             spells,
@@ -122,8 +124,12 @@ impl Farm {
             hurry: None,
             anyone: false,
         };
+        let seen = Seen {
+            damage: 0,
+            left: offered,
+        };
         let done = self
-            .see_through(start, &rule.end, offered, base, support)
+            .see_through(start, &rule.end, (offered, seen), base, support)
             .await;
         self.recording = None;
         self.stop_seeing();

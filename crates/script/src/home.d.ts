@@ -23,6 +23,11 @@ interface Building extends Place {
   /** Whether it can hit units in the air, and on the ground. */
   air: boolean;
   ground: boolean;
+  /**
+   * For how many seconds a defense has had units of yours in reach, so about how long it has been
+   * shooting. 0 if there are none.
+   */
+  busy: number;
 }
 
 /** One of eight sides of the base: a place on the edge where units can land. */
@@ -94,6 +99,11 @@ interface Battle {
    */
   deploy(unit: UnitName, at: Place | Place[], count?: number): void;
   cast(spell: SpellName, at: Place): void;
+  /**
+   * The place where a spell surely hits something and as many others as possible, all defenses if
+   * you don't say, like `battle.cast("Freeze", battle.cover("Freeze", inferno))`.
+   */
+  cover(spell: SpellName, target: Building | Place, others?: Building[]): Place;
   /** Uses a hero's ability. */
   ability(hero: UnitName): void;
   wait(seconds: number): void;
