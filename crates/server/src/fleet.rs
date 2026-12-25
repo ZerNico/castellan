@@ -59,6 +59,8 @@ pub(crate) struct Entry {
     log: VecDeque<Line>,
     /// Stops the running bot.
     stop: Option<Arc<Notify>>,
+    /// Whether it was told to, but isn't yet.
+    stopping: bool,
     /// What the screen showed last.
     picture: Option<(Instant, Frame)>,
 }
@@ -158,10 +160,13 @@ impl Fleet {
         log.unwrap_or_default()
     }
 
-    /// Starts a bot, unless there's one already.
-    pub fn start(&self, serial: &str) {
+    /// Starts a bot, unless there's one already. `false` if something else is still going on
+    /// there.
+    pub fn start(&self, serial: &str) -> bool {
         let Some(stop) = self.claim(serial, State::Starting) else {
-            return;
+            let bots = self.shared.lock();
+            let entry = bots.get(serial);
+            return entry.is_some_and(|e| !e.stopping && e.bot.state != State::Looking);
         };
         let (shared, serial) = (self.shared.clone(), serial.to_string());
         let reviver = Reviver::new(self.adb.clone(), &serial, &self.own);
@@ -191,13 +196,20 @@ impl Fleet {
             // Not if it crashed or the server ends, then it goes on later.
             resume.remove(&serial);
         });
+        true
     }
 
     /// Lets an account play as soon as possible.
-    pub fn play_next(&self, serial: &str, account: String) {
+    /// `false` if the device is busy with something else.
+    pub fn play_next(&self, serial: &str, account: String) -> bool {
+        // First, so a bot that starts sees it.
         self.shared
             .change(serial, |entry| entry.bot.next = Some(account));
-        self.start(serial);
+        let plays = self.start(serial);
+        if !plays {
+            self.shared.change(serial, |entry| entry.bot.next = None);
+        }
+        plays
     }
 
     /// Goes on where the server stopped the last time.
@@ -257,9 +269,12 @@ impl Fleet {
     /// Stops a bot as soon as it waits for something, within a second or two.
     /// The game stays as it is.
     pub fn stop(&self, serial: &str) {
-        let stop = self.shared.lock().get(serial).and_then(|e| e.stop.clone());
-        if let Some(stop) = stop {
+        let mut bots = self.shared.lock();
+        if let Some(entry) = bots.get_mut(serial)
+            && let Some(stop) = &entry.stop
+        {
             stop.notify_one();
+            entry.stopping = true;
         }
     }
 }
@@ -276,7 +291,7 @@ struct Stopped(Arc<Shared>, String);
 impl Drop for Stopped {
     fn drop(&mut self) {
         self.0.change(&self.1, |entry| {
-            entry.stop = None;
+            (entry.stop, entry.stopping) = (None, false);
             entry.bot.state = State::Stopped;
             entry.bot.doing = None;
             entry.bot.account = None;
@@ -328,6 +343,13 @@ impl Shared {
         log.push_back(line.clone());
         let serial = serial.into();
         let _ = self.events.send(Event::Log { serial, line });
+    }
+
+    /// Tells about something the user should look at, while the bot goes on.
+    pub(crate) fn trouble(&self, serial: &str, text: String) {
+        self.log(serial, text.clone());
+        let serial = serial.into();
+        let _ = self.events.send(Event::Trouble { serial, text });
     }
 
     /// Tells that a limit is reached.

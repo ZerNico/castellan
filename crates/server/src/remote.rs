@@ -18,6 +18,8 @@ const AGAIN: Duration = Duration::from_secs(10);
 
 const HELP: &str = "/status\n/picture\n/start\n/stop\n/next\n\nWith several devices or accounts add the number from /status, like /stop 2";
 
+const BUSY: &str = "The device is busy, try again in a moment";
+
 /// What someone wants, and the number after it.
 #[derive(Debug, PartialEq, Eq)]
 enum Wish {
@@ -58,7 +60,8 @@ fn read(answer: &Value, chat: &str) -> (Option<i64>, Vec<Wish>) {
     let wish = |update: &Value| {
         let message = &update["message"];
         let from = message["chat"]["id"].as_i64()?.to_string();
-        (from == chat).then(|| Wish::read(message["text"].as_str()?))?
+        let private = message["chat"]["type"] == "private";
+        (private && from == chat).then(|| Wish::read(message["text"].as_str()?))?
     };
     (last, updates.iter().filter_map(wish).collect())
 }
@@ -159,8 +162,11 @@ async fn fulfill(wish: Wish, fleet: &Fleet, store: &Store) -> (String, Option<Ve
         },
         Wish::Start(number) => match choose(&devices, number) {
             Some(device) => {
-                fleet.start(&device.0);
-                format!("Starting {}", name(device))
+                if fleet.start(&device.0) {
+                    format!("Starting {}", name(device))
+                } else {
+                    BUSY.into()
+                }
             }
             None => which(&devices),
         },
@@ -176,8 +182,11 @@ async fn fulfill(wish: Wish, fleet: &Fleet, store: &Store) -> (String, Option<Ve
             match choose(&all, number) {
                 Some((_, account, _)) if !account.on => "This account is off".into(),
                 Some((serial, account, called)) => {
-                    fleet.play_next(serial, account.id.clone());
-                    format!("{called} plays next")
+                    if fleet.play_next(serial, account.id.clone()) {
+                        format!("{called} plays next")
+                    } else {
+                        BUSY.into()
+                    }
                 }
                 None => format!("Which account?\n{}", listed(all.iter().map(|one| &*one.2))),
             }
@@ -262,13 +271,17 @@ mod tests {
 
     #[test]
     fn only_the_users_chat_counts() {
-        let from = |id: i64, chat: i64, text: &str| json!({ "update_id": id, "message": { "chat": { "id": chat }, "text": text } });
+        let from = |id: i64, chat: i64, text: &str| {
+            let chat = json!({ "id": chat, "type": "private" });
+            json!({ "update_id": id, "message": { "chat": chat, "text": text } })
+        };
         let answer = json!({ "ok": true, "result": [
             from(5, 7, "/status"),
             from(6, 8, "/stop"),
             from(7, 7, "/Stop@my_bot 2"),
             from(8, 7, "hello"),
-            { "update_id": 9, "message": { "chat": { "id": 7 } } },
+            { "update_id": 9, "message": { "chat": { "id": 7, "type": "private" } } },
+            { "update_id": 4, "message": { "text": "/stop", "chat": { "id": 7, "type": "group" } } },
         ] });
         let (last, wishes) = read(&answer, "7");
         assert_eq!(last, Some(9));

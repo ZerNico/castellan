@@ -104,6 +104,7 @@ function apply(queries: QueryClient, event: Event) {
       }
       break;
     case "limit":
+    case "trouble":
       // It is in the log, too.
       break;
     case "reload":

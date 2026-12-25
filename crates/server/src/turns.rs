@@ -122,6 +122,15 @@ impl Away {
         self.add(village, why, text, Some(LOOKS));
     }
 
+    /// Whether something is wrong with one that the user can't change here.
+    pub fn is_in_trouble(&self, village: &str) -> bool {
+        let reason = self.0.get(village);
+        reason.is_some_and(|reason| {
+            let holds = reason.until.is_none_or(|until| until > Instant::now());
+            matches!(reason.why, Why::Trouble) && holds
+        })
+    }
+
     /// Lets one play again, whatever kept it from that.
     pub fn forget(&mut self, village: &str) {
         self.0.remove(village);

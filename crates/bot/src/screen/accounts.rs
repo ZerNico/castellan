@@ -44,8 +44,9 @@ impl Screen {
 
     /// Goes to an account's village. If it's the open one already, the game
     /// just loads it again, so nobody has to know which one is open. `false` if it isn't
-    /// signed in any more.
-    pub async fn switch_to(&mut self, account: &Frame) -> Result<bool, Error> {
+    /// signed in any more. `tapped` is true from when the game was told to, also if something goes
+    /// wrong after that.
+    pub async fn switch_to(&mut self, account: &Frame, tapped: &mut bool) -> Result<bool, Error> {
         self.doing(Doing::Switching);
         let cards = self.open_accounts().await?;
         let Some(at) = accounts::find(&cards, account) else {
@@ -54,6 +55,7 @@ impl Screen {
         };
         let (x, y) = cards[at].at;
         self.tap(x, y, 0.3, 0.06).await?;
+        *tapped = true;
         tokio::time::sleep(LOADS).await;
         self.home().await?;
         Ok(true)

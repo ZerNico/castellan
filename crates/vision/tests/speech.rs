@@ -24,6 +24,8 @@ fn only_an_introduction_wants_an_answer() {
             found.push((name.into_owned(), (x as u32 / 20, y as u32 / 20)));
         }
     }
+    // The pictures of whole introductions have more of them.
+    found.retain(|(name, _): &(String, _)| !name.starts_with("rk"));
     found.sort();
     // With a button, and with nothing but the bubble.
     let expected = [

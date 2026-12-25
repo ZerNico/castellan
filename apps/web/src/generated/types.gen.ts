@@ -498,6 +498,10 @@ export type Event = {
     text: string;
     type: 'limit';
 } | {
+    serial: string;
+    text: string;
+    type: 'trouble';
+} | {
     type: 'settings';
 } | {
     type: 'reload';

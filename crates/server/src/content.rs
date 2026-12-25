@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
+use std::time::{Duration, Instant};
 
 use coc_assets::playing;
 use coc_bot::attack::follow::Walk;
@@ -55,13 +56,16 @@ impl Content {
     }
 }
 
+/// When a version that didn't work is tried again. It may only have been the connection.
+const AGAIN: Duration = Duration::from_secs(60 * 60);
+
 pub struct Library {
     folders: Folders,
     now: RwLock<Arc<Content>>,
     /// Several bots can find out at once.
     busy: tokio::sync::Mutex<()>,
-    /// A version that didn't work, so it isn't downloaded over and over.
-    odd: Mutex<Option<String>>,
+    /// A version that didn't work and when, so it isn't downloaded over and over.
+    odd: Mutex<Option<(String, Instant)>>,
     events: broadcast::Sender<Event>,
 }
 
@@ -97,11 +101,12 @@ impl Library {
                 return Ok(None);
             }
             let mut odd = own.odd.lock().unwrap_or_else(|e| e.into_inner());
-            if odd.as_ref() == Some(&sha) {
+            let recent = |(of, at): &(String, Instant)| *of == sha && at.elapsed() < AGAIN;
+            if odd.as_ref().is_some_and(recent) {
                 return Ok(None);
             }
             if let Err(e) = own.renew(&sha) {
-                *odd = Some(sha);
+                *odd = Some((sha, Instant::now()));
                 return Err(e);
             }
             Ok::<_, Error>(Some(version))

@@ -123,6 +123,15 @@ impl Alerts {
         }
     }
 
+    /// Whether alerts go to only one person. In a group anyone could tell the bots what to do.
+    pub fn is_private(&self) -> bool {
+        match &self.lock().target {
+            // Groups have negative numbers, and channels names.
+            Some(Target::Telegram { chat, .. }) => chat.parse::<u64>().is_ok(),
+            _ => false,
+        }
+    }
+
     /// The Telegram bot and the chat that may tell what to do, if that's allowed.
     pub fn remote(&self) -> Option<(String, String)> {
         let kept = self.lock();
@@ -342,6 +351,9 @@ pub async fn watch(
                     let news = match &event {
                         Event::Limit { serial, text } => Some(News::new(serial, text))
                             .filter(|_| when.limits),
+                        Event::Trouble { serial, text } => {
+                            Some(News::new(serial, text)).filter(|_| when.problems)
+                        }
                         _ => stuck.follow(&event, Instant::now()).filter(|_| when.problems),
                     };
                     if let Some(news) = news {

@@ -12,6 +12,7 @@ use coc_bot::config::limits::Action;
 use coc_bot::known::Folders;
 use coc_bot::notes::Notes;
 use coc_bot::player::Player;
+use coc_bot::screen::home::GAME;
 use coc_bot::screen::recovery::{self, Recovery};
 use coc_device::{Device, Error, Server as Adb};
 use coc_game::Frame;
@@ -32,6 +33,8 @@ const RETRY: Duration = Duration::from_secs(15);
 const GONE: Duration = Duration::from_secs(60 * 60);
 /// How often to look whether the settings changed while nobody plays.
 const LOOKS: Duration = Duration::from_secs(60);
+/// How often to try to switch to an account.
+const SWITCHES: usize = 2;
 /// The same while it waits for something to do.
 const GLANCES: Duration = Duration::from_secs(2);
 /// How long ago an upgrade may have been done to visit for it, in milliseconds.
@@ -65,8 +68,17 @@ struct Memory {
     turn: Option<(String, Instant)>,
     /// When everyone played last, in milliseconds since 1970.
     last: HashMap<String, u64>,
+    /// Whether that account was really tried since the last error. A device that's gone isn't its
+    /// fault.
+    tried: bool,
     /// How often in a row someone couldn't be played.
     failed: Option<(String, u32)>,
+    /// Whose village the game opened last, as far as that's known.
+    whose: Option<String>,
+    /// Whether the game may be open.
+    opened: bool,
+    /// Who plays now because the user wants it, whatever limits say, and since when.
+    chosen: Option<(String, Instant)>,
     /// About each village, by the ids of their accounts.
     notes: HashMap<String, Notes>,
     away: Away,
@@ -127,7 +139,14 @@ pub async fn keep_playing(game: &Game, mut reviver: Reviver) {
             Err(problem) => problem.to_string(),
         };
         game.log(format!("Problem: {problem}"));
-        memory.fail();
+        let setup = game.store.settings().setup(serial);
+        let others = setup.accounts.iter().filter(|account| account.on).count() > 1;
+        if let Some(id) = memory.fail(others) {
+            let account = setup.accounts.iter().find(|account| account.id == id);
+            let who = account.map_or_else(String::new, |account| game.called(account));
+            game.shared
+                .trouble(serial, format!("Can't play {who}: {problem}"));
+        }
         shared.change(serial, |entry| {
             entry.bot.state = State::Waiting;
             entry.bot.doing = None;
@@ -135,7 +154,6 @@ pub async fn keep_playing(game: &Game, mut reviver: Reviver) {
             entry.bot.problem = Some(problem);
         });
         tokio::time::sleep(RETRY).await;
-        let setup = game.store.settings().setup(serial);
         reviver
             .revive(&setup, |text| shared.log(serial, text))
             .await;
@@ -148,19 +166,34 @@ impl Memory {
         self.away.forget(&id);
         self.limited.remove(&id);
         (self.pause, self.session) = (None, None);
+        self.chosen = Some((id.clone(), Instant::now()));
         self.turn = Some((id, Instant::now()));
     }
 
-    /// After something went wrong. If that's always with the same account, others can play.
-    fn fail(&mut self) {
-        let Some((id, _)) = &self.turn else { return };
+    /// After something went wrong. If that's always with the same account, others can play. Who is
+    /// put away for that.
+    fn fail(&mut self, others: bool) -> Option<String> {
+        if !std::mem::take(&mut self.tried) || !others {
+            return None;
+        }
+        let (id, _) = self.turn.as_ref()?;
         let before = self.failed.take().filter(|(last, _)| last == id);
         let times = before.map_or(1, |(_, times)| times + 1);
         if times >= FAILS {
             self.away.skip(id, "It failed several times", Some(FAILED));
-        } else {
-            self.failed = Some((id.clone(), times));
+            return Some(id.clone());
         }
+        self.failed = Some((id.clone(), times));
+        None
+    }
+
+    /// Whether an account plays because the user wants it, for one turn.
+    fn is_chosen(&mut self, account: &Account, options: &Options) -> bool {
+        let minutes = account.minutes.unwrap_or(options.minutes);
+        let turn = Duration::from_secs(u64::from(minutes) * 60);
+        self.chosen
+            .take_if(|(id, since)| *id != account.id || since.elapsed() > turn);
+        self.chosen.is_some()
     }
 
     /// Whether it played for long enough, and starts a break then.
@@ -234,7 +267,13 @@ impl Game {
             if let Some(id) = self.shared.bot(&self.serial).next {
                 self.shared
                     .change(&self.serial, |entry| entry.bot.next = None);
-                memory.play(id);
+                let account = settings.accounts().find(|account| account.id == id);
+                let config = account.and_then(|account| settings.config(&account.config));
+                if config.is_some_and(|config| config.starts_in(second_of_week()) == 0) {
+                    memory.play(id);
+                } else {
+                    self.log("This account can't play at this time");
+                }
             }
             self.tell_waits(memory);
             let setup = settings.setup(&self.serial);
@@ -244,7 +283,8 @@ impl Game {
                     if self.visit(&mut open, &settings, &setup, memory).await? {
                         continue;
                     }
-                    self.rest(open.as_mut(), &settings, why, time).await?;
+                    self.rest(open.as_mut(), memory, &settings, why, time)
+                        .await?;
                     continue;
                 }
                 Turn::Over(why) => return Ok(Over(why)),
@@ -260,6 +300,7 @@ impl Game {
                 Some(open) => open,
                 closed => closed.insert(self.open().await?),
             };
+            memory.opened = true;
             let scripts = settings.scripts.iter();
             let scripts = scripts.map(|s| (s.id.clone(), s.text.clone())).collect();
             open.player.set_scripts(scripts);
@@ -277,10 +318,13 @@ impl Game {
                 open.close().await?;
             }
             let others = setup.accounts.iter().filter(|account| account.on).count() > 1;
-            let whose = open.account.clone();
-            let problem = match self.round(open, account, config, memory, others).await {
+            memory.tried = true;
+            let problem = match self
+                .round(open, account, config, memory, &setup.options, others)
+                .await
+            {
                 Ok(done) => {
-                    memory.failed = None;
+                    (memory.failed, memory.tried) = (None, false);
                     self.note_turn(memory);
                     if let Round::Nothing(why) = done {
                         // It makes way, unless nobody else can play either.
@@ -319,11 +363,13 @@ impl Game {
                 Recovery::Break(time) => self.wait(dialog.title.clone(), time).await,
                 // The others go on. If it's still shown with them, nobody can be played.
                 Recovery::Banned(problem) => {
-                    if !others || whose.as_ref() != Some(&account.id) {
+                    let whose = memory.whose.clone();
+                    let whose = whose.filter(|id| others && !memory.away.is_in_trouble(id));
+                    let Some(id) = whose else {
                         return Ok(Over(problem));
-                    }
-                    memory.away.skip(&account.id, &problem, None);
-                    self.shared.limit(&self.serial, problem);
+                    };
+                    memory.away.skip(&id, &problem, None);
+                    self.shared.trouble(&self.serial, problem);
                 }
                 Recovery::Stop(problem) => return Ok(Over(problem)),
             }
@@ -335,6 +381,7 @@ impl Game {
         &self,
         open: &mut Open,
         account: &Account,
+        whose: &mut Option<String>,
     ) -> Result<Option<&'static str>, Failure> {
         let known = self.store.name(&account.id);
         let fits = |seen: &Option<Frame>| match (&known, seen) {
@@ -356,6 +403,7 @@ impl Game {
             if let (None, Some(seen)) = (&known, &seen) {
                 self.store.save_name(&account.id, seen)?;
             }
+            *whose = Some(account.id.clone());
             return Ok(None);
         }
         if is_fresh
@@ -365,18 +413,46 @@ impl Game {
         {
             let seen = open.player.name().await?;
             if fits(&seen) == Match::Same {
+                *whose = Some(account.id.clone());
                 return Ok(None);
             }
         }
         let picture = read_picture(&self.store.picture_file(&account.id))?;
-        if !open.player.switch_to(&picture).await? {
-            return Ok(Some("Not signed in any more"));
+        for _ in 0..SWITCHES {
+            let mut tapped = false;
+            let there = open.player.switch_to(&picture, &mut tapped).await;
+            if tapped {
+                *whose = Some(account.id.clone());
+            }
+            if !there? {
+                return Ok(Some("Not signed in any more"));
+            }
+            let seen = open.player.name().await?;
+            let is_other = seen
+                .as_ref()
+                .is_some_and(|seen| self.is_others(account, seen));
+            match (fits(&seen), &seen) {
+                // A tap can do nothing, and then it's still the other village.
+                (Match::Other, _) if is_other => continue,
+                // Two can have the same name. Then it doesn't tell anything.
+                (Match::Unclear, _) if is_other => {}
+                (_, Some(seen)) => self.store.save_name(&account.id, seen)?,
+                (_, None) => {}
+            }
+            self.log(format!("Switched to {}", self.called(account)));
+            return Ok(None);
         }
-        self.log(format!("Switched to {}", self.called(account)));
-        if let Some(seen) = open.player.name().await? {
-            self.store.save_name(&account.id, &seen)?;
-        }
-        Ok(None)
+        Err("The game didn't switch the account".into())
+    }
+
+    /// Whether a name is the one of another account on the device.
+    fn is_others(&self, account: &Account, seen: &Frame) -> bool {
+        let accounts = self.store.settings().setup(&self.serial).accounts;
+        let mut others = accounts.iter().filter(|other| other.id != account.id);
+        others.any(|other| {
+            let other = self.store.name(&other.id);
+            other.is_some_and(|other| name::compare(&other, seen) == Match::Same)
+        })
     }
 
     /// Whether no other account on the device can have the same name, as far as they're known.
@@ -424,6 +500,7 @@ impl Game {
             let since = memory.visited.get(&account.id).copied();
             let since = since.unwrap_or(now.saturating_sub(VISITS));
             account.on
+                && !memory.away.is_in_trouble(&account.id)
                 && config.is_some_and(|config| config.visits)
                 && self.shared.works.is_done(&account.id, since, now)
         };
@@ -442,7 +519,12 @@ impl Game {
             Some(open) => open,
             closed => closed.insert(self.open().await?),
         };
-        if self.reach(open, account).await?.is_none() {
+        memory.opened = true;
+        if self
+            .reach(open, account, &mut memory.whose)
+            .await?
+            .is_none()
+        {
             open.account = Some(account.id.clone());
             self.shared.change(&self.serial, |entry| {
                 entry.bot.account = Some(account.id.clone());
@@ -455,6 +537,7 @@ impl Game {
             done?;
         }
         open.close().await?;
+        memory.opened = false;
         Ok(true)
     }
 
@@ -485,14 +568,18 @@ impl Game {
         account: &Account,
         config: &Config,
         memory: &mut Memory,
+        options: &Options,
         others: bool,
     ) -> Result<Round, Failure> {
         let village = &account.id;
         if open.account.as_ref() != Some(village) {
-            if let Some(why) = self.reach(open, account).await? {
+            if let Some(why) = self.reach(open, account, &mut memory.whose).await? {
                 memory.away.skip(village, why, Some(GONE));
-                self.shared
-                    .limit(&self.serial, format!("{why}, trying again in an hour"));
+                let who = self.called(account);
+                self.shared.trouble(
+                    &self.serial,
+                    format!("{who}: {why}, trying again in an hour"),
+                );
                 return Ok(Round::Played);
             }
             open.account = Some(village.clone());
@@ -506,7 +593,7 @@ impl Game {
         let mut notes = memory.notes.remove(village).unwrap_or_default();
         open.player.swap_notes(&mut notes);
         let done = self
-            .play_village(&mut open.player, account, config, memory, others)
+            .play_village(&mut open.player, account, config, memory, options, others)
             .await;
         open.player.swap_notes(&mut notes);
         memory.notes.insert(village.clone(), notes);
@@ -519,11 +606,17 @@ impl Game {
         account: &Account,
         config: &Config,
         memory: &mut Memory,
+        options: &Options,
         others: bool,
     ) -> Result<Round, Failure> {
         player.chores(config).await?;
         let today = self.shared.history.today(&account.id);
-        let Some((limit, why)) = player.limit(config, today).await? else {
+        let limit = if memory.is_chosen(account, options) {
+            None
+        } else {
+            player.limit(config, today).await?
+        };
+        let Some((limit, why)) = limit else {
             memory.limited.remove(&account.id);
             if !player.is_busy() {
                 if !config.attacks() {
@@ -577,6 +670,7 @@ impl Game {
     async fn rest(
         &self,
         open: Option<&mut Open>,
+        memory: &mut Memory,
         settings: &Settings,
         why: &str,
         time: Duration,
@@ -593,7 +687,13 @@ impl Game {
             self.log(format!("{why} until {}", clock(time)));
             if let Some(open) = open {
                 open.close().await?;
+            } else if memory.opened
+                && let Ok(device) = Device::open(self.adb.clone(), &self.serial).await
+            {
+                // After an error it's still open.
+                device.stop(GAME).await?;
             }
+            memory.opened = false;
         }
         tokio::select! {
             () = tokio::time::sleep(time.min(LOOKS)) => {}
@@ -643,9 +743,7 @@ fn turn<'a>(settings: &'a Settings, setup: &'a Setup, memory: &mut Memory) -> Tu
     let config = |account: &Account| settings.config(&account.config).unwrap_or(usual);
     let current = memory.turn.as_ref();
     let current = current.map(|(id, since)| (id.as_str(), since.elapsed()));
-    let now = Local::now();
-    let days = now.weekday().num_days_from_monday();
-    let second = days * 24 * 60 * 60 + now.num_seconds_from_midnight();
+    let second = second_of_week();
     let wait = |account: &Account| memory.away.wait(&account.id, config(account), second);
     let last = |id: &str| memory.last.get(id).copied().unwrap_or(0);
     match next(setup, current, wait, last) {
@@ -665,6 +763,13 @@ fn turn<'a>(settings: &'a Settings, setup: &'a Setup, memory: &mut Memory) -> Tu
             Turn::Rest("Not playing", time)
         }
     }
+}
+
+/// The week begins on Monday.
+fn second_of_week() -> u32 {
+    let now = Local::now();
+    let days = now.weekday().num_days_from_monday();
+    days * 24 * 60 * 60 + now.num_seconds_from_midnight()
 }
 
 /// The time of the day after some time.
@@ -709,5 +814,47 @@ mod tests {
             days: every_day(),
         }];
         assert_eq!(plays(&settings, &mut memory), "Not playing");
+    }
+
+    #[test]
+    fn only_an_account_that_was_tried_is_put_away() {
+        let mut memory = Memory {
+            turn: Some(("a".into(), Instant::now())),
+            ..Memory::default()
+        };
+        // The device is gone, however often.
+        for _ in 0..9 {
+            assert_eq!(memory.fail(true), None);
+        }
+        let mut fail = |others| {
+            memory.tried = true;
+            memory.fail(others)
+        };
+        // Nobody else could play.
+        assert!((0..9).all(|_| fail(false).is_none()));
+        assert!(fail(true).is_none() && fail(true).is_none());
+        assert_eq!(fail(true).as_deref(), Some("a"));
+        assert!(memory.away.is_in_trouble("a"));
+    }
+
+    #[test]
+    fn whoever_is_chosen_plays_for_one_turn() {
+        let mut settings = Settings {
+            version: 0,
+            configs: Vec::new(),
+            scripts: Vec::new(),
+            devices: BTreeMap::new(),
+        };
+        settings.add_open("a");
+        settings.add_open("b");
+        let options = Options::default();
+        let account = |serial| settings.setup(serial).accounts.remove(0);
+        let mut memory = Memory::default();
+        assert!(!memory.is_chosen(&account("a"), &options));
+        memory.play(open_id("a"));
+        assert!(memory.is_chosen(&account("a"), &options));
+        // It's over once someone else plays.
+        assert!(!memory.is_chosen(&account("b"), &options));
+        assert!(!memory.is_chosen(&account("a"), &options));
     }
 }

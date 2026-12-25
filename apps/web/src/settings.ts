@@ -38,6 +38,21 @@ const NEW_SETUP: Setup = {
   hide_emulator: false,
 };
 
+type Fields = Record<string, unknown>;
+
+/** Objects whose fields can be saved one by one. What has a `kind` only makes sense as a whole. */
+const hasFields = (value: unknown): value is Fields =>
+  typeof value === "object" && value !== null && !Array.isArray(value) && !("kind" in value);
+
+/** What was changed from `before` to `after`, on top of what it is `now`. Something else can have
+ * changed since the page was drawn, like a number that's saved when it's left. */
+export function rebase<T>(before: T, after: T, now: T): T {
+  if (!hasFields(before) || !hasFields(after) || !hasFields(now)) return after;
+  const changed = Object.keys(after).filter((key) => after[key] !== before[key]);
+  const parts = changed.map((key) => [key, rebase(before[key], after[key], now[key])]);
+  return { ...(now as Fields), ...Object.fromEntries(parts) } as T;
+}
+
 export function useSettings() {
   const queries = useQueryClient();
   const { data, error } = useQuery(settingsOptions());
@@ -53,8 +68,10 @@ export function useSettings() {
   const outcome = {
     scope: { id: "settings" },
     mutationKey,
-    onSuccess: (settings: Settings) => {
-      setProblem(null);
+    // What's told when it begins. A later change that works doesn't mean this one did.
+    onMutate: () => ({ told: queries.getQueryData(PROBLEM.queryKey) }),
+    onSuccess: (settings: Settings, _: unknown, { told }: { told: unknown }) => {
+      if (queries.getQueryData(PROBLEM.queryKey) === told) setProblem(null);
       // Later changes are already shown, but not in this answer.
       if (queries.isMutating({ mutationKey }) === 1) queries.setQueryData(queryKey, settings);
     },
@@ -85,7 +102,14 @@ export function useSettings() {
     saving: saving > 0,
     setupOf: (serial: string) => data?.devices[serial] ?? NEW_SETUP,
     /** Only the parts that changed, so what's changed elsewhere stays. */
-    saveConfig: (id: string, change: Partial<Config>) => {
+    saveConfig: (id: string, wanted: Partial<Config>) => {
+      const find = (settings: Settings | undefined) =>
+        settings?.configs.find((named) => named.id === id)?.config;
+      const [before, now] = [find(data), find(queries.getQueryData(queryKey))];
+      if (!before || !now) return;
+      const all = rebase(before, { ...before, ...wanted }, now);
+      const keys = Object.keys(wanted) as (keyof Config)[];
+      const change: Partial<Config> = Object.fromEntries(keys.map((key) => [key, all[key]]));
       show((settings) => ({
         ...settings,
         configs: settings.configs.map((named) =>
@@ -101,10 +125,11 @@ export function useSettings() {
       replacement.mutate({ path: { id }, body: { config: next } }),
     removeConfig: (id: string) => configRemoval.mutate({ path: { id } }),
     chooseConfig: (id: string, body: Use) => choice.mutate({ path: { id }, body }),
-    saveAccount: (
-      { id, name, on, minutes }: Account,
-      change: Partial<Pick<Account, "name" | "on" | "minutes">>,
-    ) => {
+    saveAccount: (drawn: Account, change: Partial<Pick<Account, "name" | "on" | "minutes">>) => {
+      const { id } = drawn;
+      const all = Object.values(queries.getQueryData(queryKey)?.devices ?? {});
+      const accounts = all.flatMap((one) => one.accounts);
+      const { name, on, minutes } = accounts.find((one) => one.id === id) ?? drawn;
       show((settings) => ({
         ...settings,
         devices: Object.fromEntries(
@@ -126,7 +151,7 @@ export function useSettings() {
     /** With the village that's open there. */
     addDevice: (serial: string) => adding.mutate({ path: { serial } }),
     saveDevice: (serial: string, change: Partial<Options & { name: string | null }>) => {
-      const before = data?.devices[serial] ?? NEW_SETUP;
+      const before = queries.getQueryData(queryKey)?.devices[serial] ?? NEW_SETUP;
       const { accounts, name, ...options } = { ...before, ...change };
       show((settings) => ({
         ...settings,

@@ -22,7 +22,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     for place in &args[1..] {
         let start = Instant::now();
         let account = accounts.get(place.parse::<usize>()?);
-        if !player.switch_to(account.ok_or("no such account")?).await? {
+        if !player
+            .switch_to(account.ok_or("no such account")?, &mut false)
+            .await?
+        {
             return Err("it isn't signed in any more".into());
         }
         println!(

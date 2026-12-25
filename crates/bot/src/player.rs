@@ -100,9 +100,9 @@ impl Player {
         Ok(self.farm.screen.accounts().await?)
     }
 
-    pub async fn switch_to(&mut self, account: &Frame) -> Result<bool, Error> {
+    pub async fn switch_to(&mut self, account: &Frame, tapped: &mut bool) -> Result<bool, Error> {
         self.farm.screen.wake().await?;
-        Ok(self.farm.screen.switch_to(account).await?)
+        Ok(self.farm.screen.switch_to(account, tapped).await?)
     }
 
     /// See `Screen::name`.

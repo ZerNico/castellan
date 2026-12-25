@@ -215,6 +215,11 @@ pub enum Event {
         serial: String,
         text: String,
     },
+    /// Something the user should look at, while the bot goes on.
+    Trouble {
+        serial: String,
+        text: String,
+    },
     /// Someone changed the settings.
     Settings,
     /// Some were missed, so everything has to be loaded again.
@@ -289,8 +294,15 @@ async fn start(
     for account in accounts.iter().filter(|account| account.open) {
         app.store.forget_name(&account.id).map_err(Refused::from)?;
     }
-    app.fleet.start(&serial);
+    if !app.fleet.start(&serial) {
+        return Err(busy());
+    }
     Ok(StatusCode::NO_CONTENT)
+}
+
+fn busy() -> Failure {
+    let why = "The device is busy, try again in a moment";
+    Failure(StatusCode::CONFLICT, why.into())
 }
 
 async fn known(app: &App, serial: &str) -> Result<(), Failure> {
@@ -352,6 +364,10 @@ async fn save_when(
 ) -> Result<Json<Shown>, Failure> {
     if when.summary.is_some_and(|minute| minute >= 1440) {
         return Err(Refused::Wrong("A day has 24 hours".into()).into());
+    }
+    if when.remote && !app.alerts.is_private() {
+        let why = "Remote control needs a private chat with your Telegram bot";
+        return Err(Refused::Wrong(why.into()).into());
     }
     app.alerts.set_when(when).map_err(Refused::from)?;
     Ok(Json(app.alerts.shown()))
@@ -769,7 +785,9 @@ async fn play_now(
         if !on {
             return Err(Refused::Wrong("Switch this account on first".into()).into());
         }
-        app.fleet.play_next(serial, id);
+        if !app.fleet.play_next(serial, id) {
+            return Err(busy());
+        }
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -790,6 +808,11 @@ async fn take_over(
     Path(id): Path<String>,
     Json(Origin { from }): Json<Origin>,
 ) -> Result<Json<Settings>, Failure> {
+    let bots = app.fleet.bots();
+    if bots.values().any(|bot| bot.account.as_ref() == Some(&from)) {
+        let why = "This account is playing, stop its bot first";
+        return Err(Failure(StatusCode::CONFLICT, why.into()));
+    }
     found(app.store.take_over(&id, &from)?)?;
     Ok(Json(app.store.settings()))
 }
