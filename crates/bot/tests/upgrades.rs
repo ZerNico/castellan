@@ -306,6 +306,22 @@ fn reads_what_runs() {
     ];
     assert_eq!(read("list-no-builder"), both);
     assert!(read("list-top").is_empty());
+    // Someone can work in the Forge, too, and not every name is known. All of them are busy.
+    let (minutes, hours) = (60, 60 * 60);
+    let heroes = [
+        ("Forge", 5 * hours + 36 * minutes),
+        ("Royal Champion", 9 * hours + 34 * minutes),
+        ("Minion Prince", 33 * hours),
+        ("Grand Warden", 33 * hours),
+        ("Barbarian King", 45 * hours),
+        ("Archer Queen", 45 * hours),
+    ];
+    assert_eq!(
+        read("running-heroes"),
+        heroes.map(|(name, time)| (name.to_string(), time))
+    );
+    let unknown = [("Upgrade".to_string(), 45 * hours)];
+    assert_eq!(read("running-lab")[..1], unknown);
     let frame = common::read(&screens.join("list-no-builder.png"));
     let total = |list| upgrades::free_and_total(&frame, &lettering, list);
     assert_eq!(total(List::Buildings), Some((0, 2)));

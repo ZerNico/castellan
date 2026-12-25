@@ -59,6 +59,7 @@ impl Screen {
                 let frame = self.device.frame().await?;
                 let names = names(&self.known, list);
                 running = upgrades::running(&frame, &self.known.lettering, names);
+                running.truncate((all - free) as usize);
             }
             works.push(Work {
                 crew,
