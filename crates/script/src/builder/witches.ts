@@ -1,31 +1,38 @@
-// Night Witches behind something that draws the fire: the hero, and others from FRONT if there
-// are any. Made for six to eight Night Witches, or half of them with P.E.K.K.A.s.
-const BEHIND = 2.5; // seconds between the front and the witches
-const WIDTH = 5; // tiles from the first witch to the last
+// Night Witches behind a few strong troops that take the hits. Made for a Boxer Giant, two Power
+// P.E.K.K.A.s and five Night Witches, and works with Night Witches alone, too.
+const FRONT = ["Boxer Giant", "Power PEKKA", "Raged Barbarian"];
+const BEHIND = 2; // seconds between them and the others
+const WIDTH = 9; // tiles from the first to the last
+const EARLY = 12; // seconds until everyone uses what works only once
 
-// Of the calmer half of the sides, the one closest to the hall.
+// Where the fewest defenses reach, and of those the furthest from the hall: the outer buildings
+// fall first, and everyone is still there when it gets hard.
 const [hall = battle.buildings[0]] = battle.find("Builder Hall", "OTTOs Outpost");
-const calm = battle.sides.slice(0, Math.ceil(battle.sides.length / 2));
-const [start = battle.closest(hall)] = calm.sort((a, b) => distance(a, hall) - distance(b, hall));
+const [start = battle.closest(hall)] = [...battle.sides].sort(
+  (a, b) => a.danger - b.danger || distance(b, hall) - distance(a, hall),
+);
 
 const deploy = (camps: Camp[], width: number) => {
   const places = battle.spread(start, width, camps.length);
   camps.forEach((camp, i) => battle.deploy(camp, places[i]));
 };
-const FRONT = ["Power PEKKA", "Raged Barbarian"];
-const isFront = (camp: Camp) => camp.hero || FRONT.includes(camp.unit);
-deploy(battle.ready().filter(isFront), WIDTH);
+deploy(
+  battle.ready().filter((camp) => camp.hero || FRONT.includes(camp.unit)),
+  WIDTH / 2,
+);
 battle.wait(BEHIND);
 deploy(battle.ready(), WIDTH);
 
-// What works only once isn't back in the second village, and happens anyway when a troop falls.
-// Heroes start over there, so nothing of theirs is saved for it.
+// Heroes start over in the second village, so nothing of theirs is saved for it.
 const nearlyDone = () => battle.buildings.length <= 3;
 battle.every(0.5, () => {
   for (const camp of battle.fighting().filter((one) => one.usable)) {
-    const hurt = camp.health < 40;
-    if (camp.hero && (camp.charges === 3 || hurt || nearlyDone())) battle.ability(camp);
-    if (camp.ability === "once" && battle.village === 2 && camp.health < 70) battle.ability(camp);
-    if (camp.ability === "again") battle.ability(camp);
+    if (camp.hero) {
+      if (camp.charges >= 2 || camp.health < 40 || nearlyDone()) battle.ability(camp);
+    } else if (camp.ability === "once") {
+      if (battle.time > EARLY || camp.health < 50) battle.ability(camp);
+    } else if (camp.ability === "again") {
+      battle.ability(camp);
+    }
   }
 });

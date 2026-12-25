@@ -34,7 +34,6 @@ pub enum Template {
     /// Attacks for the Builder Base.
     NightWitches,
     PowerPekkas,
-    BabyDragons,
 }
 
 impl Template {
@@ -44,7 +43,6 @@ impl Template {
             (_, Village::Home) => include_str!("home.ts"),
             (Self::NightWitches, Village::Builder) => include_str!("builder/witches.ts"),
             (Self::PowerPekkas, Village::Builder) => include_str!("builder/pekkas.ts"),
-            (Self::BabyDragons, Village::Builder) => include_str!("builder/dragons.ts"),
             (_, Village::Builder) => include_str!("builder/example.ts"),
         }
     }

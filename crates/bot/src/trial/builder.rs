@@ -123,7 +123,19 @@ pub async fn run(
         made.ok_or_else(|| Error(format!("There's no base for Builder Hall {builder_hall}")))?;
     let army = bring(data, builder_hall, army)?;
     // The same script and army always play the same battle.
-    let mut battle = BuilderBattle::filmed(data, &base(made), &army, 1)?;
+    play(data, tables, script, &base(made), &army, 1).await
+}
+
+/// The same against any base, and with an army of any levels.
+pub async fn play(
+    data: &GameData,
+    tables: Tables<'_>,
+    script: &str,
+    base: &BuilderBase,
+    army: &BuilderArmy,
+    seed: u64,
+) -> Result<BuilderTrial, Error> {
+    let mut battle = BuilderBattle::filmed(data, base, army, seed)?;
     let start = Instant::now();
     let (mut problem, mut logs) = (None, Vec::new());
     loop {
@@ -565,7 +577,6 @@ mod tests {
             (Template::NightWitches, [witch, witch]),
             (Template::NightWitches, [pekka, witch]),
             (Template::PowerPekkas, ["BB Cannon Cart", pekka]),
-            (Template::BabyDragons, ["BB Beta Minion", "BB Baby Dragon"]),
         ] {
             let army = config::BuilderArmy {
                 hero: "BB Battle Machine".into(),

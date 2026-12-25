@@ -41,7 +41,6 @@ const TEMPLATES: Record<Village, { template: Template; title: string }[]> = {
     { template: "example", title: "Example" },
     { template: "night_witches", title: "Night Witches" },
     { template: "power_pekkas", title: "Power P.E.K.K.A.s" },
-    { template: "baby_dragons", title: "Baby Dragons" },
   ],
 };
 
