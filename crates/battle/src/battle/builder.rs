@@ -1,4 +1,4 @@
-//! The Builder Base in a battle: whole camps, and abilities that are tapped.
+//! The Builder Base in a battle: camps, and abilities that are tapped.
 
 use super::*;
 use crate::stats::{Extra, Trap};

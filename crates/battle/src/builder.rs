@@ -1,4 +1,4 @@
-//! Attacks in the Builder Base: one or two villages, a hero and whole camps.
+//! Attacks in the Builder Base: one or two villages, a hero and camps.
 //!
 //! Each village is a [`Battle`] of its own. Who survives the first one goes on to the
 //! second, with the reinforcements.
@@ -44,8 +44,15 @@ pub struct BuilderArmy {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "do", rename_all = "lowercase")]
 pub enum Move {
-    Deploy { card: usize, x: f32, y: f32 },
-    Ability { card: usize },
+    /// Places one unit of a card.
+    Deploy {
+        card: usize,
+        x: f32,
+        y: f32,
+    },
+    Ability {
+        card: usize,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

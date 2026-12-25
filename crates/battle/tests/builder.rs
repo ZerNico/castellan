@@ -364,6 +364,19 @@ fn the_wizard_changes_from_fire_to_lightning() {
     assert_eq!(bolts.iter().map(|b| b.1).collect::<Vec<_>>(), [819.0; 2]);
 }
 
+/// In 1798238003 its first ball hits 0.6 s after it landed, and the next 1.2 s later.
+#[test]
+fn a_cannon_cart_shoots_soon_after_landing() {
+    let Some(data) = &*DATA else { return };
+    let mut battle = against_a_hall(data, &camps(&[("Cannon Cart", 18)]));
+    let times: Vec<i32> = hits(&mut battle, 0, HALL, 2500)
+        .iter()
+        .map(|h| h.0)
+        .collect();
+    assert!((400..800).contains(&times[0]), "{times:?}");
+    assert!((1100..1300).contains(&(times[1] - times[0])), "{times:?}");
+}
+
 /// In 1798236529 a Giant without health left fights on for the 7.5 s of its block.
 #[test]
 fn a_block_saves_a_giant_until_it_ends() {
