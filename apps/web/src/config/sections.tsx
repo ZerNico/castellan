@@ -73,13 +73,14 @@ export const SECTIONS: Section[] = [
     name: "Clan",
     Icon: ClanIcon,
     Page: Clan,
-    state: ({ farming: { request, donate, clan_games } }) =>
+    state: ({ farming: { request, donate, clan_games }, capital }) =>
       list(
         request && "Request",
         donate.give !== "nothing" &&
           (donate.give !== "only" || donate.units.length > 0) &&
           "Donate",
         clan_games && "Games",
+        (capital.collect || capital.contribute) && "Capital",
       ),
   },
   {

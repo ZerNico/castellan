@@ -7,6 +7,7 @@ mod script;
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
+use coc_game::Frame;
 use coc_vision::Resource;
 use coc_vision::screens::builder;
 use coc_vision::screens::upgrades::List;
@@ -177,7 +178,7 @@ impl Screen {
                 }
                 continue;
             }
-            if let Some((x, y)) = self.still_boat().await? {
+            if let Some((x, y)) = self.still_place(builder::boat).await? {
                 self.tap(x, y, 0.02, 0.02).await?;
                 if self.arrived(back).await? {
                     return Ok(true);
@@ -195,11 +196,14 @@ impl Screen {
         Ok(false)
     }
 
-    /// Where the boat is, once the map doesn't roll any more.
-    async fn still_boat(&mut self) -> Result<Option<(f64, f64)>, Error> {
+    /// Where something is that moves with the map, once that doesn't roll any more.
+    pub(crate) async fn still_place(
+        &mut self,
+        place: fn(&Frame) -> Option<(f64, f64)>,
+    ) -> Result<Option<(f64, f64)>, Error> {
         let mut last: Option<(f64, f64)> = None;
         for _ in 0..8 {
-            let now = builder::boat(&self.device.frame().await?);
+            let now = place(&self.device.frame().await?);
             let (Some(now), before) = (now, last) else {
                 return Ok(None);
             };

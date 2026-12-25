@@ -6,6 +6,7 @@ pub mod battle;
 pub mod bubbles;
 pub mod builder;
 pub mod buttons;
+pub mod capital;
 pub mod cards;
 pub mod cart;
 pub mod clan_games;

@@ -201,6 +201,20 @@ export type Builder = {
     upgrades: Upgrades;
 };
 
+/**
+ * The Clan Capital.
+ */
+export type Capital = {
+    /**
+     * Collects the Capital Gold that the Forge makes.
+     */
+    collect: boolean;
+    /**
+     * Gives all of it to the clan, first for what's begun already.
+     */
+    contribute: boolean;
+};
+
 export type Checked = {
     fine: boolean;
     step: Step;
@@ -281,6 +295,7 @@ export type Collect = {
 
 export type Config = {
     builder: Builder;
+    capital: Capital;
     collect: Collect;
     /**
      * What heroes wear, for ore. What nobody wears only if it's named.

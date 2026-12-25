@@ -32,6 +32,7 @@ pub struct Config {
     pub helpers: bool,
     pub super_troops: SuperTroops,
     pub obstacles: Obstacles,
+    pub capital: Capital,
     pub builder: Builder,
     /// When it plays. Always if there are none.
     pub playing: Vec<Hours>,
@@ -40,6 +41,16 @@ pub struct Config {
     pub visits: bool,
     pub limits: Vec<Limit>,
     pub recovery: Recovery,
+}
+
+/// The Clan Capital.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Capital {
+    /// Collects the Capital Gold that the Forge makes.
+    pub collect: bool,
+    /// Gives all of it to the clan, first for what's begun already.
+    pub contribute: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
@@ -294,6 +305,7 @@ impl Default for Config {
             helpers: false,
             super_troops: SuperTroops::default(),
             obstacles: Obstacles::default(),
+            capital: Capital::default(),
             builder: Builder::default(),
             playing: Vec::new(),
             visits: false,

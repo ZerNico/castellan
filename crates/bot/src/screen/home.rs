@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use coc_device::{Error, Signer};
 use coc_vision::Word;
 use coc_vision::scene::{Place, middle};
-use coc_vision::screens::{daily, speech};
+use coc_vision::screens::{capital, daily, speech};
 
 use crate::record;
 use crate::screen::view::View;
@@ -19,6 +19,8 @@ pub const SIGNER: Signer = [
     0x9e, 0xa1, 0x46, 0xd9, 0x35, 0xc0, 0xbe, 0x2e, 0x4b, 0x57, 0x63, 0x96, 0xe6, 0xa5, 0xe1, 0xde,
     0x6d, 0xcb, 0x69, 0xa7, 0x1a, 0xf4, 0xe4, 0x17, 0xb0, 0xa5, 0xb8, 0xfe, 0x8e, 0x0d, 0x4d, 0x9c,
 ];
+/// How long it takes from the Clan Capital to the village.
+const LEAVES: Duration = Duration::from_secs(3);
 /// How long a screen may stay unknown before something is done about it.
 pub const PATIENCE: Duration = Duration::from_secs(6);
 
@@ -108,6 +110,13 @@ impl Screen {
                 }
                 View::Scout => self.go(&look, Word::EndBattle).await?,
                 View::Battle | View::Attacked => {}
+                View::Unknown | View::Result
+                    if capital::shown(&look.frame, &self.known.lettering).is_some() =>
+                {
+                    let (x, y) = capital::leave(&look.frame);
+                    self.tap(x, y, 0.03, 0.03).await?;
+                    tokio::time::sleep(LEAVES).await;
+                }
                 View::Unknown => {
                     // It may just be loading.
                     let since = *unknown.get_or_insert_with(Instant::now);

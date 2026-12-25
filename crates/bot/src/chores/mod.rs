@@ -1,6 +1,7 @@
 //! What's done between attacks. Each chore says whether it's wanted, and once it's done, how
 //! long it can wait. One that fails is put off, so it can't keep the bot from everything else.
 
+mod capital;
 mod castle;
 mod clan_games;
 mod donate;
@@ -54,6 +55,7 @@ pub enum Chore {
     Request,
     Donate,
     ClanGames,
+    Capital,
     Obstacles,
     BuilderBase,
 }
@@ -61,7 +63,7 @@ pub enum Chore {
 impl Chore {
     /// In the order they're done: what brings loot, what spends it, and what speeds that up.
     /// Obstacles come after upgrades, which need builders more.
-    const ALL: [Self; 20] = [
+    const ALL: [Self; 21] = [
         Self::Collect,
         Self::Gifts,
         Self::Rewards(Rewards::Achievements),
@@ -80,6 +82,7 @@ impl Chore {
         Self::Request,
         Self::Donate,
         Self::ClanGames,
+        Self::Capital,
         Self::Obstacles,
         Self::BuilderBase,
     ];
@@ -101,6 +104,7 @@ impl Chore {
             Self::Request => config.farming.request,
             Self::Donate => config.farming.donate.give != Give::Nothing,
             Self::ClanGames => config.farming.clan_games,
+            Self::Capital => config.capital.collect || config.capital.contribute,
             Self::Obstacles => config.obstacles.on,
             Self::BuilderBase => config.builder.on,
         }
@@ -179,6 +183,7 @@ impl Player {
             }
             Chore::Donate => self.screen().donate(&config.farming.donate).await?,
             Chore::ClanGames => return self.screen().take_challenge(config.builder.on).await,
+            Chore::Capital => return self.screen().visit_capital(&config.capital).await,
             Chore::Obstacles => self.screen().clear_obstacles().await?,
             Chore::BuilderBase => {
                 self.visit_builder_base(&config.builder).await?;

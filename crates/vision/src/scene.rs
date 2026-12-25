@@ -159,6 +159,11 @@ impl<'a> Text<'a> {
         Self { place, ..self }
     }
 
+    /// Where it is.
+    pub const fn place(&self) -> Place {
+        self.place
+    }
+
     /// Another text in the same place.
     pub const fn says<'b>(self, text: &'b str) -> Text<'b> {
         Text {
