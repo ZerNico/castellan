@@ -7,12 +7,13 @@ use coc_device::Error;
 use coc_game::Frame;
 use coc_vision::screens::builder::{self, Card, Outcome, State};
 use coc_vision::{Loot, Word};
+use serde_json::json;
 use tracing::{info, warn};
 
 use crate::attack::farm::{LEAST, SIDE};
 use crate::builder::landing::{self, Ground, Landing};
 use crate::known::Ability;
-use crate::record;
+use crate::record::{self, Recording};
 use crate::report::{Attack, Doing, Event, Village};
 use crate::screen::Screen;
 use crate::screen::view::View;
@@ -65,6 +66,8 @@ struct Fight<'a> {
     camps: Vec<Camp>,
     /// How often camps were ready in a row.
     lasts: usize,
+    /// Of the village that's attacked, for developing.
+    recording: Option<Recording>,
 }
 
 impl<'a> Fight<'a> {
@@ -76,6 +79,7 @@ impl<'a> Fight<'a> {
             spots: Vec::new(),
             camps: Vec::new(),
             lasts: 0,
+            recording: None,
         }
     }
 }
@@ -168,7 +172,7 @@ impl Screen {
             // The second village is another base.
             fight.spots.clear();
             (fight.lasts, fight.new) = (0, true);
-            self.use_abilities(frame, cards, &mut fight.camps).await?;
+            self.use_abilities(frame, cards, fight).await?;
             tokio::time::sleep(SHORT).await;
             return Ok(());
         }
@@ -181,6 +185,11 @@ impl Screen {
             let ground = self.look_at_base().await?;
             let new = std::mem::take(&mut fight.new);
             fight.village += u32::from(new);
+            if let (Some(ground), true) = (&ground, new) {
+                let device = &self.device;
+                fight.recording = Recording::of("builder", device, ground.told()).await;
+                self.note_army(fight, frame, cards);
+            }
             if let (Some(script), Some(ground), true) = (fight.script, &ground, new) {
                 info!("Attacking with a script");
                 let placed = self.play_builder(script, ground, fight.village).await?;
@@ -198,7 +207,7 @@ impl Screen {
         let Some(spot) = fight.spots.last().cloned() else {
             return Ok(());
         };
-        if self.place_camps(cards, &spot).await? {
+        if self.place_camps(cards, &spot, &mut fight.recording).await? {
             let camp = |card: &Card| Camp {
                 at: card.at.0,
                 placed: Instant::now(),
@@ -211,16 +220,29 @@ impl Screen {
         Ok(())
     }
 
+    /// Notes who is on which card, by where that is.
+    fn note_army(&self, fight: &mut Fight<'_>, frame: &Frame, cards: &[Card]) {
+        let Some(recording) = &mut fight.recording else {
+            return;
+        };
+        let name = |card: &Card| self.known.units.builder_name(frame, card.at.0);
+        let army: Vec<_> = cards
+            .iter()
+            .map(|card| json!([card.at.0, card.hero, name(card)]))
+            .collect();
+        recording.note("army", json!({ "village": fight.village, "cards": army }));
+    }
+
     /// Taps the cards whose ability helps now.
     async fn use_abilities(
         &mut self,
         frame: &Frame,
         cards: &[Card],
-        camps: &mut [Camp],
+        fight: &mut Fight<'_>,
     ) -> Result<(), Error> {
         for card in cards {
             let same = |camp: &&mut Camp| (camp.at - card.at.0).abs() < 0.03 * frame.height as f64;
-            let Some(camp) = camps.iter_mut().find(same) else {
+            let Some(camp) = fight.camps.iter_mut().find(same) else {
                 continue;
             };
             let since = camp.used.unwrap_or(camp.placed).elapsed();
@@ -244,6 +266,9 @@ impl Screen {
                 self.tap(card.at.0, card.at.1, 0.06, 0.06).await?;
                 self.pause(0.1, 0.3).await;
                 camp.used = Some(Instant::now());
+                if let Some(recording) = &mut fight.recording {
+                    recording.note("ability", json!({ "card": card.at.0 }));
+                }
             }
         }
         Ok(())
@@ -291,7 +316,12 @@ impl Screen {
     /// Places all that's ready, one after the other on each place of a landing. The
     /// first card, which is the hero's, goes in the middle and draws the fire.
     /// `false` if it can't be placed there.
-    async fn place_camps(&mut self, cards: &[Card], landing: &Landing) -> Result<bool, Error> {
+    async fn place_camps(
+        &mut self,
+        cards: &[Card],
+        landing: &Landing,
+        recording: &mut Option<Recording>,
+    ) -> Result<bool, Error> {
         let ready: Vec<Card> = cards
             .iter()
             .filter(|c| c.state == State::Ready)
@@ -302,6 +332,9 @@ impl Screen {
             self.pause(0.15, 0.4).await;
             let (x, y) = landing[i % landing.len()];
             self.tap(x, y, 0.04, 0.04).await?;
+            if let Some(recording) = recording {
+                recording.note("place", json!({ "card": card.at.0, "at": [x, y] }));
+            }
             self.pause(0.2, 0.5).await;
             if i == 0 {
                 let now = builder::cards(&self.device.frame().await?);
