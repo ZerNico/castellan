@@ -13,7 +13,7 @@ const AROUND: f64 = 0.006;
 const GROUP: f32 = 0.02;
 /// How much of a building has to look like before, and which part of it counts: without so many
 /// tiles at each side. A defense that turns keeps its base, but there's nothing left in rubble.
-const STANDS: f64 = 0.4;
+const STANDS: f64 = 0.25;
 const RIM: f64 = 0.8;
 
 /// Heavy hits shake the camera, by this much of the screen's height at most.
