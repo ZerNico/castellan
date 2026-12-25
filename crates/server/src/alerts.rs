@@ -12,10 +12,12 @@ use std::time::{Duration, Instant};
 use chrono::Timelike;
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::watch;
 use tokio::task::JoinSet;
 use utoipa::ToSchema;
 
 use crate::api::{Event, State};
+use crate::discord;
 use crate::fleet::{Fleet, now, picture};
 use crate::history::{Attack, History};
 use crate::store::{Store, write_secret};
@@ -43,16 +45,24 @@ pub enum Target {
         token: String,
         chat: String,
     },
+    /// A bot of the user's own, which writes to them directly.
+    DiscordBot {
+        /// The bot's token from the developer portal.
+        token: String,
+        /// The user's own ID.
+        user: String,
+    },
     Ntfy {
         /// A topic's address, like `https://ntfy.sh/my-topic`.
         url: String,
     },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     Discord,
+    DiscordBot,
     Telegram,
     Ntfy,
 }
@@ -68,8 +78,6 @@ pub struct When {
     /// The day's loot, at this minute after midnight.
     #[schema(required, maximum = 1439)]
     pub summary: Option<u32>,
-    /// Whether the same chat can start and stop bots. Only with Telegram.
-    pub remote: bool,
 }
 
 impl Default for When {
@@ -78,61 +86,120 @@ impl Default for When {
             problems: true,
             limits: false,
             summary: None,
-            remote: false,
         }
     }
 }
 
-/// What the API tells, without the secrets.
+/// Somewhere alerts go, without its secret.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Connected {
+    pub id: String,
+    /// What the user calls it.
+    pub name: String,
+    pub kind: Kind,
+    /// Whether bots can be started and stopped from there. `None` if that's not possible.
+    #[schema(required)]
+    pub remote: Option<bool>,
+}
+
+/// What the API tells.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Shown {
-    /// Everything that's connected gets all alerts.
-    pub targets: Vec<Kind>,
+    /// All of them get every alert.
+    pub targets: Vec<Connected>,
     pub when: When,
+}
+
+/// What the user can change about one that's connected.
+#[derive(Clone, Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Change {
+    #[schema(min_length = 1, max_length = 40)]
+    pub name: String,
+    pub remote: bool,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Connection {
+    id: String,
+    name: String,
+    target: Target,
+    #[serde(default)]
+    remote: bool,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct Kept {
-    /// Each kind once.
-    targets: Vec<Target>,
-    /// The only one there could be up to version 0.3.
-    #[serde(skip_serializing)]
-    target: Option<Target>,
+    targets: Vec<Connection>,
     when: When,
 }
 
-impl Kept {
-    fn telegram(&self) -> Option<(&str, &str)> {
-        self.targets.iter().find_map(|target| match target {
-            Target::Telegram { token, chat } => Some((token.as_str(), chat.as_str())),
-            _ => None,
-        })
-    }
+/// How it was saved up to version 0.2, when there could only be one.
+#[derive(Deserialize)]
+struct Older {
+    target: Option<Target>,
+    #[serde(default)]
+    when: serde_json::Map<String, serde_json::Value>,
+}
 
-    fn remove(&mut self, kind: Kind) {
-        self.targets.retain(|target| target.kind() != kind);
-        // Another chat has to be allowed first.
-        self.when.remote &= kind != Kind::Telegram;
+impl Older {
+    fn into_kept(mut self) -> serde_json::Result<Kept> {
+        let remote = self.when.remove("remote") == Some(true.into());
+        let when = serde_json::from_value(self.when.into())?;
+        let target = self.target.into_iter();
+        let targets = target.map(|target| Connection {
+            id: "first".into(),
+            name: target.kind().title().into(),
+            target,
+            remote,
+        });
+        let targets = targets.collect();
+        Ok(Kept { targets, when })
     }
+}
+
+/// A bot of a chat service, and who may tell it what to do.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Remote {
+    pub kind: Service,
+    pub token: String,
+    /// Telegram's chats or Discord's users.
+    pub who: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Service {
+    Telegram,
+    Discord,
 }
 
 pub struct Alerts {
     file: PathBuf,
     kept: Mutex<Kept>,
+    /// Hears of every change.
+    changed: watch::Sender<()>,
 }
 
 impl Alerts {
     pub fn open(file: PathBuf) -> io::Result<Self> {
-        let mut kept = match std::fs::read(&file) {
-            Ok(text) => serde_json::from_slice(&text)?,
+        let kept = match std::fs::read(&file) {
+            Ok(text) => {
+                let kept: serde_json::Value = serde_json::from_slice(&text)?;
+                if kept.get("target").is_some() {
+                    serde_json::from_value::<Older>(kept)?.into_kept()?
+                } else {
+                    serde_json::from_value(kept)?
+                }
+            }
             Err(e) if e.kind() == io::ErrorKind::NotFound => Kept::default(),
             Err(e) => return Err(e),
         };
-        kept.targets.extend(kept.target.take());
         Ok(Self {
             file,
             kept: Mutex::new(kept),
+            changed: watch::Sender::new(()),
         })
     }
 
@@ -142,41 +209,78 @@ impl Alerts {
 
     pub fn shown(&self) -> Shown {
         let kept = self.lock();
+        let shown = |one: &Connection| Connected {
+            id: one.id.clone(),
+            name: one.name.clone(),
+            kind: one.target.kind(),
+            remote: one.target.remote().map(|_| one.remote),
+        };
         Shown {
-            targets: kept.targets.iter().map(Target::kind).collect(),
+            targets: kept.targets.iter().map(shown).collect(),
             when: kept.when,
         }
     }
 
-    /// Whether the Telegram chat is with only one person. In a group anyone could tell the bots what to do.
-    pub fn is_private(&self) -> bool {
-        // Groups have negative numbers, and channels names.
-        let is_person = |(_, chat): (&str, &str)| chat.parse::<u64>().is_ok();
-        self.lock().telegram().is_some_and(is_person)
+    pub fn changes(&self) -> watch::Receiver<()> {
+        self.changed.subscribe()
     }
 
-    /// The Telegram bot and the chat that may tell what to do, if that's allowed.
-    pub fn remote(&self) -> Option<(String, String)> {
+    /// The bots that listen, and to whom. Each only once: two that ask the same service with the
+    /// same token would take each other's messages.
+    pub fn remotes(&self) -> Vec<Remote> {
         let kept = self.lock();
-        let (token, chat) = kept.telegram().filter(|_| kept.when.remote)?;
-        Some((token.into(), chat.into()))
+        let mut all: Vec<Remote> = Vec::new();
+        let allowed = kept.targets.iter().filter(|one| one.remote);
+        for (kind, token, who) in allowed.filter_map(|one| one.target.remote()) {
+            let same = |one: &&mut Remote| one.kind == kind && one.token == token;
+            match all.iter_mut().find(same) {
+                Some(one) => one.who.push(who.into()),
+                None => all.push(Remote {
+                    kind,
+                    token: token.into(),
+                    who: vec![who.into()],
+                }),
+            }
+        }
+        all
     }
 
     pub fn set_when(&self, when: When) -> io::Result<()> {
         self.change(|kept| kept.when = when)
     }
 
-    /// Connects one, instead of another one of its kind.
-    pub fn connect(&self, target: Target) -> io::Result<()> {
+    /// Adds one, called by its service and a number if there's another one already.
+    pub fn connect(&self, target: Target, id: String) -> io::Result<()> {
         self.change(|kept| {
-            kept.remove(target.kind());
-            kept.targets.push(target);
-            kept.targets.sort_by_key(Target::kind);
+            let title = target.kind().title();
+            let is_taken = |name: &String| kept.targets.iter().any(|one| one.name == *name);
+            let mut names = (2..).map(|count| format!("{title} {count}"));
+            let first = Some(title.to_string()).filter(|name| !is_taken(name));
+            let name = first.or_else(|| names.find(|name| !is_taken(name)));
+            kept.targets.push(Connection {
+                id,
+                name: name.unwrap_or_default(),
+                target,
+                remote: false,
+            });
         })
     }
 
-    pub fn disconnect(&self, kind: Kind) -> io::Result<()> {
-        self.change(|kept| kept.remove(kind))
+    /// `false` if there's no such one.
+    pub fn set(&self, id: &str, Change { name, remote }: Change) -> io::Result<bool> {
+        let mut found = false;
+        self.change(|kept| {
+            if let Some(one) = kept.targets.iter_mut().find(|one| one.id == id) {
+                one.remote = remote && one.target.remote().is_some();
+                one.name = name;
+                found = true;
+            }
+        })?;
+        Ok(found)
+    }
+
+    pub fn disconnect(&self, id: &str) -> io::Result<()> {
+        self.change(|kept| kept.targets.retain(|one| one.id != id))
     }
 
     fn change(&self, change: impl FnOnce(&mut Kept)) -> io::Result<()> {
@@ -185,6 +289,8 @@ impl Alerts {
         change(&mut kept);
         write_secret(&self.file, &serde_json::to_vec_pretty(&kept)?)?;
         *current = kept;
+        drop(current);
+        self.changed.send_replace(());
         Ok(())
     }
 
@@ -193,15 +299,15 @@ impl Alerts {
     async fn tell(&self, text: String, picture: Option<Vec<u8>>) {
         let targets = self.lock().targets.clone();
         let mut sent = JoinSet::new();
-        for target in targets {
-            let (kind, text, picture) = (target.kind(), text.clone(), picture.clone());
+        for Connection { name, target, .. } in targets {
+            let (text, picture) = (text.clone(), picture.clone());
             sent.spawn(async move {
                 let sent = match picture {
                     Some(picture) => send_with(target, text, picture).await,
                     None => send(target, text).await,
                 };
                 if let Err(e) = sent {
-                    warn!("An alert to {kind:?} wasn't sent: {e}");
+                    warn!("An alert to {name} wasn't sent: {e}");
                 }
             });
         }
@@ -209,12 +315,36 @@ impl Alerts {
     }
 }
 
+impl Kind {
+    fn title(self) -> &'static str {
+        match self {
+            Self::Discord | Self::DiscordBot => "Discord",
+            Self::Telegram => "Telegram",
+            Self::Ntfy => "ntfy",
+        }
+    }
+}
+
 impl Target {
     fn kind(&self) -> Kind {
         match self {
             Self::Discord { .. } => Kind::Discord,
+            Self::DiscordBot { .. } => Kind::DiscordBot,
             Self::Telegram { .. } => Kind::Telegram,
             Self::Ntfy { .. } => Kind::Ntfy,
+        }
+    }
+
+    /// The bot that can listen, and to whom. Only to one person: in a group anyone could tell it
+    /// what to do.
+    fn remote(&self) -> Option<(Service, &str, &str)> {
+        match self {
+            // Groups have negative numbers, and channels names.
+            Self::Telegram { token, chat } if chat.parse::<u64>().is_ok() => {
+                Some((Service::Telegram, token, chat))
+            }
+            Self::DiscordBot { token, user } => Some((Service::Discord, token, user)),
+            _ => None,
         }
     }
 
@@ -229,6 +359,7 @@ impl Target {
                 Request::new(url, JSON, body.to_string())
             }
             Self::Ntfy { .. } => Request::new(url, "text/plain; charset=utf-8", text),
+            Self::DiscordBot { .. } => return Err(NOT_POSTED),
         })
     }
 
@@ -250,6 +381,7 @@ impl Target {
                 let url = format!("{url}{and}filename=screen.png&message={}", escaped(text));
                 Request::new(url, "image/png", picture)
             }
+            Self::DiscordBot { .. } => return Err(NOT_POSTED),
         })
     }
 
@@ -276,9 +408,13 @@ impl Target {
                 }
                 Ok(url.clone())
             }
+            Self::DiscordBot { .. } => Err(NOT_POSTED),
         }
     }
 }
+
+/// `discord` writes there, which takes more than one request.
+const NOT_POSTED: &str = "That needs a bot";
 
 struct Request {
     url: String,
@@ -297,12 +433,17 @@ impl Request {
 }
 
 /// A message for Discord. Names in the text shouldn't call anyone.
-fn quiet(text: &str) -> serde_json::Value {
+pub(crate) fn quiet(text: &str) -> serde_json::Value {
     serde_json::json!({ "content": text, "allowed_mentions": { "parse": [] } })
 }
 
-/// A form with some fields and a picture.
 fn form(url: String, fields: &[(&str, String)], name: &str, picture: &[u8]) -> Request {
+    let (kind, body) = parts(fields, name, picture);
+    Request::new(url, &kind, body)
+}
+
+/// The type and body of a form with some fields and a picture.
+pub(crate) fn parts(fields: &[(&str, String)], name: &str, picture: &[u8]) -> (String, Vec<u8>) {
     const EDGE: &str = "castellan-5f0c1d7e9ab34c62";
     let mut body = Vec::new();
     for (name, value) in fields {
@@ -318,7 +459,7 @@ fn form(url: String, fields: &[(&str, String)], name: &str, picture: &[u8]) -> R
     body.extend(head.into_bytes());
     body.extend(picture);
     body.extend(format!("\r\n--{EDGE}--\r\n").into_bytes());
-    Request::new(url, &format!("multipart/form-data; boundary={EDGE}"), body)
+    (format!("multipart/form-data; boundary={EDGE}"), body)
 }
 
 /// A text as part of an address.
@@ -334,11 +475,17 @@ fn escaped(text: &str) -> String {
 
 /// Writes a message. Errors never have the address in them.
 pub async fn send(target: Target, text: String) -> Result<(), String> {
+    if let Target::DiscordBot { token, user } = target {
+        return discord::write(token, user, text, None).await;
+    }
     post(target.request(&text)?).await
 }
 
 /// The same with a picture, or without if that isn't taken.
 pub async fn send_with(target: Target, text: String, picture: Vec<u8>) -> Result<(), String> {
+    if let Target::DiscordBot { token, user } = target {
+        return discord::write(token, user, text, Some(picture)).await;
+    }
     if post(target.request_with(&text, &picture)?).await.is_ok() {
         return Ok(());
     }
@@ -676,23 +823,45 @@ mod tests {
         let file = std::env::temp_dir().join(format!("coc-alerts-{}.json", std::process::id()));
         // From when there was only one.
         let old = r#"{ "target": { "kind": "telegram", "token": "1:a", "chat": "7" },
-            "when": { "remote": true } }"#;
+            "when": { "problems": false, "remote": true } }"#;
         std::fs::write(&file, old).unwrap();
         let alerts = Alerts::open(file.clone()).unwrap();
-        assert!(alerts.is_private());
-        let telegram = Some(("1:a".to_string(), "7".to_string()));
-        assert_eq!(alerts.remote(), telegram);
-        let url = |url: &str| Target::Ntfy { url: url.into() };
-        alerts.connect(url("https://ntfy.sh/a")).unwrap();
-        alerts.connect(url("https://ntfy.sh/b")).unwrap();
-        // Another service doesn't change who may tell what to do, and all are still there later.
+        let telegram = |chat: &str| Target::Telegram {
+            token: "1:a".into(),
+            chat: chat.into(),
+        };
+        let remote = |who: &[&str]| Remote {
+            kind: Service::Telegram,
+            token: "1:a".into(),
+            who: who.iter().map(|who| who.to_string()).collect(),
+        };
+        assert!(!alerts.shown().when.problems);
+        assert_eq!(alerts.remotes(), [remote(&["7"])]);
+        alerts.connect(telegram("8"), "b".into()).unwrap();
+        alerts.connect(telegram("-9"), "c".into()).unwrap();
+        let change = |name: &str, remote| Change {
+            name: name.into(),
+            remote,
+        };
+        // In a group anyone could tell it what to do.
+        assert!(alerts.set("c", change("Clan", true)).unwrap());
+        assert_eq!(alerts.remotes(), [remote(&["7"])]);
+        // One bot listens to all that may use it, and it's all still there later.
+        assert!(alerts.set("b", change("Telegram 2", true)).unwrap());
+        assert!(!alerts.set("x", change("", true)).unwrap());
         for alerts in [&alerts, &Alerts::open(file.clone()).unwrap()] {
-            assert_eq!(alerts.shown().targets, [Kind::Telegram, Kind::Ntfy]);
-            assert_eq!(alerts.remote(), telegram);
+            let shown = alerts.shown().targets.into_iter();
+            let shown: Vec<_> = shown.map(|one| (one.name, one.remote)).collect();
+            let all = [
+                ("Telegram".to_string(), Some(true)),
+                ("Telegram 2".into(), Some(true)),
+                ("Clan".into(), None),
+            ];
+            assert_eq!(shown, all);
+            assert_eq!(alerts.remotes(), [remote(&["7", "8"])]);
         }
-        alerts.disconnect(Kind::Telegram).unwrap();
-        assert_eq!(alerts.shown().targets, [Kind::Ntfy]);
-        assert!(!alerts.is_private() && !alerts.shown().when.remote);
+        alerts.disconnect("first").unwrap();
+        assert_eq!(alerts.remotes(), [remote(&["8"])]);
         std::fs::remove_file(file).unwrap();
     }
 

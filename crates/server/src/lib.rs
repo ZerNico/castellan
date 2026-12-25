@@ -7,6 +7,7 @@ pub mod alerts;
 pub mod api;
 mod auth;
 mod content;
+mod discord;
 pub mod first;
 mod fleet;
 mod guard;
@@ -21,6 +22,7 @@ mod remote;
 mod resume;
 mod revive;
 mod store;
+mod telegram;
 mod turns;
 mod ui;
 mod updates;
@@ -110,11 +112,11 @@ pub fn router(config: Config) -> Result<Router, Error> {
         app.history.clone(),
         app.store.clone(),
     ));
-    tokio::spawn(remote::listen(
-        app.alerts.clone(),
-        app.fleet.clone(),
-        app.store.clone(),
-    ));
+    let context = Arc::new(remote::Context {
+        fleet: app.fleet.clone(),
+        store: app.store.clone(),
+    });
+    tokio::spawn(remote::listen(app.alerts.clone(), context));
     tokio::spawn(async move { updates.follow().await });
     app.fleet.resume();
     let (routes, _) = api::routes().split_for_parts();

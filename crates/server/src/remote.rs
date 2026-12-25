@@ -1,21 +1,20 @@
-//! Answers what the user writes to their Telegram bot, if they allow that. Only the chat that gets
-//! the alerts is listened to, whoever else finds the bot gets no answer.
+//! Answers what the user writes to their own bot on Telegram or Discord, if they allow that. How
+//! it gets there is in `telegram` and `discord`, and here is what's done then.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde_json::{Value, json};
-use tracing::warn;
+use tokio::task::JoinHandle;
 
-use crate::alerts::{Alerts, Target, send, send_with};
+use crate::alerts::{Alerts, Remote, Service};
 use crate::api::State;
 use crate::fleet::{Fleet, picture};
 use crate::store::{Account, Setup, Store};
+use crate::{discord, telegram};
 
-/// How long Telegram waits for news before it answers, in seconds.
-const POLL: u64 = 25;
-/// How long until it's tried again after an error, or looked whether it's allowed now.
-const AGAIN: Duration = Duration::from_secs(10);
+/// How often to look whether all still listen.
+const CHECK: Duration = Duration::from_secs(60);
 
 const HELP: &str = "/status\n/picture\n/start\n/stop\n/next\n\nWith several devices or accounts add the number from /status, like /stop 2";
 
@@ -23,7 +22,7 @@ const BUSY: &str = "The device is busy, try again in a moment";
 
 /// What someone wants, and the number after it.
 #[derive(Debug, PartialEq, Eq)]
-enum Wish {
+pub enum Wish {
     Status,
     Picture(Option<usize>),
     Start(Option<usize>),
@@ -34,99 +33,62 @@ enum Wish {
 }
 
 impl Wish {
-    fn read(text: &str) -> Option<Self> {
+    pub fn read(text: &str) -> Option<Self> {
         let mut words = text.split_whitespace();
         // In groups it's followed by the bot's name.
         let first = words.next()?.strip_prefix('/')?;
         let word = first.split('@').next()?.to_lowercase();
         let number = words.next().and_then(|word| word.parse().ok());
-        Some(match word.as_str() {
+        Some(Self::of(&word, number))
+    }
+
+    /// By the command's name, in lower case.
+    pub fn of(word: &str, number: Option<usize>) -> Self {
+        match word {
             "status" => Self::Status,
             "picture" => Self::Picture(number),
             "start" => Self::Start(number),
             "stop" => Self::Stop(number),
             "next" => Self::Next(number),
             _ => Self::Help,
-        })
+        }
     }
 }
 
-/// What the user's chat wrote, and the number of the last update, to ask for later ones.
-fn read(answer: &Value, chat: &str) -> (Option<i64>, Vec<Wish>) {
-    let updates = answer["result"].as_array().map_or(&[][..], Vec::as_slice);
-    let last = updates
-        .iter()
-        .filter_map(|one| one["update_id"].as_i64())
-        .max();
-    let wish = |update: &Value| {
-        let message = &update["message"];
-        let from = message["chat"]["id"].as_i64()?.to_string();
-        let private = message["chat"]["type"] == "private";
-        (private && from == chat).then(|| Wish::read(message["text"].as_str()?))?
-    };
-    (last, updates.iter().filter_map(wish).collect())
+/// What it takes to do what someone wants.
+pub struct Context {
+    pub fleet: Arc<Fleet>,
+    pub store: Arc<Store>,
 }
 
-/// Asks for as long as the server runs.
-pub async fn listen(alerts: Arc<Alerts>, fleet: Arc<Fleet>, store: Arc<Store>) {
-    // For which bot, and what was read already.
-    let mut known: Option<(String, i64)> = None;
+/// Lets every bot listen that's allowed to, for as long as the server runs.
+pub async fn listen(alerts: Arc<Alerts>, context: Arc<Context>) {
+    let mut changes = alerts.changes();
+    let mut running: HashMap<Remote, JoinHandle<()>> = HashMap::new();
     loop {
-        let Some((token, chat)) = alerts.remote() else {
-            known = None;
-            tokio::time::sleep(AGAIN).await;
-            continue;
-        };
-        let last = known
-            .as_ref()
-            .filter(|(of, _)| *of == token)
-            .map(|(_, last)| *last);
-        // What was written before it listened doesn't count any more.
-        let (offset, wait) = last.map_or((-1, 0), |last| (last + 1, POLL));
-        let Some(answer) = ask(&token, offset, wait).await else {
-            tokio::time::sleep(AGAIN).await;
-            continue;
-        };
-        let (newest, wishes) = read(&answer, &chat);
-        known = Some((token.clone(), newest.or(last).unwrap_or(0)));
-        if last.is_none() {
-            continue;
-        }
-        // It may have been switched off while it waited.
-        if alerts.remote() != Some((token.clone(), chat.clone())) {
-            continue;
-        }
-        for wish in wishes {
-            let target = Target::Telegram {
-                token: token.clone(),
-                chat: chat.clone(),
-            };
-            let sent = match fulfill(wish, &fleet, &store).await {
-                (text, Some(picture)) => send_with(target, text, picture).await,
-                (text, None) => send(target, text).await,
-            };
-            if let Err(e) = sent {
-                warn!("An answer wasn't sent: {e}");
+        let wanted = alerts.remotes();
+        running.retain(|remote, listens| {
+            let stays = wanted.contains(remote) && !listens.is_finished();
+            if !stays {
+                listens.abort();
             }
+            stays
+        });
+        for remote in wanted {
+            let start = |remote: &Remote| {
+                let Remote { kind, token, who } = remote.clone();
+                match kind {
+                    Service::Telegram => {
+                        tokio::spawn(telegram::listen(token, who, context.clone()))
+                    }
+                    Service::Discord => tokio::spawn(discord::listen(token, who, context.clone())),
+                }
+            };
+            running.entry(remote).or_insert_with_key(start);
         }
+        // One that crashed starts again.
+        let _ = tokio::time::timeout(CHECK, changes.changed()).await;
     }
-}
-
-/// `None` if Telegram can't be reached or doesn't like it.
-async fn ask(token: &str, offset: i64, wait: u64) -> Option<Value> {
-    let url = format!("https://api.telegram.org/bot{token}/getUpdates");
-    let body = json!({ "offset": offset, "timeout": wait, "allowed_updates": ["message"] });
-    let get = move || {
-        let config = ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(wait + 15)))
-            .max_redirects(0)
-            .build();
-        let agent = ureq::Agent::new_with_config(config);
-        let answer = agent.post(&url).header("content-type", "application/json");
-        let mut answer = answer.send(body.to_string()).ok()?;
-        serde_json::from_str(&answer.body_mut().read_to_string().ok()?).ok()
-    };
-    tokio::task::spawn_blocking(get).await.ok()?
 }
 
 type Devices = Vec<(String, Setup)>;
@@ -146,6 +108,13 @@ fn choose<T>(all: &[T], number: Option<usize>) -> Option<&T> {
         Some(number) => all.get(number.checked_sub(1)?),
         None if all.len() == 1 => all.first(),
         None => None,
+    }
+}
+
+impl Context {
+    /// Does it, and gives the answer with a picture if one was wanted.
+    pub async fn fulfill(&self, wish: Wish) -> (String, Option<Vec<u8>>) {
+        fulfill(wish, &self.fleet, &self.store).await
     }
 }
 
@@ -271,27 +240,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_the_users_chat_counts() {
-        let from = |id: i64, chat: i64, text: &str| {
-            let chat = json!({ "id": chat, "type": "private" });
-            json!({ "update_id": id, "message": { "chat": chat, "text": text } })
-        };
-        let answer = json!({ "ok": true, "result": [
-            from(5, 7, "/status"),
-            from(6, 8, "/stop"),
-            from(7, 7, "/Stop@my_bot 2"),
-            from(8, 7, "hello"),
-            { "update_id": 9, "message": { "chat": { "id": 7, "type": "private" } } },
-            { "update_id": 4, "message": { "text": "/stop", "chat": { "id": 7, "type": "group" } } },
-        ] });
-        let (last, wishes) = read(&answer, "7");
-        assert_eq!(last, Some(9));
-        assert_eq!(wishes, [Wish::Status, Wish::Stop(Some(2))]);
-        assert_eq!(
-            read(&json!({ "ok": true, "result": [] }), "7"),
-            (None, vec![])
-        );
+    fn reads_what_someone_wants() {
+        assert_eq!(Wish::read("/Stop@my_bot 2"), Some(Wish::Stop(Some(2))));
         assert_eq!(Wish::read("/what"), Some(Wish::Help));
+        assert_eq!(Wish::read("hello"), None);
     }
 
     #[test]

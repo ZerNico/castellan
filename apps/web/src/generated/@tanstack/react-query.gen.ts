@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { addDevice, addScript, alerts, attacks, backup, check, checkScript, choices, connect, days, devices, findAccounts, findDevices, forgetDevice, game, installGame, listEmulators, log, login, openStore, type Options, packReport, playNow, removeAccount, removeConfig, removeScript, removeTarget, replaceConfig, report, restore, saveAccount, saveConfig, saveDevice, saveScript, saveTarget, saveWhen, scriptTypes, session, settings, setUpEmulator, start, startEmulator, stop, stopEmulator, takeOver, trials, tryScript, useConfig, version, works } from '../sdk.gen';
-import type { AddDeviceData, AddDeviceError, AddDeviceResponse, AddScriptData, AddScriptError, AddScriptResponse, AlertsData, AlertsResponse, AttacksData, AttacksResponse, BackupData, BackupResponse, CheckData, CheckError, CheckResponse, CheckScriptData, CheckScriptResponse, ChoicesData, ChoicesResponse, ConnectData, ConnectError, ConnectResponse, DaysData, DaysResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, FindDevicesData, FindDevicesError, FindDevicesResponse, ForgetDeviceData, ForgetDeviceError, ForgetDeviceResponse, GameData, GameError, GameResponse, InstallGameData, InstallGameError, InstallGameResponse, ListEmulatorsData, ListEmulatorsError, ListEmulatorsResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, OpenStoreData, OpenStoreError, OpenStoreResponse, PackReportData, PackReportError, PackReportResponse, PlayNowData, PlayNowError, PlayNowResponse, RemoveAccountData, RemoveAccountError, RemoveAccountResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, RemoveScriptData, RemoveScriptError, RemoveScriptResponse, RemoveTargetData, RemoveTargetResponse, ReplaceConfigData, ReplaceConfigError, ReplaceConfigResponse, ReportData, ReportError, ReportResponse, RestoreData, RestoreError, RestoreResponse, SaveAccountData, SaveAccountError, SaveAccountResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveDeviceData, SaveDeviceError, SaveDeviceResponse, SaveScriptData, SaveScriptError, SaveScriptResponse, SaveTargetData, SaveTargetError, SaveTargetResponse, SaveWhenData, SaveWhenError, SaveWhenResponse, ScriptTypesData, ScriptTypesResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, SetUpEmulatorData, SetUpEmulatorError, SetUpEmulatorResponse, StartData, StartEmulatorData, StartEmulatorError, StartEmulatorResponse, StartError, StartResponse, StopData, StopEmulatorData, StopEmulatorError, StopEmulatorResponse, StopResponse, TakeOverData, TakeOverError, TakeOverResponse, TrialsData, TrialsResponse, TryScriptData, TryScriptError, TryScriptResponse, UseConfigData, UseConfigError, UseConfigResponse, VersionData, VersionResponse, WorksData, WorksResponse } from '../types.gen';
+import { addDevice, addScript, addTarget, alerts, attacks, backup, changeTarget, check, checkScript, choices, connect, days, devices, findAccounts, findDevices, forgetDevice, game, installGame, listEmulators, log, login, openStore, type Options, packReport, playNow, removeAccount, removeConfig, removeScript, removeTarget, replaceConfig, report, restore, saveAccount, saveConfig, saveDevice, saveScript, saveWhen, scriptTypes, session, settings, setUpEmulator, start, startEmulator, stop, stopEmulator, takeOver, trials, tryScript, useConfig, version, works } from '../sdk.gen';
+import type { AddDeviceData, AddDeviceError, AddDeviceResponse, AddScriptData, AddScriptError, AddScriptResponse, AddTargetData, AddTargetError, AddTargetResponse, AlertsData, AlertsResponse, AttacksData, AttacksResponse, BackupData, BackupResponse, ChangeTargetData, ChangeTargetError, ChangeTargetResponse, CheckData, CheckError, CheckResponse, CheckScriptData, CheckScriptResponse, ChoicesData, ChoicesResponse, ConnectData, ConnectError, ConnectResponse, DaysData, DaysResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, FindDevicesData, FindDevicesError, FindDevicesResponse, ForgetDeviceData, ForgetDeviceError, ForgetDeviceResponse, GameData, GameError, GameResponse, InstallGameData, InstallGameError, InstallGameResponse, ListEmulatorsData, ListEmulatorsError, ListEmulatorsResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, OpenStoreData, OpenStoreError, OpenStoreResponse, PackReportData, PackReportError, PackReportResponse, PlayNowData, PlayNowError, PlayNowResponse, RemoveAccountData, RemoveAccountError, RemoveAccountResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, RemoveScriptData, RemoveScriptError, RemoveScriptResponse, RemoveTargetData, RemoveTargetResponse, ReplaceConfigData, ReplaceConfigError, ReplaceConfigResponse, ReportData, ReportError, ReportResponse, RestoreData, RestoreError, RestoreResponse, SaveAccountData, SaveAccountError, SaveAccountResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveDeviceData, SaveDeviceError, SaveDeviceResponse, SaveScriptData, SaveScriptError, SaveScriptResponse, SaveWhenData, SaveWhenError, SaveWhenResponse, ScriptTypesData, ScriptTypesResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, SetUpEmulatorData, SetUpEmulatorError, SetUpEmulatorResponse, StartData, StartEmulatorData, StartEmulatorError, StartEmulatorResponse, StartError, StartResponse, StopData, StopEmulatorData, StopEmulatorError, StopEmulatorResponse, StopResponse, TakeOverData, TakeOverError, TakeOverResponse, TrialsData, TrialsResponse, TryScriptData, TryScriptError, TryScriptResponse, UseConfigData, UseConfigError, UseConfigResponse, VersionData, VersionResponse, WorksData, WorksResponse } from '../types.gen';
 
 /**
  * Forgets an account. A bot that plays it goes on with another one, or stops.
@@ -158,10 +158,10 @@ export const saveWhenMutation = (options?: Partial<Options<SaveWhenData>>): UseM
 /**
  * Sends a test, and saves the target if that worked.
  */
-export const saveTargetMutation = (options?: Partial<Options<SaveTargetData>>): UseMutationOptions<SaveTargetResponse, SaveTargetError, Options<SaveTargetData>> => {
-    const mutationOptions: UseMutationOptions<SaveTargetResponse, SaveTargetError, Options<SaveTargetData>> = {
+export const addTargetMutation = (options?: Partial<Options<AddTargetData>>): UseMutationOptions<AddTargetResponse, AddTargetError, Options<AddTargetData>> => {
+    const mutationOptions: UseMutationOptions<AddTargetResponse, AddTargetError, Options<AddTargetData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await saveTarget({
+            const { data } = await addTarget({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -176,6 +176,20 @@ export const removeTargetMutation = (options?: Partial<Options<RemoveTargetData>
     const mutationOptions: UseMutationOptions<RemoveTargetResponse, DefaultError, Options<RemoveTargetData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await removeTarget({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const changeTargetMutation = (options?: Partial<Options<ChangeTargetData>>): UseMutationOptions<ChangeTargetResponse, ChangeTargetError, Options<ChangeTargetData>> => {
+    const mutationOptions: UseMutationOptions<ChangeTargetResponse, ChangeTargetError, Options<ChangeTargetData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await changeTarget({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

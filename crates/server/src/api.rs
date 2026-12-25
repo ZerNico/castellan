@@ -31,7 +31,7 @@ use utoipa::{OpenApi, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::alerts::{self, Kind, Shown, Target, When};
+use crate::alerts::{self, Change, Shown, Target, When};
 use crate::history::{Attack, Day, Loot};
 use crate::log::Level;
 use crate::older;
@@ -62,8 +62,8 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(days))
         .routes(routes!(works))
         .routes(routes!(alerts, save_when))
-        .routes(routes!(save_target))
-        .routes(routes!(remove_target))
+        .routes(routes!(add_target))
+        .routes(routes!(change_target, remove_target))
         .routes(routes!(find_accounts))
         .routes(routes!(add_script))
         .routes(routes!(save_script, remove_script))
@@ -372,34 +372,51 @@ async fn save_when(
     if when.summary.is_some_and(|minute| minute >= 1440) {
         return Err(Refused::Wrong("A day has 24 hours".into()).into());
     }
-    if when.remote && !app.alerts.is_private() {
-        let why = "Remote control needs a private chat with your Telegram bot";
-        return Err(Refused::Wrong(why.into()).into());
-    }
     app.alerts.set_when(when).map_err(Refused::from)?;
     Ok(Json(app.alerts.shown()))
 }
 
 /// Sends a test, and saves the target if that worked.
-#[utoipa::path(put, path = "/api/alerts/targets", request_body = Target, responses(
+#[utoipa::path(post, path = "/api/alerts/targets", request_body = Target, responses(
     (status = 200, body = Shown), (status = 422, body = Problem)))]
-async fn save_target(
+async fn add_target(
     Shared(app): Shared<Arc<App>>,
     Json(target): Json<Target>,
 ) -> Result<Json<Shown>, Failure> {
     let test = "Alerts from your bot will arrive here".into();
     let sent = alerts::send(target.clone(), test).await;
     sent.map_err(Refused::Wrong)?;
-    app.alerts.connect(target).map_err(Refused::from)?;
+    app.alerts
+        .connect(target, store::id())
+        .map_err(Refused::from)?;
     Ok(Json(app.alerts.shown()))
 }
 
-#[utoipa::path(delete, path = "/api/alerts/{kind}", params(("kind" = Kind, Path)), responses((status = 200, body = Shown)))]
+#[utoipa::path(put, path = "/api/alerts/targets/{id}", request_body = Change,
+    params(("id" = String, Path)), responses((status = 200, body = Shown),
+    (status = 404, body = Problem), (status = 422, body = Problem)))]
+async fn change_target(
+    Shared(app): Shared<Arc<App>>,
+    Path(id): Path<String>,
+    Json(change): Json<Change>,
+) -> Result<Json<Shown>, Failure> {
+    if !(1..=40).contains(&change.name.chars().count()) {
+        return Err(Refused::Wrong("A name has 1 to 40 letters".into()).into());
+    }
+    let found = app.alerts.set(&id, change).map_err(Refused::from)?;
+    if !found {
+        return Err(Failure(StatusCode::NOT_FOUND, "It's gone already".into()));
+    }
+    Ok(Json(app.alerts.shown()))
+}
+
+#[utoipa::path(delete, path = "/api/alerts/targets/{id}", params(("id" = String, Path)),
+    responses((status = 200, body = Shown)))]
 async fn remove_target(
     Shared(app): Shared<Arc<App>>,
-    Path(kind): Path<Kind>,
+    Path(id): Path<String>,
 ) -> Result<Json<Shown>, Failure> {
-    app.alerts.disconnect(kind).map_err(Refused::from)?;
+    app.alerts.disconnect(&id).map_err(Refused::from)?;
     Ok(Json(app.alerts.shown()))
 }
 

@@ -20,6 +20,7 @@ coc-device.workspace = true
 coc-game.workspace = true
 coc-script.workspace = true
 coc-vision.workspace = true
+futures-util.workspace = true
 getrandom.workspace = true
 hmac.workspace = true
 png.workspace = true
@@ -31,6 +32,7 @@ tokio = { workspace = true, features = ["fs", "macros", "rt-multi-thread", "sign
 tracing.workspace = true
 tracing-subscriber.workspace = true
 tokio-stream.workspace = true
+tokio-tungstenite.workspace = true
 tower.workspace = true
 ureq.workspace = true
 utoipa.workspace = true

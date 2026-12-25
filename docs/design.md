@@ -179,9 +179,9 @@ One task per device:
 
 ## Alerts
 
-Discord, Telegram and ntfy, each once, and all that are connected get every alert. The bot writes when it has been stuck for 5 minutes, when it plays again, when it crashed, and a summary once a day if the user wants one. Trying again for a moment doesn't count as playing, only an attack does. Problems and limits come with a picture of the screen. Connecting sends a test first. The address or token is in a file of its own that only the user can read, and the API never sends it back.
+Discord, Telegram and ntfy, as many as the user likes, and all of them get every alert. The bot writes when it has been stuck for 5 minutes, when it plays again, when it crashed, and a summary once a day if the user wants one. Trying again for a moment doesn't count as playing, only an attack does. Problems and limits come with a picture of the screen. Connecting sends a test first. The address or token is in a file of its own that only the user can read, and the API never sends it back.
 
-With Telegram the same chat can also ask how it's going and start or stop bots, if the user switches that on. Everyone else who writes to that Telegram bot gets no answer, and what was written while the server was off doesn't count (`remote.rs`).
+From Telegram and a Discord bot of their own, users can also ask how it's going and start or stop bots, if they switch that on. Everyone else gets no say. What to do is in `remote.rs`, and how it gets there in `telegram.rs` and `discord.rs`. Telegram is asked for news, and Discord sends commands over a socket that stays open, so nothing has to reach this computer from outside. What was written while the server was off doesn't count. Two that listen with the same token would take each other's messages, so each bot listens once for everyone who may use it.
 
 ## Settings
 

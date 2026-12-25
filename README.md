@@ -13,7 +13,7 @@ A castellan keeps the castle while its lord is away. This one is a Clash of Clan
 - **Keeps the village going.** Collects, claims rewards, takes on Clan Games challenges, plays ranked battles, donates to the clan, clears obstacles, gives Capital Gold, plays raid weekends, and upgrades buildings, heroes, walls, equipment, pets and the lab in the order you want. Plays the Builder Base, too. It never spends gems.
 - **Runs your attacks.** Write them in TypeScript in the built-in editor and try them in a simulator first.
 - **Plays several accounts and devices,** each account with its own settings and playing times, or several with the same. It stops when you want it to: at full storages, after so many attacks or so much loot.
-- **Runs by itself:** starts emulators again when they stop or hang, goes on after a restart, and sends alerts with a picture to Discord, Telegram and ntfy. With Telegram you can also start and stop it from your phone.
+- **Runs by itself:** starts emulators again when they stop or hang, goes on after a restart, and sends alerts with a picture to Discord, Telegram and ntfy. From Telegram or Discord you can also start and stop it.
 
 ![The script editor](docs/screenshots/scripts.png)
 

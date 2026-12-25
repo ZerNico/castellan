@@ -220,6 +220,14 @@ export type Capital = {
     raid: boolean;
 };
 
+/**
+ * What the user can change about one that's connected.
+ */
+export type Change = {
+    name: string;
+    remote: boolean;
+};
+
 export type Checked = {
     fine: boolean;
     step: Step;
@@ -357,6 +365,22 @@ export type ConfigChange = {
      * Only for one that's shared.
      */
     name: string | null;
+};
+
+/**
+ * Somewhere alerts go, without its secret.
+ */
+export type Connected = {
+    id: string;
+    kind: Kind;
+    /**
+     * What the user calls it.
+     */
+    name: string;
+    /**
+     * Whether bots can be started and stopped from there. `None` if that's not possible.
+     */
+    remote: boolean | null;
 };
 
 /**
@@ -622,7 +646,7 @@ export type Keep = {
     gold: number;
 };
 
-export type Kind = 'discord' | 'telegram' | 'ntfy';
+export type Kind = 'discord' | 'discord_bot' | 'telegram' | 'ntfy';
 
 /**
  * How much something matters.
@@ -1069,13 +1093,13 @@ export type Setup = Options & {
 };
 
 /**
- * What the API tells, without the secrets.
+ * What the API tells.
  */
 export type Shown = {
     /**
-     * Everything that's connected gets all alerts.
+     * All of them get every alert.
      */
-    targets: Array<Kind>;
+    targets: Array<Connected>;
     when: When;
 };
 
@@ -1149,6 +1173,16 @@ export type Target = {
      * The bot's token from @BotFather.
      */
     token: string;
+} | {
+    kind: 'discord_bot';
+    /**
+     * The bot's token from the developer portal.
+     */
+    token: string;
+    /**
+     * The user's own ID.
+     */
+    user: string;
 } | {
     kind: 'ntfy';
     /**
@@ -1323,10 +1357,6 @@ export type When = {
      */
     problems: boolean;
     /**
-     * Whether the same chat can start and stop bots. Only with Telegram.
-     */
-    remote: boolean;
-    /**
      * The day's loot, at this minute after midnight.
      */
     summary: number | null;
@@ -1489,32 +1519,32 @@ export type SaveWhenResponses = {
 
 export type SaveWhenResponse = SaveWhenResponses[keyof SaveWhenResponses];
 
-export type SaveTargetData = {
+export type AddTargetData = {
     body: Target;
     path?: never;
     query?: never;
     url: '/api/alerts/targets';
 };
 
-export type SaveTargetErrors = {
+export type AddTargetErrors = {
     422: Problem;
 };
 
-export type SaveTargetError = SaveTargetErrors[keyof SaveTargetErrors];
+export type AddTargetError = AddTargetErrors[keyof AddTargetErrors];
 
-export type SaveTargetResponses = {
+export type AddTargetResponses = {
     200: Shown;
 };
 
-export type SaveTargetResponse = SaveTargetResponses[keyof SaveTargetResponses];
+export type AddTargetResponse = AddTargetResponses[keyof AddTargetResponses];
 
 export type RemoveTargetData = {
     body?: never;
     path: {
-        kind: Kind;
+        id: string;
     };
     query?: never;
-    url: '/api/alerts/{kind}';
+    url: '/api/alerts/targets/{id}';
 };
 
 export type RemoveTargetResponses = {
@@ -1522,6 +1552,28 @@ export type RemoveTargetResponses = {
 };
 
 export type RemoveTargetResponse = RemoveTargetResponses[keyof RemoveTargetResponses];
+
+export type ChangeTargetData = {
+    body: Change;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/alerts/targets/{id}';
+};
+
+export type ChangeTargetErrors = {
+    404: Problem;
+    422: Problem;
+};
+
+export type ChangeTargetError = ChangeTargetErrors[keyof ChangeTargetErrors];
+
+export type ChangeTargetResponses = {
+    200: Shown;
+};
+
+export type ChangeTargetResponse = ChangeTargetResponses[keyof ChangeTargetResponses];
 
 export type AttacksData = {
     body?: never;

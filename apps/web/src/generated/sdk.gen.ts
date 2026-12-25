@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddDeviceData, AddDeviceErrors, AddDeviceResponses, AddScriptData, AddScriptErrors, AddScriptResponses, AlertsData, AlertsResponses, AttacksData, AttacksResponses, BackupData, BackupResponses, CheckData, CheckErrors, CheckResponses, CheckScriptData, CheckScriptResponses, ChoicesData, ChoicesResponses, ConnectData, ConnectErrors, ConnectResponses, DaysData, DaysResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, FindDevicesData, FindDevicesErrors, FindDevicesResponses, ForgetDeviceData, ForgetDeviceErrors, ForgetDeviceResponses, GameData, GameErrors, GameResponses, InstallGameData, InstallGameErrors, InstallGameResponses, ListEmulatorsData, ListEmulatorsErrors, ListEmulatorsResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, OpenStoreData, OpenStoreErrors, OpenStoreResponses, PackReportData, PackReportErrors, PackReportResponses, PlayNowData, PlayNowErrors, PlayNowResponses, RemoveAccountData, RemoveAccountErrors, RemoveAccountResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, RemoveScriptData, RemoveScriptErrors, RemoveScriptResponses, RemoveTargetData, RemoveTargetResponses, ReplaceConfigData, ReplaceConfigErrors, ReplaceConfigResponses, ReportData, ReportErrors, ReportResponses, RestoreData, RestoreErrors, RestoreResponses, SaveAccountData, SaveAccountErrors, SaveAccountResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveDeviceData, SaveDeviceErrors, SaveDeviceResponses, SaveScriptData, SaveScriptErrors, SaveScriptResponses, SaveTargetData, SaveTargetErrors, SaveTargetResponses, SaveWhenData, SaveWhenErrors, SaveWhenResponses, ScriptTypesData, ScriptTypesResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, SetUpEmulatorData, SetUpEmulatorErrors, SetUpEmulatorResponses, StartData, StartEmulatorData, StartEmulatorErrors, StartEmulatorResponses, StartErrors, StartResponses, StopData, StopEmulatorData, StopEmulatorErrors, StopEmulatorResponses, StopResponses, TakeOverData, TakeOverErrors, TakeOverResponses, TrialsData, TrialsResponses, TryScriptData, TryScriptErrors, TryScriptResponses, UseConfigData, UseConfigErrors, UseConfigResponses, VersionData, VersionResponses, WorksData, WorksResponses } from './types.gen';
+import type { AddDeviceData, AddDeviceErrors, AddDeviceResponses, AddScriptData, AddScriptErrors, AddScriptResponses, AddTargetData, AddTargetErrors, AddTargetResponses, AlertsData, AlertsResponses, AttacksData, AttacksResponses, BackupData, BackupResponses, ChangeTargetData, ChangeTargetErrors, ChangeTargetResponses, CheckData, CheckErrors, CheckResponses, CheckScriptData, CheckScriptResponses, ChoicesData, ChoicesResponses, ConnectData, ConnectErrors, ConnectResponses, DaysData, DaysResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, FindDevicesData, FindDevicesErrors, FindDevicesResponses, ForgetDeviceData, ForgetDeviceErrors, ForgetDeviceResponses, GameData, GameErrors, GameResponses, InstallGameData, InstallGameErrors, InstallGameResponses, ListEmulatorsData, ListEmulatorsErrors, ListEmulatorsResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, OpenStoreData, OpenStoreErrors, OpenStoreResponses, PackReportData, PackReportErrors, PackReportResponses, PlayNowData, PlayNowErrors, PlayNowResponses, RemoveAccountData, RemoveAccountErrors, RemoveAccountResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, RemoveScriptData, RemoveScriptErrors, RemoveScriptResponses, RemoveTargetData, RemoveTargetResponses, ReplaceConfigData, ReplaceConfigErrors, ReplaceConfigResponses, ReportData, ReportErrors, ReportResponses, RestoreData, RestoreErrors, RestoreResponses, SaveAccountData, SaveAccountErrors, SaveAccountResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveDeviceData, SaveDeviceErrors, SaveDeviceResponses, SaveScriptData, SaveScriptErrors, SaveScriptResponses, SaveWhenData, SaveWhenErrors, SaveWhenResponses, ScriptTypesData, ScriptTypesResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, SetUpEmulatorData, SetUpEmulatorErrors, SetUpEmulatorResponses, StartData, StartEmulatorData, StartEmulatorErrors, StartEmulatorResponses, StartErrors, StartResponses, StopData, StopEmulatorData, StopEmulatorErrors, StopEmulatorResponses, StopResponses, TakeOverData, TakeOverErrors, TakeOverResponses, TrialsData, TrialsResponses, TryScriptData, TryScriptErrors, TryScriptResponses, UseConfigData, UseConfigErrors, UseConfigResponses, VersionData, VersionResponses, WorksData, WorksResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -80,7 +80,7 @@ export const saveWhen = <ThrowOnError extends boolean = false>(options: Options<
 /**
  * Sends a test, and saves the target if that worked.
  */
-export const saveTarget = <ThrowOnError extends boolean = false>(options: Options<SaveTargetData, ThrowOnError>): RequestResult<SaveTargetResponses, SaveTargetErrors, ThrowOnError> => (options.client ?? client).put<SaveTargetResponses, SaveTargetErrors, ThrowOnError>({
+export const addTarget = <ThrowOnError extends boolean = false>(options: Options<AddTargetData, ThrowOnError>): RequestResult<AddTargetResponses, AddTargetErrors, ThrowOnError> => (options.client ?? client).post<AddTargetResponses, AddTargetErrors, ThrowOnError>({
     url: '/api/alerts/targets',
     ...options,
     headers: {
@@ -89,7 +89,16 @@ export const saveTarget = <ThrowOnError extends boolean = false>(options: Option
     }
 });
 
-export const removeTarget = <ThrowOnError extends boolean = false>(options: Options<RemoveTargetData, ThrowOnError>): RequestResult<RemoveTargetResponses, unknown, ThrowOnError> => (options.client ?? client).delete<RemoveTargetResponses, unknown, ThrowOnError>({ url: '/api/alerts/{kind}', ...options });
+export const removeTarget = <ThrowOnError extends boolean = false>(options: Options<RemoveTargetData, ThrowOnError>): RequestResult<RemoveTargetResponses, unknown, ThrowOnError> => (options.client ?? client).delete<RemoveTargetResponses, unknown, ThrowOnError>({ url: '/api/alerts/targets/{id}', ...options });
+
+export const changeTarget = <ThrowOnError extends boolean = false>(options: Options<ChangeTargetData, ThrowOnError>): RequestResult<ChangeTargetResponses, ChangeTargetErrors, ThrowOnError> => (options.client ?? client).put<ChangeTargetResponses, ChangeTargetErrors, ThrowOnError>({
+    url: '/api/alerts/targets/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * The last attacks of all devices, the newest first.

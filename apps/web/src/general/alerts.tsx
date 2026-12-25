@@ -1,21 +1,30 @@
-// Where alerts go and when. The server never sends the address or token back.
+// Where alerts go and when. The server never sends addresses or tokens back.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import type { Kind, Shown, Target, When } from "../generated";
+import type { Connected, Kind, Shown, Target, When } from "../generated";
 import {
+  addTargetMutation,
   alertsOptions,
+  changeTargetMutation,
   removeTargetMutation,
-  saveTargetMutation,
   saveWhenMutation,
 } from "../generated/@tanstack/react-query.gen";
 import { Button, buttonClass } from "../ui/button";
 import { Card } from "../ui/card";
-import { Add, Choice, Row, Switch, TimeField, field } from "../ui/controls";
+import { DeleteButton } from "../ui/confirm";
+import { Add, Choice, Row, Switch, TextField, TimeField, field } from "../ui/controls";
 import { Problem } from "../ui/problem";
 
 const KINDS: Record<Kind, { name: string; fields: { key: string; label: string }[] }> = {
-  discord: { name: "Discord", fields: [{ key: "webhook", label: "Webhook URL" }] },
+  discord: { name: "Discord channel", fields: [{ key: "webhook", label: "Webhook URL" }] },
+  discord_bot: {
+    name: "Discord bot",
+    fields: [
+      { key: "token", label: "Bot token" },
+      { key: "user", label: "Your user ID" },
+    ],
+  },
   telegram: {
     name: "Telegram",
     fields: [
@@ -25,6 +34,9 @@ const KINDS: Record<Kind, { name: string; fields: { key: string; label: string }
   },
   ntfy: { name: "ntfy", fields: [{ key: "url", label: "Topic URL" }] },
 };
+const OPTIONS = Object.entries(KINDS).map(([value, { name }]) => ({ value, label: name }));
+
+const GUIDE = "https://github.com/byzeni/castellan/blob/main/docs/alerts.md";
 
 const EVENING = 20 * 60;
 
@@ -34,45 +46,32 @@ export function Alerts() {
   const { data } = useQuery(alertsOptions());
   const onSuccess = (shown: Shown) => queries.setQueryData(queryKey, shown);
   const saveWhen = useMutation({ ...saveWhenMutation(), onSuccess });
-  const remove = useMutation({ ...removeTargetMutation(), onSuccess });
   const [adding, setAdding] = useState<Kind | null>(null);
   if (!data) return null;
   const { targets, when } = data;
   const set = (change: Partial<When>) => saveWhen.mutate({ body: { ...when, ...change } });
-  const left = Object.keys(KINDS).filter((kind) => !targets.includes(kind as Kind)) as Kind[];
   const saved = (shown: Shown) => {
     onSuccess(shown);
     setAdding(null);
   };
   if (!targets.length) {
+    const kind = adding ?? "discord";
     return (
       <Card title="Alerts">
         <Choice
           label="Send to"
-          value={adding ?? "discord"}
-          options={left.map(option)}
-          onChange={(kind) => setAdding(kind as Kind)}
+          value={kind}
+          options={OPTIONS}
+          onChange={(next) => setAdding(next as Kind)}
         />
-        <TargetForm key={adding} kind={adding ?? "discord"} onSaved={saved} />
+        <TargetForm key={kind} kind={kind} onSaved={saved} />
       </Card>
     );
   }
   return (
     <Card title="Alerts">
-      {targets.map((kind) => (
-        <div key={kind} className="border-b border-line">
-          <div className="flex min-h-12 items-center justify-between gap-3">
-            {KINDS[kind].name}
-            <Button onClick={() => remove.mutateAsync({ path: { kind } }).catch(() => {})}>
-              Disconnect
-            </Button>
-          </div>
-          {kind === "telegram" && (
-            <Row label="Control bots from this chat">
-              <Switch checked={when.remote} onChange={(remote) => set({ remote })} />
-            </Row>
-          )}
-        </div>
+      {targets.map((target) => (
+        <Connection key={target.id} target={target} onSaved={onSuccess} />
       ))}
       {adding ? (
         <div className="border-b border-line py-3">
@@ -80,11 +79,7 @@ export function Alerts() {
           <TargetForm key={adding} kind={adding} onSaved={saved} onCancel={() => setAdding(null)} />
         </div>
       ) : (
-        <Add
-          label="Add another"
-          options={left.map(option)}
-          onAdd={(kind) => setAdding(kind as Kind)}
-        />
+        <Add label="Add another" options={OPTIONS} onAdd={(kind) => setAdding(kind as Kind)} />
       )}
       <Row label="Problems and crashes">
         <Switch checked={when.problems} onChange={(problems) => set({ problems })} />
@@ -103,12 +98,46 @@ export function Alerts() {
           <TimeField label="At" value={when.summary} onChange={(summary) => set({ summary })} />
         </Row>
       )}
-      <Problem error={saveWhen.error ?? remove.error} />
+      <Problem error={saveWhen.error} />
     </Card>
   );
 }
 
-const option = (kind: Kind) => ({ value: kind, label: KINDS[kind].name });
+/** Somewhere alerts go, with the name the user gave it. */
+function Connection({
+  target: { id, name, kind, remote },
+  onSaved,
+}: {
+  target: Connected;
+  onSaved: (shown: Shown) => void;
+}) {
+  const change = useMutation({ ...changeTargetMutation(), onSuccess: onSaved });
+  const remove = useMutation({ ...removeTargetMutation(), onSuccess: onSaved });
+  const save = (next: { name?: string; remote?: boolean }) =>
+    change.mutate({ path: { id }, body: { name, remote: remote ?? false, ...next } });
+  return (
+    <div className="border-b border-line py-1.5">
+      <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className="w-32 shrink-0 max-sm:w-full">{KINDS[kind].name}</span>
+        <span className="min-w-0 flex-1">
+          <TextField
+            label={`Name of ${name}`}
+            value={name}
+            maxLength={40}
+            onChange={(next) => save({ name: next })}
+          />
+        </span>
+        <DeleteButton name={name} label="Remove" onDelete={() => remove.mutate({ path: { id } })} />
+      </div>
+      {remote !== null && (
+        <Row label="Control bots from there">
+          <Switch checked={remote} onChange={(next) => save({ remote: next })} />
+        </Row>
+      )}
+      <Problem error={change.error ?? remove.error} />
+    </div>
+  );
+}
 
 function TargetForm({
   kind,
@@ -119,7 +148,7 @@ function TargetForm({
   onSaved: (shown: Shown) => void;
   onCancel?: () => void;
 }) {
-  const save = useMutation({ ...saveTargetMutation(), onSuccess: onSaved });
+  const save = useMutation({ ...addTargetMutation(), onSuccess: onSaved });
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
@@ -139,11 +168,19 @@ function TargetForm({
           className={field}
         />
       ))}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <button type="submit" disabled={save.isPending} className={buttonClass("primary")}>
           {save.isPending ? "Sending a test" : "Connect"}
         </button>
         {onCancel && <Button onClick={onCancel}>Cancel</Button>}
+        <a
+          href={GUIDE}
+          target="_blank"
+          rel="noreferrer"
+          className="ml-auto text-muted underline hover:text-fg"
+        >
+          Where to find these
+        </a>
       </div>
       <Problem error={save.error} />
     </form>
