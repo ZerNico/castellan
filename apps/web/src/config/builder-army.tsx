@@ -11,11 +11,14 @@ export function BuilderArmy({
   army: { hero, troops },
   heroes,
   units,
+  places = PLACES,
   onChange,
 }: {
   army: Army;
   heroes: Unit[];
   units: Unit[];
+  /** How many there are, if the village is smaller. */
+  places?: number;
   onChange: (army: Army) => void;
 }) {
   const labelOf = (name: string) => units.find((unit) => unit.name === name)?.label ?? name;
@@ -40,7 +43,7 @@ export function BuilderArmy({
       <section>
         <h3 className="mb-2 text-muted">Places, the last troop fills the rest</h3>
         <ol className="grid max-w-lg grid-cols-8 gap-1.5">
-          {Array.from({ length: PLACES }, (_, place) => {
+          {Array.from({ length: places }, (_, place) => {
             const troop = troops[place];
             const label = labelOf(troop ?? last);
             return (
@@ -69,7 +72,7 @@ export function BuilderArmy({
             <button
               key={name}
               type="button"
-              disabled={troops.length >= PLACES}
+              disabled={troops.length >= places}
               onClick={() => onChange({ hero, troops: [...troops, name] })}
               className={picture}
             >
