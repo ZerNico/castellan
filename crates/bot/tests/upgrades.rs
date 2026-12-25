@@ -8,7 +8,7 @@ use std::path::Path;
 use coc_bot::known;
 use coc_bot::screen::view::View;
 use coc_game::Frame;
-use coc_vision::Resource::{Elixir, Gems, Gold};
+use coc_vision::Resource::{DarkElixir, Elixir, Gems, Gold};
 use coc_vision::screens::upgrades;
 use coc_vision::screens::upgrades::List;
 use coc_vision::{Lettering, Words};
@@ -98,6 +98,23 @@ fn reads_offers_and_confirmations() {
     let mut other = mine.clone();
     other.resource = Gold;
     assert!(upgrades::confirm(&for_mine, &lettering, &other).is_none());
+
+    // While they're cheaper, the usual price is crossed out below the real one.
+    for (file, name, price, resource) in [
+        ("confirm-sale-gold", "X-Bow", 2_750_000, Gold),
+        ("confirm-sale-elixir", "Grand Warden", 5_200_000, Elixir),
+        ("confirm-sale-dark", "Archer Queen", 65_000, DarkElixir),
+    ] {
+        let mut offer = camp.clone();
+        (offer.name, offer.price, offer.resource) = (name.into(), price, resource);
+        let window = open(file);
+        let asks = |offer: &_| upgrades::confirm(&window, &lettering, offer).is_some();
+        assert!(asks(&offer), "{file}");
+        offer.price = price * 3;
+        assert!(!asks(&offer), "{file}");
+        (offer.price, offer.resource) = (price, Gems);
+        assert!(!asks(&offer), "{file}");
+    }
 
     // Gems stay gems, even if an update moves their picture a bit.
     let frame = open("list-top");

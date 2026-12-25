@@ -102,6 +102,11 @@ const COST: Cost = Cost {
     price: (middle(211.2, 574.7), 14.7),
     paid: middle(296.0, 573.0),
 };
+/// While upgrades are cheaper the usual price is crossed out below the real one.
+const SALE: Cost = Cost {
+    price: (middle(211.2, 563.6), 14.7),
+    ..COST
+};
 /// What confirms equipment.
 const WORN_CONFIRM: Text<'static> = Text::at("Confirm", middle(320.8, 541.3), 14.0).off(4.0, 3.0);
 
@@ -151,10 +156,13 @@ impl Cost {
     }
 }
 
-/// Whether a part of a centered title is there. The title goes on with a level, which can have
-/// one or two digits.
+/// Levels that are written as wide as any other one, or nearly. A 1 is half as wide as a 4.
+const LEVELS: [u32; 5] = [1, 4, 11, 14, 44];
+
+/// Whether a part of a centered title is there. The title goes on with a level, and how wide
+/// that is tells where the title starts.
 fn titled(scene: &Scene<'_>, title: Text<'static>, before: &str, part: &str, after: &str) -> bool {
-    [2, 10].iter().any(|level| {
+    LEVELS.iter().any(|level| {
         let whole = format!("{before}{part}{after}{level}?");
         let start = scene.wide(&title.says(before)) - scene.wide(&title.says(&whole)) / 2.0;
         scene.shows(&title.says(part).starts().plus(start, 0.0))
@@ -359,7 +367,9 @@ pub fn confirm(frame: &Frame, lettering: &Lettering, offer: &Offer) -> Option<(f
     let after = format!("{} to Level ", offer.name);
     let title = titled(&scene, TITLE, "", "Upgrade", &format!(" {after}"))
         && titled(&scene, TITLE, "Upgrade ", &offer.name, " to Level ");
-    (title && COST.is_for(&scene, offer)).then(|| COST.button(frame, 15.0))
+    let mut costs = [COST, SALE].into_iter().filter(|_| title);
+    let cost = costs.find(|cost| cost.is_for(&scene, offer))?;
+    Some(cost.button(frame, 15.0))
 }
 
 /// The same for equipment, which costs up to three kinds of ore. So it's only the name that
