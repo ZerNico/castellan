@@ -52,7 +52,7 @@ export const SECTIONS: Section[] = [
     Page: Attacks,
     state: ({ farming }) => {
       const rules = farming.rules.filter((rule) => rule.on).length;
-      if (!farming.on || !rules) return null;
+      if (!farming.on || !rules) return farming.ranked ? "Ranked" : null;
       return rules === 1 ? "1 rule" : `${rules} rules`;
     },
   },

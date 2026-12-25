@@ -158,6 +158,7 @@ One task per device:
 - Breaks now and then close the game, so they're for the whole device, after a random time and for a random time. So are regular restarts.
 - While nobody plays, the game can be opened for a moment once an upgrade is done, if the user wants that. Then the bot only does the chores and closes it again.
 - The airship to the Clan Capital and the Forge are found by the boat's bubble: they stand at the same shore in every scenery. Capital Gold goes to the first upgrade in a district's list, which is what the clan has begun, and then to the next ones (`chores/capital.rs`).
+- Ranked battles: the bot signs up every week and plays one of the few attacks in each round until they're used up, for stars and with the army that's set for them in the game (`chores/ranked.rs`). Their button says the same as the usual one, so that is only looked for on the left card.
 - Which devices play is kept in `playing.json`, so they go on after a restart of the server or the computer.
 - Accounts are recognized by the picture of their card in the game's list. Names can be in any language and aren't in the game's font, so they aren't read. A card has to be alike and clearly more so than any other, otherwise nothing is tapped. Lists longer than the screen aren't scrolled yet.
 - An account that's found on another device, too, is recognized by the same picture, also on a screen of another size. It can move there with its id, so its settings, name and past attacks come along. The user can also say which one it is.

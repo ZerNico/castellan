@@ -80,7 +80,8 @@ const LOOKS: [Look; 22] = [
         Word::FindMatch,
         "Find a Match",
         &[17.0],
-        Area::new(left(-BEYOND, 384.0), middle(0.0, 608.0)),
+        // Not the one for ranked battles, which are few, further to the right.
+        Area::new(left(-BEYOND, 384.0), left(360.0, 608.0)),
     ),
     look(
         Word::Attack,

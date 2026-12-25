@@ -539,7 +539,8 @@ export type Farming = {
      */
     only_what_fits: boolean;
     /**
-     * Whether it signs up for ranked battles every week.
+     * Whether it signs up for ranked battles every week, and plays them with the army that's set
+     * for them in the game.
      */
     ranked: boolean;
     /**

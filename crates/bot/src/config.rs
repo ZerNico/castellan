@@ -74,7 +74,8 @@ pub struct Farming {
     pub donate: Donate,
     /// Whether it takes on challenges of the Clan Games that attacks fulfill anyway.
     pub clan_games: bool,
-    /// Whether it signs up for ranked battles every week.
+    /// Whether it signs up for ranked battles every week, and plays them with the army that's set
+    /// for them in the game.
     pub ranked: bool,
     /// Units that are placed before all others, in this order.
     pub first: Vec<String>,

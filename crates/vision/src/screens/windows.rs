@@ -31,6 +31,11 @@ pub const DELETE_RECIPE: Window = Window {
     title: text("Delete recipe?", 0.4, 207.1, 25.75),
     button: text("Okay", 122.6, 420.4, 22.25),
 };
+/// Asks whether to use one of the few ranked attacks.
+pub const CONFIRM_ATTACK: Window = Window {
+    title: text("Confirm Attack", 1.8, 176.0, 25.25),
+    button: text("Attack!", 110.2, 432.0, 19.5),
+};
 /// Asks whether to join the next ranked tournament.
 pub const JOIN_TOURNAMENT: Window = Window {
     title: text("Join a Tournament", -2.6, 104.9, 20.5),

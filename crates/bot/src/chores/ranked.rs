@@ -1,44 +1,110 @@
-//! Signs up for the ranked battles of every week.
+//! Ranked battles: signs up every week, and plays all attacks there are, one in each round.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use coc_device::Error;
-use coc_vision::Word;
+use coc_vision::screens::battle;
 use coc_vision::screens::ranked::{self, Ranked};
-use coc_vision::screens::windows::JOIN_TOURNAMENT;
+use coc_vision::screens::windows::{CONFIRM_ATTACK, JOIN_TOURNAMENT};
+use coc_vision::{Loot, Word};
 
-use super::FAILED;
+use super::{EVERY_ROUND, FAILED};
+use crate::config::{End, Farming, Goal, Rule};
 use crate::known::Known;
-use crate::screen::Screen;
+use crate::player::Player;
 use crate::screen::view::View;
 
 const OPENS: Duration = Duration::from_secs(6);
+/// How long the search may take. After that the game gives half a minute to look at the base.
+const SEARCH: Duration = Duration::from_secs(40);
 /// Tournaments last for days, and signing up is possible for hours.
 const LATER: Duration = Duration::from_secs(3 * 60 * 60);
 
-impl Screen {
-    pub(super) async fn join_ranked(&mut self) -> Result<Duration, Error> {
-        self.home().await?;
-        let look = self.look().await?;
+/// Every star counts, and loot doesn't.
+fn rule() -> Rule {
+    Rule {
+        name: "Ranked".into(),
+        gold_and_elixir: None,
+        goal: Goal::Stars,
+        end: End {
+            no_loot: None,
+            no_damage: Some(35),
+            ..End::default()
+        },
+        ..Rule::default()
+    }
+}
+
+impl Player {
+    /// Tells how long it can wait after that.
+    pub(super) async fn play_ranked(&mut self, settings: &Farming) -> Result<Duration, Error> {
+        let screen = self.screen();
+        screen.home().await?;
+        let look = screen.look().await?;
         if look.view != View::Home {
             return Ok(FAILED);
         }
-        self.go(&look, Word::Battle).await?;
+        screen.go(&look, Word::Battle).await?;
         let state = |frame: &_, known: &Known| ranked::state(frame, &known.lettering);
-        let state = self.until_still(OPENS, state).await?;
-        let done = match state {
+        let wait = match screen.until_still(OPENS, state).await? {
             Some(Ranked::Open((x, y))) => {
-                self.tap(x, y, 0.06, 0.02).await?;
-                let joined = self.use_window(&JOIN_TOURNAMENT).await?;
-                if joined {
-                    self.log("Signed up for ranked battles");
+                screen.tap(x, y, 0.06, 0.02).await?;
+                if screen.use_window(&JOIN_TOURNAMENT).await? {
+                    screen.log("Signed up for ranked battles");
+                    LATER
+                } else {
+                    FAILED
                 }
-                joined
             }
-            // It may be locked, or running.
-            Some(Ranked::Joined) | None => true,
+            Some(Ranked::Ready((x, y))) => {
+                screen.tap(x, y, 0.06, 0.02).await?;
+                if self.attack_ranked(settings).await? {
+                    EVERY_ROUND
+                } else {
+                    FAILED
+                }
+            }
+            // It may be locked, or all attacks are used up.
+            Some(Ranked::Joined) | None => LATER,
         };
-        self.home().await?;
-        Ok(if done { LATER } else { FAILED })
+        self.screen().home().await?;
+        Ok(wait)
+    }
+
+    /// From the army to the end of the battle. `false` if it didn't come to one.
+    async fn attack_ranked(&mut self, settings: &Farming) -> Result<bool, Error> {
+        let screen = self.screen();
+        let start = Instant::now();
+        let mut confirmed = false;
+        let loot = loop {
+            if start.elapsed() > SEARCH {
+                return Ok(false);
+            }
+            let look = screen.look().await?;
+            let (frame, lettering) = (&look.frame, &screen.known.lettering);
+            match look.view {
+                View::Army if !confirmed => screen.go(&look, Word::Attack).await?,
+                View::Battle if confirmed => {
+                    let loot = battle::loot(&screen.known.scene(frame));
+                    if let Some(loot) = loot {
+                        break loot;
+                    }
+                }
+                // That's no ranked one, which can't be skipped.
+                View::Scout => return Ok(false),
+                _ => {
+                    if let Some((x, y)) = CONFIRM_ATTACK.button(frame, lettering) {
+                        screen.pause(0.4, 0.9).await;
+                        screen.tap(x, y, 0.05, 0.02).await?;
+                        confirmed = true;
+                    }
+                }
+            }
+            screen.pause(0.3, 0.6).await;
+        };
+        let Loot { gold, elixir, .. } = loot;
+        screen.log(format!("Ranked battle: {gold} gold, {elixir} elixir"));
+        let attack = self.farm.attack_in_view(settings, &rule(), loot).await?;
+        Ok(attack.is_some())
     }
 }

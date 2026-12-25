@@ -57,7 +57,7 @@ pub enum Chore {
     Donate,
     ClanGames,
     Capital,
-    /// Signs up for ranked battles.
+    /// Signs up for ranked battles and plays them.
     Ranked,
     Obstacles,
     BuilderBase,
@@ -189,7 +189,7 @@ impl Player {
             Chore::Donate => self.screen().donate(&config.farming.donate).await?,
             Chore::ClanGames => return self.screen().take_challenge(config.builder.on).await,
             Chore::Capital => return self.screen().visit_capital(&config.capital).await,
-            Chore::Ranked => return self.screen().join_ranked().await,
+            Chore::Ranked => return self.play_ranked(&config.farming).await,
             Chore::Obstacles => self.screen().clear_obstacles().await?,
             Chore::BuilderBase => {
                 self.visit_builder_base(&config.builder).await?;

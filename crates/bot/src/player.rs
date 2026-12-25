@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use coc_device::{Device, Server, Wide};
 use coc_game::Frame;
+use coc_vision::Loot;
 use coc_vision::screens::battle;
 
 use crate::attack::farm::Farm;
@@ -27,7 +28,7 @@ const BASES: usize = 15;
 const IDLE: Duration = Duration::from_secs(5 * 60);
 
 pub struct Player {
-    farm: Farm,
+    pub(crate) farm: Farm,
     /// While the screen is shown wider than it is.
     _wide: Option<Wide>,
 }
@@ -146,7 +147,14 @@ impl Player {
 
     /// See `Farm::attack_in_view`.
     pub async fn attack_in_view(&mut self, config: &Config) -> Result<(), Error> {
-        let attack = self.farm.attack_in_view(&config.farming).await?;
+        let nothing = Loot {
+            gold: 0,
+            elixir: 0,
+            dark_elixir: None,
+        };
+        let farming = &config.farming;
+        let rule = farming.rules.first().ok_or("There's no rule")?;
+        let attack = self.farm.attack_in_view(farming, rule, nothing).await?;
         if attack.is_none() {
             return Err("Can't attack what's in view".into());
         }

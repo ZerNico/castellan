@@ -148,6 +148,11 @@ export function Attacks({ config: { farming }, save }: SectionProps) {
           />
         </Row>
       </SwitchCard>
+      <SwitchCard
+        title="Ranked battles"
+        on={farming.ranked}
+        onChange={(ranked) => set({ ranked })}
+      />
       <h3 className="mt-2 font-semibold">Rules, checked from top to bottom</h3>
       <Sortable
         label="Rules"
