@@ -9,6 +9,7 @@ use coc_vision::pixels::resize::preview;
 use coc_vision::scene::{Place, middle};
 use coc_vision::screens::rewards::Rewards;
 use coc_vision::screens::windows::{ORE_FULL, STORAGE_FULL};
+use tracing::{debug, info};
 
 use super::EVERY_ROUND;
 use crate::report::Doing;
@@ -80,8 +81,12 @@ impl Screen {
     /// Claims what the Hero Hall has.
     pub(super) async fn claim_journey(&mut self, sell: bool) -> Result<Duration, Error> {
         let hall = "Hero Hall";
-        if self.select(hall, hall).await? && self.choose_button(hall).await? {
+        if self.select(hall, hall).await? {
+            self.choose_button(hall).await?;
             self.claim_all(Rewards::Journey, sell).await?;
+        } else {
+            // Small villages have none.
+            debug!("Found no {hall}");
         }
         Ok(JOURNEY)
     }
@@ -95,6 +100,7 @@ impl Screen {
         if claimed.count == 0 && !claimed.waits {
             let tab = |frame: &_, lettering: &_| rewards.tab(frame, lettering);
             if !self.press_button(tab).await? {
+                debug!("Found neither a reward nor its tab");
                 self.home().await?;
                 return Ok(0);
             }
@@ -121,10 +127,10 @@ impl Screen {
         let count = claimed.count;
         if count > 0 {
             let what = if count == 1 { "reward" } else { "rewards" };
-            self.log(format!("Claimed {count} {what}"));
+            info!("Claimed {count} {what}");
         }
         if claimed.waits {
-            self.log("A reward waits for room in the storages");
+            info!("A reward waits for room in the storages");
         }
         Ok(count)
     }
@@ -200,7 +206,7 @@ impl Screen {
                     self.go(&look, Word::Close).await?;
                     return Ok(false);
                 }
-                self.log("Selling what doesn't fit");
+                info!("Selling what doesn't fit");
                 self.tap(x, y, 0.06, 0.03).await?;
                 self.pause(1.0, 1.5).await;
                 continue;

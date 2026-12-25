@@ -6,6 +6,7 @@ use coc_device::Error;
 use coc_vision::screens::recipes::{self, Imported, Saves};
 use coc_vision::screens::windows::DELETE_RECIPE;
 use humantouch::Point;
+use tracing::{info, warn};
 
 use crate::config::Army;
 use crate::known::Known;
@@ -42,11 +43,13 @@ impl Screen {
         self.home().await?;
         self.device.open_link(GAME, &Army::link(code)).await?;
         let set = self.save_shared().await? && self.use_last().await?;
-        self.log(if set {
-            "Set the army"
+        if set {
+            info!("Set the army");
         } else {
-            "Can't set the army, using the one in the game. It takes an empty place for a recipe"
-        });
+            warn!(
+                "Can't set the army, using the one in the game. It takes an empty place for a recipe"
+            );
+        }
         // Also if it didn't work, so it isn't tried before every attack.
         self.notes.army = Some(army.clone());
         self.home().await

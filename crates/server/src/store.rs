@@ -12,6 +12,7 @@ use coc_script::Village;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::broadcast;
+use tracing::warn;
 use utoipa::ToSchema;
 
 use crate::api::Event;
@@ -429,7 +430,7 @@ impl Scratch {
 impl Drop for Scratch {
     fn drop(&mut self) {
         if let Err(e) = std::fs::remove_dir_all(&self.0) {
-            eprintln!("can't remove {}: {e}", self.0.display());
+            warn!("Can't remove {}: {e}", self.0.display());
         }
     }
 }

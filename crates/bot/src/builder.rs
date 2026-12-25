@@ -13,6 +13,7 @@ use coc_vision::screens::builder;
 use coc_vision::screens::upgrades::List;
 use coc_vision::screens::windows::FREE_BOOST;
 use humantouch::Point;
+use tracing::info;
 
 use crate::chores::upgrading::Wanted;
 use crate::config::{Builder, Keep};
@@ -120,8 +121,8 @@ impl Screen {
             let frame = self.device.frame().await?;
             if let Some((x, y)) = builder::free_boost(&frame, &self.known.lettering) {
                 self.tap(x, y, 0.06, 0.05).await?;
-                if self.use_window(&FREE_BOOST).await? {
-                    self.log("Started the clock tower's boost");
+                if self.use_opened(&FREE_BOOST).await? {
+                    info!("Started the clock tower's boost");
                 }
             }
             self.builder_home().await?;
@@ -258,7 +259,7 @@ impl Screen {
             self.drag_map((-0.7, -0.42)).await?;
         }
         if count > 0 {
-            self.log(format!("Collected from {count} in the Builder Base"));
+            info!("Collected from {count} in the Builder Base");
         }
         Ok(())
     }

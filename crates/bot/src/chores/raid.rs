@@ -10,6 +10,7 @@ use coc_vision::screens::cards::Kind;
 use coc_vision::screens::raid::{self, Change, Front, Raid, Ready};
 use coc_vision::screens::windows::{NEW_RAID, START_RAID};
 use coc_vision::screens::{battle, capital};
+use tracing::{debug, info, warn};
 
 use super::{EVERY_ROUND, FAILED};
 use crate::attack::bar::Bar;
@@ -72,9 +73,10 @@ impl Screen {
         self.pause(1.0, 1.6).await;
         if state == Raid::Closed {
             if !self.use_window(&START_RAID).await? {
+                debug!("Can't start the raid, maybe only the clan's leaders can");
                 return Ok(LATER);
             }
-            self.log("Started the clan's raid");
+            info!("Started the clan's raid");
         }
         // Also after the clan destroyed a whole capital.
         let start = Instant::now();
@@ -106,10 +108,7 @@ impl Screen {
             if !self.enter_raid().await? {
                 return Ok(FAILED);
             }
-            self.log(format!(
-                "Raiding {}, {}% so far",
-                district.name, district.share
-            ));
+            info!("Raiding {}, {}% so far", district.name, district.share);
             return Ok(if self.raid_battle().await? {
                 EVERY_ROUND
             } else {
@@ -167,7 +166,7 @@ impl Screen {
         let front = self.raid_front().await?;
         let Some(front) = front else {
             record::keep("raid", &self.device.frame().await?);
-            self.log("Can't find where to land");
+            warn!("Can't find where to land");
             let look = self.look().await?;
             self.press(&look, Word::Surrender).await?;
             self.pause(0.8, 1.2).await;
@@ -222,7 +221,7 @@ impl Screen {
             return Ok(false);
         };
         let share = share.map_or("an unknown part".into(), |share| format!("{share}%"));
-        self.log(format!("The raid destroyed {share} in all"));
+        info!("The raid destroyed {share} in all");
         self.pause(1.0, 2.0).await;
         self.tap(x, y, 0.05, 0.03).await?;
         self.pause(3.0, 4.0).await;

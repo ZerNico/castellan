@@ -7,6 +7,7 @@ use coc_device::Error;
 use coc_game::Frame;
 use coc_vision::screens::builder::{self, Card, Outcome, State};
 use coc_vision::{Loot, Word};
+use tracing::{info, warn};
 
 use crate::attack::farm::{LEAST, SIDE};
 use crate::builder::landing::{self, Ground, Landing};
@@ -135,10 +136,10 @@ impl Screen {
         let frame = self.device.frame().await?;
         let seconds = time.as_secs() as u32;
         let Some(Outcome { damage, gold }) = builder::outcome(&frame, &self.known.lettering) else {
-            self.log("Can't read the result");
+            warn!("Can't read the result");
             return Ok(());
         };
-        self.log(format!("Got {gold} gold, {damage}% in {seconds} s"));
+        info!("Got {gold} gold, {damage}% in {seconds} s");
         let gained = Loot {
             gold,
             elixir: 0,
@@ -181,7 +182,7 @@ impl Screen {
             let new = std::mem::take(&mut fight.new);
             fight.village += u32::from(new);
             if let (Some(script), Some(ground), true) = (fight.script, &ground, new) {
-                self.log("Attacking with a script");
+                info!("Attacking with a script");
                 let placed = self.play_builder(script, ground, fight.village).await?;
                 if !placed.is_empty() {
                     (fight.camps, fight.lasts) = (placed, 0);
@@ -275,7 +276,7 @@ impl Screen {
                 record::keep("unread", &frame);
             }
         }
-        self.log("Can't read this base");
+        warn!("Can't read this base");
         Ok(None)
     }
 

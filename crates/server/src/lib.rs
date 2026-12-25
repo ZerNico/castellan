@@ -12,6 +12,7 @@ mod fleet;
 mod guard;
 pub mod history;
 mod live;
+mod log;
 mod mp4;
 mod older;
 mod play;

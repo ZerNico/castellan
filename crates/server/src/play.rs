@@ -17,6 +17,7 @@ use coc_bot::screen::recovery::{self, Recovery};
 use coc_device::{Device, Error, Server as Adb};
 use coc_game::Frame;
 use coc_vision::screens::name::{self, Match};
+use tracing::{Instrument, error, info, info_span, warn};
 
 use crate::api::State;
 use crate::content::{Content, Library};
@@ -132,13 +133,13 @@ pub async fn keep_playing(game: &Game, mut reviver: Reviver) {
     loop {
         let problem = match game.play(&mut memory).await {
             Ok(Over(problem)) => {
-                game.log(format!("Stopping: {problem}"));
+                error!("Stopping: {problem}");
                 shared.change(serial, |entry| entry.bot.problem = Some(problem));
                 return;
             }
             Err(problem) => problem.to_string(),
         };
-        game.log(format!("Problem: {problem}"));
+        warn!("Problem: {problem}");
         let setup = game.store.settings().setup(serial);
         let others = setup.accounts.iter().filter(|account| account.on).count() > 1;
         if let Some(id) = memory.fail(others) {
@@ -154,9 +155,7 @@ pub async fn keep_playing(game: &Game, mut reviver: Reviver) {
             entry.bot.problem = Some(problem);
         });
         tokio::time::sleep(RETRY).await;
-        reviver
-            .revive(&setup, |text| shared.log(serial, text))
-            .await;
+        reviver.revive(&setup).await;
     }
 }
 
@@ -214,10 +213,6 @@ impl Memory {
 }
 
 impl Game {
-    fn log(&self, text: impl Into<String>) {
-        self.shared.log(&self.serial, text.into());
-    }
-
     async fn open(&self) -> Result<Open, Failure> {
         // It may just have been started.
         if self
@@ -228,7 +223,7 @@ impl Game {
             .hide_emulator
             && let Err(e) = revive::hide(&self.own, &self.serial, true).await
         {
-            self.log(e.to_string());
+            warn!("{e}");
         }
         let report = reporter(&self.shared, &self.serial);
         let player = Player::open(self.adb.clone(), &self.serial, &self.folders, report);
@@ -245,17 +240,17 @@ impl Game {
 
     /// Catches up if the game was updated, while the bot already plays.
     fn follow(&self, device: Device) {
-        let (library, shared) = (self.library.clone(), self.shared.clone());
-        let serial = self.serial.clone();
-        tokio::spawn(async move {
+        let library = self.library.clone();
+        let follows = async move {
             match library.follow(device).await {
                 Ok(None) => {}
                 Ok(Some(version)) => {
-                    shared.log(&serial, format!("Got the data of version {version}"))
+                    info!("Got the data of version {version}");
                 }
-                Err(e) => shared.log(&serial, format!("Can't get the new version's data: {e}")),
+                Err(e) => warn!("Can't get the new version's data: {e}"),
             }
-        });
+        };
+        tokio::spawn(follows.in_current_span());
     }
 
     async fn play(&self, memory: &mut Memory) -> Result<Over, Failure> {
@@ -272,7 +267,7 @@ impl Game {
                 if config.is_some_and(|config| config.starts_in(second_of_week()) == 0) {
                     memory.play(id);
                 } else {
-                    self.log("This account can't play at this time");
+                    info!("This account can't play at this time");
                 }
             }
             self.tell_waits(memory);
@@ -310,17 +305,18 @@ impl Game {
             let hours = |hours: u32| Duration::from_secs(u64::from(hours) * 60 * 60);
             let restart = setup.options.restart;
             if restart.is_some_and(|h| open.since.elapsed() > hours(h)) {
-                self.log("Closing the game and opening it again");
+                info!("Closing the game and opening it again");
                 open.close().await?;
             }
             if open.is_worn().await? {
-                self.log("The device runs out of memory, opening the game again");
+                warn!("The device runs out of memory, opening the game again");
                 open.close().await?;
             }
             let others = setup.accounts.iter().filter(|account| account.on).count() > 1;
             memory.tried = true;
             let problem = match self
                 .round(open, account, config, memory, &setup.options, others)
+                .instrument(info_span!("account", name = self.called(account)))
                 .await
             {
                 Ok(done) => {
@@ -348,7 +344,7 @@ impl Game {
             let Some(Error::Told(dialog)) = problem.downcast_ref() else {
                 return Err(problem);
             };
-            self.log(format!("The game says {dialog}"));
+            info!("The game says {dialog}");
             // The message stays until it's opened again.
             open.close().await?;
             match recovery::after(dialog) {
@@ -439,7 +435,7 @@ impl Game {
                 (_, Some(seen)) => self.store.save_name(&account.id, seen)?,
                 (_, None) => {}
             }
-            self.log(format!("Switched to {}", self.called(account)));
+            info!("Switched to {}", self.called(account));
             return Ok(None);
         }
         Err("The game didn't switch the account".into())
@@ -511,10 +507,7 @@ impl Game {
             return Ok(false);
         };
         memory.visited.insert(account.id.clone(), now);
-        self.log(format!(
-            "An upgrade is done, visiting {}",
-            self.called(account)
-        ));
+        info!("An upgrade is done, visiting {}", self.called(account));
         let open = match open {
             Some(open) => open,
             closed => closed.insert(self.open().await?),
@@ -531,7 +524,8 @@ impl Game {
             });
             let mut notes = memory.notes.remove(&account.id).unwrap_or_default();
             open.player.swap_notes(&mut notes);
-            let done = open.player.visit(config).await;
+            let span = info_span!("account", name = self.called(account));
+            let done = open.player.visit(config).instrument(span).await;
             open.player.swap_notes(&mut notes);
             memory.notes.insert(account.id.clone(), notes);
             done?;
@@ -557,7 +551,7 @@ impl Game {
         let at = now();
         memory.last.insert(id.clone(), at);
         if let Err(e) = self.store.save_turn(id, at) {
-            self.log(format!("Can't save who played: {e}"));
+            warn!("Can't save who played: {e}");
         }
     }
 
@@ -657,7 +651,7 @@ impl Game {
         } else {
             why
         };
-        self.log(problem.clone());
+        info!("{problem}");
         self.shared.change(&self.serial, |entry| {
             entry.bot.state = State::Waiting;
             entry.bot.doing = None;
@@ -684,7 +678,7 @@ impl Game {
             std::mem::replace(&mut entry.bot.state, State::Resting) == State::Resting
         });
         if !rested {
-            self.log(format!("{why} until {}", clock(time)));
+            info!("{why} until {}", clock(time));
             if let Some(open) = open {
                 open.close().await?;
             } else if memory.opened

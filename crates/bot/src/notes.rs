@@ -65,6 +65,11 @@ impl Notes {
         time
     }
 
+    /// How often it failed in a row.
+    pub fn failed(&self, chore: Chore) -> u32 {
+        self.failed.get(&chore).copied().unwrap_or_default()
+    }
+
     /// It didn't fail.
     pub fn worked(&mut self, chore: Chore) {
         self.failed.remove(&chore);
@@ -98,7 +103,7 @@ mod tests {
         assert!(notes.is_due(Chore::BuilderBase));
         let hours = [1, 2, 4, 8, 8].map(|hours| Duration::from_secs(hours * 60 * 60));
         assert_eq!(hours.map(|_| notes.fail(Chore::Gifts)), hours);
-        assert!(!notes.is_due(Chore::Gifts));
+        assert!(!notes.is_due(Chore::Gifts) && notes.failed(Chore::Gifts) == 5);
         notes.worked(Chore::Gifts);
         assert_eq!(notes.fail(Chore::Gifts), hours[0]);
     }

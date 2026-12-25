@@ -6,10 +6,12 @@ use coc_device::Error;
 use coc_vision::scene::{Place, middle};
 use coc_vision::screens::battle::Stored;
 use coc_vision::screens::{battle, cart, obstacles, shop};
+use tracing::info;
 
 use crate::known::Known;
 use crate::report::{Doing, Event};
 use crate::screen::Screen;
+use crate::screen::building::missing;
 use crate::screen::view::View;
 
 /// How many things to tap in one go when looking for obstacles.
@@ -81,7 +83,7 @@ impl Screen {
         }
         if count > 0 {
             let taps = if count == 1 { "tap" } else { "taps" };
-            self.log(format!("Collected with {count} {taps}"));
+            info!("Collected with {count} {taps}");
         }
         if let Some((x, y)) = cart::cart(&frame, &self.known.signs) {
             self.collect_cart(x, y).await?;
@@ -93,16 +95,16 @@ impl Screen {
     async fn collect_cart(&mut self, x: f64, y: f64) -> Result<(), Error> {
         self.tap(x, y, 0.02, 0.02).await?;
         self.pause(0.6, 1.0).await;
-        if self.is_selected("Loot Cart").await? && self.choose_button("Collect").await? {
-            self.log("Collected from the loot cart");
+        if self.is_selected("Loot Cart").await? {
+            self.choose_button("Collect").await?;
+            info!("Collected from the loot cart");
         }
         Ok(())
     }
 
-    /// Takes what's free in the shop, while its button says that something is. `false` if it
-    /// isn't found.
-    pub(super) async fn take_gifts(&mut self) -> Result<bool, Error> {
-        let (mut taken, mut found) = (0, true);
+    /// Takes what's free in the shop, while its button says that something is.
+    pub(super) async fn take_gifts(&mut self) -> Result<(), Error> {
+        let mut taken = 0;
         loop {
             self.home().await?;
             let frame = self.device.frame().await?;
@@ -111,24 +113,20 @@ impl Screen {
             };
             // Something is still free, so tapping it doesn't help.
             if taken == GIFTS {
-                found = false;
-                break;
+                return Err(Error::Odd("the shop's free gift stays".into()));
             }
             self.doing(Doing::Collecting);
             self.tap(x, y, 0.05, 0.05).await?;
             let Some((x, y)) = self.find_gift().await? else {
-                self.log("Can't find the free gift in the shop");
-                found = false;
-                break;
+                return Err(missing("the free gift in the shop"));
             };
             self.tap(x, y, 0.08, 0.08).await?;
-            self.log("Took a free gift");
+            info!("Took a free gift");
             taken += 1;
             // The shop closes by itself then.
             self.pause(3.0, 4.0).await;
         }
-        self.home().await?;
-        Ok(found)
+        self.home().await
     }
 
     /// Looks for what's free in the shop that was just opened. Other offers can be before it.
@@ -169,7 +167,7 @@ impl Screen {
             let known = &self.known;
             let found = obstacles::removal(&frame, &known.lettering, &known.obstacles);
             if let Some((name, (x, y))) = found {
-                self.log(format!("Removing a {name}"));
+                info!("Removing a {name}");
                 self.tap(x, y, 0.06, 0.06).await?;
                 self.pause(1.0, 2.0).await;
             } else if self.look().await?.view != View::Home {

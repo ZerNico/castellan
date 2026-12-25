@@ -11,6 +11,7 @@ use super::list::names;
 use crate::known::Known;
 use crate::report::{Crew, Event, Work};
 use crate::screen::Screen;
+use crate::screen::building::missing;
 use crate::screen::view::View;
 
 /// How long until it looks again: once something is done, but not too often.
@@ -46,7 +47,7 @@ impl Screen {
             };
             let Some((free, all)) = self.until(wait, total).await? else {
                 if works.is_empty() {
-                    break;
+                    return Err(missing("the list of builders"));
                 }
                 continue;
             };
@@ -74,9 +75,7 @@ impl Screen {
         self.home().await?;
         let ends = works.iter().flat_map(|work| &work.running);
         let next = ends.map(|(_, seconds)| *seconds).min();
-        if !works.is_empty() {
-            self.report(Event::Works(works));
-        }
+        self.report(Event::Works(works));
         let next = next.map_or(LATE, |next| Duration::from_secs((next + DONE).into()));
         Ok(next.clamp(SOON, LATE))
     }

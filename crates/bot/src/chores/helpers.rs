@@ -4,9 +4,11 @@ use std::time::Duration;
 
 use coc_device::Error;
 use coc_vision::screens::windows::{APPRENTICE, LAB_ASSISTANT, SPEED_UP, Window};
+use tracing::info;
 
 use crate::report::Doing;
 use crate::screen::Screen;
+use crate::screen::building::missing;
 
 /// What the detector and the game call their building.
 const HUT: &str = "Helper Hut";
@@ -24,13 +26,11 @@ impl Screen {
         self.doing(Doing::Upgrading);
         for (button, window, who) in HELPERS {
             if !self.select(HUT, HUT).await? {
-                break;
+                return Err(missing("the Helper Hut"));
             }
-            if self.choose_button(button).await?
-                && self.use_window(window).await?
-                && self.use_window(&SPEED_UP).await?
-            {
-                self.log(format!("{who} helps"));
+            self.choose_button(button).await?;
+            if self.use_opened(window).await? && self.use_opened(&SPEED_UP).await? {
+                info!("{who} helps");
             }
         }
         self.home().await?;

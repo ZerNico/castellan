@@ -20,6 +20,7 @@ use coc_device::Error;
 use coc_vision::screens::cards::Kind;
 use coc_vision::{Base, Loot};
 use serde_json::json;
+use tracing::{info, warn};
 
 use crate::attack::bar::{Bar, Slot};
 use crate::attack::battle::{FIRST_SPELL, Seen, Support};
@@ -53,7 +54,7 @@ impl Farm {
         let mut bar = Bar::read(&mut self.screen).await?;
         let script = rule.script.as_ref();
         if let Some(script) = script.and_then(|id| self.scripts.get(id)).cloned() {
-            self.screen.log("Attacking with a script");
+            info!("Attacking with a script");
             self.recording = Recording::start(&self.screen.device, base).await;
             let (left, seen) = self.scripted(&script, base, bar).await?;
             if let Some(seen) = seen {
@@ -64,8 +65,7 @@ impl Farm {
                 return done.map(Some);
             }
             // Better than giving up a battle.
-            self.screen
-                .log("It placed nothing, so the bot attacks itself");
+            warn!("It placed nothing, so the bot attacks itself");
             bar = left;
         }
 
@@ -82,9 +82,7 @@ impl Farm {
         let (goal, reach) = (rule.goal, &known.reach);
         let mut waves = plan::plan(base, goal, troops, sides, &[], reach, &mut self.rng);
         let buildings = base.buildings.len();
-        self.screen.log(format!(
-            "Attacking {buildings} buildings with {troops} units"
-        ));
+        info!("Attacking {buildings} buildings with {troops} units");
         if troops == 0 || waves.is_empty() {
             return Ok(None);
         }
@@ -204,8 +202,7 @@ impl Farm {
                     _ => slot.count.unwrap_or(5) as usize,
                 };
                 let name = slot.name.as_deref().unwrap_or("unit");
-                self.screen
-                    .log(format!("Placing {count} {name} that didn't land"));
+                info!("Placing {count} {name} that didn't land");
                 if !bar.pick(&mut self.screen, &slot).await? {
                     continue;
                 }
@@ -253,7 +250,7 @@ impl Farm {
                     waves[i].remove(0);
                     break;
                 }
-                self.screen.log("Can't land there, trying another place");
+                warn!("Can't land there, trying another place");
                 avoid.push(place);
                 let others = waves.iter().enumerate().filter(|(other, _)| *other != i);
                 let others = others.filter_map(|(_, wave)| wave.first().copied());

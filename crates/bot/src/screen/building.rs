@@ -11,6 +11,7 @@ use coc_vision::screens::buttons::{Covered, HOME};
 use coc_vision::screens::menu;
 use coc_vision::screens::windows::Window;
 use humantouch::Point;
+use tracing::debug;
 
 use crate::attack::farm::{LEAST, SIDE};
 use crate::known::Known;
@@ -19,6 +20,8 @@ use crate::screen::Screen;
 
 /// How long buttons and windows may take to come.
 const OPENS: Duration = Duration::from_secs(4);
+/// How long the button of a window that's open may take.
+const SETTLES: Duration = Duration::from_millis(1500);
 /// How long a building may take to be selected.
 const SELECTS: Duration = Duration::from_millis(1500);
 /// How often it's looked for.
@@ -29,6 +32,12 @@ const MOST: f64 = 0.3;
 const TOP: f64 = 0.15;
 /// Where nothing can be tapped, neither in the village nor of the game's buttons.
 const BESIDE: Place = right(79.6, 409.6);
+
+/// The error if something isn't there although it has to be, so an update may have changed it.
+/// Whoever looks for it says nothing if it can be missing for a good reason.
+pub fn missing(what: &str) -> Error {
+    Error::Odd(format!("can't find {what}"))
+}
 
 impl Screen {
     /// Selects a building by its name in the game. `class` is what the detector calls it.
@@ -86,21 +95,40 @@ impl Screen {
         Ok(menu::is_selected(&frame, &self.known.lettering, name))
     }
 
-    /// Taps a button of the building that's selected. `false` if it isn't there.
-    pub async fn choose_button(&mut self, text: &str) -> Result<bool, Error> {
+    /// Taps a button of the building that's selected. It has to be there.
+    pub async fn choose_button(&mut self, text: &str) -> Result<(), Error> {
         let button = |frame: &_, known: &Known| menu::button(frame, &known.lettering, text);
         let Some((x, y)) = self.until_still(OPENS, button).await? else {
-            return Ok(false);
+            return Err(missing(&format!("the button {text}")));
         };
         self.tap(x, y, 0.04, 0.04).await?;
         self.pause(0.8, 1.3).await;
-        Ok(true)
+        Ok(())
     }
 
     /// Taps a window's button once it's open. `false` if it doesn't come.
     pub async fn use_window(&mut self, window: &Window) -> Result<bool, Error> {
         self.press_button(|frame, lettering| window.button(frame, lettering))
             .await
+    }
+
+    /// The same for a window that has to come. `false` if it has no button, because there's
+    /// nothing to do in it now.
+    pub async fn use_opened(&mut self, window: &Window) -> Result<bool, Error> {
+        let name = window.name();
+        let open = |frame: &_, known: &Known| window.is_open(frame, &known.lettering).then_some(());
+        self.until(OPENS, open)
+            .await?
+            .ok_or_else(|| missing(&format!("the window {name}")))?;
+        let button = |frame: &_, known: &Known| window.button(frame, &known.lettering);
+        let Some((x, y)) = self.until_still(SETTLES, button).await? else {
+            debug!("Nothing to do in {name}");
+            return Ok(false);
+        };
+        self.pause(0.4, 1.0).await;
+        self.tap(x, y, 0.06, 0.03).await?;
+        self.pause(1.0, 1.5).await;
+        Ok(true)
     }
 
     /// Taps a button once it shows up. `false` if it doesn't.

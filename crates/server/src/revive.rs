@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use coc_device::{Device, Emulator, Server as Adb, emulators};
+use tracing::{info, warn};
 
 use crate::store::Setup;
 
@@ -43,15 +44,15 @@ impl Reviver {
         }
     }
 
-    /// After something went wrong. `log` hears what it does.
-    pub async fn revive(&mut self, setup: &Setup, log: impl Fn(String)) {
+    /// After something went wrong.
+    pub async fn revive(&mut self, setup: &Setup) {
         if self.answers().await {
             // Then it's something else.
             (self.gone, self.started) = (None, None);
             return;
         }
         if !self.is_listed().await && self.adb.reconnect(&self.serial).await.is_ok() {
-            log("Connected again".into());
+            info!("Connected again");
             return;
         }
         let gone = *self.gone.get_or_insert_with(Instant::now);
@@ -60,21 +61,18 @@ impl Reviver {
         }
         let emulator = match emulators(&self.own).await {
             Ok(all) => behind(&self.serial, all),
-            Err(e) => return log(e.to_string()),
+            Err(e) => return warn!("{e}"),
         };
         let Some(emulator) = emulator else { return };
         let started = self.started.map(|(at, times)| (at.elapsed(), times));
         let done = match step(emulator.running, emulator.can_stop, gone.elapsed(), started) {
             Step::Wait => return,
             Step::Start => {
-                log(format!("Starting {} ({})", emulator.title, emulator.brand));
+                info!("Starting {} ({})", emulator.title, emulator.brand);
                 emulator.start().await.map(drop)
             }
             Step::Restart => {
-                log(format!(
-                    "{} doesn't answer, starting it again",
-                    emulator.title
-                ));
+                warn!("{} doesn't answer, starting it again", emulator.title);
                 match emulator.stop().await {
                     Ok(()) => emulator.start().await.map(drop),
                     failed => failed,
@@ -82,7 +80,7 @@ impl Reviver {
             }
         };
         if let Err(e) = done {
-            log(e.to_string());
+            warn!("{e}");
         }
         let times = started.map_or(0, |(_, times)| times);
         self.started = Some((Instant::now(), times + 1));

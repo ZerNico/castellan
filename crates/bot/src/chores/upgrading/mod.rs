@@ -20,6 +20,7 @@ use crate::screen::Screen;
 use crate::screen::view::View;
 
 pub use list::Memory;
+use tracing::{info, warn};
 pub use wish::Wanted;
 use wish::{Saving, WALL, Wish};
 
@@ -54,7 +55,7 @@ impl Screen {
                 resource,
                 ..
             } = &offer;
-            self.log(format!("{what} {name} for {price} {resource:?}"));
+            info!("{what} {name} for {price} {resource:?}");
             self.tap(offer.at.0, offer.at.1, 0.1, 0.03).await?;
             let price = (*resource, *price);
             let paid = if offer.new {
@@ -67,12 +68,12 @@ impl Screen {
             let Some((resource, price)) = paid else {
                 let frame = self.device.frame().await?;
                 if upgrades::wants_gems(&frame, &self.known.lettering) {
-                    self.log("Only a goblin is free, and wants gems for it");
+                    warn!("Only a goblin is free, and wants gems for it");
                     self.notes.upgrades.saw_goblin(list);
                     self.village(list).await?;
                     break;
                 }
-                self.log("Not possible now, trying again in an hour");
+                warn!("Not possible now, trying again in an hour");
                 self.notes.upgrades.refuse(offer);
                 self.village(list).await?;
                 continue;
@@ -139,7 +140,7 @@ impl Screen {
                 resource,
                 ..
             } = one;
-            self.log(format!("Saving for {name}, {price} {resource:?}"));
+            info!("Saving for {name}, {price} {resource:?}");
         }
         if !has {
             return Ok(false);

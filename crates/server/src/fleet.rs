@@ -1,7 +1,7 @@
 //! The devices, and the bots that play on them. What a bot does in which order is in `play`.
 
-use std::collections::{BTreeMap, VecDeque};
-use std::io::{self, Write};
+use std::collections::BTreeMap;
+use std::io;
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -18,10 +18,12 @@ use coc_game::Frame;
 use coc_vision::pixels::resize::preview;
 use tokio::runtime::Handle;
 use tokio::sync::{Notify, broadcast};
+use tracing::{Instrument, error, info, info_span, warn};
 
 use crate::api::{Bot, Event, Line, State};
 use crate::content::Library;
 use crate::history::{Attack, History};
+use crate::log::{self, Lines};
 use crate::play::{Game, keep_playing};
 use crate::resume::Resume;
 use crate::revive::{self, Reviver};
@@ -30,14 +32,10 @@ use crate::works::{Kept, Works};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
-/// How many lines of log are kept for each device.
-const LINES: usize = 300;
 /// How long a device may take to show its screen.
 const LOOKS: Duration = Duration::from_secs(10);
 /// How old a picture of the screen may be.
 const FRESH: Duration = Duration::from_secs(10);
-/// How large the log file gets, in bytes.
-const FULL: u64 = 2_000_000;
 /// How long it waits after a crash. That doubles each time, up to half an hour.
 const CRASHED: Duration = Duration::from_secs(60);
 
@@ -49,6 +47,7 @@ pub struct Fleet {
     /// The user's own commands to start emulators.
     own: PathBuf,
     shared: Arc<Shared>,
+    lines: Arc<Lines>,
     resume: Arc<Resume>,
 }
 
@@ -58,14 +57,11 @@ pub(crate) struct Shared {
     events: broadcast::Sender<Event>,
     pub(crate) history: Arc<History>,
     pub(crate) works: Kept,
-    /// Where the log and pictures of problems are kept.
-    problems: PathBuf,
 }
 
 #[derive(Default)]
 pub(crate) struct Entry {
     pub(crate) bot: Bot,
-    log: VecDeque<Line>,
     /// Stops the running bot.
     stop: Option<Arc<Notify>>,
     /// Whether it was told to, but isn't yet.
@@ -89,9 +85,10 @@ impl Fleet {
             events,
             history,
             works: Kept::open(folder.join("upgrades.json"))?,
-            problems: folder.join("problems"),
         };
-        record::keep_in(shared.problems.clone());
+        let problems = folder.join("problems");
+        let lines = log::start(&problems, shared.events.clone());
+        record::keep_in(problems);
         Ok(Self {
             adb,
             folders,
@@ -99,6 +96,7 @@ impl Fleet {
             store,
             own: folder.join("emulators.json"),
             shared: Arc::new(shared),
+            lines,
             resume: Arc::new(Resume::open(folder.join("playing.json"))?),
         })
     }
@@ -112,7 +110,7 @@ impl Fleet {
         let device = Device::open(self.adb.clone(), serial).await?;
         // Without it there's still a picture.
         if let Err(e) = player::prepare_touch(&device).await {
-            self.note(serial, format!("No touches: {e}"));
+            warn!(serial, "No touches: {e}");
         }
         Ok(device)
     }
@@ -148,10 +146,6 @@ impl Fleet {
         self.shared.works.all()
     }
 
-    pub fn note(&self, serial: &str, text: String) {
-        self.shared.log(serial, text);
-    }
-
     pub fn events(&self) -> broadcast::Receiver<Event> {
         self.shared.events.subscribe()
     }
@@ -166,9 +160,7 @@ impl Fleet {
     }
 
     pub fn log(&self, serial: &str) -> Vec<Line> {
-        let bots = self.shared.lock();
-        let log = bots.get(serial).map(|e| e.log.iter().cloned().collect());
-        log.unwrap_or_default()
+        self.lines.of(serial)
     }
 
     /// Starts a bot, unless there's one already. `false` if something else is still going on
@@ -199,10 +191,11 @@ impl Fleet {
             let mut reviver = Some(reviver);
             let play = || {
                 let new = || Reviver::new(game.adb.clone(), &serial, &game.own);
-                keep_playing(&game, reviver.take().unwrap_or_else(new))
+                let span = info_span!("device", serial);
+                keep_playing(&game, reviver.take().unwrap_or_else(new)).instrument(span)
             };
             let crashed = || {
-                shared.log(&serial, "The bot crashed, starting again soon".into());
+                error!(serial, "The bot crashed, starting again soon");
                 shared.change(&serial, |entry| {
                     entry.bot.state = State::Waiting;
                     entry.bot.doing = None;
@@ -236,7 +229,7 @@ impl Fleet {
     /// Goes on where the server stopped the last time.
     pub fn resume(&self) {
         for serial in self.resume.all() {
-            self.note(&serial, "Playing on after a restart".into());
+            info!(serial, "Playing on after a restart");
             self.start(&serial);
         }
     }
@@ -248,11 +241,13 @@ impl Fleet {
             return Ok(false);
         };
         let _stopped = Stopped(self.shared.clone(), serial.into());
+        let span = info_span!("device", serial);
         let find = async {
             let report = reporter(&self.shared, serial);
             let mut player = Player::open(self.adb.clone(), serial, &self.folders, report).await?;
             player.accounts().await
-        };
+        }
+        .instrument(span);
         let pictures = tokio::select! {
             () = stop.notified() => return Err("stopped".into()),
             pictures = find => pictures?,
@@ -267,9 +262,10 @@ impl Fleet {
         let stop = self.claim(serial, State::Looking)?;
         let _stopped = Stopped(self.shared.clone(), serial.into());
         let report = reporter(&self.shared, serial);
+        let span = info_span!("device", serial);
         tokio::select! {
             () = stop.notified() => Some(Vec::new()),
-            checked = check(self.adb.clone(), serial, &self.folders, report) => Some(checked),
+            checked = check(self.adb.clone(), serial, &self.folders, report).instrument(span) => Some(checked),
         }
     }
 
@@ -386,45 +382,16 @@ impl Shared {
         self.lock().entry(serial.into()).or_default().picture = Some((Instant::now(), picture));
     }
 
-    pub(crate) fn log(&self, serial: &str, text: String) {
-        let line = Line { at: now(), text };
-        let mut bots = self.lock();
-        let log = &mut bots.entry(serial.into()).or_default().log;
-        if log.len() == LINES {
-            log.pop_front();
-        }
-        log.push_back(line.clone());
-        // Nothing depends on it.
-        let _ = self.write(serial, &line.text);
-        let serial = serial.into();
-        let _ = self.events.send(Event::Log { serial, line });
-    }
-
-    /// Adds a line to the log file. The one before it stays, too, once it's full.
-    fn write(&self, serial: &str, text: &str) -> io::Result<()> {
-        std::fs::create_dir_all(&self.problems)?;
-        let path = self.problems.join("log.txt");
-        if path.metadata().is_ok_and(|file| file.len() > FULL) {
-            std::fs::rename(&path, self.problems.join("log-before.txt"))?;
-        }
-        let mut file = std::fs::File::options()
-            .create(true)
-            .append(true)
-            .open(path)?;
-        let time = chrono::Local::now().format("%m-%d %H:%M:%S");
-        writeln!(file, "{time} {serial}: {text}")
-    }
-
     /// Tells about something the user should look at, while the bot goes on.
     pub(crate) fn trouble(&self, serial: &str, text: String) {
-        self.log(serial, text.clone());
+        warn!(serial, "{text}");
         let serial = serial.into();
         let _ = self.events.send(Event::Trouble { serial, text });
     }
 
     /// Tells that a limit is reached.
     pub(crate) fn limit(&self, serial: &str, text: String) {
-        self.log(serial, text.clone());
+        info!(serial, "{text}");
         let serial = serial.into();
         let _ = self.events.send(Event::Limit { serial, text });
     }
@@ -455,7 +422,7 @@ impl Shared {
                     seconds: attack.seconds,
                 };
                 if let Err(e) = self.history.add(attack.clone()) {
-                    self.log(serial, format!("Can't save the attack: {e}"));
+                    warn!(serial, "Can't save the attack: {e}");
                 }
                 let _ = self.events.send(Event::Attack { attack });
             }
@@ -463,7 +430,7 @@ impl Shared {
                 let account = self.lock().get(serial).and_then(|e| e.bot.account.clone());
                 let Some(account) = account else { return };
                 if let Err(e) = self.works.save(&account, works, now()) {
-                    self.log(serial, format!("Can't save what's upgraded: {e}"));
+                    warn!(serial, "Can't save what's upgraded: {e}");
                 }
                 let _ = self.events.send(Event::Works);
             }
@@ -472,7 +439,7 @@ impl Shared {
                 let _ = self.events.send(Event::Units { serial, units });
             }
             Report::Screen(frame) => self.keep(serial, frame),
-            Report::Log(text) => self.log(serial, text),
+            Report::Trouble(text) => self.trouble(serial, text),
         }
     }
 }

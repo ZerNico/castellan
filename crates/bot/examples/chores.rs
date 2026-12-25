@@ -8,7 +8,6 @@ use std::time::Instant;
 
 use coc_bot::known::Folders;
 use coc_bot::player::Player;
-use coc_bot::report::Event;
 use coc_device::Server;
 
 #[tokio::main]
@@ -21,11 +20,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let data = PathBuf::from(std::env::var("CASTELLAN_DATA").unwrap_or("data".into()));
     let folders = Folders::within(&data);
     let start = Instant::now();
-    let report = Box::new(move |event| {
-        if let Event::Log(line) = event {
-            println!("{:5.1} {line}", start.elapsed().as_secs_f64());
-        }
-    });
+    tracing_subscriber::fmt()
+        .with_env_filter("coc_bot=debug")
+        .with_target(false)
+        .init();
+    let report = Box::new(|_| {});
     let mut player = Player::open(Server::new(None), serial, &folders, report).await?;
     player.chores(&config).await?;
     println!("{:5.1} done", start.elapsed().as_secs_f64());

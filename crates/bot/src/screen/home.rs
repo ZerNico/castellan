@@ -6,6 +6,7 @@ use coc_device::{Error, Signer};
 use coc_vision::Word;
 use coc_vision::scene::{Place, middle};
 use coc_vision::screens::{capital, daily, speech};
+use tracing::{info, warn};
 
 use crate::record;
 use crate::screen::view::View;
@@ -42,7 +43,7 @@ impl Screen {
     pub async fn clear(&mut self, look: &Look) -> Result<(), Error> {
         // These two come all the time.
         if !matches!(look.view, View::Popup | View::Result) {
-            self.log(format!("Closing {:?}", look.view));
+            info!("Closing {:?}", look.view);
         }
         match look.view {
             View::Result => self.go(look, Word::Return).await,
@@ -152,7 +153,7 @@ impl Screen {
 
     /// Starts the game again.
     async fn restart(&mut self) -> Result<(), Error> {
-        self.log("Restarting the game");
+        warn!("Restarting the game");
         record::keep("unknown", &self.device.frame().await?);
         self.device.stop(GAME).await?;
         self.pause(1.0, 3.0).await;

@@ -8,10 +8,12 @@ use coc_vision::scene::{Place, middle};
 use coc_vision::screens::buttons::{Covered, HOME};
 use coc_vision::screens::upgrades;
 use humantouch::Point;
+use tracing::info;
 
 use crate::known::Known;
 use crate::report::Doing;
 use crate::screen::Screen;
+use crate::screen::building::missing;
 
 /// How long its buttons may take to come.
 const OPENS: Duration = Duration::from_secs(4);
@@ -32,25 +34,24 @@ const OPEN: [Place; 8] = [
 const BELOW: f64 = 0.95;
 
 impl Screen {
-    /// `false` if something is left that has no place.
-    pub(super) async fn place_items(&mut self) -> Result<bool, Error> {
+    /// An error if something is left that has no place.
+    pub(super) async fn place_items(&mut self) -> Result<(), Error> {
         for _ in 0..MOST {
             self.home().await?;
             let frame = self.device.frame().await?;
             let Some((x, y)) = upgrades::unplaced(&frame, &self.known.lettering) else {
-                return Ok(true);
+                return Ok(());
             };
             self.doing(Doing::Upgrading);
             self.zoom_out().await?;
             self.tap(x, y, 0.06, 0.06).await?;
             if !self.place_item().await? {
-                self.log("Found no place for an item");
-                return Ok(false);
+                return Err(missing("a place for an item"));
             }
-            self.log("Placed an item");
+            info!("Placed an item");
             self.let_go().await?;
         }
-        Ok(true)
+        Ok(())
     }
 
     /// Places what was just taken out where the game suggests, or drags it to open ground.

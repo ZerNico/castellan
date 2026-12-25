@@ -183,6 +183,10 @@ impl<'a> Text<'a> {
         Self { place, ..self }
     }
 
+    pub const fn text(&self) -> &'a str {
+        self.text
+    }
+
     /// Where it is.
     pub const fn place(&self) -> Place {
         self.place

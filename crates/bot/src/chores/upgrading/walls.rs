@@ -8,6 +8,7 @@ use coc_vision::screens::upgrades::{self, Offer};
 use coc_vision::screens::walls::{self, More};
 use coc_vision::screens::windows::UPGRADE_WALLS;
 use humantouch::Point;
+use tracing::info;
 
 use super::OPENS;
 use super::wish::Wish;
@@ -63,7 +64,7 @@ impl Screen {
         self.pause(0.3, 0.8).await;
         self.tap(x, y, 0.05, 0.05).await?;
         let done = if count > 1 {
-            self.log(format!("That's {count} walls for {price}"));
+            info!("That's {count} walls for {price}");
             self.use_window(&UPGRADE_WALLS).await?
         } else {
             self.confirm(&offer, wish.wanted.list).await?

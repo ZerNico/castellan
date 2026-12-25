@@ -1,15 +1,20 @@
 //! Takes on challenges of the Clan Games that battles fulfill, in either village.
 
 use std::cmp::Reverse;
+use std::ops::RangeInclusive;
 use std::time::Duration;
 
+use chrono::{Datelike, Utc};
 use coc_device::Error;
 use coc_vision::scene::{Place, left, middle};
 use coc_vision::screens::clan_games;
+use tracing::{debug, info};
 
 use super::{Chore, EVERY_ROUND};
+use crate::record;
 use crate::report::{Doing, Village};
 use crate::screen::Screen;
+use crate::screen::building::missing;
 
 /// What opens the list of events at home.
 const EVENTS: Place = left(281.0, 594.0);
@@ -23,6 +28,8 @@ const BESIDE: Place = middle(426.0, 293.0);
 const AGAIN: Duration = Duration::from_secs(10 * 60);
 const NONE: Duration = Duration::from_secs(60 * 60);
 const OVER: Duration = Duration::from_secs(6 * 60 * 60);
+/// The days of a month on which there always are games, everywhere.
+const DAYS: RangeInclusive<u32> = 23..=27;
 /// How far down the list it looks. The game sorts it by nothing in particular.
 const PAGES: usize = 3;
 
@@ -45,6 +52,10 @@ impl Screen {
             // One that's done gives its points first.
             self.pause(4.0, 5.0).await;
             wait = self.choose_challenge(builder).await?;
+        } else if DAYS.contains(&Utc::now().day()) {
+            return Err(missing("the Clan Games"));
+        } else {
+            debug!("There are no Clan Games now");
         }
         self.home().await?;
         Ok(wait)
@@ -64,6 +75,8 @@ impl Screen {
             }
             let frame = self.device.frame().await?;
             if !clan_games::is_open(&frame, &self.known.lettering) {
+                debug!("The Clan Games have no challenges now");
+                record::keep("clan_games", &frame);
                 return Ok(OVER);
             }
             if let Some(at) = clan_games::running(&frame) {
@@ -91,13 +104,14 @@ impl Screen {
                     self.pause(0.4, 1.0).await;
                     self.tap(x, y, 0.08, 0.03).await?;
                     self.pause(1.5, 2.2).await;
-                    self.log(format!("Clan Games: {title}, {} points", tile.points));
+                    info!("Clan Games: {title}, {} points", tile.points);
                     self.follow_challenge(Some(village));
                     return Ok(self.next_look());
                 }
                 self.close_challenge().await?;
             }
         }
+        debug!("No challenge suits");
         Ok(NONE)
     }
 

@@ -7,11 +7,13 @@ use coc_game::Frame;
 use coc_vision::Lettering;
 use coc_vision::scene::{Place, middle};
 use coc_vision::screens::supers;
+use tracing::{debug, info, warn};
 
 use super::EVERY_ROUND;
 use crate::config::SuperTroops;
 use crate::report::Doing;
 use crate::screen::Screen;
+use crate::screen::building::missing;
 
 /// How many can be active at a time.
 const MOST: usize = 2;
@@ -57,9 +59,9 @@ impl Screen {
             }
             let after = self.dark_elixir().await?;
             if after.is_some_and(|after| after < before) {
-                self.log(format!("Activated {name} for {price} DarkElixir"));
+                info!("Activated {name} for {price} DarkElixir");
             } else {
-                self.log(format!("{name} wasn't activated, trying again in an hour"));
+                warn!("{name} wasn't activated, trying again in an hour");
             }
         }
         Ok(wait)
@@ -80,7 +82,8 @@ impl Screen {
         self.pause(1.2, 1.8).await;
         let frame = self.device.frame().await?;
         let active = supers::active(&frame, &self.known.lettering);
-        if active.is_none_or(|count| count >= MOST) {
+        if active.ok_or_else(|| missing("the super troops"))? >= MOST {
+            debug!("{MOST} super troops are active");
             return Ok(false);
         }
         let mut page = 0;
@@ -90,7 +93,7 @@ impl Screen {
                 break card;
             }
             if page == PAGES {
-                return Ok(false);
+                return Err(missing(name));
             }
             page += 1;
             self.pull_places(LOW, HIGH).await?;
@@ -103,6 +106,13 @@ impl Screen {
             supers::activate(frame, lettering, &all, name, price)
         };
         let asks = |frame: &Frame, lettering: &Lettering| supers::confirm(frame, lettering, price);
-        Ok(self.press_button(page).await? && self.press_button(asks).await?)
+        if !self.press_button(page).await? {
+            debug!("{name} can't be activated now");
+            return Ok(false);
+        }
+        if !self.press_button(asks).await? {
+            return Err(missing("the button that activates a super troop"));
+        }
+        Ok(true)
     }
 }

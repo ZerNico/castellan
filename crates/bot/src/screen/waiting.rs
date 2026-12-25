@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use coc_device::Error;
 use coc_game::Frame;
 use coc_vision::scene;
+use tracing::warn;
 
 use crate::known::Known;
 use crate::record;
@@ -91,7 +92,7 @@ impl Screen {
         let ((found, moved), (x, y)) = scene::around(frame, find)?;
         self.window_moved = moved;
         record::keep("moved", frame);
-        self.log(format!("Found something {x}, {y} from its usual place"));
+        warn!("Found something {x}, {y} from its usual place");
         Some(found)
     }
 

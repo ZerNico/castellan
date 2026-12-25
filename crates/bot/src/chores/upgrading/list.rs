@@ -11,6 +11,7 @@ use coc_game::Frame;
 use coc_vision::scene::{Place, right};
 use coc_vision::screens::upgrades::{self, List, Offer};
 use coc_vision::{Resource, Word};
+use tracing::warn;
 
 use super::OPENS;
 use super::wish::{Saving, WALL, Wish};
@@ -191,7 +192,7 @@ impl Screen {
             // There's nearly always a building to upgrade, while all troops can be locked.
             if rows.is_empty() && list == List::Buildings {
                 record::keep("list", &self.device.frame().await?);
-                self.log("Found nothing in the list of buildings");
+                warn!("Found nothing in the list of buildings");
             }
             self.notes.upgrades.lists.push((list, Instant::now(), rows));
         } else {

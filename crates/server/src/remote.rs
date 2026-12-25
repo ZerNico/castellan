@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use tracing::warn;
 
 use crate::alerts::{Alerts, Target, send, send_with};
 use crate::api::State;
@@ -105,7 +106,7 @@ pub async fn listen(alerts: Arc<Alerts>, fleet: Arc<Fleet>, store: Arc<Store>) {
                 (text, None) => send(target, text).await,
             };
             if let Err(e) = sent {
-                eprintln!("an answer wasn't sent: {e}");
+                warn!("An answer wasn't sent: {e}");
             }
         }
     }

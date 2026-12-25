@@ -618,6 +618,11 @@ export type Keep = {
 export type Kind = 'discord' | 'telegram' | 'ntfy';
 
 /**
+ * How much something matters.
+ */
+export type Level = 'error' | 'warn' | 'info';
+
+/**
  * Holds if everything that's set is reached. With nothing set it never does.
  */
 export type Limit = {
@@ -656,6 +661,7 @@ export type Line = {
      * Milliseconds since 1970.
      */
     at: number;
+    level: Level;
     text: string;
 };
 

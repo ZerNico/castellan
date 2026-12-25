@@ -19,6 +19,7 @@ use crate::report::{Doing, Report};
 use crate::screen::Screen;
 use crate::screen::home::GAME;
 use humantouch::math::Rng;
+use tracing::info;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -214,7 +215,7 @@ impl Player {
     pub async fn attack(&mut self, config: &Config) -> Result<(), Error> {
         let farming = &config.farming;
         if self.farm.once(farming, BASES).await?.is_none() {
-            self.farm.screen.log("Nothing worth attacking");
+            info!("Nothing worth attacking");
         }
         let (from, to) = (farming.rest.from, farming.rest.to.max(farming.rest.from));
         self.farm.screen.doing(Doing::Resting);

@@ -6,6 +6,7 @@ use coc_device::Error;
 use coc_game::Frame;
 use coc_vision::screens::capital::{self, Shown};
 use coc_vision::{Resource, Stored, Word};
+use tracing::info;
 
 use super::FAILED;
 use crate::config::{Capital, Craft, Keep, Upgrades};
@@ -117,7 +118,7 @@ impl Screen {
         if collect && let Some((x, y)) = capital::collect(&frame, &self.known.lettering) {
             self.tap(x, y, 0.06, 0.02).await?;
             self.pause(1.0, 1.6).await;
-            self.log("Collected from the Forge");
+            info!("Collected from the Forge");
         }
         if let Some(order) = order {
             self.craft(order).await?;
@@ -170,10 +171,7 @@ impl Screen {
             {
                 return Ok(());
             }
-            self.log(format!(
-                "Crafting Capital Gold for {price} {:?}",
-                order.resource
-            ));
+            info!("Crafting Capital Gold for {price} {:?}", order.resource);
             order.left -= price;
             order.builders -= 1;
         }
@@ -262,7 +260,7 @@ impl Screen {
                 (Some(before), Some(after)) if after < before => {
                     *given = true;
                     let gave = before - after;
-                    self.log(format!("Gave {gave} Capital Gold in {district}"));
+                    info!("Gave {gave} Capital Gold in {district}");
                 }
                 _ => row += 1,
             }

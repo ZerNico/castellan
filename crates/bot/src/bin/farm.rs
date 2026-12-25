@@ -28,10 +28,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let data = PathBuf::from(std::env::var("CASTELLAN_DATA").unwrap_or("data".into()));
     let folders = Folders::within(&data);
     let report = Box::new(|event| match event {
-        Event::Log(line) => println!("{line}"),
         Event::Screen(_) | Event::Units(_) => {}
         other => println!("{other:?}"),
     });
+    tracing_subscriber::fmt()
+        .with_env_filter("coc_bot=debug")
+        .with_target(false)
+        .init();
     let mut player = Player::open(Server::new(None), serial, &folders, report).await?;
     let rules = config.farming.rules.iter().map(|rule| &rule.script);
     let named = rules.chain([&config.builder.script]).flatten();

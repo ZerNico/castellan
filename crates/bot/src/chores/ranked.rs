@@ -6,6 +6,7 @@ use coc_device::Error;
 use coc_vision::screens::ranked::{self, Ranked};
 use coc_vision::screens::windows::{CONFIRM_ATTACK, JOIN_TOURNAMENT};
 use coc_vision::{Loot, Word};
+use tracing::{debug, info};
 
 use super::{EVERY_ROUND, FAILED};
 use crate::config::{End, Farming, Rule};
@@ -54,8 +55,8 @@ impl Player {
         let wait = match screen.until_still(OPENS, state).await? {
             Some(Ranked::Open((x, y))) => {
                 screen.tap(x, y, 0.06, 0.02).await?;
-                if screen.use_window(&JOIN_TOURNAMENT).await? {
-                    screen.log("Signed up for ranked battles");
+                if screen.use_opened(&JOIN_TOURNAMENT).await? {
+                    info!("Signed up for ranked battles");
                     LATER
                 } else {
                     FAILED
@@ -70,7 +71,11 @@ impl Player {
                 }
             }
             // It may be locked, or all attacks are used up.
-            Some(Ranked::Joined) | None => LATER,
+            Some(Ranked::Joined) => LATER,
+            None => {
+                debug!("Ranked battles are locked, or all are played");
+                LATER
+            }
         };
         self.screen().home().await?;
         Ok(wait)
@@ -108,7 +113,7 @@ impl Player {
             screen.pause(0.3, 0.6).await;
         };
         let Loot { gold, elixir, .. } = loot;
-        screen.log(format!("Ranked battle: {gold} gold, {elixir} elixir"));
+        info!("Ranked battle: {gold} gold, {elixir} elixir");
         let attack = self
             .farm
             .attack_in_view(settings, &rule(settings), loot)

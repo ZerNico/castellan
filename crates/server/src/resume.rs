@@ -5,6 +5,8 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 
+use tracing::warn;
+
 use crate::store::write;
 
 pub struct Resume {
@@ -51,7 +53,7 @@ impl Resume {
                 serde_json::json!(*serials).to_string().as_bytes(),
             )
         {
-            eprintln!("can't save who plays: {e}");
+            warn!("Can't save who plays: {e}");
         }
     }
 }

@@ -6,10 +6,12 @@ use coc_device::Error;
 use coc_vision::screens::battle;
 use coc_vision::screens::windows::{REQUEST, REQUEST_FIELD, TREASURY, request_says};
 use coc_vision::text::signs;
+use tracing::info;
 
 use super::EVERY_ROUND;
 use crate::report::Doing;
 use crate::screen::Screen;
+use crate::screen::building::missing;
 
 /// What the detector and the game call it.
 const CASTLE: &str = "Clan Castle";
@@ -32,11 +34,10 @@ impl Screen {
             return Ok(EVERY_ROUND);
         }
         self.doing(Doing::Collecting);
-        if self.select(CASTLE, CASTLE).await?
-            && self.choose_button("Treasury").await?
-            && self.use_window(&TREASURY).await?
-        {
-            self.log("Collected from the treasury");
+        self.select_castle().await?;
+        self.choose_button("Treasury").await?;
+        if self.use_opened(&TREASURY).await? {
+            info!("Collected from the treasury");
         }
         self.home().await?;
         Ok(FILLS)
@@ -55,26 +56,32 @@ impl Screen {
             return Ok(ROOM);
         }
         self.doing(Doing::Collecting);
-        if self.select(CASTLE, CASTLE).await?
-            && self.choose_button("Request").await?
-            && self.write_request(text).await?
-            && self.use_window(&REQUEST).await?
-        {
-            self.log("Asked the clan for troops");
+        self.select_castle().await?;
+        self.choose_button("Request").await?;
+        self.write_request(text).await?;
+        if self.use_opened(&REQUEST).await? {
+            info!("Asked the clan for troops");
         }
         self.home().await?;
         Ok(ROOM)
     }
 
-    /// Changes what the request that's open says. `false` if that didn't work, so nobody gets
+    async fn select_castle(&mut self) -> Result<(), Error> {
+        let found = self.select(CASTLE, CASTLE).await?;
+        found
+            .then_some(())
+            .ok_or_else(|| missing("the Clan Castle"))
+    }
+
+    /// Changes what the request that's open says. An error if that didn't work, so nobody gets
     /// an old text.
-    async fn write_request(&mut self, text: &str) -> Result<bool, Error> {
+    async fn write_request(&mut self, text: &str) -> Result<(), Error> {
         let open = |frame: &_, lettering: &_| REQUEST.button(frame, lettering);
         if text.is_empty() {
-            return Ok(true);
+            return Ok(());
         }
         if self.wait_for_button(open).await?.is_none() {
-            return Ok(false);
+            return Err(missing("the request's window"));
         }
         self.tap_place(REQUEST_FIELD, 0.3, 0.04).await?;
         self.pause(1.2, 1.8).await;
@@ -87,8 +94,8 @@ impl Screen {
         let written = self.wait_for_button(open).await?.is_some()
             && request_says(&self.device.frame().await?, &self.known.signs, text);
         if !written {
-            self.log("Can't write the request's text, so nobody is asked");
+            return Err(Error::Odd("can't write the request's text".into()));
         }
-        Ok(written)
+        Ok(())
     }
 }

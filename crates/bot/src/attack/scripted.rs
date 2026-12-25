@@ -10,6 +10,7 @@ use coc_vision::screens::battle;
 use coc_vision::screens::cards::Kind;
 use coc_vision::{Base, Loot};
 use serde_json::{Map, Value, json};
+use tracing::info;
 
 use crate::attack::aim::{self, Busy};
 use crate::attack::bar::{Bar, Slot};
@@ -116,7 +117,7 @@ impl Farm {
                 }
                 Ok(None) => break,
                 Err(problem) => {
-                    self.screen.log(problem);
+                    info!("{problem}");
                     break;
                 }
             }
@@ -280,7 +281,7 @@ impl Farm {
                 Answer::Over
             }
             Request::Log { text } => {
-                self.screen.log(format!("Script: {text}"));
+                info!("Script: {text}");
                 done
             }
             Request::Village | Request::Place { .. } | Request::Tap { .. } => {

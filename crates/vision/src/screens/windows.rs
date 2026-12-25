@@ -133,6 +133,16 @@ pub const ALL: [(&str, Window); 10] = [
 ];
 
 impl Window {
+    /// What its title says, or how that begins.
+    pub fn name(&self) -> &'static str {
+        self.title.text()
+    }
+
+    /// Whether it's open, also if it has no button now.
+    pub fn is_open(&self, frame: &Frame, lettering: &Lettering) -> bool {
+        Scene::new(frame, lettering).shows(&self.title)
+    }
+
     /// Where to tap its button, if it's open.
     pub fn button(&self, frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
         let scene = Scene::new(frame, lettering);

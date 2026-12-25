@@ -6,6 +6,7 @@ use coc_device::Error;
 use coc_script::{Answer, Request, Village};
 use coc_vision::screens::builder::{self, State};
 use serde_json::{Value, json};
+use tracing::info;
 
 use crate::attack::farm::{LEAST, SIDE};
 use crate::attack::playing::Playing;
@@ -89,7 +90,7 @@ impl Screen {
                 }
                 Ok(None) => break,
                 Err(problem) => {
-                    self.log(problem);
+                    info!("{problem}");
                     break;
                 }
             }
@@ -170,7 +171,7 @@ impl Screen {
                 }
             }
             Request::Log { text } => {
-                self.log(format!("Script: {text}"));
+                info!("Script: {text}");
                 done
             }
             _ => Answer::Wrong("Only in the home village".into()),

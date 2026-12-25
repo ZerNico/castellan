@@ -20,12 +20,12 @@ use coc_vision::text::lettering::UNITS;
 use coc_vision::text::words;
 use coc_vision::{Loot, Seen, Word, Words};
 use humantouch::{Human, Point, Profile, Rect};
+use tracing::{debug, info, warn};
 
 use crate::known::Known;
 use crate::notes::Notes;
 use crate::report::{Doing, Event, Report};
 use crate::screen::home::GAME;
-
 use crate::screen::view::View;
 
 /// How often to look while waiting.
@@ -56,6 +56,8 @@ pub struct Screen {
     pub awake: Option<Awake>,
     /// About the village that's open.
     pub notes: Notes,
+    /// What it saw last.
+    seen: Option<View>,
     /// When the last picture was reported.
     shown: Option<Instant>,
     /// When Android said the last time that something doesn't respond, and how often in a row.
@@ -95,6 +97,7 @@ impl Screen {
             loot_moved: (0, 0),
             window_moved: (0, 0),
             notes: Notes::default(),
+            seen: None,
             shown: None,
             awake: None,
         })
@@ -102,10 +105,6 @@ impl Screen {
 
     pub fn doing(&self, what: Doing) {
         (self.report)(Event::Doing(what));
-    }
-
-    pub fn log(&self, line: impl Into<String>) {
-        (self.report)(Event::Log(line.into()));
     }
 
     pub fn report(&self, event: Event) {
@@ -143,6 +142,10 @@ impl Screen {
     /// that's the error.
     pub async fn look(&mut self) -> Result<Look, Error> {
         let look = self.steady().await?;
+        if self.seen != Some(look.view) {
+            debug!("Seeing {:?}", look.view);
+            self.seen = Some(look.view);
+        }
         if self.shown.is_none_or(|at| at.elapsed() > SHOWS) {
             self.shown = Some(Instant::now());
             self.report(Event::Screen(preview(&look.frame, PREVIEW)));
@@ -165,7 +168,7 @@ impl Screen {
                 let Some((says, (x, y))) = recovery::answer(&dialog) else {
                     return Err(Error::Told(dialog));
                 };
-                self.log(format!("{says} to \"{}\"", dialog.title));
+                info!("{says} to \"{}\"", dialog.title);
                 if says != "Never" {
                     let before = self.waited.filter(|(at, _)| at.elapsed() < WAITS);
                     let times = before.map_or(1, |(_, times)| times + 1);
@@ -206,7 +209,7 @@ impl Screen {
             return false;
         };
         self.loot_moved = moved;
-        self.log(format!("Found the loot {x}, {y} from its usual place"));
+        warn!("Found the loot {x}, {y} from its usual place");
         true
     }
 
@@ -248,6 +251,7 @@ impl Screen {
 
     /// Taps somewhere in an area around a place, in parts of the screen's height.
     pub async fn tap(&mut self, x: f64, y: f64, w: f64, h: f64) -> Result<(), Error> {
+        debug!("Tapping {x:.0}, {y:.0}");
         let (w, h) = (w * self.height(), h * self.height());
         let area = Rect {
             x: x - w / 2.0,

@@ -2,14 +2,15 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { deviceStatus, useDevice, useNames } from "../device";
 import type { Device } from "../generated";
 import { attacksOptions, logOptions } from "../generated/@tanstack/react-query.gen";
 import { Today } from "../attacks/today-card";
 import { useAccounts } from "../ui/account";
-import { Button, buttonClass } from "../ui/button";
+import { buttonClass } from "../ui/button";
 import { Card } from "../ui/card";
-import { saveFile } from "../ui/file";
+import { Segments } from "../ui/controls";
 import { Waiting } from "../ui/waiting";
 import { Head } from "./head";
 import { Video } from "./video";
@@ -96,29 +97,35 @@ function DeviceToday({ serial }: { serial: string }) {
 
 const clock = new Intl.DateTimeFormat("en-GB", { timeStyle: "medium" });
 
+const LEVELS = [
+  { value: "all", label: "All" },
+  { value: "problems", label: "Problems" },
+];
+
 function Log({ serial }: { serial: string }) {
-  const { data } = useQuery(logOptions({ path: { serial } }));
-  const text = () => data?.map(({ at, text: what }) => `${clock.format(at)} ${what}`).join("\n");
+  const { data = [] } = useQuery(logOptions({ path: { serial } }));
+  const [level, setLevel] = useState("all");
+  const lines = level === "all" ? data : data.filter((line) => line.level !== "info");
   return (
     <Card>
-      <div className="mb-2 flex min-h-9 items-center justify-between gap-3">
+      <div className="mb-2 flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h2 className="font-semibold">Log</h2>
-        {!!data?.length && (
-          <Button onClick={() => saveFile("castellan-log.txt", text() ?? "")}>Save</Button>
-        )}
+        <Segments label="Show" value={level} options={LEVELS} onChange={setLevel} />
       </div>
-      {data?.length ? (
+      {lines.length ? (
         <ol className="h-80 overflow-y-auto">
-          {data.toReversed().map((line, i) => (
+          {lines.toReversed().map((line, i) => (
             // Lines have no name of their own, and only come and go at the ends.
-            <li key={`${line.at}-${data.length - i}`} className="flex gap-3 py-0.5">
+            <li key={`${line.at}-${lines.length - i}`} className="flex gap-3 py-0.5">
               <time className="text-muted">{clock.format(line.at)}</time>
-              <span className="min-w-0 break-words">{line.text}</span>
+              <span className={`min-w-0 break-words ${line.level === "info" ? "" : "text-danger"}`}>
+                {line.text}
+              </span>
             </li>
           ))}
         </ol>
       ) : (
-        <p className="h-80 text-muted">Nothing yet</p>
+        <p className="h-80 text-muted">{level === "all" ? "Nothing yet" : "No problems"}</p>
       )}
     </Card>
   );

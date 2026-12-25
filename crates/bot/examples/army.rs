@@ -9,7 +9,6 @@ use std::path::PathBuf;
 use coc_bot::config::Army;
 use coc_bot::known::Folders;
 use coc_bot::player::Player;
-use coc_bot::report::Event;
 use coc_device::Server;
 
 #[tokio::main]
@@ -19,11 +18,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         return Err("army SERIAL CODE|PLACE".into());
     };
     let data = PathBuf::from(std::env::var("CASTELLAN_DATA").unwrap_or("data".into()));
-    let report = Box::new(|event| {
-        if let Event::Log(line) = event {
-            println!("{line}");
-        }
-    });
+    tracing_subscriber::fmt()
+        .with_env_filter("coc_bot=debug")
+        .with_target(false)
+        .init();
+    let report = Box::new(|_| {});
     let folders = Folders::within(&data);
     let mut player = Player::open(Server::new(None), serial, &folders, report).await?;
     let screen = player.screen();

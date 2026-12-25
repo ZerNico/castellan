@@ -87,7 +87,8 @@ pub enum Event {
     Units(Vec<Spot>),
     /// What the screen shows, small. Every few seconds.
     Screen(Frame),
-    Log(String),
+    /// Something the user should look at, while the bot goes on.
+    Trouble(String),
 }
 
 /// Where events go.

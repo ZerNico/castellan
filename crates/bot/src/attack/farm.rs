@@ -17,6 +17,7 @@ use crate::report::{Attack, Doing, Event};
 use crate::screen::Screen;
 use crate::screen::view::View;
 use humantouch::math::Rng;
+use tracing::{info, warn};
 
 /// The squares the detector looks at, in screen heights. Whole bases are small
 /// when zoomed out, so not the full height.
@@ -89,11 +90,11 @@ impl Farm {
                             .load_army(place.saturating_sub(1) as usize)
                             .await?;
                         self.screen.notes.army = Some(settings.army.clone());
-                        self.screen.log(if found {
-                            format!("Loaded saved army {place}")
+                        if found {
+                            info!("Loaded saved army {place}");
                         } else {
-                            format!("There's no saved army {place}, using the one that's set")
-                        });
+                            warn!("There's no saved army {place}, using the one that's set");
+                        }
                     }
                     _ => self.screen.go(&look, Word::Attack).await?,
                 },
@@ -111,7 +112,7 @@ impl Farm {
                                 record::keep("loot", &look.frame);
                                 return Err(Error::Odd("the loot can't be read".into()));
                             }
-                            self.screen.log("Can't read the loot, next base");
+                            warn!("Can't read the loot, next base");
                             self.screen.go(&look, Word::Next).await?;
                             (unread, last) = (None, None);
                         }
@@ -123,8 +124,7 @@ impl Farm {
                     let Loot { gold, elixir, .. } = loot;
                     let dark = loot.dark_elixir.map(|dark| format!(", {dark} dark"));
                     let dark = dark.unwrap_or_default();
-                    self.screen
-                        .log(format!("Base {seen}: {gold} gold, {elixir} elixir{dark}"));
+                    info!("Base {seen}: {gold} gold, {elixir} elixir{dark}");
                     let any = settings
                         .any_after
                         .is_some_and(|n| self.screen.notes.skipped >= n);
@@ -232,7 +232,7 @@ impl Farm {
         if let Some((lower, _)) = self.read_view().await?
             && worth(self, &lower) > usual + BETTER
         {
-            self.screen.log("Attacking the lower side");
+            info!("Attacking the lower side");
             return Ok(Some(lower));
         }
         self.screen.pull_places(UP, DOWN).await?;
@@ -247,14 +247,14 @@ impl Farm {
             }
             record::keep("view", &frame);
         }
-        self.screen.log("Can't read this base any more");
+        warn!("Can't read this base any more");
         Ok(None)
     }
 
     /// The base in view, and what rules want to know about it.
     async fn read_base(&mut self) -> Result<Option<(Base, Scouted)>, Error> {
         let Some((base, frame)) = self.read_view().await? else {
-            self.screen.log("Can't read this base");
+            warn!("Can't read this base");
             return Ok(None);
         };
         let known = &mut self.screen.known;
@@ -270,8 +270,7 @@ impl Farm {
             .map_or("?".into(), |level| level.to_string());
         let fills = scouted.collectors.iter().map(|fill| format!("{fill}%"));
         let fills = fills.collect::<Vec<_>>().join(", ");
-        self.screen
-            .log(format!("Town Hall {hall}, collectors {fills}"));
+        info!("Town Hall {hall}, collectors {fills}");
         Ok(Some((base, scouted)))
     }
 }

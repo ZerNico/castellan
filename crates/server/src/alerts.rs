@@ -19,6 +19,7 @@ use crate::fleet::{Fleet, now, picture};
 use crate::history::{Attack, History};
 use crate::store::{Store, write_secret};
 use coc_bot::report::Village;
+use tracing::warn;
 
 /// How long a bot has to be stuck. Most problems go away by themselves.
 const STUCK: Duration = Duration::from_secs(5 * 60);
@@ -176,7 +177,7 @@ impl Alerts {
                 None => send(target, text).await,
             }
         {
-            eprintln!("an alert wasn't sent: {e}");
+            warn!("An alert wasn't sent: {e}");
         }
     }
 }

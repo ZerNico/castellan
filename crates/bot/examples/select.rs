@@ -4,11 +4,10 @@
 //!     select SERIAL CLASS NAME PICTURE.png [BUTTON...]
 
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use coc_bot::known::Folders;
 use coc_bot::player::Player;
-use coc_bot::report::Event;
 use coc_device::Server;
 
 #[tokio::main]
@@ -19,17 +18,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     };
     let data = PathBuf::from(std::env::var("CASTELLAN_DATA").unwrap_or("data".into()));
     let folders = Folders::within(&data);
-    let start = Instant::now();
-    let report = Box::new(move |event| {
-        if let Event::Log(line) = event {
-            println!("{:5.1} {line}", start.elapsed().as_secs_f64());
-        }
-    });
+    tracing_subscriber::fmt()
+        .with_env_filter("coc_bot=debug")
+        .with_target(false)
+        .init();
+    let report = Box::new(|_| {});
     let mut player = Player::open(Server::new(None), serial, &folders, report).await?;
     let screen = player.screen();
     println!("selected: {}", screen.select(class, name).await?);
     for button in buttons {
-        println!("{button}: {}", screen.choose_button(button).await?);
+        screen.choose_button(button).await?;
     }
     tokio::time::sleep(Duration::from_secs(1)).await;
     let frame = screen.device.frame().await?;

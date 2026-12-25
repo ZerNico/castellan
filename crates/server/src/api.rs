@@ -26,12 +26,14 @@ use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream, StreamExt};
+use tracing::warn;
 use utoipa::{OpenApi, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::alerts::{self, Shown, Target, When};
 use crate::history::{Attack, Day, Loot};
+use crate::log::Level;
 use crate::older;
 use crate::store::{self, Backup, Named, Options, Refused, Script, Settings, Setup, Use};
 use crate::updates::Version;
@@ -185,6 +187,7 @@ pub enum State {
 pub struct Line {
     /// Milliseconds since 1970.
     pub at: u64,
+    pub level: Level,
     pub text: String,
 }
 
@@ -677,7 +680,7 @@ async fn save_device(
     if hide != before
         && let Err(e) = app.fleet.hide(&serial, hide).await
     {
-        app.fleet.note(&serial, e.to_string());
+        warn!(serial, "{e}");
     }
     Ok(Json(app.store.settings()))
 }
@@ -1219,12 +1222,12 @@ async fn watch(
     let device = app.fleet.device(&serial).await;
     let device = device.map_err(|e| {
         // The page can't see why a socket wasn't opened.
-        app.fleet.note(&serial, format!("Video: {e}"));
+        warn!(serial, "Video: {e}");
         Failure(StatusCode::BAD_GATEWAY, e.to_string())
     })?;
     Ok(upgrade.on_upgrade(async move |socket| {
         if let Err(e) = live::show(socket, device).await {
-            app.fleet.note(&serial, format!("Video: {e}"));
+            warn!(serial, "Video: {e}");
         }
     }))
 }

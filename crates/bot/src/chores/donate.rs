@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use coc_device::Error;
 use coc_vision::scene::{Place, left};
 use coc_vision::screens::donations::{self, Request};
+use tracing::info;
 
 use crate::config::{Donate, Give};
 use crate::report::Doing;
@@ -77,7 +78,7 @@ impl Screen {
         }
         if !given.is_empty() {
             let all = given.iter().map(|(name, count)| format!("{count} {name}"));
-            self.log(format!("Donated {}", all.collect::<Vec<_>>().join(", ")));
+            info!("Donated {}", all.collect::<Vec<_>>().join(", "));
         }
         let frame = self.device.frame().await?;
         if donations::is_open(&frame, &self.known.lettering) {

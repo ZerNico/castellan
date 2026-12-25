@@ -12,6 +12,7 @@ use coc_vision::screens::battle;
 use coc_vision::screens::cards::Kind;
 use coc_vision::{Base, Loot, Outcome, Word};
 use serde_json::json;
+use tracing::info;
 
 use crate::attack::aim;
 use crate::attack::bar::{Bar, Slot};
@@ -173,10 +174,10 @@ impl Farm {
                         loot.dark_elixir = loot.dark_elixir.max(seen.dark_elixir);
                     }
                     let Outcome { damage, loot } = outcome;
-                    self.screen.log(format!(
+                    info!(
                         "Got {} gold and {} elixir, {damage}% in {seconds} s",
                         loot.gold, loot.elixir
-                    ));
+                    );
                     self.screen.pause(0.5, 2.0).await;
                     return Ok(Attack {
                         village: Village::Home,
@@ -215,8 +216,7 @@ impl Farm {
                     reason = now;
                     if ended.is_none() && why.is_some_and(end::is_stuck) {
                         if support.hurry.is_none() && support.has_more(&look.frame) {
-                            self.screen
-                                .log("Using the spells and abilities that are left");
+                            info!("Using the spells and abilities that are left");
                             support.hurry = Some(Instant::now());
                         }
                         let waits = support.hurry.is_some_and(|since| since.elapsed() < GRACE);
@@ -224,7 +224,7 @@ impl Farm {
                     }
                     let waited = ended.is_none_or(|at| at.elapsed() > Duration::from_secs(8));
                     if let Some(why) = why.filter(|_| waited) {
-                        self.screen.log(format!("Ending the battle, {why}"));
+                        info!("Ending the battle, {why}");
                         self.end(&look).await?;
                         ended = Some(Instant::now());
                     }
@@ -254,8 +254,7 @@ impl Farm {
             let left = (health.left * 100.0).round() as u32;
             if left < limit {
                 let name = hero.name.as_deref().unwrap_or("A hero");
-                self.screen
-                    .log(format!("{name} uses the ability at {left}% health"));
+                info!("{name} uses the ability at {left}% health");
                 bar.use_ability(&mut self.screen, hero).await?;
                 if let Some(recording) = &mut self.recording {
                     recording.note("ability", json!({"unit": hero.name}));
@@ -366,7 +365,7 @@ impl Farm {
                     return Ok(());
                 }
             }
-            self.screen.log(format!("Casting {name}"));
+            info!("Casting {name}");
             self.screen.taps(&on_screen(base, &[at])).await?;
             if let Some(recording) = &mut self.recording {
                 recording.note("spell", json!({"unit": name, "on": [at]}));
@@ -396,7 +395,7 @@ impl Farm {
         {
             return Ok(());
         }
-        self.screen.log(format!("{WARDEN} protects the others"));
+        info!("{WARDEN} protects the others");
         support.bar.use_ability(&mut self.screen, &warden).await?;
         support.heroes.retain(|hero| !is_warden(hero));
         if let Some(recording) = &mut self.recording {

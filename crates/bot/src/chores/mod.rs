@@ -14,17 +14,19 @@ mod unplaced;
 pub(crate) mod upgrading;
 mod village;
 
+use std::fmt;
 use std::time::Duration;
 
 use coc_device::Error;
 use coc_vision::screens::rewards::Rewards;
 use coc_vision::screens::upgrades::List;
+use tracing::{Instrument, debug, info_span, warn};
 
 use crate::chores::upgrading::Wanted;
 use crate::config::{Capital, Config, Give, Range};
 use crate::player::Player;
 use crate::record;
-use crate::report::Village;
+use crate::report::{Event, Village};
 
 pub use supers::Super;
 
@@ -36,6 +38,8 @@ const SOMETIMES: Range = Range { from: 5, to: 9 };
 const ORE: Duration = Duration::from_secs(60 * 60);
 /// How long one that failed, or found nothing, is put off.
 const FAILED: Duration = Duration::from_secs(60 * 60);
+/// So many failures in a row are worth telling the user.
+const TROUBLE: u32 = 3;
 /// No chore takes so long, and battles in the Builder Base neither.
 const LONG: Duration = Duration::from_secs(20 * 60);
 const LONGER: Duration = Duration::from_secs(60 * 60);
@@ -68,6 +72,36 @@ pub enum Chore {
     Ranked,
     Obstacles,
     BuilderBase,
+}
+
+/// How the log calls it, like the switch that turns it on.
+impl fmt::Display for Chore {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Collect => "Collecting",
+            Self::Gifts => "Free gifts",
+            Self::Rewards(Rewards::Achievements) => "Achievements",
+            Self::Rewards(Rewards::Season) => "Season rewards",
+            Self::Rewards(Rewards::Journey) | Self::Journey => "Hero Journey",
+            Self::Treasury => "Treasury",
+            Self::Unplaced => "Placing items",
+            Self::Buildings => "Building upgrades",
+            Self::Research => "Research",
+            Self::Pets => "Pets",
+            Self::Equipment => "Equipment",
+            Self::Works => "Reading upgrades",
+            Self::Helpers => "Helpers",
+            Self::SuperTroops => "Super troops",
+            Self::Request => "Requesting troops",
+            Self::Donate => "Donating",
+            Self::ClanGames => "Clan Games",
+            Self::Capital => "Clan Capital",
+            Self::Raid => "Raid",
+            Self::Ranked => "Ranked battles",
+            Self::Obstacles => "Obstacles",
+            Self::BuilderBase => "Builder Base",
+        })
+    }
 }
 
 impl Chore {
@@ -145,35 +179,48 @@ impl Player {
             if !chore.is_wanted(config) || !self.screen().notes.is_due(chore) {
                 continue;
             }
-            // Before it runs, so one that ends the whole round doesn't come first again.
-            let failed = self.screen().notes.fail(chore);
-            let limit = if chore == Chore::BuilderBase {
-                LONGER
-            } else {
-                LONG
-            };
-            let done = tokio::time::timeout(limit, self.chore(chore, config)).await;
-            let done = done.unwrap_or_else(|_| Err(Error::Odd("it took too long".into())));
-            let wait = match done {
-                Ok(wait) => {
-                    self.screen().notes.worked(chore);
-                    wait
-                }
-                // The game says something, or the device is gone.
-                Err(e @ (Error::Told(_) | Error::Lost(_))) => return Err(e),
-                Err(e) => {
-                    let frame = self.screen().device.frame().await?;
-                    record::keep(&format!("{chore:?}").to_lowercase(), &frame);
-                    // If it's more than this chore, there's no way home either.
-                    self.screen().home().await?;
-                    let hours = failed.as_secs() / 3600;
-                    self.screen()
-                        .log(format!("{chore:?} failed, trying again in {hours} h: {e}"));
-                    failed
-                }
-            };
-            self.screen().notes.put_off(chore, wait);
+            let span = info_span!("chore", %chore);
+            self.run(chore, config).instrument(span).await?;
         }
+        Ok(())
+    }
+
+    /// Does one, and puts it off for as long as it can wait. An error if nothing can go on.
+    async fn run(&mut self, chore: Chore, config: &Config) -> Result<(), Error> {
+        // Before it runs, so one that ends the whole round doesn't come first again.
+        let failed = self.screen().notes.fail(chore);
+        let limit = if chore == Chore::BuilderBase {
+            LONGER
+        } else {
+            LONG
+        };
+        debug!("Starting");
+        let done = tokio::time::timeout(limit, self.chore(chore, config)).await;
+        let done = done.unwrap_or_else(|_| Err(Error::Odd("it took too long".into())));
+        let wait = match done {
+            Ok(wait) => {
+                debug!("Done, due again in {} s", wait.as_secs());
+                self.screen().notes.worked(chore);
+                wait
+            }
+            // The game says something, or the device is gone.
+            Err(e @ (Error::Told(_) | Error::Lost(_))) => return Err(e),
+            Err(e) => {
+                let frame = self.screen().device.frame().await?;
+                record::keep(&format!("{chore:?}").to_lowercase(), &frame);
+                // If it's more than this chore, there's no way home either.
+                self.screen().home().await?;
+                let hours = failed.as_secs() / 3600;
+                warn!("{chore} failed, trying again in {hours} h: {e}");
+                // Once is nothing, but by now an update may have changed something.
+                if self.screen().notes.failed(chore) == TROUBLE {
+                    let text = format!("{chore} failed {TROUBLE} times: {e}");
+                    self.screen().report(Event::Trouble(text));
+                }
+                failed
+            }
+        };
+        self.screen().notes.put_off(chore, wait);
         Ok(())
     }
 
@@ -183,9 +230,7 @@ impl Player {
         match chore {
             Chore::Collect => self.screen().collect().await?,
             Chore::Gifts => {
-                if !self.screen().take_gifts().await? {
-                    return Ok(FAILED);
-                }
+                self.screen().take_gifts().await?;
             }
             Chore::Rewards(rewards) => {
                 let sell = config.collect.sell_extras;
@@ -200,9 +245,7 @@ impl Player {
                 return self.screen().collect_treasury(below).await;
             }
             Chore::Unplaced => {
-                if !self.screen().place_items().await? {
-                    return Ok(FAILED);
-                }
+                self.screen().place_items().await?;
                 return Ok(EVERY_ROUND);
             }
             Chore::Buildings => return self.start(List::Buildings, config).await,
