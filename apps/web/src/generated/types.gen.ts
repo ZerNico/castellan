@@ -1069,10 +1069,13 @@ export type Setup = Options & {
 };
 
 /**
- * What the API tells, without the secret.
+ * What the API tells, without the secrets.
  */
 export type Shown = {
-    target: Kind | null;
+    /**
+     * Everything that's connected gets all alerts.
+     */
+    targets: Array<Kind>;
     when: When;
 };
 
@@ -1486,24 +1489,11 @@ export type SaveWhenResponses = {
 
 export type SaveWhenResponse = SaveWhenResponses[keyof SaveWhenResponses];
 
-export type RemoveTargetData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/alerts/target';
-};
-
-export type RemoveTargetResponses = {
-    200: Shown;
-};
-
-export type RemoveTargetResponse = RemoveTargetResponses[keyof RemoveTargetResponses];
-
 export type SaveTargetData = {
     body: Target;
     path?: never;
     query?: never;
-    url: '/api/alerts/target';
+    url: '/api/alerts/targets';
 };
 
 export type SaveTargetErrors = {
@@ -1517,6 +1507,21 @@ export type SaveTargetResponses = {
 };
 
 export type SaveTargetResponse = SaveTargetResponses[keyof SaveTargetResponses];
+
+export type RemoveTargetData = {
+    body?: never;
+    path: {
+        kind: Kind;
+    };
+    query?: never;
+    url: '/api/alerts/{kind}';
+};
+
+export type RemoveTargetResponses = {
+    200: Shown;
+};
+
+export type RemoveTargetResponse = RemoveTargetResponses[keyof RemoveTargetResponses];
 
 export type AttacksData = {
     body?: never;

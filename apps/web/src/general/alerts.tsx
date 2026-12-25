@@ -11,7 +11,7 @@ import {
 } from "../generated/@tanstack/react-query.gen";
 import { Button, buttonClass } from "../ui/button";
 import { Card } from "../ui/card";
-import { Choice, Row, Switch, TimeField, field } from "../ui/controls";
+import { Add, Choice, Row, Switch, TimeField, field } from "../ui/controls";
 import { Problem } from "../ui/problem";
 
 const KINDS: Record<Kind, { name: string; fields: { key: string; label: string }[] }> = {
@@ -35,22 +35,57 @@ export function Alerts() {
   const onSuccess = (shown: Shown) => queries.setQueryData(queryKey, shown);
   const saveWhen = useMutation({ ...saveWhenMutation(), onSuccess });
   const remove = useMutation({ ...removeTargetMutation(), onSuccess });
+  const [adding, setAdding] = useState<Kind | null>(null);
   if (!data) return null;
-  const { target, when } = data;
+  const { targets, when } = data;
   const set = (change: Partial<When>) => saveWhen.mutate({ body: { ...when, ...change } });
-  if (!target) {
+  const left = Object.keys(KINDS).filter((kind) => !targets.includes(kind as Kind)) as Kind[];
+  const saved = (shown: Shown) => {
+    onSuccess(shown);
+    setAdding(null);
+  };
+  if (!targets.length) {
     return (
       <Card title="Alerts">
-        <TargetForm onSaved={onSuccess} />
+        <Choice
+          label="Send to"
+          value={adding ?? "discord"}
+          options={left.map(option)}
+          onChange={(kind) => setAdding(kind as Kind)}
+        />
+        <TargetForm key={adding} kind={adding ?? "discord"} onSaved={saved} />
       </Card>
     );
   }
   return (
     <Card title="Alerts">
-      <div className="flex min-h-11 items-center justify-between gap-3">
-        {KINDS[target].name}
-        <Button onClick={() => remove.mutateAsync({}).catch(() => {})}>Disconnect</Button>
-      </div>
+      {targets.map((kind) => (
+        <div key={kind} className="border-b border-line">
+          <div className="flex min-h-12 items-center justify-between gap-3">
+            {KINDS[kind].name}
+            <Button onClick={() => remove.mutateAsync({ path: { kind } }).catch(() => {})}>
+              Disconnect
+            </Button>
+          </div>
+          {kind === "telegram" && (
+            <Row label="Control bots from this chat">
+              <Switch checked={when.remote} onChange={(remote) => set({ remote })} />
+            </Row>
+          )}
+        </div>
+      ))}
+      {adding ? (
+        <div className="border-b border-line py-3">
+          <h3>{KINDS[adding].name}</h3>
+          <TargetForm key={adding} kind={adding} onSaved={saved} onCancel={() => setAdding(null)} />
+        </div>
+      ) : (
+        <Add
+          label="Add another"
+          options={left.map(option)}
+          onAdd={(kind) => setAdding(kind as Kind)}
+        />
+      )}
       <Row label="Problems and crashes">
         <Switch checked={when.problems} onChange={(problems) => set({ problems })} />
       </Row>
@@ -68,18 +103,22 @@ export function Alerts() {
           <TimeField label="At" value={when.summary} onChange={(summary) => set({ summary })} />
         </Row>
       )}
-      {target === "telegram" && (
-        <Row label="Remote control">
-          <Switch checked={when.remote} onChange={(remote) => set({ remote })} />
-        </Row>
-      )}
       <Problem error={saveWhen.error ?? remove.error} />
     </Card>
   );
 }
 
-function TargetForm({ onSaved }: { onSaved: (shown: Shown) => void }) {
-  const [kind, setKind] = useState<Kind>("discord");
+const option = (kind: Kind) => ({ value: kind, label: KINDS[kind].name });
+
+function TargetForm({
+  kind,
+  onSaved,
+  onCancel,
+}: {
+  kind: Kind;
+  onSaved: (shown: Shown) => void;
+  onCancel?: () => void;
+}) {
   const save = useMutation({ ...saveTargetMutation(), onSuccess: onSaved });
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -87,19 +126,10 @@ function TargetForm({ onSaved }: { onSaved: (shown: Shown) => void }) {
     save.mutate({ body: { kind, ...values } as Target });
   };
   return (
-    <form onSubmit={submit} className="grid gap-2.5">
-      <Choice
-        label="Send to"
-        value={kind}
-        options={Object.entries(KINDS).map(([value, { name }]) => ({ value, label: name }))}
-        onChange={(next) => {
-          save.reset();
-          setKind(next as Kind);
-        }}
-      />
+    <form onSubmit={submit} className="mt-2.5 grid gap-2.5">
       {KINDS[kind].fields.map(({ key, label }) => (
         <input
-          key={`${kind}-${key}`}
+          key={key}
           name={key}
           aria-label={label}
           placeholder={label}
@@ -109,13 +139,12 @@ function TargetForm({ onSaved }: { onSaved: (shown: Shown) => void }) {
           className={field}
         />
       ))}
-      <button
-        type="submit"
-        disabled={save.isPending}
-        className={`${buttonClass("primary")} justify-self-start`}
-      >
-        {save.isPending ? "Sending a test" : "Connect"}
-      </button>
+      <div className="flex gap-2">
+        <button type="submit" disabled={save.isPending} className={buttonClass("primary")}>
+          {save.isPending ? "Sending a test" : "Connect"}
+        </button>
+        {onCancel && <Button onClick={onCancel}>Cancel</Button>}
+      </div>
       <Problem error={save.error} />
     </form>
   );

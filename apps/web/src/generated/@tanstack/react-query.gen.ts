@@ -155,10 +155,13 @@ export const saveWhenMutation = (options?: Partial<Options<SaveWhenData>>): UseM
     return mutationOptions;
 };
 
-export const removeTargetMutation = (options?: Partial<Options<RemoveTargetData>>): UseMutationOptions<RemoveTargetResponse, DefaultError, Options<RemoveTargetData>> => {
-    const mutationOptions: UseMutationOptions<RemoveTargetResponse, DefaultError, Options<RemoveTargetData>> = {
+/**
+ * Sends a test, and saves the target if that worked.
+ */
+export const saveTargetMutation = (options?: Partial<Options<SaveTargetData>>): UseMutationOptions<SaveTargetResponse, SaveTargetError, Options<SaveTargetData>> => {
+    const mutationOptions: UseMutationOptions<SaveTargetResponse, SaveTargetError, Options<SaveTargetData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await removeTarget({
+            const { data } = await saveTarget({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -169,13 +172,10 @@ export const removeTargetMutation = (options?: Partial<Options<RemoveTargetData>
     return mutationOptions;
 };
 
-/**
- * Sends a test, and saves the target if that worked.
- */
-export const saveTargetMutation = (options?: Partial<Options<SaveTargetData>>): UseMutationOptions<SaveTargetResponse, SaveTargetError, Options<SaveTargetData>> => {
-    const mutationOptions: UseMutationOptions<SaveTargetResponse, SaveTargetError, Options<SaveTargetData>> = {
+export const removeTargetMutation = (options?: Partial<Options<RemoveTargetData>>): UseMutationOptions<RemoveTargetResponse, DefaultError, Options<RemoveTargetData>> => {
+    const mutationOptions: UseMutationOptions<RemoveTargetResponse, DefaultError, Options<RemoveTargetData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await saveTarget({
+            const { data } = await removeTarget({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

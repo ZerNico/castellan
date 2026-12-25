@@ -77,19 +77,19 @@ export const saveWhen = <ThrowOnError extends boolean = false>(options: Options<
     }
 });
 
-export const removeTarget = <ThrowOnError extends boolean = false>(options?: Options<RemoveTargetData, ThrowOnError>): RequestResult<RemoveTargetResponses, unknown, ThrowOnError> => (options?.client ?? client).delete<RemoveTargetResponses, unknown, ThrowOnError>({ url: '/api/alerts/target', ...options });
-
 /**
  * Sends a test, and saves the target if that worked.
  */
 export const saveTarget = <ThrowOnError extends boolean = false>(options: Options<SaveTargetData, ThrowOnError>): RequestResult<SaveTargetResponses, SaveTargetErrors, ThrowOnError> => (options.client ?? client).put<SaveTargetResponses, SaveTargetErrors, ThrowOnError>({
-    url: '/api/alerts/target',
+    url: '/api/alerts/targets',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
+
+export const removeTarget = <ThrowOnError extends boolean = false>(options: Options<RemoveTargetData, ThrowOnError>): RequestResult<RemoveTargetResponses, unknown, ThrowOnError> => (options.client ?? client).delete<RemoveTargetResponses, unknown, ThrowOnError>({ url: '/api/alerts/{kind}', ...options });
 
 /**
  * The last attacks of all devices, the newest first.

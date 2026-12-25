@@ -80,14 +80,8 @@ const PER = [
   { value: "attack", label: "Attacks" },
 ];
 
-const WHAT = [
-  { value: "loot", label: "Gold + elixir" },
-  { value: "dark", label: "Dark elixir" },
-];
-
 function Loot({ attacks, days }: { attacks: Attack[]; days: Day[] }) {
   const [per, setPer] = useState("day");
-  const [what, setWhat] = useState("loot");
   const single = attacks
     .filter(({ village }) => village === "home")
     .slice(0, BARS)
@@ -104,12 +98,9 @@ function Loot({ attacks, days }: { attacks: Attack[]; days: Day[] }) {
     <Card>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-semibold max-sm:sr-only">Loot</h2>
-        <span className="flex flex-wrap gap-2">
-          <Segments label="Resource" value={what} options={WHAT} onChange={setWhat} />
-          <Segments label="Loot per" value={per} options={PER} onChange={setPer} />
-        </span>
+        <Segments label="Loot per" value={per} options={PER} onChange={setPer} />
       </div>
-      <Bars key={per} dark={what === "dark"} bars={per === "day" ? perDay(days) : single} />
+      <Bars key={per} bars={per === "day" ? perDay(days) : single} />
     </Card>
   );
 }

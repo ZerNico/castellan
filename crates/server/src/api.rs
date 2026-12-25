@@ -31,7 +31,7 @@ use utoipa::{OpenApi, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::alerts::{self, Shown, Target, When};
+use crate::alerts::{self, Kind, Shown, Target, When};
 use crate::history::{Attack, Day, Loot};
 use crate::log::Level;
 use crate::older;
@@ -62,7 +62,8 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(days))
         .routes(routes!(works))
         .routes(routes!(alerts, save_when))
-        .routes(routes!(save_target, remove_target))
+        .routes(routes!(save_target))
+        .routes(routes!(remove_target))
         .routes(routes!(find_accounts))
         .routes(routes!(add_script))
         .routes(routes!(save_script, remove_script))
@@ -380,7 +381,7 @@ async fn save_when(
 }
 
 /// Sends a test, and saves the target if that worked.
-#[utoipa::path(put, path = "/api/alerts/target", request_body = Target, responses(
+#[utoipa::path(put, path = "/api/alerts/targets", request_body = Target, responses(
     (status = 200, body = Shown), (status = 422, body = Problem)))]
 async fn save_target(
     Shared(app): Shared<Arc<App>>,
@@ -389,13 +390,16 @@ async fn save_target(
     let test = "Alerts from your bot will arrive here".into();
     let sent = alerts::send(target.clone(), test).await;
     sent.map_err(Refused::Wrong)?;
-    app.alerts.set_target(Some(target)).map_err(Refused::from)?;
+    app.alerts.connect(target).map_err(Refused::from)?;
     Ok(Json(app.alerts.shown()))
 }
 
-#[utoipa::path(delete, path = "/api/alerts/target", responses((status = 200, body = Shown)))]
-async fn remove_target(Shared(app): Shared<Arc<App>>) -> Result<Json<Shown>, Failure> {
-    app.alerts.set_target(None).map_err(Refused::from)?;
+#[utoipa::path(delete, path = "/api/alerts/{kind}", params(("kind" = Kind, Path)), responses((status = 200, body = Shown)))]
+async fn remove_target(
+    Shared(app): Shared<Arc<App>>,
+    Path(kind): Path<Kind>,
+) -> Result<Json<Shown>, Failure> {
+    app.alerts.disconnect(kind).map_err(Refused::from)?;
     Ok(Json(app.alerts.shown()))
 }
 

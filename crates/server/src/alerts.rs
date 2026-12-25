@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use chrono::Timelike;
 use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast::error::RecvError;
+use tokio::task::JoinSet;
 use utoipa::ToSchema;
 
 use crate::api::{Event, State};
@@ -48,7 +49,7 @@ pub enum Target {
     },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     Discord,
@@ -82,19 +83,38 @@ impl Default for When {
     }
 }
 
-/// What the API tells, without the secret.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+/// What the API tells, without the secrets.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Shown {
-    #[schema(required)]
-    pub target: Option<Kind>,
+    /// Everything that's connected gets all alerts.
+    pub targets: Vec<Kind>,
     pub when: When,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct Kept {
+    /// Each kind once.
+    targets: Vec<Target>,
+    /// The only one there could be up to version 0.3.
+    #[serde(skip_serializing)]
     target: Option<Target>,
     when: When,
+}
+
+impl Kept {
+    fn telegram(&self) -> Option<(&str, &str)> {
+        self.targets.iter().find_map(|target| match target {
+            Target::Telegram { token, chat } => Some((token.as_str(), chat.as_str())),
+            _ => None,
+        })
+    }
+
+    fn remove(&mut self, kind: Kind) {
+        self.targets.retain(|target| target.kind() != kind);
+        // Another chat has to be allowed first.
+        self.when.remote &= kind != Kind::Telegram;
+    }
 }
 
 pub struct Alerts {
@@ -104,11 +124,12 @@ pub struct Alerts {
 
 impl Alerts {
     pub fn open(file: PathBuf) -> io::Result<Self> {
-        let kept = match std::fs::read(&file) {
+        let mut kept = match std::fs::read(&file) {
             Ok(text) => serde_json::from_slice(&text)?,
             Err(e) if e.kind() == io::ErrorKind::NotFound => Kept::default(),
             Err(e) => return Err(e),
         };
+        kept.targets.extend(kept.target.take());
         Ok(Self {
             file,
             kept: Mutex::new(kept),
@@ -122,40 +143,40 @@ impl Alerts {
     pub fn shown(&self) -> Shown {
         let kept = self.lock();
         Shown {
-            target: kept.target.as_ref().map(Target::kind),
+            targets: kept.targets.iter().map(Target::kind).collect(),
             when: kept.when,
         }
     }
 
-    /// Whether alerts go to only one person. In a group anyone could tell the bots what to do.
+    /// Whether the Telegram chat is with only one person. In a group anyone could tell the bots what to do.
     pub fn is_private(&self) -> bool {
-        match &self.lock().target {
-            // Groups have negative numbers, and channels names.
-            Some(Target::Telegram { chat, .. }) => chat.parse::<u64>().is_ok(),
-            _ => false,
-        }
+        // Groups have negative numbers, and channels names.
+        let is_person = |(_, chat): (&str, &str)| chat.parse::<u64>().is_ok();
+        self.lock().telegram().is_some_and(is_person)
     }
 
     /// The Telegram bot and the chat that may tell what to do, if that's allowed.
     pub fn remote(&self) -> Option<(String, String)> {
         let kept = self.lock();
-        match &kept.target {
-            Some(Target::Telegram { token, chat }) if kept.when.remote => {
-                Some((token.clone(), chat.clone()))
-            }
-            _ => None,
-        }
+        let (token, chat) = kept.telegram().filter(|_| kept.when.remote)?;
+        Some((token.into(), chat.into()))
     }
 
     pub fn set_when(&self, when: When) -> io::Result<()> {
         self.change(|kept| kept.when = when)
     }
 
-    pub fn set_target(&self, target: Option<Target>) -> io::Result<()> {
+    /// Connects one, instead of another one of its kind.
+    pub fn connect(&self, target: Target) -> io::Result<()> {
         self.change(|kept| {
-            kept.target = target;
-            kept.when.remote = false;
+            kept.remove(target.kind());
+            kept.targets.push(target);
+            kept.targets.sort_by_key(Target::kind);
         })
+    }
+
+    pub fn disconnect(&self, kind: Kind) -> io::Result<()> {
+        self.change(|kept| kept.remove(kind))
     }
 
     fn change(&self, change: impl FnOnce(&mut Kept)) -> io::Result<()> {
@@ -167,18 +188,24 @@ impl Alerts {
         Ok(())
     }
 
-    /// Writes to wherever it's set up. Nothing depends on it, so if it doesn't
-    /// work that's only noted.
+    /// Writes to all that are connected, at once: one that can't be reached doesn't hold up the
+    /// others. Nothing depends on it, so if it doesn't work that's only noted.
     async fn tell(&self, text: String, picture: Option<Vec<u8>>) {
-        let target = self.lock().target.clone();
-        if let Some(target) = target
-            && let Err(e) = match picture {
-                Some(picture) => send_with(target, text, picture).await,
-                None => send(target, text).await,
-            }
-        {
-            warn!("An alert wasn't sent: {e}");
+        let targets = self.lock().targets.clone();
+        let mut sent = JoinSet::new();
+        for target in targets {
+            let (kind, text, picture) = (target.kind(), text.clone(), picture.clone());
+            sent.spawn(async move {
+                let sent = match picture {
+                    Some(picture) => send_with(target, text, picture).await,
+                    None => send(target, text).await,
+                };
+                if let Err(e) = sent {
+                    warn!("An alert to {kind:?} wasn't sent: {e}");
+                }
+            });
         }
+        sent.join_all().await;
     }
 }
 
@@ -641,6 +668,31 @@ mod tests {
             text,
             "1 attack in the last 24 hours\n2 000 gold\n5 elixir\n1 in the Builder Base"
         );
+        std::fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn several_can_be_connected() {
+        let file = std::env::temp_dir().join(format!("coc-alerts-{}.json", std::process::id()));
+        // From when there was only one.
+        let old = r#"{ "target": { "kind": "telegram", "token": "1:a", "chat": "7" },
+            "when": { "remote": true } }"#;
+        std::fs::write(&file, old).unwrap();
+        let alerts = Alerts::open(file.clone()).unwrap();
+        assert!(alerts.is_private());
+        let telegram = Some(("1:a".to_string(), "7".to_string()));
+        assert_eq!(alerts.remote(), telegram);
+        let url = |url: &str| Target::Ntfy { url: url.into() };
+        alerts.connect(url("https://ntfy.sh/a")).unwrap();
+        alerts.connect(url("https://ntfy.sh/b")).unwrap();
+        // Another service doesn't change who may tell what to do, and all are still there later.
+        for alerts in [&alerts, &Alerts::open(file.clone()).unwrap()] {
+            assert_eq!(alerts.shown().targets, [Kind::Telegram, Kind::Ntfy]);
+            assert_eq!(alerts.remote(), telegram);
+        }
+        alerts.disconnect(Kind::Telegram).unwrap();
+        assert_eq!(alerts.shown().targets, [Kind::Ntfy]);
+        assert!(!alerts.is_private() && !alerts.shown().when.remote);
         std::fs::remove_file(file).unwrap();
     }
 
