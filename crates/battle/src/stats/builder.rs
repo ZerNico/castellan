@@ -72,17 +72,17 @@ impl GameData {
     pub(super) fn builder_attack(&self, row: &Row, alt: bool, attack: &mut Attack) {
         // The pause between two volleys begins after the last shot.
         attack.period += (attack.burst - 1) * attack.burst_ms;
-        // Here it's how long the first hit on a new target takes, not a head start: a Cannon Cart
-        // shoots 0.4 s after landing.
+        // For what shoots it's how long the first shot takes, not a head start: a Cannon Cart
+        // shoots 0.4 s after landing. Bats have it, too, but theirs couldn't be measured.
         let first = row.ms("NewTargetAttackDelay");
-        if first > 0 {
-            attack.head_start = attack.windup - first;
-        }
         let name = row.text(if alt { "AltProjectile" } else { "Projectile" });
         let (Some(shot), Ok(row)) = (&mut attack.projectile, self.row("projectiles", name, 1))
         else {
             return;
         };
+        if first > 0 {
+            attack.head_start = attack.windup - first;
+        }
         shot.scatter = row.tiles("TargetPosRandomRadius");
         if row.flag("HitSpellInheritAffectType")
             && !attack.air
