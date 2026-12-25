@@ -32,8 +32,9 @@ impl Lettering {
         let size = field.size * pixel;
         let (mut x, y) = (field.x * pixel, field.baseline * pixel);
         let mut value = 0;
-        // The first digit shows where exactly the line is, the others follow.
-        let (mut near, mut dx, mut dy) = (2, 0.0, 0.0);
+        // The first digit shows where exactly the line is, which is a few pixels lower on some
+        // bases. The others follow, each a bit off, because some pairs are closer together.
+        let (mut near, mut dx, mut dy) = ((2, 4), 0.0, 0.0);
         for done in 0..count {
             // Digits to the right of this one.
             let after = if field.from_right {
@@ -56,15 +57,13 @@ impl Lettering {
                 let width = self.advance(letter) * size;
                 let left = if field.from_right { x - width } else { x };
                 let shape = self.draw(&letter.to_string(), left + dx, y + dy, size, pixel);
-                let (fit, u, v) = shape.best(gray, (-near, -near), (near, near));
+                let (fit, u, v) = shape.best(gray, (-near.0, -near.1), near);
                 if fit > best.0 {
                     best = (fit, Some((digit, width, u, v)));
                 }
             }
             let (digit, width, u, v) = best.1?;
-            if done == 0 {
-                (near, dx, dy) = (1, u as f64, v as f64);
-            }
+            (near, dx, dy) = ((2, 1), dx + u as f64, dy + v as f64);
             value += digit * 10u32.pow(after as u32);
             x += if field.from_right { -width } else { width };
         }

@@ -39,6 +39,21 @@ fn reads_battles_results_and_storages() {
         battle::outcome(&Scene::new(&result, &lettering)),
         Some(outcome)
     );
+    // With more troops below them the numbers are closer together, and so are some digits.
+    for (file, damage, [gold, elixir, dark]) in [
+        ("result-close", 65, [529_569, 813_728, 8055]),
+        ("result-pairs", 81, [525_770, 174_392, 2258]),
+    ] {
+        let outcome = battle::outcome(&Scene::new(&open(&format!("battle/{file}")), &lettering));
+        let loot = Loot {
+            gold,
+            elixir,
+            dark_elixir: Some(dark),
+        };
+        assert_eq!(outcome, Some(Outcome { damage, loot }), "{file}");
+    }
+    let pairs = battle::loot(&Scene::new(&open("battle/pairs"), &lettering)).unwrap();
+    assert_eq!((pairs.gold, pairs.elixir), (744_748, 1_457_737));
     let bonus = battle::loot(&Scene::new(&open("bonus/loot-4x"), &lettering)).unwrap();
     assert_eq!(bonus.dark_elixir, Some(28160));
 

@@ -29,9 +29,10 @@ const fn loot_at(x: f64, line: f64) -> Number {
 const DAMAGE: (Place, f64) = (right(18.7, 488.9), 20.3);
 /// The damage in the result.
 const TOTAL: Text<'static> = Text::at("", middle(0.0, 112.2), 17.5).off(2.0, 2.0);
-/// The loot in the result: gold, and how far below it the next ones are.
-const GAINED: Number = Number::ending(middle(21.8, 323.1), 19.0);
-const NEXT: f64 = 47.1;
+/// The loot in the result: the line of the gold, and how far below it the next ones are. They're
+/// closer together if there are more troops below them.
+const GAINED: Number = Number::ending(middle(21.8, 0.0), 19.0);
+const LINES: [(f64, f64); 2] = [(323.1, 47.1), (303.5, 42.7)];
 /// The battle's speed.
 const SPEED: Text<'static> = Text::at("1x", right(45.8, 371.0), 22.5);
 
@@ -124,14 +125,17 @@ pub fn faster(scene: &Scene<'_>) -> Option<(f64, f64)> {
 /// The numbers of a result, once they stopped counting up.
 pub fn outcome(scene: &Scene<'_>) -> Option<Outcome> {
     let damages = (0..=100).map(|damage| (damage, format!("{damage}%")));
-    let loot = |row: f64| scene.number(&GAINED.plus(0.0, row * NEXT));
+    let loot = |(line, next): (f64, f64)| {
+        let row = |row: f64| scene.number(&GAINED.plus(0.0, line + row * next));
+        Some(Loot {
+            gold: row(0.0)?,
+            elixir: row(1.0)?,
+            dark_elixir: row(2.0),
+        })
+    };
     Some(Outcome {
         damage: scene.which(TOTAL, damages)?,
-        loot: Loot {
-            gold: loot(0.0)?,
-            elixir: loot(1.0)?,
-            dark_elixir: loot(2.0),
-        },
+        loot: LINES.into_iter().find_map(loot)?,
     })
 }
 
