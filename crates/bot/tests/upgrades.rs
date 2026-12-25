@@ -182,6 +182,10 @@ fn reads_offers_and_confirmations() {
     let breaker = upgrades::read(&open("lab-wall-breaker"), &lettering, &names);
     let breaker: Vec<_> = breaker.iter().map(|o| (&*o.name, o.price)).collect();
     assert_eq!(breaker, [("Wall Breaker", 80000)]);
+    // And a "Golemite", of which a "Golem" is most.
+    let golem = upgrades::read(&open("lab-golem"), &lettering, &names);
+    assert!(golem.iter().any(|offer| offer.name == "Golem"));
+    assert!(golem.iter().all(|offer| offer.name != "Golemite"));
     let window = open("confirm-barbarian");
     assert!(upgrades::confirm(&window, &lettering, &army[0]).is_some());
     assert!(upgrades::confirm(&window, &lettering, &army[1]).is_none());

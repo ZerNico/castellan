@@ -173,8 +173,10 @@ impl Screen {
         self.pause(0.4, 1.2).await;
         self.tap(x, y, 0.12, 0.05).await?;
         self.pause(1.0, 1.8).await;
-        // It closes once it's paid.
-        self.until_gone(OPENS, asks).await
+        // It closes once it's paid, or if nobody is free after all.
+        let gone = self.until_gone(OPENS, asks).await?;
+        let frame = self.device.frame().await?;
+        Ok(gone && !upgrades::wants_gems(&frame, &self.known.lettering))
     }
 
     /// Places a new building where the game suggests.

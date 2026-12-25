@@ -11,6 +11,8 @@ use crate::text::numbers::spaced;
 
 /// How well a text has to fit, from -1 to 1.
 const FIT: f32 = 0.75;
+/// How much worse a longer name may fit than a shorter one.
+const NEARLY: f32 = 0.06;
 /// Where things are in a row of the list. It's at the screen's right, so everything counts from
 /// there, and from the row's top down.
 struct Row {
@@ -518,14 +520,19 @@ fn runs(frame: &Frame, column: f64, high: f64) -> Vec<(f64, bool)> {
 }
 
 /// The longest name that fits, because "Wall" also fits a "Wall Breaker". Its last word has to
-/// fit by itself, because most of a "Wall Breaker Squad" is there, too.
+/// fit by itself, because most of a "Wall Breaker Squad" is there, too. And it has to fit about as
+/// well as the best one, because a "Golem" is most of a "Golemite".
 fn name<'a>(scene: &Scene<'_>, names: &'a [String], start: Place, size: f64) -> Option<&'a String> {
     let place = Text::at("", start, size).starts().off(1.8, 1.8);
-    let fits = |name: &&String| {
+    let fit = |name: &'a String| {
         let last = name.rfind(' ').map_or(0, |space| space + 1);
         let before = scene.wide(&place.says(&name[..last]));
         let end = place.says(&name[last..]).plus(before, 0.0);
-        scene.shows(&place.says(name)) && (last == 0 || scene.shows(&end))
+        let whole = scene.find(&place.says(name))?;
+        (last == 0 || scene.shows(&end)).then_some((whole.fit, name))
     };
-    names.iter().filter(fits).max_by_key(|name| name.len())
+    let all: Vec<(f32, &String)> = names.iter().filter_map(fit).collect();
+    let best = all.iter().map(|(fit, _)| *fit).fold(0.0, f32::max);
+    let good = all.into_iter().filter(|(fit, _)| *fit > best - NEARLY);
+    good.map(|(_, name)| name).max_by_key(|name| name.len())
 }
