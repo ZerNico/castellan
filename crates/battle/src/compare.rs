@@ -96,6 +96,7 @@ struct Errors {
     last: f32,
     /// How far the health on the cards is off, in percent.
     health: f32,
+    stars: f32,
 }
 
 /// How far a tap is moved at most, in tiles and ms. A battle can depend on that
@@ -312,6 +313,18 @@ fn judge(
         (100 * fell).div_ceil(ids.len().max(1)) as f32
     };
 
+    let halls = ["Town Hall", "BB Builder Hall", "BB OTTOs Outpost"];
+    let hall = base
+        .buildings
+        .iter()
+        .position(|b| halls.contains(&b.name.as_str()));
+    let stars = |percent: f32, hall: bool| {
+        let won = [percent >= 50.0, hall, percent >= 100.0];
+        won.iter().filter(|&&star| star).count() as f32
+    };
+    let real_stars = stars(real_percent, hall.is_some_and(|id| real_at(id).is_some()));
+    let stars_of = |r: &Run| stars(percent(r), hall.is_some_and(|id| r.fell[id].is_some()));
+
     let span = |f: &dyn Fn(&Run) -> f32| {
         let low = played.iter().map(f).fold(f32::INFINITY, f32::min);
         let high = played.iter().map(f).fold(0.0, f32::max);
@@ -320,6 +333,7 @@ fn judge(
     if !brief {
         println!("{name}   real | simulated, mean and range");
         println!("  percent  {real_percent} | {}", span(&percent));
+        println!("  stars    {real_stars} | {}", span(&stars_of));
         println!("  gold     {gold} | {}", span(&|r| r.loot.gold));
         println!("  elixir   {elixir} | {}", span(&|r| r.loot.elixir));
         println!("  length   {real_end:.1} s | {}", span(&|r| r.end));
@@ -435,6 +449,7 @@ fn judge(
     });
     Errors {
         health: mean(shown),
+        stars: mean(played.iter().map(|r| (stars_of(r) - real_stars).abs())),
         half: real.len().checked_sub(1).map_or(0.0, |n| middle(n / 2)),
         last: real.len().checked_sub(1).map_or(0.0, middle),
         percent: mean(played.iter().map(|r| (percent(r) - real_percent).abs())),
@@ -457,11 +472,11 @@ pub fn compare(data: &GameData, folders: &[&str], runs: u64, brief: bool) -> Res
         all.extend(recording(data, folder, runs, brief)?);
     }
     println!(
-        "\nmean errors           percent  loot %  loot over time %  length s  fall s  by chance  wrong buildings  wrong order %  half s  last s  health %"
+        "\nmean errors           percent  loot %  loot over time %  length s  fall s  by chance  wrong buildings  wrong order %  half s  last s  health %  stars"
     );
     let line = |name: &str, e: &Errors| {
         println!(
-            "{name:20} {:8.1} {:7.1} {:17.1} {:9.1} {:7.1} {:10.1} {:16.1} {:14.0} {:+7.1} {:+7.1} {:9.1}",
+            "{name:20} {:8.1} {:7.1} {:17.1} {:9.1} {:7.1} {:10.1} {:16.1} {:14.0} {:+7.1} {:+7.1} {:9.1} {:6.1}",
             e.percent,
             e.loot,
             e.curve,
@@ -472,7 +487,8 @@ pub fn compare(data: &GameData, folders: &[&str], runs: u64, brief: bool) -> Res
             e.order,
             e.half,
             e.last,
-            e.health
+            e.health,
+            e.stars,
         );
     };
     for (name, e) in &all {
@@ -491,6 +507,7 @@ pub fn compare(data: &GameData, folders: &[&str], runs: u64, brief: bool) -> Res
         half: of(|e| e.half.abs()),
         last: of(|e| e.last.abs()),
         health: of(|e| e.health),
+        stars: of(|e| e.stars),
     };
     line("all", &total);
     Ok(())
