@@ -69,10 +69,12 @@ const HERO: (f64, f64) = (290.0, 268.0);
 /// ends, how large they are, how far it is to the next one, and how many there can be.
 const RUNNING: (Place, f64) = (right(290.9, 67.3), TEXT);
 const LEFT: (Place, f64) = (right(28.9, 66.4), 8.3);
-const NEXT: f64 = 34.5;
+const NEXT: f64 = 34.7;
 const MOST: usize = 7;
-/// How well a time has to fit.
-const TIME: f32 = 0.85;
+/// How well a time has to fit. Next to a 1 the game puts letters a bit closer.
+const TIME: f32 = 0.72;
+/// How well a name has to fit there. The end of its bar can go through it.
+const CROSSED: f32 = 0.65;
 /// How much worse a longer number may fit than a shorter one.
 const WORSE: f32 = 0.04;
 
@@ -265,7 +267,7 @@ pub fn read(frame: &Frame, lettering: &Lettering, names: &[String]) -> Vec<Offer
 
 fn read_row(scene: &Scene<'_>, names: &[String], row: &Row, top: f64, new: bool) -> Option<Offer> {
     let (start, line) = row.name;
-    let name = name(scene, names, right(start, top + line), TEXT)?;
+    let name = name(scene, names, right(start, top + line), TEXT, FIT)?;
     let end = right(PRICE, top + row.price);
     // Walls that come with a Town Hall cost nothing, and have no picture there.
     let free = scene.shows(&Text::at("FREE", end, TEXT).ends().off(3.0, 1.8));
@@ -296,7 +298,8 @@ pub fn read_equipment(frame: &Frame, lettering: &Lettering, names: &[String]) ->
     let offer = |(top, _): (f64, bool)| {
         let (start, line) = WORN_NAME;
         let mut sizes = WORN_TEXT.iter();
-        let name = sizes.find_map(|size| name(&scene, names, right(start, top + line), *size))?;
+        let name =
+            sizes.find_map(|size| name(&scene, names, right(start, top + line), *size, FIT))?;
         let price = |((end, line), size): &((f64, f64), f64)| {
             scene.number(&Number::ending(right(*end, top + line), *size))
         };
@@ -348,17 +351,26 @@ pub struct Running {
     pub seconds: u32,
 }
 
+/// What builders do besides upgrades, as the list calls it.
+const FORGE: &str = "Forge";
+/// Something with a name nobody knows. It still keeps someone busy.
+const SOMETHING: &str = "Upgrade";
+
 /// The upgrades that run, while their list is open at its top.
 pub fn running(frame: &Frame, lettering: &Lettering, names: &[String]) -> Vec<Running> {
     let scene = Scene::new(frame, lettering);
     let row = |i: usize| {
         let down = i as f64 * NEXT;
-        let name = name(&scene, names, RUNNING.0.plus(0.0, down), RUNNING.1)?;
         let seconds = time(&scene, LEFT.0.plus(0.0, down), LEFT.1)?;
-        Some(Running {
-            name: name.clone(),
-            seconds,
-        })
+        let place = RUNNING.0.plus(0.0, down);
+        let forge = Text::at(FORGE, place, RUNNING.1).starts();
+        let name = match name(&scene, names, place, RUNNING.1, CROSSED) {
+            Some(name) => name,
+            None if scene.shows(&forge) => FORGE,
+            None => SOMETHING,
+        };
+        let name = name.into();
+        Some(Running { name, seconds })
     };
     (0..MOST).map_while(row).collect()
 }
@@ -566,8 +578,14 @@ fn runs(frame: &Frame, column: f64, high: f64) -> Vec<(f64, bool)> {
 /// The longest name that fits, because "Wall" also fits a "Wall Breaker". Its last word has to
 /// fit by itself, because most of a "Wall Breaker Squad" is there, too. And it has to fit about as
 /// well as the best one, because a "Golem" is most of a "Golemite".
-fn name<'a>(scene: &Scene<'_>, names: &'a [String], start: Place, size: f64) -> Option<&'a String> {
-    let place = Text::at("", start, size).starts().off(1.8, 1.8);
+fn name<'a>(
+    scene: &Scene<'_>,
+    names: &'a [String],
+    start: Place,
+    size: f64,
+    fit: f32,
+) -> Option<&'a String> {
+    let place = Text::at("", start, size).starts().off(1.8, 1.8).fit(fit);
     let fit = |name: &'a String| {
         let last = name.rfind(' ').map_or(0, |space| space + 1);
         let before = scene.wide(&place.says(&name[..last]));
