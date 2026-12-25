@@ -48,7 +48,17 @@ impl Screen {
             let cards = builder_army::cards(frame, &known.units);
             (!cards.is_empty()).then_some(cards)
         };
-        let Some(cards) = self.until_still(OPENS, cards).await? else {
+        let mut found = self.until_still(OPENS, cards).await?;
+        // They get their colors one after the other.
+        let all_there = |found: &Vec<Card>| {
+            let mut wanted = army.troops.iter().chain([&army.hero]);
+            wanted.all(|name| found.iter().any(|card| card.name == *name))
+        };
+        if !found.as_ref().is_some_and(all_there) {
+            self.pause(0.8, 1.2).await;
+            found = self.until_still(OPENS, cards).await?;
+        }
+        let Some(cards) = found else {
             record::keep("army", &self.device.frame().await?);
             return Err(missing("the troops for the army"));
         };

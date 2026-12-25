@@ -30,6 +30,8 @@ const OUTPOST: &str = "BB OTTOs Outpost";
 /// How long the bot takes for a tap on a card, and from there until it sees that a camp
 /// landed.
 const PICKS: i32 = 300;
+/// The time between two taps for units of the same card.
+const QUICK: i32 = 100;
 const CHECKS: i32 = 700;
 /// How long a look at the cards takes, how old it may get, and the sleep between two.
 const LOOKS: i32 = 300;
@@ -445,6 +447,13 @@ impl<'a> Fight<'a> {
             let landed = self.battle.act(&Move::Deploy { card, x, y }).is_ok();
             if landed {
                 self.used[card] = self.time();
+                // A tap only places one unit, and the bot goes on with the others.
+                loop {
+                    self.pass(QUICK);
+                    if self.battle.act(&Move::Deploy { card, x, y }).is_err() {
+                        break;
+                    }
+                }
             }
             self.pass(CHECKS - LOOKS);
             self.look();
