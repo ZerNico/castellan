@@ -382,12 +382,15 @@ impl<'a> Fight<'a> {
                 None if self.land(card, (at.x, at.y)) => done,
                 None => Answer::Wrong(format!("{} can't land there", self.name(card))),
             },
-            Request::Tap { card } => match self.refuses(card, CardState::Fighting) {
-                Some(why) => Answer::Wrong(why),
-                None if !self.cards[card].usable => {
-                    Answer::Wrong(format!("{} has no ability to use now", self.name(card)))
+            Request::Tap { card } => match self.cards.get(card).map(|shown| shown.state) {
+                None => Answer::Wrong(format!("There's no card {card}")),
+                Some(CardState::Ready) => {
+                    Answer::Wrong(format!("{} isn't fighting", self.name(card)))
                 }
-                None => {
+                // Like in the game, where it can fall before the tap.
+                Some(CardState::Gone) => done,
+                Some(CardState::Fighting) if !self.cards[card].usable => done,
+                Some(CardState::Fighting) => {
                     self.tap(card);
                     done
                 }

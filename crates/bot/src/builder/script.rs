@@ -150,12 +150,11 @@ impl Screen {
             }
             Request::Tap { card } => match fight.slots.get_mut(card) {
                 None => Answer::Wrong(format!("There's no card {card}")),
-                Some(slot) if slot.state != State::Fighting => {
+                Some(slot) if slot.state == State::Ready => {
                     Answer::Wrong(format!("{} isn't fighting", slot.name()))
                 }
-                Some(slot) if !slot.usable => {
-                    Answer::Wrong(format!("{} has no ability to use now", slot.name()))
-                }
+                // It can fall, or use it by itself, between the script's look and this.
+                Some(slot) if slot.state == State::Gone || !slot.usable => done,
                 Some(slot) => {
                     self.tap(slot.tap.0, slot.tap.1, 0.06, 0.06).await?;
                     (slot.usable, slot.charges) = (false, 0);
@@ -354,7 +353,9 @@ fn noted(fight: &Fight<'_>, request: &Request) -> Option<(&'static str, Value)> 
             let (x, y) = fight.ground.on_screen((at.x, at.y));
             ("place", json!({ "card": card(which)?, "at": [x, y] }))
         }
-        Request::Tap { card: which } => ("ability", json!({ "card": card(which)? })),
+        Request::Tap { card: which } if fight.slots.get(*which)?.usable => {
+            ("ability", json!({ "card": card(which)? }))
+        }
         _ => return None,
     })
 }

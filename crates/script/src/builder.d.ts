@@ -74,7 +74,7 @@ interface Battle {
 
   /** Places a camp there, or a bit further out. It's an error if it can't land. */
   deploy(camp: Camp, at: Place): void;
-  /** Uses the ability of a troop or hero. It's an error if it isn't usable. */
+  /** Uses the ability of a troop or hero. Nothing happens if it isn't usable, or fell a moment ago. */
   ability(camp: Camp): void;
   wait(seconds: number): void;
   /** Waits until something is true, but not longer than some seconds. Tells whether it is. */
