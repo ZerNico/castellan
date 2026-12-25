@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use coc_device::Error;
 use coc_game::Frame;
 use coc_script::Square;
+use coc_vision::scene;
 use coc_vision::screens::battle;
 use coc_vision::screens::cards::Kind;
 use coc_vision::{Base, Loot, Outcome, Word};
@@ -185,7 +186,7 @@ impl Farm {
                 }
                 View::Battle => {
                     let scene = self.screen.known.scene(&look.frame);
-                    let (now, done) = (battle::loot(&scene), battle::damage(&scene));
+                    let (now, done) = (self.screen.loot(&look.frame), battle::damage(&scene));
                     left = now.unwrap_or(left);
                     damage = done.unwrap_or(damage);
                     if ended.is_none() {
@@ -423,7 +424,12 @@ impl Farm {
             last = now;
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
-        Ok(None)
+        // An update of the game can have moved it.
+        let frame = self.screen.device.frame().await?;
+        let known = &self.screen.known;
+        let found = scene::around(&frame, |frame| battle::outcome(&known.scene(frame)));
+        let found = found.map(|(outcome, _)| outcome);
+        Ok(found.filter(|outcome| outcome.damage >= least))
     }
 
     /// Leaves a running battle, which the game wants to have confirmed.

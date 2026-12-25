@@ -93,11 +93,13 @@ impl Farm {
                 },
                 View::Scout => {
                     // Two pictures have to agree, clouds can hide a digit.
-                    let loot = battle::loot(&self.screen.known.scene(&look.frame));
+                    let loot = self.screen.loot(&look.frame);
                     if loot.is_none() || loot != last {
                         last = loot;
                         let since = *unread.get_or_insert_with(Instant::now);
-                        if since.elapsed() > PATIENCE {
+                        if since.elapsed() > PATIENCE && self.screen.find_loot(&look.frame) {
+                            unread = None;
+                        } else if since.elapsed() > PATIENCE {
                             self.screen.log("Can't read the loot, next base");
                             self.screen.go(&look, Word::Next).await?;
                             (unread, last) = (None, None);

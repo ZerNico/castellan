@@ -145,13 +145,17 @@ impl Shape {
         ((swg - sw * sg / n) / (text * picture).sqrt()) as f32
     }
 
-    /// How bright the letters themselves are in the picture, from 0 to 255.
+    /// How bright the letters themselves are in the picture, from 0 to 255. Those outside of it
+    /// are dark.
     pub fn brightness(&self, gray: &Plane, u: i64, v: i64) -> f32 {
         let letters = self.pixels.iter().filter(|p| p.2 > 0.9);
         let (mut n, mut sum) = (0.0, 0.0);
         for (x, y, _) in letters {
             n += 1.0;
-            sum += gray.at((x + u) as usize, (y + v) as usize);
+            let (x, y) = ((x + u) as usize, (y + v) as usize);
+            if x < gray.width && y < gray.height {
+                sum += gray.at(x, y);
+            }
         }
         sum / n
     }

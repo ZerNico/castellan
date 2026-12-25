@@ -3,7 +3,6 @@
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
-use coc_vision::screens::battle;
 use coc_vision::screens::ranked::{self, Ranked};
 use coc_vision::screens::windows::{CONFIRM_ATTACK, JOIN_TOURNAMENT};
 use coc_vision::{Loot, Word};
@@ -91,7 +90,7 @@ impl Player {
             match look.view {
                 View::Army if !confirmed => screen.go(&look, Word::Attack).await?,
                 View::Battle if confirmed => {
-                    let loot = battle::loot(&screen.known.scene(frame));
+                    let loot = screen.loot(frame);
                     if let Some(loot) = loot {
                         break loot;
                     }

@@ -131,12 +131,12 @@ impl Screen {
     async fn craft(&mut self, mut order: Order) -> Result<(), Error> {
         while order.builders > 0 {
             let button = |frame: &_, known: &Known| capital::craft(frame, &known.lettering);
-            let Some((x, y)) = self.until_still(OPENS, button).await? else {
+            let Some((x, y)) = self.until_sure(OPENS, button).await? else {
                 return Ok(());
             };
             self.tap(x, y, 0.05, 0.02).await?;
             let window = |frame: &_, known: &Known| capital::crafting(frame, &known.lettering);
-            let Some(mut shown) = self.until_still(OPENS, window).await? else {
+            let Some(mut shown) = self.until_sure(OPENS, window).await? else {
                 return Ok(());
             };
             if shown.resource != order.resource {
@@ -147,7 +147,7 @@ impl Screen {
                 self.pause(0.4, 0.8).await;
                 self.tap(x, y, 0.04, 0.04).await?;
                 self.pause(0.6, 1.0).await;
-                let Some(now) = self.until_still(OPENS, window).await? else {
+                let Some(now) = self.until_sure(OPENS, window).await? else {
                     return Ok(());
                 };
                 shown = now;

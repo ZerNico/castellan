@@ -86,8 +86,32 @@ impl Place {
             Edge::Middle => layout.width as f64 / 2.0 + self.x * unit,
             Edge::Right => last - self.x * unit,
         };
-        (x, self.y * unit)
+        let (right, down) = layout.moved;
+        (x + f64::from(right), self.y * unit + f64::from(down))
     }
+}
+
+/// How far things are looked for around their places, in units, and in which steps. Texts can be
+/// a few units off anyway.
+const AROUND: (i32, i32) = (20, 28);
+const STEP: i32 = 4;
+
+/// Finds something that isn't where it's known to be, because an update moved it: everything
+/// `find` looks for has to be off by just as much. The nearest one counts. Also tells how far that
+/// is, in units. It takes a second or so, and mustn't be used to see whether something is gone.
+pub fn around<T>(frame: &Frame, find: impl Fn(&Frame) -> Option<T>) -> Option<(T, (i32, i32))> {
+    let unit = frame.height as f64 / UNITS;
+    let (wide, high) = (AROUND.0 / STEP, AROUND.1 / STEP);
+    let all = (-wide..=wide).flat_map(|x| (-high..=high).map(move |y| (x * STEP, y * STEP)));
+    let mut all: Vec<(i32, i32)> = all.collect();
+    // Windows mostly move up or down.
+    all.sort_by_key(|(x, y)| (2 * x.abs() + y.abs(), *x, *y));
+    let mut frame = frame.clone();
+    all.into_iter().find_map(|(x, y)| {
+        let pixels = |units: i32| (f64::from(units) * unit).round() as i32;
+        frame.moved = (pixels(x), pixels(y));
+        find(&frame).map(|found| (found, (x, y)))
+    })
 }
 
 /// Which part of a text is at its place.
@@ -362,8 +386,10 @@ impl<'a> Scene<'a> {
 
     /// The place of a pixel, to go on from there.
     pub fn place(&self, (x, y): (f64, f64)) -> Place {
-        let (first, _) = self.frame.layout().sides();
-        left((x - first) / self.unit, y / self.unit)
+        let layout = self.frame.layout();
+        let ((first, _), (right, down)) = (layout.sides(), layout.moved);
+        let (x, y) = (x - first - f64::from(right), y - f64::from(down));
+        left(x / self.unit, y / self.unit)
     }
 
     /// Whether letters are white and in front, not dimmed by a window.
@@ -457,6 +483,7 @@ mod tests {
                 width,
                 height: 1280,
                 inset: 0,
+                moved: (0, 0),
             })
         };
         assert_eq!(on(left(10.0, 20.0), 2000), (20.0, 40.0));
@@ -474,6 +501,7 @@ mod tests {
             width: 3000,
             height: 1280,
             inset: 100,
+            moved: (0, 0),
         };
         assert_eq!(left(10.0, 0.0).within(layout), (120.0, 0.0));
         assert_eq!(right(10.0, 0.0).within(layout), (2880.0, 0.0));

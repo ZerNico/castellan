@@ -108,6 +108,7 @@ mod tests {
                 width: 1400,
                 height: 640,
                 inset,
+                moved: (0, 0),
             };
             Covered::by(BOOSTS, layout)
         };
@@ -118,6 +119,7 @@ mod tests {
             width: 1400,
             height: 640,
             inset: 100,
+            moved: (0, 0),
         };
         assert!(Covered::by(HOME, layout).has((5.0, 300.0)));
         let pixels = Covered::by(HOME, layout).pixels();

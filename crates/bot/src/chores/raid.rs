@@ -128,10 +128,8 @@ impl Screen {
                 Some(Ready::Attack((x, y))) => {
                     self.pause(0.5, 1.2).await;
                     self.tap(x, y, 0.05, 0.02).await?;
-                    let there = |frame: &_, known: &Known| raid::ready(frame, &known.lettering);
                     self.pause(1.0, 1.5).await;
-                    let gone = self.until(OPENS, |f, k| there(f, k).is_none().then_some(()));
-                    return Ok(gone.await?.is_some());
+                    return self.until_gone(OPENS, ready).await;
                 }
                 Some(Ready::Edit((x, y))) => {
                     self.tap(x, y, 0.05, 0.02).await?;

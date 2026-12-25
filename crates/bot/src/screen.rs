@@ -14,10 +14,11 @@ use std::time::{Duration, Instant};
 use coc_device::{Awake, Device, Error};
 use coc_game::{Frame, Layout};
 use coc_vision::pixels::resize::preview;
-use coc_vision::scene::Place;
+use coc_vision::scene::{self, Place};
+use coc_vision::screens::battle;
 use coc_vision::text::lettering::UNITS;
 use coc_vision::text::words;
-use coc_vision::{Seen, Word, Words};
+use coc_vision::{Loot, Seen, Word, Words};
 use humantouch::{Human, Point, Profile, Rect};
 
 use crate::known::Known;
@@ -53,6 +54,8 @@ pub struct Screen {
     pub notes: Notes,
     /// When the last picture was reported.
     shown: Option<Instant>,
+    /// How far an update of the game moved the loot of a base, in pixels.
+    loot_moved: (i32, i32),
 }
 
 /// One steady look at the screen.
@@ -80,6 +83,7 @@ impl Screen {
             size: (frame.width, frame.height),
             report,
             unknown: None,
+            loot_moved: (0, 0),
             notes: Notes::default(),
             shown: None,
             awake: None,
@@ -114,6 +118,7 @@ impl Screen {
             width,
             height,
             inset: self.device.inset,
+            moved: (0, 0),
         }
     }
 
@@ -165,6 +170,26 @@ impl Screen {
             return Ok(());
         }
         Err(Error::Odd("The game closed by itself".into()))
+    }
+
+    /// What a base offers, or what's left of it.
+    pub fn loot(&self, frame: &Frame) -> Option<Loot> {
+        let read = |frame: &Frame| battle::loot(&self.known.scene(frame));
+        read(frame).or_else(|| {
+            let moved = (self.loot_moved != (0, 0)).then_some(self.loot_moved)?;
+            read(&frame.clone().with_moved(moved))
+        })
+    }
+
+    /// Looks for the loot around its place, after it couldn't be read for a while.
+    pub fn find_loot(&mut self, frame: &Frame) -> bool {
+        let read = |frame: &Frame| Some((battle::loot(&self.known.scene(frame))?, frame.moved));
+        let Some(((_, moved), (x, y))) = scene::around(frame, read) else {
+            return false;
+        };
+        self.loot_moved = moved;
+        self.log(format!("Found the loot {x}, {y} from its usual place"));
+        true
     }
 
     /// What a single picture shows. It can be wrong while something moves, `look` isn't.

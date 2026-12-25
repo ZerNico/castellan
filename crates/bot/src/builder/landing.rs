@@ -279,6 +279,7 @@ mod tests {
         width: 1280,
         height: 720,
         inset: 0,
+        moved: (0, 0),
     };
     const MAP: Map = Map {
         tile: 35.5,

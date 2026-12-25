@@ -156,6 +156,7 @@ mod tests {
             width: 1138,
             height: 640,
             inset: 0,
+            moved: (0, 0),
         };
         let apart = APART * scale(layout);
         let list = |scrolled: f64| -> Vec<(f64, f64)> {

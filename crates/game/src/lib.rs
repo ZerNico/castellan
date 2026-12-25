@@ -17,6 +17,8 @@ pub struct Frame {
     pub height: usize,
     /// See `Layout`. 0 until it's known.
     pub inset: usize,
+    /// See `Layout`.
+    pub moved: (i32, i32),
     pub pixels: Vec<u8>,
 }
 
@@ -36,6 +38,7 @@ impl Frame {
             width,
             height,
             inset: 0,
+            moved: (0, 0),
             pixels,
         }
     }
@@ -44,15 +47,24 @@ impl Frame {
         Self { inset, ..self }
     }
 
+    pub fn with_moved(self, moved: (i32, i32)) -> Self {
+        Self { moved, ..self }
+    }
+
     pub fn layout(&self) -> Layout {
         Layout {
             width: self.width,
             height: self.height,
             inset: self.inset,
+            moved: self.moved,
         }
     }
 
+    /// Black outside of the picture.
     pub fn pixel(&self, x: usize, y: usize) -> [u8; 3] {
+        if x >= self.width || y >= self.height {
+            return [0; 3];
+        }
         let at = (y * self.width + x) * 3;
         [0, 1, 2].map(|i| self.pixels[at + i])
     }

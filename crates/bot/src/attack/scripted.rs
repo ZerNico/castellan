@@ -330,7 +330,7 @@ impl Farm {
     }
 
     fn loot(&self, frame: &Frame) -> Option<Loot> {
-        battle::loot(&self.screen.known.scene(frame))
+        self.screen.loot(frame)
     }
 
     /// Looks what changed: the damage, where units are, and whether it's over.
