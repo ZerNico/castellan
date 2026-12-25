@@ -201,23 +201,23 @@ def levels(image: np.ndarray, grid, buildings) -> list[Match | None]:
     return [best_match(image, grid, [kind], a, b, 0, max_th) for kind, a, b in buildings]
 
 
-@functools.lru_cache(maxsize=1)
-def _wall_sprites() -> list[tuple[int, str]]:
+@functools.lru_cache(maxsize=2)
+def _wall_sprites(kind: str = "Wall") -> list[tuple[int, str]]:
     have = sprites()
     out = []
-    for lv in building_types()["Wall"].levels:
+    for lv in building_types()[kind].levels:
         for part in ("", "_1", "_2", "_3", "_corner", "_corner_1", "_corner_2", "_corner_3"):
             if lv.export + part in have:
                 out.append((lv.level, lv.export + part))
     return out
 
 
-def walls(image: np.ndarray, grid, tiles, max_th: int = 99, most: float = 0.9) -> dict[tuple[int, int], tuple[int, float]]:
+def walls(image: np.ndarray, grid, tiles, max_th: int = 99, most: float = 0.9, kind: str = "Wall") -> dict[tuple[int, int], tuple[int, float]]:
     """Which of the given tiles hold a wall: {(a, b): (level, leftover)}."""
     image = image.astype(np.float32)
     scale = round(grid.t / TILE, 3)
-    allowed = {lv.level for lv in building_types()["Wall"].levels if lv.th <= max_th}
-    looks = [k for k in _wall_sprites() if k[0] in allowed]
+    allowed = {lv.level for lv in building_types()[kind].levels if lv.th <= max_th}
+    looks = [k for k in _wall_sprites(kind) if k[0] in allowed]
 
     def score(level_looks, a, b):
         found = [(m[0], level) for level, name in level_looks if (m := _compare(image, grid, scale, name, 0, [(a, b)]))]
@@ -300,7 +300,7 @@ def seen_part(image: np.ndarray, grid, names, tile, covers) -> tuple[float, str,
     return best
 
 
-def ring(image: np.ndarray, grid, buildings, matches, state: np.ndarray, origin: tuple[int, int], max_th: int = 99) -> tuple[dict, dict]:
+def ring(image: np.ndarray, grid, buildings, matches, state: np.ndarray, origin: tuple[int, int], max_th: int = 99, kind: str = "Wall") -> tuple[dict, dict]:
     """The walls of a base, {(a, b): (level, leftover)}, and why tiles that
     aren't clear were counted or not. `buildings` are (type, a, b) on whole
     tiles, `matches` what `levels` says about them, `state` and `origin` come
@@ -321,13 +321,13 @@ def ring(image: np.ndarray, grid, buildings, matches, state: np.ndarray, origin:
     near = cv2.dilate(zone, np.ones((3, 3), np.uint8))
     tiles = [(int(i) + origin[0], int(j) + origin[1]) for i, j in np.argwhere(near)]
     tiles = [t for t in tiles if t not in used]
-    rough = walls(image, grid, tiles, max_th, 9.0)
+    rough = walls(image, grid, tiles, max_th, 9.0, kind)
     first = {t: v for t, v in rough.items() if v[1] < 0.7}
     if not first:
         return {}, {}
     have = [v[0] for v in first.values()]
-    levels_used = {lv for lv in have if have.count(lv) >= max(2, len(have) // 20)}
-    every = {name: level for level, name in _wall_sprites() if level <= max(lv.level for lv in kinds["Wall"].levels if lv.th <= max_th)}
+    levels_used = {lv for lv in have if have.count(lv) >= max(2, len(have) // 20)} or set(have)
+    every = {name: level for level, name in _wall_sprites(kind) if level <= max(lv.level for lv in kinds[kind].levels if lv.th <= max_th)}
     looks = {name: level for name, level in every.items() if level in levels_used}
     graves = [g for g in GRAVES if g in sprites()]
     covers = covered(image.shape, grid, matches)
@@ -410,11 +410,11 @@ def ring(image: np.ndarray, grid, buildings, matches, state: np.ndarray, origin:
     return out, why
 
 
-def more_walls(images: list[np.ndarray], grid, known: dict, skip: set) -> dict[tuple[int, int], tuple[int, float]]:
+def more_walls(images: list[np.ndarray], grid, known: dict, skip: set, kind: str = "Wall") -> dict[tuple[int, int], tuple[int, float]]:
     """Walls that go on from the `known` ones, seen in most of the pictures. For
     pictures from the end of a battle, when nothing stands in front anymore."""
     levels_used = {level for level, _ in known.values()}
-    looks = {name: level for level, name in _wall_sprites() if level in levels_used}
+    looks = {name: level for level, name in _wall_sprites(kind) if level in levels_used}
     graves = [g for g in GRAVES if g in sprites()]
     images = [image.astype(np.float32) for image in images]
     out, tried, last = {}, set(known) | skip, set(known)
