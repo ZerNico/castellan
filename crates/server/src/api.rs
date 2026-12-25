@@ -21,6 +21,7 @@ use coc_bot::report::{Doing, Spot};
 use coc_bot::screen::home::{GAME, SIGNER};
 use coc_bot::trial;
 use coc_device::{Device as Android, Emulator};
+use coc_vision::screens::accounts;
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 use tokio_stream::wrappers::BroadcastStream;
@@ -1116,12 +1117,21 @@ async fn login(
     Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response())
 }
 
-/// What an account looks like in the game's list.
+/// An account's name as the game's list shows it.
 async fn picture(Shared(app): Shared<Arc<App>>, Path(id): Path<String>) -> Response {
     let settings = app.store.settings();
-    let mut accounts = settings.devices.values().flat_map(|setup| &setup.accounts);
-    let known = accounts.any(|account| account.id == id);
-    png(known.then(|| app.store.picture_file(&id)))
+    let known = settings.accounts().any(|account| account.id == id);
+    let card = known.then(|| store::read_picture(&app.store.picture_file(&id)));
+    let name = card.and_then(|card| store::png(&accounts::name(&card.ok()?)).ok());
+    match name {
+        Some(data) => {
+            let kind = (header::CONTENT_TYPE, "image/png");
+            // Whoever is found again has another picture.
+            let keep = (header::CACHE_CONTROL, "private, max-age=300");
+            ([kind, keep], data).into_response()
+        }
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 /// What a device's screen shows, small and up to some seconds old.

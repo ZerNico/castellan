@@ -247,6 +247,10 @@ pub struct Upgrades {
     pub new_buildings: bool,
     /// Whether the Town Hall may be upgraded, which makes stronger bases come up.
     pub town_hall: bool,
+    /// How many builders stay free for what comes first and for new buildings. Walls don't count,
+    /// they're done at once.
+    #[schema(maximum = 6)]
+    pub reserved: u32,
     /// Troops, spells and sieges.
     pub research: Choice,
 }
@@ -386,6 +390,10 @@ impl Config {
                 "Walls cost gold or elixir",
             ),
             (
+                self.upgrades.reserved <= 6,
+                "Up to 6 builders can be reserved",
+            ),
+            (
                 self.limits.iter().all(minutes),
                 "A limit's break takes 5 minutes to a day",
             ),
@@ -466,6 +474,7 @@ impl Default for Upgrades {
             walls: Walls::default(),
             new_buildings: true,
             town_hall: false,
+            reserved: 0,
             research: Choice::default(),
         }
     }

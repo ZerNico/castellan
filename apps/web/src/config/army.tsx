@@ -27,15 +27,15 @@ const START = "u10x0-10x1";
 export function Army({ config: { farming, super_troops: supers }, choices, save }: SectionProps) {
   const set = (change: Partial<Farming>) => save({ farming: { ...farming, ...change } });
   const { army } = farming;
-  const recipe = useLast<Of<"recipe">>(army.kind === "recipe" ? army : null, {
+  const recipe = useLast<Of<"recipe">>("recipe", army.kind === "recipe" ? army : null, {
     kind: "recipe",
     place: 1,
   });
-  const link = useLast<Of<"link">>(army.kind === "link" ? army : null, {
+  const link = useLast<Of<"link">>("link", army.kind === "link" ? army : null, {
     kind: "link",
     code: START,
   });
-  const health = useLast(farming.ability_health, HEALTH);
+  const health = useLast("ability", farming.ability_health, HEALTH);
   return (
     <>
       <Card>
@@ -103,7 +103,7 @@ export function Army({ config: { farming, super_troops: supers }, choices, save 
           <Switch checked={farming.spells} onChange={(spells) => set({ spells })} />
         </Row>
         {farming.spells && (
-          <Row label="Smart spell targeting (more CPU)">
+          <Row label="Smart spell targeting">
             <Switch checked={farming.find_units} onChange={(find_units) => set({ find_units })} />
           </Row>
         )}

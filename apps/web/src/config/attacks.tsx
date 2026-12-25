@@ -5,7 +5,15 @@ import type { End, Farming, Goal, Rule } from "../generated";
 import { Button } from "../ui/button";
 import { SwitchCard } from "../ui/card";
 import { DeleteButton } from "../ui/confirm";
-import { GroupRow, RangeField, Row, Segments, Switch, TextField } from "../ui/controls";
+import {
+  GroupRow,
+  OptionalNumberField,
+  RangeField,
+  Row,
+  Segments,
+  Switch,
+  TextField,
+} from "../ui/controls";
 import { newKey, useKeys } from "../ui/remember";
 import { Sortable } from "../ui/sortable";
 import { type Condition, Conditions, summary } from "./conditions";
@@ -25,44 +33,42 @@ const LOOT: Condition<
 >[] = [
   {
     key: "gold_and_elixir",
-    name: "Gold and elixir at least",
+    name: "Gold + elixir ≥",
     icons: ["Gold", "Elixir"],
     start: 200_000,
     max: 99_999_999,
   },
-  { key: "gold", name: "Gold at least", icons: ["Gold"], start: 100_000, max: 99_999_999 },
-  { key: "elixir", name: "Elixir at least", icons: ["Elixir"], start: 100_000, max: 99_999_999 },
+  { key: "gold", name: "Gold ≥", icons: ["Gold"], start: 100_000, max: 99_999_999 },
+  { key: "elixir", name: "Elixir ≥", icons: ["Elixir"], start: 100_000, max: 99_999_999 },
   {
     key: "dark_elixir",
-    name: "Dark elixir at least",
+    name: "Dark elixir ≥",
     icons: ["DarkElixir"],
     start: 1000,
     max: 999_999,
   },
   {
     key: "full_collectors",
-    name: "Full elixir collectors at least",
+    name: "Full collectors ≥",
     icons: ["Elixir Collector"],
     start: 2,
     max: 9,
   },
   {
     key: "half_full_collectors",
-    name: "Half full elixir collectors at least",
+    name: "Half full collectors ≥",
     icons: ["Elixir Collector"],
     start: 3,
     max: 9,
   },
-  { key: "town_hall", name: "Town Hall at most", icons: ["Town Hall"], start: 10, max: 30 },
-  { key: "town_hall_from", name: "Town Hall at least", icons: ["Town Hall"], start: 5, max: 30 },
+  { key: "town_hall", name: "Town Hall ≤", icons: ["Town Hall"], start: 10, max: 30 },
+  { key: "town_hall_from", name: "Town Hall ≥", icons: ["Town Hall"], start: 5, max: 30 },
 ];
-const ENDS: Condition<
-  "no_loot" | "no_damage" | "loot_left" | "damage" | "star" | "seconds" | "not_before"
->[] = [
+const ENDS: Condition<"no_loot" | "no_damage" | "loot_left" | "damage" | "star" | "seconds">[] = [
   { key: "no_loot", name: "No new loot for", unit: "s", start: 30, max: 180 },
   {
     key: "loot_left",
-    name: "Gold and elixir left at most",
+    name: "Gold + elixir left ≤",
     icons: ["Gold", "Elixir"],
     start: 50_000,
     max: 99_999_999,
@@ -71,7 +77,6 @@ const ENDS: Condition<
   { key: "damage", name: "Damage reached", unit: "%", start: 50, max: 100 },
   { key: "star", name: "First star" },
   { key: "seconds", name: "Battle time", unit: "s", start: 120, max: 180 },
-  { key: "not_before", name: "Never before damage", unit: "%", start: 50, max: 100 },
 ];
 
 /** Nothing ends it but the game. */
@@ -134,17 +139,12 @@ export function Attacks({ config: { farming }, save }: SectionProps) {
           />
         </Row>
         <Row label="Accept any loot after (bases)">
-          <TextField
-            numeric
-            value={farming.any_after === null ? "" : String(farming.any_after)}
-            ifEmpty="Off"
-            onChange={(text) => {
-              const bases = Number(text);
-              if (!text) set({ any_after: null });
-              else if (Number.isInteger(bases)) {
-                set({ any_after: Math.min(500, Math.max(1, bases)) });
-              }
-            }}
+          <OptionalNumberField
+            value={farming.any_after}
+            min={1}
+            max={500}
+            empty="Off"
+            onChange={(any_after) => set({ any_after })}
           />
         </Row>
       </SwitchCard>
@@ -216,6 +216,7 @@ function RuleCard({
       onSwitch={(on) => set({ on })}
       open={open}
       onOpen={onOpen}
+      beside
     >
       <Row label="Name">
         <span className="w-48">
@@ -257,6 +258,15 @@ function RuleCard({
         values={rule.end}
         onChange={setEnd}
       />
+      <Row label="Minimum damage before that (%)">
+        <OptionalNumberField
+          value={rule.end.not_before}
+          min={1}
+          max={100}
+          empty="Off"
+          onChange={(not_before) => setEnd({ not_before })}
+        />
+      </Row>
       <div>
         <DeleteButton name={rule.name} label="Delete rule" onDelete={onRemove} />
       </div>

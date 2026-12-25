@@ -44,18 +44,16 @@ export function useAccountLabel(): (id: string) => string {
   };
 }
 
-/** The part of an account's picture with its name, as large as the text around it. It's black on
- * white, of which only the letters are left. */
+/** An account's name as the game shows it, as large as the text around it. It's black on white, of
+ * which only the letters are left. */
 export function AccountPicture({ id }: { id: string }) {
   const label = useAccountLabel()(id);
   return (
-    <span className="my-[0.12em] block h-[1.18em] w-[11.5em] min-w-12 overflow-hidden mix-blend-multiply dark:mix-blend-screen dark:invert">
-      <img
-        src={`/api/accounts/${encodeURIComponent(id)}/picture`}
-        alt={label}
-        className="-mt-[0.47em] -ml-[4.15em] h-[4.375em] w-auto max-w-none"
-      />
-    </span>
+    <img
+      src={`/api/accounts/${encodeURIComponent(id)}/picture`}
+      alt={label}
+      className="my-[0.2em] -ml-[0.1em] h-[1.08em] w-auto max-w-full min-w-0 object-cover object-left mix-blend-multiply dark:mix-blend-screen dark:invert"
+    />
   );
 }
 

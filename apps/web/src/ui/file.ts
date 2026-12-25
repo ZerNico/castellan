@@ -8,7 +8,7 @@ export function saveFile(name: string, text: string, type = "text/plain") {
 }
 
 /** Lets the user choose a JSON file. `null` if they don't. */
-export function openJson(): Promise<unknown> {
+export function openJson(): Promise<{ name: string; data: unknown } | null> {
   return new Promise((resolve, reject) => {
     const input = document.createElement("input");
     input.type = "file";
@@ -19,7 +19,7 @@ export function openJson(): Promise<unknown> {
       if (!file) return resolve(null);
       file
         .text()
-        .then((text) => resolve(JSON.parse(text)))
+        .then((text) => resolve({ name: file.name, data: JSON.parse(text) }))
         .catch(() => reject(new Error("Invalid file")));
     });
     input.click();

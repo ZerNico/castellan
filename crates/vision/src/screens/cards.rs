@@ -277,7 +277,8 @@ fn is_raised(frame: &Frame, bar: usize) -> bool {
 pub fn selected(frame: &Frame, left: usize) -> bool {
     let unit = frame.height as f64 / UNITS;
     let y = (frame.height as f64 * RIMS[0]) as usize;
-    let (from, to) = (left + (12.0 * unit) as usize, left + (66.0 * unit) as usize);
+    // Some have a button to swap them over the right half.
+    let (from, to) = (left + (12.0 * unit) as usize, left + (32.0 * unit) as usize);
     let white = |x: &usize| pixel(frame, *x, y).iter().all(|v| *v > 230.0);
     to < frame.width && (from..to).filter(white).count() > (to - from) * 3 / 4
 }

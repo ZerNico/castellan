@@ -39,9 +39,16 @@ export function ScriptsPage() {
   if (!settings) return <Waiting error={error} />;
   const { scripts } = settings;
   const script = scripts.find((one) => one.id === id) ?? scripts[0];
+  /** One that isn't taken. */
+  const free = (village: Village) => {
+    const taken = scripts.filter((one) => one.village === village).map((one) => one.name);
+    let count = 1;
+    while (taken.includes(`Script ${count}`)) count += 1;
+    return `Script ${count}`;
+  };
   const create = async (village: Village) => {
     try {
-      const made = await add.mutateAsync({ body: { name: "New script", village } });
+      const made = await add.mutateAsync({ body: { name: free(village), village } });
       await queries.invalidateQueries({ queryKey: settingsOptions().queryKey });
       await navigate({ to: "/scripts/$id", params: { id: made.id } });
     } catch {
@@ -67,7 +74,7 @@ export function ScriptsPage() {
           />
         )}
         <Add
-          label="New script"
+          label="New"
           options={VILLAGES.map(({ village, title }) => ({ value: village, label: title }))}
           onAdd={(village) => void create(village === "home" ? "home" : "builder")}
         />
@@ -145,17 +152,14 @@ function Open({ script }: { script: Script }) {
         <span role="status" className="w-18 text-muted">
           {saved ? "Saved" : problem ? "Not saved" : "Saving"}
         </span>
+        {!used && (
+          <Link to="/accounts" className="text-muted underline">
+            Not used
+          </Link>
+        )}
         {problem !== null && <Button onClick={retry}>Try again</Button>}
       </div>
       <Problem error={problem ?? refused} />
-      {!used && (
-        <p className="text-muted">
-          Not used yet. Select it in {village === "home" ? "an attack rule" : "Builder Base"} under{" "}
-          <Link to="/accounts" className="text-accent-deep underline">
-            Accounts
-          </Link>
-        </p>
-      )}
       <Suspense fallback={<Waiting />}>
         {types && (
           <Editor

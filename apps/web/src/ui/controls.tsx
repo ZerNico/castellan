@@ -23,7 +23,7 @@ import {
 import { Switch as BaseSwitch, SwitchThumb } from "@ui-sdk/react/switch";
 import { ChevronDownIcon, XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { clock, number } from "./format";
+import { clock, number, readNumber } from "./format";
 import { Icon } from "./icon";
 
 export const field = "h-9 rounded-lg border border-line bg-field px-2.5 text-base sm:text-sm";
@@ -95,11 +95,9 @@ export function Switch({
 
 /** A whole number, saved when it's left or Enter is pressed. */
 export function NumberField({
-  label,
   value,
-  min,
-  max,
   onChange,
+  ...props
 }: {
   /** Only if no `Row` around it has one. */
   label?: string;
@@ -108,15 +106,47 @@ export function NumberField({
   max: number;
   onChange: (value: number) => void;
 }) {
+  return <Numeric {...props} value={value} onChange={(next) => next !== null && onChange(next)} />;
+}
+
+/** The same for one that can be left out. `empty` is what counts then. */
+export function OptionalNumberField(props: {
+  label?: string;
+  value: number | null;
+  min: number;
+  max: number;
+  empty: string;
+  onChange: (value: number | null) => void;
+}) {
+  return <Numeric {...props} />;
+}
+
+function Numeric({
+  label,
+  value,
+  min,
+  max,
+  empty,
+  onChange,
+}: {
+  label?: string | undefined;
+  value: number | null;
+  min: number;
+  max: number;
+  empty?: string;
+  onChange: (value: number | null) => void;
+}) {
   return (
     <TextField
       label={label}
-      value={number(value)}
-      numeric
+      value={value === null ? "" : number(value)}
+      ifEmpty={empty}
+      // The longest number has to fit, too.
+      digits={Math.max(number(max).length, empty?.length ?? 0)}
+      isWrong={(text) => readNumber(text) === null}
       onChange={(text) => {
-        // With or without gaps between thousands. Anything else goes back to what it was.
-        const next = Number(text.replaceAll(/\s/g, ""));
-        if (Number.isInteger(next)) onChange(Math.min(max, Math.max(min, next)));
+        const next = text ? readNumber(text) : null;
+        onChange(next === null ? null : Math.min(max, Math.max(min, next)));
       }}
     />
   );
@@ -162,41 +192,58 @@ export function RangeField({
 export function TextField({
   label,
   value,
-  numeric,
+  digits,
   ifEmpty,
   maxLength,
+  isWrong,
   onChange,
 }: {
-  label?: string;
+  label?: string | undefined;
   value: string;
-  numeric?: boolean;
-  ifEmpty?: string;
+  /** Only for numbers: how many have to fit. */
+  digits?: number;
+  ifEmpty?: string | undefined;
   maxLength?: number;
+  /** What can't be saved stays as it's typed, and is marked. */
+  isWrong?: (text: string) => boolean;
   onChange: (value: string) => void;
 }) {
   // What's typed until it's saved.
   const [typed, setTyped] = useState<string | null>(null);
+  const [wrong, setWrong] = useState(false);
   const commit = () => {
     const text = typed?.trim();
+    if (text && isWrong?.(text)) return setWrong(true);
     if (text !== undefined && text !== value && (text || ifEmpty)) onChange(text);
     setTyped(null);
   };
   return (
     <input
       aria-label={label}
+      aria-invalid={wrong || undefined}
       value={typed ?? value}
       placeholder={ifEmpty}
       maxLength={maxLength}
-      inputMode={numeric ? "numeric" : undefined}
+      inputMode={digits ? "text" : undefined}
       onFocus={(event) => {
-        if (numeric) event.currentTarget.select();
+        if (digits) event.currentTarget.select();
       }}
-      onChange={(event) => setTyped(event.target.value)}
+      onChange={(event) => {
+        setWrong(false);
+        setTyped(event.target.value);
+      }}
       onBlur={commit}
       onKeyDown={(event) => {
         if (event.key === "Enter") event.currentTarget.blur();
+        if (event.key === "Escape" && typed !== null) {
+          event.stopPropagation();
+          setWrong(false);
+          setTyped(null);
+        }
       }}
-      className={`${field} min-w-0 ${numeric ? "w-24 text-right" : "w-full"}`}
+      // Two paddings and the borders, and letters are about as wide as digits.
+      style={digits ? { width: `max(5rem, calc(${digits}ch + 1.75rem))` } : undefined}
+      className={`${field} min-w-0 aria-invalid:border-danger aria-invalid:outline-danger ${digits ? "shrink-0 text-right" : "w-full"}`}
     />
   );
 }
@@ -270,8 +317,8 @@ export function TimeField({
   );
 }
 
-/** `icon` is the game's name of what it is. */
-export type Option = { value: string; label: string; icon?: string };
+/** `icon` is the game's name of what it is, and `node` is shown instead of the label. */
+export type Option = { value: string; label: string; icon?: string; node?: ReactNode };
 
 export function Choice({
   label,
@@ -294,9 +341,9 @@ export function Choice({
     >
       <SelectTrigger
         aria-label={label}
-        className={`${field} flex max-w-48 min-w-0 items-center justify-between gap-2`}
+        className={`${field} flex max-w-56 min-w-0 items-center justify-between gap-2`}
       >
-        <SelectValue className="truncate" />
+        {options.find((one) => one.value === value)?.node ?? <SelectValue className="truncate" />}
         <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-muted" />
       </SelectTrigger>
       <SelectContent
@@ -304,9 +351,9 @@ export function Choice({
         // In a `Row`, whose label would click the trigger again and open it right away.
         onClick={(event) => event.preventDefault()}
       >
-        {options.map(({ value: key, label: text }) => (
+        {options.map(({ value: key, label: text, node }) => (
           <SelectItem key={key} value={key} label={text} className={option}>
-            {text}
+            {node ?? text}
           </SelectItem>
         ))}
       </SelectContent>

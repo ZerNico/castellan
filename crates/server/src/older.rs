@@ -65,6 +65,20 @@ fn accounts(settings: &mut Value, playing: &[String]) {
             used.push(account["config"].clone());
         }
     }
+    // Walls were part of upgrading buildings, and only did something with them.
+    for named in settings["configs"].as_array_mut().into_iter().flatten() {
+        for upgrades in ["/config/upgrades", "/config/builder/upgrades"] {
+            if let Some(upgrades) = named.pointer_mut(upgrades)
+                && upgrades.pointer("/buildings/on") != Some(&json!(true))
+                && let Some(walls) = upgrades.get_mut("walls")
+            {
+                match walls {
+                    Value::Object(walls) => walls.insert("on".into(), json!(false)),
+                    walls => Some(std::mem::replace(walls, json!(false))),
+                };
+            }
+        }
+    }
     // A config that only one account has is its own now, unless the user gave it a name.
     let usual = |named: &Value| named["name"] == "Default";
     let configs = settings.get_mut("configs");
@@ -241,6 +255,19 @@ mod tests {
         // Two accounts have the first one.
         assert_eq!(names, [Some("Default"), Some("Farm"), Some("Unused")]);
         assert_eq!(new.configs[0].config.recovery.elsewhere, 3);
+    }
+
+    #[test]
+    fn walls_only_go_on_with_buildings() {
+        let walls = |buildings: bool, walls: Value| {
+            let upgrades = json!({ "buildings": { "on": buildings }, "walls": walls });
+            let old = json!({ "configs": [{ "id": "one", "name": "Farm",
+                "config": { "upgrades": upgrades } }], "devices": {} });
+            let new: Settings = serde_json::from_value(update(old, &[])).unwrap();
+            new.configs[0].config.upgrades.walls.on
+        };
+        assert!(walls(true, json!({ "on": true })) && walls(true, json!(true)));
+        assert!(!walls(false, json!({ "on": true })) && !walls(false, json!(true)));
     }
 
     #[test]

@@ -24,6 +24,9 @@ const { queryKey } = settingsOptions();
 export const SAVING = ["settings"];
 const mutationKey = SAVING;
 
+/** Why the last change wasn't saved, for every page. */
+export const PROBLEM = { queryKey: ["not saved"], queryFn: (): unknown => null };
+
 /** What a device without an entry is like. */
 const NEW_SETUP: Setup = {
   name: null,
@@ -38,7 +41,8 @@ const NEW_SETUP: Setup = {
 export function useSettings() {
   const queries = useQueryClient();
   const { data, error } = useQuery(settingsOptions());
-  const [problem, setProblem] = useState<unknown>(null);
+  const { data: problem = null } = useQuery({ ...PROBLEM, enabled: false });
+  const setProblem = (next: unknown) => queries.setQueryData(PROBLEM.queryKey, next);
   const saving = useIsMutating({ mutationKey });
 
   const show = (change: (settings: Settings) => Settings) => {
@@ -76,7 +80,7 @@ export function useSettings() {
     settings: data,
     /** Why they can't be loaded. */
     error,
-    /** Why the last change wasn't saved. */
+    /** Why the last change wasn't saved. The layout shows it. */
     problem,
     saving: saving > 0,
     setupOf: (serial: string) => data?.devices[serial] ?? NEW_SETUP,
@@ -141,17 +145,24 @@ const REST = 600;
 
 type Draft = Pick<Script, "name" | "text">;
 
+/** What isn't saved yet, by the scripts' ids. It outlives the page they're on. */
+const drafts = new Map<string, Draft>();
+window.addEventListener("beforeunload", (event) => {
+  if (drafts.size) event.preventDefault();
+});
+
 /** A script while it's written: saved after a moment, and kept if that doesn't work. */
 export function useScriptDraft({ id, name, text }: Script) {
   const { saveScript } = useSettings();
   // Only what was changed here and isn't saved yet. Otherwise it's the server's.
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(() => drafts.get(id) ?? null);
   const [problem, setProblem] = useState<unknown>(null);
   const save = useCallback(
     async (body: Draft) => {
       try {
         await saveScript({ path: { id }, body });
         setProblem(null);
+        if (drafts.get(id) === body) drafts.delete(id);
         setDraft((now) => (now === body ? null : now));
       } catch (error) {
         setProblem(error);
@@ -165,23 +176,27 @@ export function useScriptDraft({ id, name, text }: Script) {
     return () => clearTimeout(timer);
   }, [draft, save]);
   // Also what was typed right before leaving.
-  const last = useRef({ draft, save });
+  const last = useRef(save);
   useEffect(() => {
-    last.current = { draft, save };
-  }, [draft, save]);
+    last.current = save;
+  }, [save]);
   useEffect(
     () => () => {
-      const { draft: rest, save: now } = last.current;
-      if (rest) void now(rest);
+      const rest = drafts.get(id);
+      if (rest) void last.current(rest);
     },
-    [],
+    [id],
   );
   const shown = draft ?? { name, text };
   return {
     ...shown,
     saved: draft === null,
     problem,
-    change: (change: Partial<Draft>) => setDraft({ ...shown, ...change }),
+    change: (change: Partial<Draft>) => {
+      const next = { ...shown, ...change };
+      drafts.set(id, next);
+      setDraft(next);
+    },
     /** After it didn't work. */
     retry: () => draft && void save(draft),
   };

@@ -80,7 +80,11 @@ function Works({ device }: { device: Device }) {
     ({ serial, account }) => serial === device.serial && account.on,
   );
   // While it switches it's still the last one's, and before anyone played the first one's.
-  const last = useLast(device.bot.account, accounts[0]?.account.id ?? null);
+  const last = useLast(
+    `account ${device.serial}`,
+    device.bot.account,
+    accounts[0]?.account.id ?? null,
+  );
   const account = accounts.find((one) => one.account.id === last)?.account.id;
   return account ? <UpgradesCard account={account} /> : null;
 }
@@ -104,7 +108,7 @@ function Log({ serial }: { serial: string }) {
         )}
       </div>
       {data?.length ? (
-        <ol className="max-h-96 overflow-y-auto">
+        <ol className="h-80 overflow-y-auto">
           {data.toReversed().map((line, i) => (
             // Lines have no name of their own, and only come and go at the ends.
             <li key={`${line.at}-${data.length - i}`} className="flex gap-3 py-0.5">
@@ -114,7 +118,7 @@ function Log({ serial }: { serial: string }) {
           ))}
         </ol>
       ) : (
-        <p className="text-muted">Nothing yet</p>
+        <p className="h-80 text-muted">Nothing yet</p>
       )}
     </Card>
   );

@@ -302,7 +302,7 @@ fn moved(last: &[Offer], now: &[Offer]) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::wish::samples::{offer, wish};
+    use super::super::wish::samples::{offer, on, wish};
     use super::*;
     use crate::config::{Choice, Upgrades};
 
@@ -323,7 +323,7 @@ mod tests {
         };
         let choice = Choice {
             first: vec!["Town Hall".into()],
-            ..Choice::default()
+            ..on()
         };
         let mut memory = Memory::default();
         let best = |memory: &Memory, gold| {
@@ -360,7 +360,7 @@ mod tests {
         let best = |first: &[&str]| {
             let choice = Choice {
                 first: first.iter().map(|name| name.to_string()).collect(),
-                ..Choice::default()
+                ..on()
             };
             let best = Memory::default().best(&rows, &mut wish(&settings, &choice, None));
             best.unwrap().1.offer.name

@@ -14,12 +14,15 @@ export function accountStatus({ id, on }: Account, device: Device): string | nul
 }
 
 /** What an account won today, on all devices. */
-export function lootToday(days: Day[], id: string): Loot | null {
+export function lootToday(days: Day[], id: string): Loot {
   const today = new Date().toLocaleDateString("sv-SE");
   const those = days.filter(
     ({ account, date, attacks }) => account === id && date === today && attacks,
   );
-  if (!those.length) return null;
   const total = (of: keyof Loot) => those.reduce((all, { gained }) => all + (gained[of] ?? 0), 0);
-  return { gold: total("gold"), elixir: total("elixir"), dark_elixir: null };
+  return {
+    gold: total("gold"),
+    elixir: total("elixir"),
+    dark_elixir: total("dark_elixir") || null,
+  };
 }

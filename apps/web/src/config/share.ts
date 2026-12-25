@@ -10,9 +10,9 @@ export function exportConfig(name: string, config: Config) {
 
 /** Lets the user choose a file. The server checks what's in it. */
 export async function importConfig(): Promise<Config | null> {
-  const file = (await openJson()) as { config?: Config } | null;
+  const file = await openJson();
   if (!file) return null;
-  const { config } = file;
+  const config = (file.data as { config?: Config } | null)?.config;
   if (!config) throw new Error("No settings found in this file");
   // Scripts aren't in the file.
   for (const rule of config.farming?.rules ?? []) rule.script = null;

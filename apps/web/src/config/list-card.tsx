@@ -11,6 +11,7 @@ export function ListCard({
   onSwitch,
   open,
   onOpen,
+  beside = false,
   children,
 }: {
   name: string;
@@ -19,6 +20,8 @@ export function ListCard({
   onSwitch: (on: boolean) => void;
   open: boolean;
   onOpen: () => void;
+  /** Whether there's a handle on its left. On a phone what's in it goes below that. */
+  beside?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -41,7 +44,13 @@ export function ListCard({
           />
         </button>
       </div>
-      {open && <div className="grid gap-4 border-t border-line p-3.5">{children}</div>}
+      {open && (
+        <div
+          className={`grid grid-cols-[minmax(0,1fr)] gap-4 border-t border-line p-3.5 ${beside ? "max-sm:-ml-[2.875rem]" : ""}`}
+        >
+          {children}
+        </div>
+      )}
     </section>
   );
 }

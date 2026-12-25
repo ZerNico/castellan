@@ -3,7 +3,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNames } from "../device";
-import type { Breaks, Device } from "../generated";
+import type { Device } from "../generated";
 import {
   listEmulatorsOptions,
   startEmulatorMutation,
@@ -12,17 +12,13 @@ import {
 import { useSettings } from "../settings";
 import { Button } from "../ui/button";
 import { DeleteButton } from "../ui/confirm";
-import { GroupRow, NumberField, RangeField, Row, Switch, TextField } from "../ui/controls";
+import { GroupRow, Row, Switch, TextField } from "../ui/controls";
 import { Problem } from "../ui/problem";
-import { useLast } from "../ui/remember";
 import { Window } from "../ui/window";
 import { Check } from "./check";
 import { useEmulators } from "./emulators";
 import { useFindAccounts } from "./find-accounts";
-
-const RESTART = 6;
-const BREAKS: Breaks = { play: { from: 60, to: 120 }, rest: { from: 10, to: 30 } };
-const MINUTES = { min: 1, max: 1440 };
+import { Times } from "./times";
 
 export function DeviceWindow({
   device: { serial, ready, bot },
@@ -36,9 +32,6 @@ export function DeviceWindow({
   const emulator = useEmulators().find((one) => one.device === serial);
   const find = useFindAccounts(serial);
   const setup = setupOf(serial);
-  const { minutes, breaks, restart } = setup;
-  const lastBreaks = useLast(breaks, BREAKS);
-  const lastRestart = useLast(restart, RESTART);
   const busy = !ready || bot.state !== "stopped";
   const save = (change: Parameters<typeof saveDevice>[1]) => saveDevice(serial, change);
   return (
@@ -50,58 +43,7 @@ export function DeviceWindow({
             <TextField value={name} onChange={(next) => save({ name: next })} />
           </span>
         </Row>
-        {setup.accounts.length > 1 && (
-          <Row label="Minutes per account">
-            <NumberField
-              value={minutes}
-              min={5}
-              max={1440}
-              onChange={(next) => save({ minutes: next })}
-            />
-          </Row>
-        )}
-        <Row label="Take breaks">
-          <Switch
-            checked={breaks !== null}
-            onChange={(on) => save({ breaks: on ? lastBreaks : null })}
-          />
-        </Row>
-        {breaks && (
-          <>
-            <Row label="Play (min)">
-              <RangeField
-                label="Play (min)"
-                {...MINUTES}
-                value={breaks.play}
-                onChange={(play) => save({ breaks: { ...breaks, play } })}
-              />
-            </Row>
-            <Row label="Rest (min)">
-              <RangeField
-                label="Rest (min)"
-                {...MINUTES}
-                value={breaks.rest}
-                onChange={(rest) => save({ breaks: { ...breaks, rest } })}
-              />
-            </Row>
-          </>
-        )}
-        <Row label="Restart the game regularly">
-          <Switch
-            checked={restart !== null}
-            onChange={(on) => save({ restart: on ? lastRestart : null })}
-          />
-        </Row>
-        {restart !== null && (
-          <Row label="Hours between restarts">
-            <NumberField
-              value={restart}
-              min={1}
-              max={48}
-              onChange={(next) => save({ restart: next })}
-            />
-          </Row>
-        )}
+        <Times serial={serial} />
         {emulator && (
           <>
             <GroupRow label={emulator.running ? "Emulator running" : "Emulator off"}>
@@ -124,7 +66,7 @@ export function DeviceWindow({
           </>
         )}
       </div>
-      <Check serial={serial} disabled={busy}>
+      <Check serial={serial} disabled={busy} running={bot.state !== "stopped"}>
         <Button
           disabled={busy && !find.isPending}
           onClick={() => find.mutate({ path: { serial } })}

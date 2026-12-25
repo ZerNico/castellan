@@ -75,6 +75,27 @@ pub fn read(frame: &Frame) -> Vec<Card> {
     out
 }
 
+/// Where a card's name is, in units: from the left, and from the top to the bottom.
+const NAME: (f64, f64, f64) = (86.0, 12.4, 35.2);
+
+/// Only the name on a card, without the room behind it.
+pub fn name(card: &Frame) -> Frame {
+    let unit = card.height as f64 / HIGH;
+    let [left, top, bottom] = [NAME.0, NAME.1, NAME.2].map(|at| (at * unit) as usize);
+    let dark = |x: usize| {
+        (top..bottom).any(|y| {
+            card.pixels[(y * card.width + x) * 3..][..3]
+                .iter()
+                .any(|p| *p < 160)
+        })
+    };
+    let right = (left..card.width).rev().find(|x| dark(*x));
+    let right = (right.unwrap_or(left) + 2).min(card.width);
+    let rows = (top..bottom)
+        .flat_map(|y| &card.pixels[(y * card.width + left) * 3..(y * card.width + right) * 3]);
+    Frame::new(right - left, bottom - top, rows.copied().collect())
+}
+
 /// Which of the cards is the one in the picture. `None` if none is, or if it
 /// isn't clear which one.
 pub fn find(cards: &[Card], picture: &Frame) -> Option<usize> {

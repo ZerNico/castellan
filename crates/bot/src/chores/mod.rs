@@ -91,7 +91,7 @@ impl Chore {
             Self::Rewards(_) | Self::Journey => config.collect.rewards,
             Self::Treasury => config.collect.treasury.is_some(),
             Self::Unplaced => config.upgrades.buildings.on && config.upgrades.new_buildings,
-            Self::Buildings => config.upgrades.buildings.on,
+            Self::Buildings => config.upgrades.buildings.on || config.upgrades.walls.on,
             Self::Research => config.upgrades.research.on,
             Self::Pets => config.pets.on,
             Self::Equipment => config.equipment.on,

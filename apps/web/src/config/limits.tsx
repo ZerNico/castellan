@@ -6,10 +6,13 @@ import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { DeleteButton } from "../ui/confirm";
 import { Choice, NumberField, Row } from "../ui/controls";
-import { newKey, useKeys, useLast } from "../ui/remember";
+import { newKey, useKeys } from "../ui/remember";
 import { type Condition, Conditions, summary } from "./conditions";
 import { ListCard } from "./list-card";
 import type { SectionProps } from "./sections";
+
+/** Whether something can reach it. */
+export const isReal = (limit: Limit) => limit.on && summary(REACHED, limit) !== "";
 
 const REACHED: Condition<
   "full" | "gold" | "elixir" | "dark_elixir" | "builders_busy" | "attacks" | "gained"
@@ -34,7 +37,7 @@ const REACHED: Condition<
   { key: "attacks", name: "Attacks today", start: 100, max: 9999 },
   {
     key: "gained",
-    name: "Gold and elixir won today",
+    name: "Gold + elixir won today",
     icons: ["Gold", "Elixir"],
     start: 5_000_000,
     max: 999_999_999,
@@ -121,11 +124,12 @@ function LimitCard({
   onRemove: () => void;
 }) {
   const { action } = limit;
-  const lastBreak = useLast(action.kind === "break" ? action : null, BREAK);
+  const reached = summary(REACHED, limit);
+  const [lastBreak, setLastBreak] = useState(action.kind === "break" ? action : BREAK);
   return (
     <ListCard
-      name={summary(REACHED, limit) || "No condition yet"}
-      about={name(action)}
+      name={reached || "New limit"}
+      about={reached ? name(action) : "Add a condition"}
       on={limit.on}
       onSwitch={(on) => onChange({ ...limit, on })}
       open={open}
@@ -139,6 +143,7 @@ function LimitCard({
             options={ACTIONS}
             onChange={(kind) => {
               const next = ACTIONS.find(({ value }) => value === kind)?.action;
+              if (action.kind === "break") setLastBreak(action);
               if (next) onChange({ ...limit, action: next.kind === "break" ? lastBreak : next });
             }}
           />

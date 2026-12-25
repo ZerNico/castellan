@@ -2,14 +2,10 @@
 
 import type { Choice, Keep, Upgrades as Settings, Walls } from "../generated";
 import { Card, SwitchCard } from "../ui/card";
-import { GroupRow, NumberField, Row, Segments, Switch } from "../ui/controls";
+import { GroupRow, NumberField, OptionalNumberField, Row, Segments, Switch } from "../ui/controls";
 import { RESOURCES } from "../ui/icon";
-import { useLast } from "../ui/remember";
 import { Names } from "./names";
 import type { SectionProps } from "./sections";
-
-/** Where walls end if that's switched on. */
-const LEVEL = 10;
 
 type Props = {
   upgrades: Settings;
@@ -23,25 +19,29 @@ export function Upgrades({ config, choices, save }: SectionProps) {
   return (
     <>
       <Builders hall="Town Hall" upgrades={upgrades} names={choices.buildings} save={set} />
+      <WallsCard walls={upgrades.walls} onChange={(walls) => set({ ...upgrades, walls })} />
       <Laboratory upgrades={upgrades} names={choices.army} save={set} />
       <Chosen
-        title="Upgrade hero equipment"
+        title="Hero equipment"
+        icon="Blacksmith"
         choice={equipment}
         names={choices.equipment}
         onChange={(next) => save({ equipment: next })}
       />
       <Chosen
-        title="Upgrade pets"
+        title="Pets"
+        icon="Pet House"
         choice={pets}
         names={choices.pets}
         onChange={(next) => save({ pets: next })}
       />
       <SwitchCard
-        title="Use the Lab Assistant and Builder's Apprentice"
+        title="Helpers"
+        icon="Helper Hut"
         on={helpers}
         onChange={(on) => save({ helpers: on })}
       />
-      {(upgrades.buildings.on || upgrades.research.on || pets.on) && (
+      {(upgrades.buildings.on || upgrades.walls.on || upgrades.research.on || pets.on) && (
         <Kept keep={keep} onChange={(next) => save({ keep: next })} />
       )}
     </>
@@ -53,7 +53,8 @@ export function Builders({ upgrades, names, save, hall }: Props & { hall: string
   const { buildings } = upgrades;
   return (
     <SwitchCard
-      title="Upgrade buildings, traps and heroes"
+      title={hall === "Town Hall" ? "Buildings and heroes" : "Buildings"}
+      icon={hall}
       on={buildings.on}
       onChange={(on) => set({ buildings: { ...buildings, on } })}
     >
@@ -66,7 +67,16 @@ export function Builders({ upgrades, names, save, hall }: Props & { hall: string
       <Row label={`${hall}, including required walls`}>
         <Switch checked={upgrades.town_hall} onChange={(town_hall) => set({ town_hall })} />
       </Row>
-      <WallRows walls={upgrades.walls} onChange={(walls) => set({ walls })} />
+      {hall === "Town Hall" && (
+        <Row label="Reserved builders">
+          <NumberField
+            value={upgrades.reserved}
+            min={0}
+            max={6}
+            onChange={(reserved) => set({ reserved })}
+          />
+        </Row>
+      )}
       <Names choice={buildings} names={names} onChange={(next) => set({ buildings: next })} />
     </SwitchCard>
   );
@@ -79,54 +89,40 @@ const PAID = [
   { value: "elixir", label: "Elixir", gold: false, elixir: true },
 ];
 
-function WallRows({ walls, onChange }: { walls: Walls; onChange: (walls: Walls) => void }) {
+export function WallsCard({ walls, onChange }: { walls: Walls; onChange: (walls: Walls) => void }) {
   const set = (change: Partial<Walls>) => onChange({ ...walls, ...change });
-  const level = useLast(walls.level, LEVEL);
   const paid = PAID.find(({ gold, elixir }) => gold === walls.gold && elixir === walls.elixir);
   return (
-    <>
-      <Row label="Walls with spare loot">
-        <Switch checked={walls.on} onChange={(on) => set({ on })} />
+    <SwitchCard title="Walls" icon="Wall" on={walls.on} onChange={(on) => set({ on })}>
+      <GroupRow label="Pay with">
+        <Segments
+          label="Pay with"
+          value={paid?.value ?? "both"}
+          options={PAID}
+          onChange={(value) => {
+            const next = PAID.find((one) => one.value === value);
+            if (next) set({ gold: next.gold, elixir: next.elixir });
+          }}
+        />
+      </GroupRow>
+      <Row label="Highest level">
+        <OptionalNumberField
+          value={walls.level}
+          min={2}
+          max={30}
+          empty="Any"
+          onChange={(level) => set({ level })}
+        />
       </Row>
-      {walls.on && (
-        <>
-          <GroupRow label="Pay walls with">
-            <Segments
-              label="Pay walls with"
-              value={paid?.value ?? "both"}
-              options={PAID}
-              onChange={(value) => {
-                const next = PAID.find((one) => one.value === value);
-                if (next) set({ gold: next.gold, elixir: next.elixir });
-              }}
-            />
-          </GroupRow>
-          <Row label="Limit wall level">
-            <Switch
-              checked={walls.level !== null}
-              onChange={(on) => set({ level: on ? level : null })}
-            />
-          </Row>
-          {walls.level !== null && (
-            <Row label="Highest wall level">
-              <NumberField
-                value={walls.level}
-                min={2}
-                max={30}
-                onChange={(next) => set({ level: next })}
-              />
-            </Row>
-          )}
-        </>
-      )}
-    </>
+    </SwitchCard>
   );
 }
 
 export function Laboratory({ upgrades, names, save }: Props) {
   return (
     <Chosen
-      title="Upgrade in the Laboratory"
+      title="Laboratory"
+      icon="Laboratory"
       choice={upgrades.research}
       names={names}
       onChange={(research) => save({ ...upgrades, research })}
@@ -137,17 +133,24 @@ export function Laboratory({ upgrades, names, save }: Props) {
 /** A list of upgrades that has nothing else to set. */
 function Chosen({
   title,
+  icon,
   choice,
   names,
   onChange,
 }: {
   title: string;
+  icon: string;
   choice: Choice;
   names: string[];
   onChange: (choice: Choice) => void;
 }) {
   return (
-    <SwitchCard title={title} on={choice.on} onChange={(on) => onChange({ ...choice, on })}>
+    <SwitchCard
+      title={title}
+      icon={icon}
+      on={choice.on}
+      onChange={(on) => onChange({ ...choice, on })}
+    >
       <Names choice={choice} names={names} onChange={onChange} />
     </SwitchCard>
   );

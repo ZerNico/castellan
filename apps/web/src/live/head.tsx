@@ -32,7 +32,7 @@ export function Head({ device, devices }: { device: Device; devices: Device[] })
           ))}
         </nav>
       )}
-      <div className="flex min-h-12 items-center gap-4">
+      <div className="flex min-h-15 items-center gap-4 sm:min-h-12">
         <div className="min-w-0 flex-1">
           <div className="flex h-7 min-w-0 items-center text-lg font-semibold">
             {bot.account ? <AccountName id={bot.account} /> : nameOf(serial)}
@@ -40,9 +40,12 @@ export function Head({ device, devices }: { device: Device; devices: Device[] })
           <Status device={device} />
         </div>
         {bot.stored && (
-          <div className="grid shrink-0 justify-items-end leading-5">
+          <div className="grid shrink-0 leading-5 max-sm:justify-items-end sm:flex sm:gap-4">
             <Amount of="gold" value={bot.stored.gold} />
             <Amount of="elixir" value={bot.stored.elixir} />
+            {bot.stored.dark_elixir !== null && (
+              <Amount of="dark_elixir" value={bot.stored.dark_elixir} />
+            )}
           </div>
         )}
         <PlayButton device={device} />

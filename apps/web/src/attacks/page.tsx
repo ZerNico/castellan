@@ -47,7 +47,11 @@ export function AttacksPage() {
             value={chosen}
             options={[
               { value: ALL, label: "All villages" },
-              ...villages.map((id) => ({ value: id, label: labelOf(id) })),
+              ...villages.map((id) => ({
+                value: id,
+                label: labelOf(id),
+                node: <AccountName id={id} />,
+              })),
             ]}
             onChange={setChosen}
           />
@@ -76,20 +80,36 @@ const PER = [
   { value: "attack", label: "Attacks" },
 ];
 
+const WHAT = [
+  { value: "loot", label: "Gold + elixir" },
+  { value: "dark", label: "Dark elixir" },
+];
+
 function Loot({ attacks, days }: { attacks: Attack[]; days: Day[] }) {
   const [per, setPer] = useState("day");
+  const [what, setWhat] = useState("loot");
   const single = attacks
     .filter(({ village }) => village === "home")
     .slice(0, BARS)
     .toReversed()
-    .map(({ serial, at, gained }) => ({ key: `${serial}-${at}`, title: when(at), ...gained }));
+    .map(({ serial, at, gained, damage }) => ({
+      key: `${serial}-${at}`,
+      short: when(at),
+      title: `${when(at)}, ${damage}%`,
+      gold: gained.gold,
+      elixir: gained.elixir,
+      dark: gained.dark_elixir ?? 0,
+    }));
   return (
     <Card>
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className="font-semibold">Loot</h2>
-        <Segments label="Loot per" value={per} options={PER} onChange={setPer} />
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-semibold max-sm:sr-only">Loot</h2>
+        <span className="flex flex-wrap gap-2">
+          <Segments label="Resource" value={what} options={WHAT} onChange={setWhat} />
+          <Segments label="Loot per" value={per} options={PER} onChange={setPer} />
+        </span>
       </div>
-      <Bars bars={per === "day" ? perDay(days) : single} />
+      <Bars key={per} dark={what === "dark"} bars={per === "day" ? perDay(days) : single} />
     </Card>
   );
 }
@@ -101,10 +121,18 @@ function perDay(days: Day[]): Bar[] {
     date.setDate(date.getDate() - (DAYS - 1 - i));
     const key = date.toLocaleDateString("sv-SE");
     const those = days.filter((one) => one.date === key);
-    const total = (of: "gold" | "elixir") => those.reduce((all, one) => all + one.gained[of], 0);
+    const total = (of: "gold" | "elixir" | "dark_elixir") =>
+      those.reduce((all, one) => all + (one.gained[of] ?? 0), 0);
     const count = those.reduce((all, one) => all + one.attacks, 0);
     const title = `${day.format(date)}, ${count} ${count === 1 ? "attack" : "attacks"}`;
-    return { key, title, gold: total("gold"), elixir: total("elixir") };
+    return {
+      key,
+      short: day.format(date),
+      title,
+      gold: total("gold"),
+      elixir: total("elixir"),
+      dark: total("dark_elixir"),
+    };
   });
 }
 

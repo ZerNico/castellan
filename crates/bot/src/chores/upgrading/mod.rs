@@ -73,7 +73,8 @@ impl Screen {
             wish.spend(resource, price);
             started.push(offer);
             // It stays open, except after placing something.
-            match self.free(list).await? {
+            wish.free = self.free(list).await?;
+            match wish.free {
                 Some(0) => break,
                 Some(_) => open = Some(page),
                 None => self.village(list).await?,
@@ -94,10 +95,14 @@ impl Screen {
     async fn open_for(&mut self, wish: &mut Wish<'_>) -> Result<bool, Error> {
         let list = wish.wanted.list;
         let look = self.look().await?;
-        if ![View::Home, View::BuilderHome].contains(&look.view)
-            || list == List::Buildings && self.free_builders().await? == Some(0)
-        {
+        if ![View::Home, View::BuilderHome].contains(&look.view) {
             return Ok(false);
+        }
+        if list == List::Buildings {
+            wish.free = self.free_builders().await?;
+            if wish.free == Some(0) {
+                return Ok(false);
+            }
         }
         // In the Builder Base it's only read whether they're full. At home nothing is spent
         // without knowing what stays.
@@ -130,10 +135,8 @@ impl Screen {
         if !has {
             return Ok(false);
         }
-        Ok(self
-            .open_list(&look, list)
-            .await?
-            .is_some_and(|free| free > 0))
+        wish.free = self.open_list(&look, list).await?;
+        Ok(wish.free.is_some_and(|free| free > 0))
     }
 
     /// Back to the village a list belongs to.

@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, UsersIcon } from "lucide-react";
 import { useEffect } from "react";
 import { SECTIONS } from "../config/sections";
 import { chooseDevice } from "../device";
@@ -11,7 +11,6 @@ import { choicesOptions } from "../generated/@tanstack/react-query.gen";
 import { useSettings } from "../settings";
 import { AccountName, useAccounts } from "../ui/account";
 import { buttonClass } from "../ui/button";
-import { Problem } from "../ui/problem";
 import { Waiting } from "../ui/waiting";
 import { Header } from "./header";
 
@@ -19,7 +18,8 @@ export function AccountPage() {
   const { id, section: open } = useParams({ strict: false });
   const { settings, error, problem, saving, saveConfig } = useSettings();
   const { data: choices, error: missing } = useQuery(choicesOptions());
-  const known = useAccounts().find(({ account }) => account.id === id);
+  const accounts = useAccounts();
+  const known = accounts.find(({ account }) => account.id === id);
   const serial = known?.serial;
   // The header is about the same device then.
   useEffect(() => {
@@ -39,6 +39,7 @@ export function AccountPage() {
   }
 
   const { account } = known;
+  const users = accounts.filter((one) => one.account.config === named.id).length;
   const section = SECTIONS.find((one) => one.id === open) ?? SECTIONS[0]!;
   // A phone shows either the menu or a section, a wide screen both.
   const chosen = SECTIONS.some((one) => one.id === open);
@@ -47,7 +48,6 @@ export function AccountPage() {
       <div className={chosen ? "max-md:hidden" : ""}>
         <Header known={known} named={named} settings={settings} section={open} />
       </div>
-      <Problem error={problem} />
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 md:grid-cols-[13rem_minmax(0,42rem)]">
         <Menu id={account.id} config={named.config} section={section.id} chosen={chosen} />
         <div
@@ -65,7 +65,14 @@ export function AccountPage() {
             <h2 className="text-lg font-semibold">{section.name}</h2>
             <span className="ml-auto flex min-w-0 items-center gap-3 text-muted">
               <span className="flex min-w-0 md:hidden">
-                {named.name ?? <AccountName id={account.id} />}
+                {named.name === null ? (
+                  <AccountName id={account.id} />
+                ) : (
+                  <span className="flex items-center gap-1.5">
+                    <UsersIcon aria-label="Shared" className="size-4" />
+                    {named.name} ({users})
+                  </span>
+                )}
               </span>
               <span role="status" className="w-18 shrink-0 text-right">
                 {saving ? "Saving" : problem ? "Not saved" : "Saved"}

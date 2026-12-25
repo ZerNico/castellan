@@ -70,7 +70,7 @@ export function Conditions<Key extends string, All extends Values<Key>>({
                   max={max}
                   onChange={(next) => change(key, next)}
                 />
-                <span className="w-4 text-muted">{unit}</span>
+                {unit && <span className="w-3 text-muted">{unit}</span>}
               </>
             )}
             <RemoveButton

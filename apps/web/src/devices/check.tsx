@@ -18,10 +18,12 @@ const STEPS: Record<Step, string> = {
 export function Check({
   serial,
   disabled,
+  running,
   children,
 }: {
   serial: string;
   disabled: boolean;
+  running: boolean;
   /** Beside its button. */
   children?: ReactNode;
 }) {
@@ -53,7 +55,7 @@ export function Check({
         </Button>
       </div>
       {disabled && !check.isPending && (
-        <p className="mt-2 text-muted">Connect the device and stop the bot first</p>
+        <p className="mt-2 text-muted">{running ? "Bot is running" : "Not connected"}</p>
       )}
       <div className="mt-2">
         <Problem error={check.error} />

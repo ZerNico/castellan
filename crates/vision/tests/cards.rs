@@ -73,3 +73,18 @@ fn reads_a_bar_longer_than_the_screen() {
         assert_eq!(chosen, [last[i + 1]], "selected {i}");
     }
 }
+
+/// An empty siege machine has a button that hides part of its frame.
+#[test]
+fn a_card_with_a_button_is_selected_too() {
+    let file = common::root().join("data/screens/bar/siege-empty.png");
+    if !file.exists() {
+        return;
+    }
+    let frame = common::read(&file);
+    let selected: Vec<usize> = [302, 406, 502, 599, 696, 804]
+        .into_iter()
+        .filter(|left| cards::selected(&frame, *left))
+        .collect();
+    assert_eq!(selected, [302]);
+}

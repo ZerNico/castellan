@@ -32,6 +32,11 @@ import { useEmulators } from "./emulators";
 import { useFindAccounts } from "./find-accounts";
 import { Ready } from "./ready";
 
+/** Where the server runs, which finds emulators and phones. The browser can be elsewhere. */
+const HOST = ["localhost", "127.0.0.1", "[::1]", "tauri.localhost"].includes(location.hostname)
+  ? "this computer"
+  : "the server";
+
 type Where = "emulator" | "phone" | "address";
 
 /** What was chosen. An emulator only has a serial once it runs. */
@@ -214,7 +219,7 @@ function WhereStep({
       <div className="grid gap-2.5">
         <Option
           Icon={MonitorIcon}
-          title="Emulator on this computer"
+          title={`Emulator on ${HOST}`}
           about="BlueStacks, MuMu, LDPlayer and others"
           onClick={() => onChoose("emulator")}
         />
@@ -259,7 +264,7 @@ function EmulatorStep({ onBack, onChoose }: StepProps) {
         ))}
         {emulators?.length === 0 && (
           <p>
-            None found on this computer.{" "}
+            None found on {HOST}.{" "}
             <a href={HELP} target="_blank" rel="noreferrer" className="text-accent-deep underline">
               Which ones work
             </a>
@@ -303,9 +308,18 @@ function PhoneStep({ onBack, onChoose }: StepProps) {
             onClick={() => onChoose({ serial })}
           />
         ))}
+        {!others.length && (
+          <p role="status" className="flex h-9 items-center gap-2.5 text-muted">
+            <span
+              aria-hidden="true"
+              className="size-4 animate-spin rounded-full border-2 border-line border-t-accent motion-reduce:animate-none"
+            />
+            Waiting for a device
+          </p>
+        )}
         <ol className="grid list-decimal gap-1 pl-5 text-muted">
           <li>Turn on USB debugging in its developer options</li>
-          <li>Plug it into this computer</li>
+          <li>Plug it into {HOST}</li>
           <li>Allow USB debugging on the phone</li>
         </ol>
       </div>

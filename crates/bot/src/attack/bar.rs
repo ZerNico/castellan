@@ -9,6 +9,7 @@ use coc_vision::gray;
 use coc_vision::screens::cards::{self, Card, Health, Kind};
 use humantouch::Point;
 
+use crate::record;
 use crate::screen::Screen;
 
 /// A unit on the bar.
@@ -186,6 +187,7 @@ impl Bar {
         screen.still_open().await?;
         let name = slot.name.as_deref().unwrap_or("a unit");
         screen.log(format!("Can't select {name}"));
+        record::keep("card", &self.frame);
         Ok(false)
     }
 

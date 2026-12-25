@@ -5,7 +5,7 @@ import { SwitchCard } from "../ui/card";
 import { NumberField, Row, Switch } from "../ui/controls";
 import { PlayedBy } from "./played-by";
 import type { SectionProps } from "./sections";
-import { Builders, Laboratory } from "./upgrades";
+import { Builders, Laboratory, WallsCard } from "./upgrades";
 
 export function Builder({ config: { builder }, choices, save }: SectionProps) {
   const set = (change: Partial<Settings>) => save({ builder: { ...builder, ...change } });
@@ -52,6 +52,10 @@ export function Builder({ config: { builder }, choices, save }: SectionProps) {
             upgrades={builder.upgrades}
             names={choices.builder_buildings}
             save={(upgrades) => set({ upgrades })}
+          />
+          <WallsCard
+            walls={builder.upgrades.walls}
+            onChange={(walls) => set({ upgrades: { ...builder.upgrades, walls } })}
           />
           <Laboratory
             upgrades={builder.upgrades}

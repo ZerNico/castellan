@@ -17,7 +17,7 @@ import {
   UpgradeIcon,
   VillageIcon,
 } from "./icons";
-import { Limits } from "./limits";
+import { isReal, Limits } from "./limits";
 import { Schedule } from "./schedule";
 import { Upgrades } from "./upgrades";
 import { Village } from "./village";
@@ -74,7 +74,13 @@ export const SECTIONS: Section[] = [
     Icon: ClanIcon,
     Page: Clan,
     state: ({ farming: { request, donate, clan_games } }) =>
-      list(request && "Request", donate.give !== "nothing" && "Donate", clan_games && "Games"),
+      list(
+        request && "Request",
+        donate.give !== "nothing" &&
+          (donate.give !== "only" || donate.units.length > 0) &&
+          "Donate",
+        clan_games && "Games",
+      ),
   },
   {
     id: "village",
@@ -98,6 +104,7 @@ export const SECTIONS: Section[] = [
     state: ({ upgrades, equipment, pets, helpers }) =>
       list(
         upgrades.buildings.on && "Builders",
+        upgrades.walls.on && "Walls",
         upgrades.research.on && "Lab",
         equipment.on && "Equipment",
         pets.on && "Pets",
@@ -128,7 +135,7 @@ export const SECTIONS: Section[] = [
     Icon: LimitIcon,
     Page: Limits,
     state: ({ limits }) => {
-      const on = limits.filter((limit) => limit.on).length;
+      const on = limits.filter(isReal).length;
       if (!on) return null;
       return on === 1 ? "1 limit" : `${on} limits`;
     },

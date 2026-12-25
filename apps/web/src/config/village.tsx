@@ -9,11 +9,11 @@ import type { SectionProps } from "./sections";
 const HALF = 50;
 
 export function Village({ config: { collect, obstacles }, save }: SectionProps) {
-  const below = useLast(collect.treasury, HALF);
+  const below = useLast("treasury", collect.treasury, HALF);
   return (
     <>
       <Card title="Collect">
-        <Row label="Mines, collectors, drills and the loot cart">
+        <Row label="Resources and loot cart">
           <Switch checked={collect.on} onChange={(on) => save({ collect: { ...collect, on } })} />
         </Row>
         <Row label="Free gifts in the shop">
@@ -54,7 +54,7 @@ export function Village({ config: { collect, obstacles }, save }: SectionProps) 
         )}
       </Card>
       <Card title="Obstacles">
-        <Row label="Remove obstacles (keeps event ones)">
+        <Row label="Remove obstacles">
           <Switch
             checked={obstacles.on}
             onChange={(on) => save({ obstacles: { ...obstacles, on } })}

@@ -1149,6 +1149,11 @@ export type Upgrades = {
      */
     research: Choice;
     /**
+     * How many builders stay free for what comes first and for new buildings. Walls don't count,
+     * they're done at once.
+     */
+    reserved: number;
+    /**
      * Whether the Town Hall may be upgraded, which makes stronger bases come up.
      */
     town_hall: boolean;

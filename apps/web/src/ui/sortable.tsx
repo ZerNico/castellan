@@ -86,7 +86,7 @@ export function Sortable({
       aria-label={label}
       value={value}
       onValueChange={onChange}
-      className={cards ? "grid gap-3" : ""}
+      className={cards ? "grid grid-cols-[minmax(0,1fr)] gap-3" : ""}
     >
       {({ order }) =>
         order.map((key) => (
@@ -94,7 +94,7 @@ export function Sortable({
             key={key}
             value={key}
             label={name(key)}
-            className={`flex gap-2 border-line bg-card data-grabbed:relative data-grabbed:z-10 data-grabbed:translate-y-(--drag-y,0) data-grabbed:shadow-lg ${cards ? "items-start rounded-xl border pl-3" : "min-h-11 items-center border-t first:border-0 data-grabbed:rounded-lg data-grabbed:border-transparent"}`}
+            className={`flex min-w-0 gap-2 border-line bg-card data-grabbed:relative data-grabbed:z-10 data-grabbed:translate-y-(--drag-y,0) data-grabbed:shadow-lg ${cards ? "items-start rounded-xl border pl-3" : "min-h-11 items-center border-t first:border-0 data-grabbed:rounded-lg data-grabbed:border-transparent"}`}
           >
             <Parts.Handle
               value={key}

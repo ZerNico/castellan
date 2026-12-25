@@ -46,11 +46,7 @@ export function ArmyEditor({
             if (next) onChange(next);
           }}
         />
-        <p className={`mt-1 ${wrong ? "text-danger" : "text-muted"}`}>
-          {wrong
-            ? "Invalid army link"
-            : "Paste an army link or pick units below. Units that don't fit are skipped."}
-        </p>
+        {wrong && <p className="mt-1 text-danger">Invalid army link</p>}
       </div>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Heroes">
         {parts

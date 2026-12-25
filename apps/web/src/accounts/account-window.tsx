@@ -5,7 +5,7 @@ import { useNames } from "../device";
 import { useSettings } from "../settings";
 import { useAccountLabel, useAccounts } from "../ui/account";
 import { DeleteButton } from "../ui/confirm";
-import { Row, TextField } from "../ui/controls";
+import { OptionalNumberField, Row, TextField } from "../ui/controls";
 import { Problem } from "../ui/problem";
 import { Window } from "../ui/window";
 
@@ -33,17 +33,12 @@ export function AccountWindow({ id, onClose }: { id: string; onClose: () => void
         </Row>
         {!alone && (
           <Row label="Minutes per turn">
-            <TextField
-              numeric
-              value={account.minutes === null ? "" : String(account.minutes)}
-              ifEmpty={String(minutes)}
-              onChange={(text) => {
-                const next = Number(text);
-                if (!text) saveAccount(account, { minutes: null });
-                else if (Number.isInteger(next)) {
-                  saveAccount(account, { minutes: Math.min(1440, Math.max(5, next)) });
-                }
-              }}
+            <OptionalNumberField
+              value={account.minutes}
+              min={5}
+              max={1440}
+              empty={String(minutes)}
+              onChange={(next) => saveAccount(account, { minutes: next })}
             />
           </Row>
         )}

@@ -1,7 +1,7 @@
 // Tries a script in the simulator: on which base, with which army, and how it went.
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Amount } from "../generated";
 import { tryScriptMutation, trialsOptions } from "../generated/@tanstack/react-query.gen";
 import { message } from "../settings";
@@ -18,9 +18,15 @@ export function Trial({ text, names }: { text: string; names: string[] }) {
   // Only once it was changed. Every Town Hall has its own.
   const [changed, setChanged] = useState<Record<number, Amount[]>>({});
   const target = targets?.find((one) => one.town_hall === hall);
+  // What came out belongs to what was tried.
+  const { reset } = attempt;
+  useEffect(reset, [text, hall, reset]);
   if (!targets || !target) return null;
   const army = changed[hall] ?? target.army;
-  const change = (next: Amount[]) => setChanged({ ...changed, [hall]: next });
+  const change = (next: Amount[]) => {
+    reset();
+    setChanged({ ...changed, [hall]: next });
+  };
   const result = attempt.data;
   const free = names.filter((name) => !army.some((one) => one.name === name));
   return (
@@ -41,7 +47,7 @@ export function Trial({ text, names }: { text: string; names: string[] }) {
             {army.map(({ name, count }) => (
               <li key={name} className="flex min-h-11 items-center gap-1.5">
                 <span className="min-w-0 flex-1 truncate">{name}</span>
-                <div className="w-16 *:w-full">
+                <div className="shrink-0">
                   <NumberField
                     label={`How many ${name}`}
                     value={count}
@@ -90,7 +96,8 @@ export function Trial({ text, names }: { text: string; names: string[] }) {
           {result && (
             <>
               <p className="text-lg font-semibold">
-                {result.replay.outcome?.percent}%, {result.replay.outcome?.stars} stars in{" "}
+                {result.replay.outcome?.percent}%, {result.replay.outcome?.stars}{" "}
+                {result.replay.outcome?.stars === 1 ? "star" : "stars"} in{" "}
                 {Math.round((result.replay.outcome?.time ?? 0) / 1000)} s
               </p>
               <Player key={attempt.submittedAt} replay={result.replay} log={result.log} />

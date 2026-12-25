@@ -53,7 +53,8 @@ impl Screen {
             (List::BuilderBuildings, &upgrades.buildings),
             (List::BuilderArmy, &upgrades.research),
         ] {
-            if !choice.on {
+            let walls = list == List::BuilderBuildings && upgrades.walls.on;
+            if !choice.on && !walls {
                 continue;
             }
             self.upgrade(Wanted {

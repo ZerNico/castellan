@@ -28,7 +28,7 @@ const route = getRouteApi("/accounts");
 
 export function AccountsPage() {
   const { devices, loading, error: missing } = useDevice();
-  const { settings, error, problem, setupOf } = useSettings();
+  const { settings, error, setupOf } = useSettings();
   const [open, setOpen] = useState<string | null>(null);
   const { add = false } = route.useSearch();
   const navigate = useNavigate();
@@ -38,7 +38,7 @@ export function AccountsPage() {
   const shown = devices.find(({ serial }) => serial === open);
   return (
     <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-3">
-      <Problem error={problem ?? missing} />
+      <Problem error={missing} />
       {devices.map((device) => (
         <DeviceCard
           key={device.serial}
@@ -213,20 +213,23 @@ function AccountLink({
           {!account.open && !account.name && <AccountPicture id={account.id} />}
         </span>
         {/* One line, also without a status. */}
-        <span
-          title={problem ?? undefined}
-          className={`block min-h-5 truncate ${problem ? "text-danger" : "text-muted"}`}
-        >
+        <span className={`block h-5 truncate ${problem ? "text-danger" : "text-muted"}`}>
           {problem ?? about}
         </span>
-        <span className="flex flex-wrap items-center gap-x-3 text-muted sm:hidden">
+        <span className="flex h-5 items-center gap-x-3 overflow-hidden text-muted sm:hidden">
           <Crews account={account.id} />
-          {loot && <Won loot={loot} />}
+        </span>
+        <span className="flex h-5 items-center overflow-hidden text-muted sm:hidden">
+          <Won loot={loot} />
         </span>
       </span>
-      <span className="flex shrink-0 items-center gap-3 text-muted max-sm:hidden">
-        <Crews account={account.id} />
-        {loot && <Won loot={loot} />}
+      <span className="grid shrink-0 justify-items-end text-muted max-sm:hidden">
+        <span className="flex h-5 items-center gap-3">
+          <Crews account={account.id} />
+        </span>
+        <span className="flex h-5 items-center">
+          <Won loot={loot} />
+        </span>
       </span>
       <span className="flex shrink-0 items-center gap-1 text-muted group-hover:text-fg">
         <span className="max-sm:sr-only">Settings</span>
@@ -236,10 +239,11 @@ function AccountLink({
   );
 }
 
-const Won = ({ loot: { gold, elixir } }: { loot: Loot }) => (
-  <span className="flex flex-wrap gap-x-3" title="Won today">
+const Won = ({ loot: { gold, elixir, dark_elixir } }: { loot: Loot }) => (
+  <span className="flex gap-x-3" title="Won today">
     <Amount of="gold" value={gold} />
     <Amount of="elixir" value={elixir} />
+    {dark_elixir !== null && <Amount of="dark_elixir" value={dark_elixir} />}
   </span>
 );
 

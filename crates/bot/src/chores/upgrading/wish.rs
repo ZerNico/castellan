@@ -24,6 +24,8 @@ pub struct Wish<'a> {
     /// `None` in the Builder Base, where it isn't read.
     pub stored: Option<Stored>,
     pub full: Full,
+    /// How many builders or laboratories are free, once that's known.
+    pub free: Option<u32>,
     /// What the user put first but is too expensive yet. See `save`.
     pub saving: Vec<Saving>,
 }
@@ -43,6 +45,7 @@ impl<'a> Wish<'a> {
             wanted,
             stored: None,
             full: Full::default(),
+            free: None,
             saving: Vec::new(),
         }
     }
@@ -91,10 +94,14 @@ impl<'a> Wish<'a> {
     /// The same whatever it costs. Gems are never spent.
     fn wanted_rank(&self, offer: &Offer) -> Option<usize> {
         let Wanted {
-            choice, settings, ..
+            list,
+            choice,
+            settings,
+            ..
         } = self.wanted;
         let name = offer.name.as_str();
         let first = choice.first.iter().position(|first| first == name);
+        let is_wall = name == WALL && !offer.new;
         let allowed = match (name, offer.new) {
             // They're put wherever there's room, so only if the Town Hall needs them.
             (WALL, true) => settings.town_hall && settings.new_buildings,
@@ -103,6 +110,8 @@ impl<'a> Wish<'a> {
             (_, true) => settings.new_buildings,
             (_, false) => !offer.spare || first.is_some(),
         };
+        // Without the rest it's only walls.
+        let allowed = allowed && (choice.on || is_wall);
         let wanted =
             allowed && !choice.never.contains(&offer.name) && offer.resource != Resource::Gems;
         // New ones are worth most, and the Town Hall needs them all. Walls take what's
@@ -112,6 +121,12 @@ impl<'a> Wish<'a> {
             (WALL, false) => 2,
             (_, false) => 1,
         } + choice.first.len();
+        // The last builders are for what's more important.
+        let scarce = self.free.is_some_and(|free| free <= settings.reserved);
+        let builders = matches!(list, List::Buildings | List::BuilderBuildings);
+        if builders && scarce && first.is_none() && !offer.new && !is_wall {
+            return None;
+        }
         wanted.then(|| first.unwrap_or(rest))
     }
 
@@ -214,6 +229,14 @@ pub mod samples {
         }
     }
 
+    /// Some that's switched on.
+    pub fn on() -> Choice {
+        Choice {
+            on: true,
+            ..Choice::default()
+        }
+    }
+
     pub fn wish<'a>(
         settings: &'a Upgrades,
         choice: &'a Choice,
@@ -242,7 +265,7 @@ pub mod samples {
 
 #[cfg(test)]
 mod tests {
-    use super::samples::{offer, wish};
+    use super::samples::{offer, on, wish};
     use super::*;
 
     fn rank(settings: &Upgrades, choice: &Choice, offer: &Offer) -> Option<usize> {
@@ -287,7 +310,7 @@ mod tests {
             town_hall: true,
             ..Upgrades::default()
         };
-        let choice = Choice::default();
+        let choice = on();
         assert_eq!(rank(&settings, &choice, &new("Wall")), Some(0));
         assert_eq!(rank_of(&new("Mortar 2")), Some(2));
         assert_eq!(rank_of(&offer("Wall")), Some(4));
@@ -306,7 +329,7 @@ mod tests {
 
     #[test]
     fn leaves_what_should_be_kept() {
-        let (settings, choice) = (Upgrades::default(), Choice::default());
+        let (settings, choice) = (Upgrades::default(), on());
         let can =
             |gold, offer: Offer| wish(&settings, &choice, Some((gold, 300))).affordable(&offer);
         assert!(can(400, offer("Cannon")) && !can(399, offer("Cannon")));
@@ -319,7 +342,7 @@ mod tests {
 
     #[test]
     fn walls_take_what_theres_more_of() {
-        let choice = Choice::default();
+        let choice = on();
         let with = |walls: Walls, gold, elixir| {
             let settings = Upgrades {
                 walls,
@@ -344,7 +367,7 @@ mod tests {
         let possible = |first: &[&str], new| {
             let choice = Choice {
                 first: first.iter().map(|name| name.to_string()).collect(),
-                ..Choice::default()
+                ..on()
             };
             let wish = wish(&settings, &choice, None);
             let last = Offer {
@@ -357,7 +380,7 @@ mod tests {
         assert_eq!(possible(&[], false), 1);
         assert_eq!(possible(&["Town Hall"], false), 0);
         // The cheapest equipment can be the last.
-        let choice = Choice::default();
+        let choice = on();
         let mut ore = wish(&settings, &choice, None);
         ore.wanted.list = List::Equipment;
         assert_eq!(ore.possible(Some(&offer("Rage Vial"))), 0);
@@ -375,7 +398,7 @@ mod tests {
         };
         let choice = Choice {
             first: vec!["Laboratory".into(), "Town Hall".into()],
-            ..Choice::default()
+            ..on()
         };
         let hall = Offer {
             price: 9000,
@@ -401,7 +424,7 @@ mod tests {
         wish.save([&hall].into_iter());
         assert_eq!(wish.rank(&offer("Cannon")), None);
         // What the user doesn't want isn't waited for, and neither is what's not first.
-        let choice = Choice::default();
+        let choice = on();
         let mut wish = super::samples::wish(&settings, &choice, Some((5000, 0)));
         wish.save([&hall].into_iter());
         assert!(wish.saving.is_empty());
@@ -409,10 +432,39 @@ mod tests {
 
     #[test]
     fn whats_paid_is_gone() {
-        let (settings, choice) = (Upgrades::default(), Choice::default());
+        let (settings, choice) = (Upgrades::default(), on());
         let mut wish = wish(&settings, &choice, Some((900, 300)));
         wish.spend(Resource::Gold, 500);
         assert_eq!(wish.left(Resource::Gold), Some(300));
         assert_eq!(wish.left(Resource::Elixir), Some(300));
+    }
+
+    #[test]
+    fn some_builders_stay_free_and_walls_can_go_alone() {
+        let settings = Upgrades {
+            reserved: 1,
+            walls: Walls {
+                on: true,
+                ..Walls::default()
+            },
+            ..Upgrades::default()
+        };
+        let choice = Choice {
+            first: vec!["Laboratory".into()],
+            ..on()
+        };
+        let can = |choice: &Choice, free, name| {
+            let mut wish = super::samples::wish(&settings, choice, Some((5000, 5000)));
+            wish.free = Some(free);
+            wish.rank(&offer(name)).is_some()
+        };
+        assert!(can(&choice, 2, "Cannon") && !can(&choice, 1, "Cannon"));
+        assert!(can(&choice, 1, "Laboratory") && can(&choice, 1, "Wall"));
+        let off = Choice {
+            on: false,
+            ..choice
+        };
+        assert!(can(&off, 2, "Wall"));
+        assert!(!can(&off, 2, "Cannon") && !can(&off, 2, "Laboratory"));
     }
 }

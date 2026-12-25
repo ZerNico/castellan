@@ -3,8 +3,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Dialog, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@ui-sdk/react/select";
-import { ChevronDownIcon, ChevronLeftIcon, EllipsisIcon } from "lucide-react";
+import { ChevronLeftIcon, EllipsisIcon } from "lucide-react";
 import { useState } from "react";
 import { exportConfig, importConfig } from "../config/share";
 import type { Config, Named, Settings } from "../generated";
@@ -166,6 +165,7 @@ export function Header({
         <NameWindow
           title={asking.what === "share" ? "Name" : "New name"}
           value={named.name ?? ""}
+          taken={shared.flatMap(({ id, name }) => (id === named.id ? [] : (name ?? [])))}
           onClose={close}
           onSave={(name) =>
             asking.what === "share"
@@ -230,50 +230,38 @@ function AccountPicker({
     );
   }
   return (
-    <Select
+    <Choice
+      label="Account"
       value={id}
-      items={accounts.map(({ account }) => ({ value: account.id, label: labelOf(account.id) }))}
-      onValueChange={(next) => {
-        if (next === null || next === id) return;
+      options={accounts.map(({ account }) => ({
+        value: account.id,
+        label: labelOf(account.id),
+        node: <AccountName id={account.id} />,
+      }))}
+      onChange={(next) =>
         void (section
           ? navigate({ to: "/accounts/$id/$section", params: { id: next, section } })
-          : navigate({ to: "/accounts/$id", params: { id: next } }));
-      }}
-    >
-      <SelectTrigger
-        aria-label="Account"
-        className="flex h-9 min-w-0 items-center gap-1.5 rounded-lg text-lg font-semibold"
-      >
-        <AccountName id={id} />
-        <ChevronDownIcon aria-hidden="true" className="size-4 shrink-0 text-muted" />
-      </SelectTrigger>
-      <SelectContent className={popup}>
-        {accounts.map(({ account }) => (
-          <SelectItem
-            key={account.id}
-            value={account.id}
-            label={labelOf(account.id)}
-            className={`${option} flex`}
-          >
-            <AccountName id={account.id} />
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+          : navigate({ to: "/accounts/$id", params: { id: next } }))
+      }
+    />
   );
 }
 
 function NameWindow({
   title,
   value,
+  taken,
   onClose,
   onSave,
 }: {
   title: string;
   value: string;
+  /** What others are called. */
+  taken: string[];
   onClose: () => void;
   onSave: (name: string) => void;
 }) {
+  const [wrong, setWrong] = useState(false);
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className={windowClass}>
@@ -282,7 +270,9 @@ function NameWindow({
           onSubmit={(event) => {
             event.preventDefault();
             const name = new FormData(event.currentTarget).get("name");
-            if (typeof name === "string" && name.trim()) onSave(name.trim());
+            if (typeof name !== "string" || !name.trim()) return;
+            if (taken.includes(name.trim())) return setWrong(true);
+            onSave(name.trim());
             onClose();
           }}
         >
@@ -292,9 +282,14 @@ function NameWindow({
             placeholder="Farm"
             autoComplete="off"
             defaultValue={value}
-            className={`${field} mt-3 w-full`}
+            aria-invalid={wrong || undefined}
+            onChange={() => setWrong(false)}
+            className={`${field} mt-3 w-full aria-invalid:border-danger`}
           />
-          <div className="mt-4 flex justify-end gap-2">
+          <p role="alert" className="mt-1 h-5 text-danger">
+            {wrong && "Name already used"}
+          </p>
+          <div className="mt-2 flex justify-end gap-2">
             <Button onClick={onClose}>Cancel</Button>
             <Button type="submit" variant="primary">
               Save

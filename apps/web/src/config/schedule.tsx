@@ -1,15 +1,14 @@
 // When the bot plays the account. While nobody plays the game is closed.
 
 import { useParams } from "@tanstack/react-router";
-import { useState } from "react";
 import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
 import type { Hours, Weekday } from "../generated";
-import { useDevice } from "../device";
-import { DeviceWindow } from "../devices/window";
+import { useNames } from "../device";
+import { Times } from "../devices/times";
 import { useAccounts } from "../ui/account";
 import { Button } from "../ui/button";
 import { Card, SwitchCard } from "../ui/card";
-import { GroupRow, NumberField, RemoveButton, Row, TimeField } from "../ui/controls";
+import { NumberField, RemoveButton, Row, TimeField } from "../ui/controls";
 import { clock } from "../ui/format";
 import { useLast } from "../ui/remember";
 import type { SectionProps } from "./sections";
@@ -29,7 +28,7 @@ const TIMES: Hours = { from: 8 * 60, to: 23 * 60, days: WEEK };
 
 export function Schedule({ config: { playing, recovery }, save }: SectionProps) {
   const setTimes = (next: Hours[]) => save({ playing: next });
-  const lastTimes = useLast(playing.length ? playing : null, [TIMES]);
+  const lastTimes = useLast("times", playing.length ? playing : null, [TIMES]);
   return (
     <>
       <SwitchCard
@@ -83,20 +82,15 @@ export function Schedule({ config: { playing, recovery }, save }: SectionProps) 
   );
 }
 
-/** Breaks and the like close the game for every account, so they're set for the device. */
+/** Breaks and the like close the game for every account, so they're the device's. */
 function ForDevice() {
   const { id } = useParams({ strict: false });
-  const { devices } = useDevice();
-  const [open, setOpen] = useState(false);
-  const known = useAccounts().find(({ account }) => account.id === id);
-  const device = devices.find(({ serial }) => serial === known?.serial);
-  if (!device) return null;
+  const nameOf = useNames();
+  const serial = useAccounts().find(({ account }) => account.id === id)?.serial;
+  if (!serial) return null;
   return (
-    <Card title="Device">
-      <GroupRow label="Breaks, restarts and minutes per account">
-        <Button onClick={() => setOpen(true)}>Open</Button>
-      </GroupRow>
-      {open && <DeviceWindow device={device} onClose={() => setOpen(false)} />}
+    <Card title={`Device: ${nameOf(serial)}`}>
+      <Times serial={serial} />
     </Card>
   );
 }
