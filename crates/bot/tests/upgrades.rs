@@ -116,6 +116,14 @@ fn reads_offers_and_confirmations() {
         assert!(!asks(&offer), "{file}");
     }
 
+    // A goblin who wants gems isn't a free laboratory.
+    let goblin = open("goblin-researcher");
+    assert_eq!(upgrades::free(&goblin, &lettering, List::Army), Some(1));
+    assert!(upgrades::wants_gems(&goblin, &lettering));
+    for file in ["confirm-sale-dark", "confirm-army-camp", "list-top"] {
+        assert!(!upgrades::wants_gems(&open(file), &lettering), "{file}");
+    }
+
     // Gems stay gems, even if an update moves their picture a bit.
     let frame = open("list-top");
     let mut huts = 0;

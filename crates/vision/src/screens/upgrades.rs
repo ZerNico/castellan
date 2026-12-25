@@ -107,6 +107,8 @@ const SALE: Cost = Cost {
     price: (middle(211.2, 563.6), 14.7),
     ..COST
 };
+/// What the goblin says who works for gems.
+const GOBLIN: Text<'static> = Text::at("Hey Chief!", middle(215.3, 149.3), 17.75).off(40.0, 20.0);
 /// What confirms equipment.
 const WORN_CONFIRM: Text<'static> = Text::at("Confirm", middle(320.8, 541.3), 14.0).off(4.0, 3.0);
 
@@ -370,6 +372,12 @@ pub fn confirm(frame: &Frame, lettering: &Lettering, offer: &Offer) -> Option<(f
     let mut costs = [COST, SALE].into_iter().filter(|_| title);
     let cost = costs.find(|cost| cost.is_for(&scene, offer))?;
     Some(cost.button(frame, 15.0))
+}
+
+/// Whether a goblin offers to do an upgrade for gems, because nobody else is free. The list counts
+/// it as free, too.
+pub fn wants_gems(frame: &Frame, lettering: &Lettering) -> bool {
+    Scene::new(frame, lettering).shows(&GOBLIN)
 }
 
 /// The same for equipment, which costs up to three kinds of ore. So it's only the name that

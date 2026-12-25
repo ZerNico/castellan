@@ -65,6 +65,13 @@ impl Screen {
                 self.confirm(&offer, list).await?.then_some(price)
             };
             let Some((resource, price)) = paid else {
+                let frame = self.device.frame().await?;
+                if upgrades::wants_gems(&frame, &self.known.lettering) {
+                    self.log("Only a goblin is free, and wants gems for it");
+                    self.notes.upgrades.saw_goblin(list);
+                    self.village(list).await?;
+                    break;
+                }
                 self.log("Not possible now, trying again in an hour");
                 self.notes.upgrades.refuse(offer);
                 self.village(list).await?;
@@ -73,7 +80,8 @@ impl Screen {
             wish.spend(resource, price);
             started.push(offer);
             // It stays open, except after placing something.
-            wish.free = self.free(list).await?;
+            let shown = self.free(list).await?;
+            wish.free = self.notes.upgrades.free(list, shown);
             match wish.free {
                 Some(0) => break,
                 Some(_) => open = Some(page),
@@ -99,7 +107,8 @@ impl Screen {
             return Ok(false);
         }
         if list == List::Buildings {
-            wish.free = self.free_builders().await?;
+            let shown = self.free_builders().await?;
+            wish.free = self.notes.upgrades.free(list, shown);
             if wish.free == Some(0) {
                 return Ok(false);
             }
@@ -135,7 +144,8 @@ impl Screen {
         if !has {
             return Ok(false);
         }
-        wish.free = self.open_list(&look, list).await?;
+        let shown = self.open_list(&look, list).await?;
+        wish.free = self.notes.upgrades.free(list, shown);
         Ok(wish.free.is_some_and(|free| free > 0))
     }
 
