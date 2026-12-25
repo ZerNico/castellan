@@ -22,6 +22,9 @@ use coc_bot::report::Village;
 
 /// How long a bot has to be stuck. Most problems go away by themselves.
 const STUCK: Duration = Duration::from_secs(5 * 60);
+/// It also has to go wrong so often in a row, with less than this in between.
+const TIMES: u32 = 3;
+const QUIET: Duration = Duration::from_secs(30 * 60);
 /// How often to check whether something is due.
 const CHECK: Duration = Duration::from_secs(20);
 const DAY: u64 = 24 * 60 * 60 * 1000;
@@ -366,7 +369,7 @@ pub async fn watch(
             },
             _ = check.tick() => {
                 let when = alerts.shown().when;
-                for news in stuck.due(Instant::now()) {
+                for news in stuck.due() {
                     if when.problems {
                         let picture = picture(&fleet, &news.serial).await;
                         alerts.tell(news.text(&store), picture).await;
@@ -465,7 +468,7 @@ fn spaced(number: u64) -> String {
 }
 
 /// Which bots have had problems for too long. A bot that tries again looks fine
-/// for a moment, so only an attack or some quiet time ends a problem.
+/// for a moment, so only an attack or a long quiet time ends a problem.
 #[derive(Default)]
 struct Stuck {
     bots: HashMap<String, Problem>,
@@ -475,6 +478,8 @@ struct Problem {
     text: String,
     first: Instant,
     last: Instant,
+    /// How often in a row.
+    times: u32,
     told: bool,
 }
 
@@ -488,16 +493,18 @@ impl Stuck {
                         text: problem.clone(),
                         first: now,
                         last: now,
+                        times: 0,
                         told: false,
                     };
                     let known = self
                         .bots
                         .entry(serial.clone())
                         .or_insert_with(|| new(problem));
-                    if !known.told && now - known.last > STUCK {
+                    if now - known.last > QUIET {
                         *known = new(problem);
                     }
                     (known.text, known.last) = (problem.clone(), now);
+                    known.times += 1;
                     None
                 }
                 // It stopped by itself.
@@ -520,11 +527,12 @@ impl Stuck {
     }
 
     /// Problems that have gone on for too long.
-    fn due(&mut self, now: Instant) -> Vec<News> {
+    fn due(&mut self) -> Vec<News> {
         let mut out = Vec::new();
         for (serial, problem) in &mut self.bots {
-            if !problem.told && problem.last - problem.first >= STUCK && now - problem.last < STUCK
-            {
+            // Trying again can take longer than that each time.
+            let long = problem.last - problem.first >= STUCK;
+            if !problem.told && long && problem.times >= TIMES {
                 problem.told = true;
                 out.push(News::new(serial, format!("Stuck, {}", problem.text)));
             }
@@ -574,12 +582,12 @@ mod tests {
         let mut stuck = Stuck::default();
         // It tries again all the time, and looks fine in between.
         for second in (0..=300).step_by(30) {
-            assert!(stuck.due(at(second)).is_empty(), "{second}");
+            assert!(stuck.due().is_empty(), "{second}");
             stuck.follow(&bot(State::Waiting, Some("lost")), at(second));
             stuck.follow(&bot(State::Playing, None), at(second + 15));
         }
-        assert_eq!(stuck.due(at(310)), [News::new("phone", "Stuck, lost")]);
-        assert!(stuck.due(at(330)).is_empty());
+        assert_eq!(stuck.due(), [News::new("phone", "Stuck, lost")]);
+        assert!(stuck.due().is_empty());
         let fine = Event::Attack {
             attack: attack(0, 1),
         };
@@ -594,9 +602,17 @@ mod tests {
         let at = |seconds| start + Duration::from_secs(seconds);
         let mut stuck = Stuck::default();
         stuck.follow(&bot(State::Waiting, Some("lost")), at(0));
+        // Every try can take a while, too.
+        for second in [900, 1800] {
+            assert!(stuck.due().is_empty());
+            stuck.follow(&bot(State::Waiting, Some("lost")), at(second));
+        }
+        assert_eq!(stuck.due(), [News::new("phone", "Stuck, lost")]);
+        let mut stuck = Stuck::default();
+        stuck.follow(&bot(State::Waiting, Some("lost")), at(0));
         // Much later something else, which isn't the same problem going on.
         stuck.follow(&bot(State::Waiting, Some("lost")), at(2000));
-        assert!(stuck.due(at(2010)).is_empty());
+        assert!(stuck.due().is_empty());
         assert!(stuck.follow(&bot(State::Stopped, None), at(2020)).is_none());
         let crashed = stuck.follow(&bot(State::Stopped, Some("The bot crashed")), at(2030));
         assert_eq!(crashed, Some(News::new("phone", "The bot crashed")));

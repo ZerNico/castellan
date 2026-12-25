@@ -1,7 +1,8 @@
 //! The devices, and the bots that play on them. What a bot does in which order is in `play`.
 
 use std::collections::{BTreeMap, VecDeque};
-use std::io;
+use std::io::{self, Write};
+use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -9,6 +10,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use coc_bot::check::{Checked, check};
 use coc_bot::known::Folders;
 use coc_bot::player::{self, Player};
+use coc_bot::record;
 use coc_bot::report::Event as Report;
 use coc_bot::screen::PREVIEW;
 use coc_device::{Device, Emulator, NoSleep, Server as Adb, emulators};
@@ -33,6 +35,10 @@ const LINES: usize = 300;
 const LOOKS: Duration = Duration::from_secs(10);
 /// How old a picture of the screen may be.
 const FRESH: Duration = Duration::from_secs(10);
+/// How large the log file gets, in bytes.
+const FULL: u64 = 2_000_000;
+/// How long it waits after a crash. That doubles each time, up to half an hour.
+const CRASHED: Duration = Duration::from_secs(60);
 
 pub struct Fleet {
     adb: Adb,
@@ -51,6 +57,8 @@ pub(crate) struct Shared {
     events: broadcast::Sender<Event>,
     pub(crate) history: Arc<History>,
     pub(crate) works: Kept,
+    /// Where the log and pictures of problems are kept.
+    problems: PathBuf,
 }
 
 #[derive(Default)]
@@ -80,7 +88,9 @@ impl Fleet {
             events,
             history,
             works: Kept::open(folder.join("upgrades.json"))?,
+            problems: folder.join("problems"),
         };
+        record::keep_in(shared.problems.clone());
         Ok(Self {
             adb,
             folders,
@@ -185,14 +195,42 @@ impl Fleet {
         // It has a thread of its own, because it calculates a lot in between.
         std::thread::spawn(move || {
             let _stopped = Stopped(shared.clone(), serial.clone());
-            runtime.block_on(async {
-                let _awake = NoSleep::new();
-                tokio::select! {
-                    // The user knows why, so its last problem is no news.
-                    () = stop.notified() => shared.change(&serial, |entry| entry.bot.problem = None),
-                    () = keep_playing(&game, reviver) => {}
+            let _awake = NoSleep::new();
+            let mut reviver = Some(reviver);
+            let mut wait = CRASHED;
+            loop {
+                let reviver = reviver
+                    .take()
+                    .unwrap_or_else(|| Reviver::new(game.adb.clone(), &serial, &game.own));
+                let play = async {
+                    tokio::select! {
+                        // The user knows why, so its last problem is no news.
+                        () = stop.notified() => {
+                            shared.change(&serial, |entry| entry.bot.problem = None);
+                        }
+                        () = keep_playing(&game, reviver) => {}
+                    }
+                };
+                let play = AssertUnwindSafe(|| runtime.block_on(play));
+                if std::panic::catch_unwind(play).is_ok() {
+                    break;
                 }
-            });
+                // It starts over, and waits longer each time.
+                shared.log(&serial, "The bot crashed, starting again".into());
+                shared.change(&serial, |entry| {
+                    entry.bot.state = State::Waiting;
+                    entry.bot.doing = None;
+                    entry.bot.account = None;
+                    entry.bot.problem = Some("The bot crashed".into());
+                });
+                let stopped = runtime
+                    .block_on(async { tokio::time::timeout(wait, stop.notified()).await.is_ok() });
+                if stopped {
+                    shared.change(&serial, |entry| entry.bot.problem = None);
+                    break;
+                }
+                wait = (wait * 2).min(CRASHED * 30);
+            }
             // Not if it crashed or the server ends, then it goes on later.
             resume.remove(&serial);
         });
@@ -341,8 +379,25 @@ impl Shared {
             log.pop_front();
         }
         log.push_back(line.clone());
+        // Nothing depends on it.
+        let _ = self.write(serial, &line.text);
         let serial = serial.into();
         let _ = self.events.send(Event::Log { serial, line });
+    }
+
+    /// Adds a line to the log file. The one before it stays, too, once it's full.
+    fn write(&self, serial: &str, text: &str) -> io::Result<()> {
+        std::fs::create_dir_all(&self.problems)?;
+        let path = self.problems.join("log.txt");
+        if path.metadata().is_ok_and(|file| file.len() > FULL) {
+            std::fs::rename(&path, self.problems.join("log-before.txt"))?;
+        }
+        let mut file = std::fs::File::options()
+            .create(true)
+            .append(true)
+            .open(path)?;
+        let time = chrono::Local::now().format("%m-%d %H:%M:%S");
+        writeln!(file, "{time} {serial}: {text}")
     }
 
     /// Tells about something the user should look at, while the bot goes on.
