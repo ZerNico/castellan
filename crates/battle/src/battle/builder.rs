@@ -12,7 +12,7 @@ pub(crate) struct Waiting {
     pub spent: bool,
 }
 
-/// A camp or the hero: everyone who's placed with one tap.
+/// A camp or the hero. Every tap places one of them.
 #[derive(Clone, Default)]
 pub(crate) struct Crew {
     pub waiting: Vec<Waiting>,
@@ -43,40 +43,43 @@ impl Battle<'_> {
         self.crews.push(crew);
     }
 
+    /// Leaves only a share of the health to those who wait on a card.
+    pub(crate) fn weaken(&mut self, card: usize, share: f32) {
+        for one in &mut self.crews[card].waiting {
+            one.hp = one.unit.hp * share.clamp(0.01, 1.0);
+        }
+    }
+
     pub(crate) fn crew(&self, card: usize) -> Option<&Crew> {
         self.crews.get(card)
     }
 
-    /// Lets everyone on a card land.
+    /// Lets the next one on a card land.
     pub(crate) fn land_crew(&mut self, card: usize, at: P) -> Result<(), Error> {
         self.can_deploy(at)?;
         let now = self.now;
         let crew = self.crews.get_mut(card);
         let crew = crew.ok_or_else(|| Error(format!("there's no card {card}")))?;
-        let waiting = std::mem::take(&mut crew.waiting);
-        if waiting.is_empty() {
+        if crew.waiting.is_empty() {
             return Err(Error(format!("card {card} is already placed")));
         }
-        let alone = waiting.len() == 1;
-        for Waiting { unit, hp, spent } in waiting {
-            let spot = if alone { at } else { self.jitter(at) };
-            self.housing_used += unit.housing;
-            let id = self.spawn(&unit, Team::Attack, spot);
-            let body = &mut self.bodies[id];
-            (body.hp, body.crew, body.deployed) = (hp, Some(card), true);
-            // The first charge is there from the start.
-            body.charging = now - unit.crew.as_ref().map_or(0, |crew| crew.charge_ms);
-            let ready_ms = unit.crew.as_ref().map_or(0, |crew| crew.ready_ms);
-            for a in &mut body.abilities {
-                a.ready_at = now + ready_ms;
-            }
-            let once = |a: &&mut AbilityState| a.ability.is_tapped() && a.uses != u32::MAX;
-            if spent {
-                body.abilities
-                    .iter_mut()
-                    .filter(once)
-                    .for_each(|a| a.uses = 0);
-            }
+        let Waiting { unit, hp, spent } = crew.waiting.remove(0);
+        self.housing_used += unit.housing;
+        let id = self.spawn(&unit, Team::Attack, at);
+        let body = &mut self.bodies[id];
+        (body.hp, body.crew, body.deployed) = (hp, Some(card), true);
+        // The first charge is there from the start.
+        body.charging = now - unit.crew.as_ref().map_or(0, |crew| crew.charge_ms);
+        let ready_ms = unit.crew.as_ref().map_or(0, |crew| crew.ready_ms);
+        for a in &mut body.abilities {
+            a.ready_at = now + ready_ms;
+        }
+        let once = |a: &&mut AbilityState| a.ability.is_tapped() && a.uses != u32::MAX;
+        if spent {
+            body.abilities
+                .iter_mut()
+                .filter(once)
+                .for_each(|a| a.uses = 0);
         }
         Ok(())
     }
@@ -188,7 +191,8 @@ impl Battle<'_> {
         let delay = a.ability.delay;
         a.ready_at = now + extra.cooldown + if extra.toggles { delay } else { 0 };
         a.starts = now + delay;
-        body.charging = now;
+        // It charges again once the ability began.
+        body.charging = now + delay;
         body.idle_until = body.idle_until.max(now + delay);
         if delay <= 0 {
             self.begin(id, n);
@@ -237,7 +241,13 @@ impl Battle<'_> {
         body.hp = 0.0;
         self.begin(id, n);
         self.sum_mods(id);
-        self.bodies[id].hp > 1.0
+        let body = &mut self.bodies[id];
+        if body.mods.shield >= 1.0 {
+            // Nothing gets through a Boxer Giant's block, so it fights on until that's over.
+            body.hp = 1.0;
+            return true;
+        }
+        body.hp > 1.0
     }
 
     /// The troops of a Guard Post stand around it from the start.

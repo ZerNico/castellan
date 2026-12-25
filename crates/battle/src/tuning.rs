@@ -92,5 +92,8 @@ pub const TOWN_HALL_DARK_SHARE: f32 = 0.2;
 /// attackers have to be for them.
 pub const GUARD_SPREAD: f32 = 1.5;
 pub const GUARD_RADIUS: f32 = 10.0;
+/// A hero's ability charges in this share of the 14 s the tables say. 27 charges in 19
+/// recordings took 13.4 s each.
+pub const CHARGE_SHARE: f32 = 0.96;
 /// How far Zappies land from O.T.T.O's Outpost.
 pub const OUTPOST_SPREAD: f32 = 2.0;

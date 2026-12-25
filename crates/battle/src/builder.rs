@@ -35,6 +35,9 @@ pub struct BuilderArmy {
     pub reinforcements: Vec<Camp>,
     /// The attacker's Healing Hut, 0 without one.
     pub healing_hut: u32,
+    /// How much health is left of the hero and each camp at the start, in percent. All of it
+    /// if nothing is said. For a second village on its own.
+    pub health: Vec<u32>,
 }
 
 /// Cards count from 0: the hero if there's one, the camps, the reinforcements.
@@ -158,8 +161,11 @@ impl<'a> BuilderBattle<'a> {
             films,
             done: Vec::new(),
         };
-        for camp in army.hero.iter().chain(&army.camps) {
+        for (card, camp) in army.hero.iter().chain(&army.camps).enumerate() {
             attack.enlist(camp)?;
+            if let Some(&left) = army.health.get(card) {
+                attack.battle.weaken(card, left as f32 / 100.0);
+            }
         }
         Ok(attack)
     }

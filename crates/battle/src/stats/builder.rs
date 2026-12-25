@@ -145,13 +145,14 @@ impl GameData {
     pub(super) fn crewman(&self, row: &Row, abilities: &[Ability], ready_ms: i32) -> Crewman {
         let extras = || abilities.iter().filter_map(|a| a.extra.as_ref());
         let charged = || extras().filter(|e| e.charge > 0);
+        let charge_ms = |e: &Extra| (e.cooldown as f32 * tuning::CHARGE_SHARE) as i32;
         Crewman {
             camp: row.num("UnitsInCamp").max(1.0) as u32,
             ready_ms,
             carries: row.flag("CarryOverToNextStage"),
             hits_walls: row.flag("PreferredTargetNoTargeting"),
             charges: charged().map(|e| e.charge).max().unwrap_or(0),
-            charge_ms: charged().map(|e| e.cooldown).max().unwrap_or(0),
+            charge_ms: charged().map(charge_ms).max().unwrap_or(0),
         }
     }
 
