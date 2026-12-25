@@ -186,6 +186,7 @@ They go off for units with enough housing within the radius, after their frames.
 | Healers stay with the closest ground group of more than 2 housing until it's gone | W | high |
 | Several Healers on one unit: 100, 100, 90, 90, 70, 40, 10, 0% | T, W | high |
 | Heroes get 55% of healing and half of Rage. They and troops that prefer buildings get half the speed | T, W | high |
+| Freeze stops buildings whose middle is within its radius, however large they are | A: in 40 recorded ones, up to 3.2 tiles froze, from 3.6 on nothing did, though the ground of many was 2 tiles away | high |
 | A spell works 0.8 s after the tap plus `HitTimeMS`, so 1.2 s for a Freeze, which then lasts its `FreezeTimeMS` | T, A: the ice of two Freezes in `1798044273` is there from 1.1 to 6.4 s after the tap, 1.2 to 6.7 s by the tables. Rage glows from about 1.2 s | high |
 | Repeated earthquakes do a third, a fifth and so on, but more and more to walls. Four break any wall | W | high, the steps for walls are low |
 | Poison ramps up over 10 pulses and ends 0.5 s after leaving it. The wiki says 6 s | T | low |

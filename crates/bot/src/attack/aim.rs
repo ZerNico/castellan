@@ -14,14 +14,13 @@ const STEP: f64 = 0.25;
 /// Units can't be seen for a moment, so a defense stays busy for this long.
 const UNSEEN: Duration = Duration::from_secs(2);
 
-/// How far a place is from a building's ground.
+/// How far a place is from a building's middle.
 fn apart((x, y): (f64, f64), building: &Square) -> f64 {
-    let half = building.size / 2.0;
-    let out = |a: f64, b: f64| ((a - b).abs() - half).max(0.0);
-    out(x, building.x).hypot(out(y, building.y))
+    (x - building.x).hypot(y - building.y)
 }
 
-/// Whether a spell with a radius that's cast on a place hits a building.
+/// Whether a spell with a radius that's cast on a place surely hits a building. Its middle has to
+/// be within, recordings show that for Freeze.
 pub fn hits(radius: f64, place: (f64, f64), building: &Square) -> bool {
     apart(place, building) <= radius - MISSES
 }
@@ -35,11 +34,10 @@ pub fn cover(
     can: impl Fn((f64, f64)) -> bool,
 ) -> (f64, f64) {
     let middle = (target.x, target.y);
-    let far = target.size / 2.0 + radius;
-    let steps = (far / STEP) as i32;
+    let steps = (radius / STEP) as i32;
     let near: Vec<&Square> = others
         .iter()
-        .filter(|other| apart(middle, other) < 2.0 * far)
+        .filter(|other| apart(middle, other) < 2.0 * radius)
         .collect();
     let tried = (-steps..=steps).flat_map(|a| (-steps..=steps).map(move |b| (a, b)));
     let tried = tried.map(|(a, b)| {
@@ -113,8 +111,8 @@ mod tests {
         // Alone, it's cast right on it.
         assert_eq!(cover(3.5, &inferno, &[inferno], |_| true), (10.0, 10.0));
         // Two to the right are more than one to the left, and all three are too far apart.
-        let left = square(3.0, 10.0, 3.0);
-        let right = [square(16.0, 8.0, 3.0), square(16.0, 12.0, 3.0)];
+        let left = square(5.0, 10.0, 3.0);
+        let right = [square(14.0, 8.5, 3.0), square(14.0, 11.5, 3.0)];
         let place = cover(3.5, &inferno, &[inferno, left, right[0], right[1]], |_| {
             true
         });

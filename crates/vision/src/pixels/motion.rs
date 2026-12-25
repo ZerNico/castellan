@@ -14,6 +14,9 @@ const GROUP: f32 = 0.02;
 /// How much of a building has to look like before, and which part of it counts: without so many
 /// tiles at each side. A defense that turns keeps its base, but there's nothing left in rubble.
 const STANDS: f64 = 0.25;
+/// The same for what's above its ground.
+const ABOVE: f64 = 0.13;
+/// See `STANDS`.
 const RIM: f64 = 0.8;
 
 /// Heavy hits shake the camera, by this much of the screen's height at most.
@@ -127,20 +130,37 @@ impl Before {
 
     /// Whether a building looks like before the battle.
     pub fn stands(&self, now: &Frame, grid: &Grid, building: &Building) -> bool {
-        let (w, h) = (self.frame.width as i32, self.frame.height as i32);
         let half = f64::from(building.size) / 2.0;
         let middle = (f64::from(building.a) + half, f64::from(building.b) + half);
         let (x, y) = grid.screen(middle.0, middle.1);
         let part = half - RIM.min(half / 2.0);
         let (wide, high) = (part * grid.tile, part * grid.tile * Grid::RATIO);
+        let on_ground = |px: f64, py: f64| {
+            let (a, b) = grid.tile(px, py);
+            (a - middle.0).abs().max((b - middle.1).abs()) <= part
+        };
+        let low = self.same(now, (x - wide, y - high), (x + wide, y + high), on_ground);
+        // Rubble with the building's colors is flat.
+        let (wide, high) = (0.55 * half * grid.tile, 1.1 * half * grid.tile);
+        low >= STANDS && self.same(now, (x - wide, y - high), (x + wide, y), |_, _| true) >= ABOVE
+    }
+
+    /// Which part of the pixels between two corners looks like before.
+    fn same(
+        &self,
+        now: &Frame,
+        from: (f64, f64),
+        to: (f64, f64),
+        counts: impl Fn(f64, f64) -> bool,
+    ) -> f64 {
+        let (w, h) = (self.frame.width as i32, self.frame.height as i32);
         let (mut same, mut all) = (0, 0);
-        for py in ((y - high) as i32).max(0)..((y + high) as i32).min(h) {
-            for px in ((x - wide) as i32).max(0)..((x + wide) as i32).min(w) {
-                let (a, b) = grid.tile(f64::from(px), f64::from(py));
-                if (a - middle.0).abs().max((b - middle.1).abs()) > part {
+        for y in (from.1 as i32).max(0)..(to.1 as i32).min(h) {
+            for x in (from.0 as i32).max(0)..(to.0 as i32).min(w) {
+                if !counts(f64::from(x), f64::from(y)) {
                     continue;
                 }
-                let at = (py * w + px) as usize * 3;
+                let at = (y * w + x) as usize * 3;
                 let mut colors = self.frame.pixels[at..at + 3]
                     .iter()
                     .zip(&now.pixels[at..at + 3]);
@@ -148,7 +168,7 @@ impl Before {
                 all += 1;
             }
         }
-        all > 0 && f64::from(same) >= STANDS * f64::from(all)
+        f64::from(same) / f64::from(all.max(1))
     }
 }
 

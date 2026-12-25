@@ -134,6 +134,16 @@ impl Battle<'_> {
         spell.damage + (spell.min_damage - spell.damage) * t
     }
 
+    /// How far a spell is from a building: from its middle for those that only freeze, from its
+    /// ground for the others.
+    fn to_site(spell: &Spell, site: &Site, at: P) -> f32 {
+        if spell.freeze_ms > 0 && spell.damage <= 0.0 {
+            dist(site.center, at)
+        } else {
+            site.solid.dist(at)
+        }
+    }
+
     fn in_cone(cast: &Cast, at: P) -> bool {
         // The cone opens away from where the shot came from, 90 degrees wide.
         let way = [cast.pos[0] - cast.from[0], cast.pos[1] - cast.from[1]];
@@ -177,7 +187,7 @@ impl Battle<'_> {
             if !site.alive
                 || site.hidden
                 || Self::immune_site(&spell.immune, site)
-                || site.solid.dist(cast.pos) > spell.radius
+                || Self::to_site(&spell, site, cast.pos) > spell.radius
             {
                 continue;
             }
