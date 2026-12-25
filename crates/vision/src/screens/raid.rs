@@ -37,7 +37,7 @@ const CARD_ROWS: [f64; 2] = [413.3, 542.2];
 /// How well a percentage has to fit.
 const SURE: f32 = 0.8;
 /// How much worse a longer one may fit than a shorter one.
-const WORSE: f32 = 0.12;
+const WORSE: f32 = 0.05;
 
 /// The end of a battle.
 const DONE: Text<'static> = Text::at("Map", middle(-0.7, 557.3), 14.5).in_front();

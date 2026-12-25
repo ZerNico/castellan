@@ -40,7 +40,12 @@ fn finds_the_way_through_a_raid() {
     println!("{found:?}");
     assert_eq!(shares[0], ("Barbarian Camp", 19));
     assert!(shares.contains(&("Wizard Valley", 0)));
+    assert_eq!(shares.len(), 4);
     assert!(shares.iter().all(|(name, _)| *name != "Capital Peak"));
+    assert!(
+        shares[1..].iter().all(|(_, share)| *share == 0),
+        "{shares:?}"
+    );
     near(
         raid::attack(&read("raid-5"), &font).unwrap(),
         (756.0, 638.0),
