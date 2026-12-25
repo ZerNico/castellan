@@ -388,6 +388,34 @@ impl From<io::Error> for Refused {
     }
 }
 
+/// All settings and accounts in one file.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Backup {
+    /// The version that made it.
+    pub castellan: String,
+    /// See `Settings`. It can be from an older version.
+    #[schema(value_type = Object)]
+    pub settings: Value,
+    /// The accounts' cards in the game's list as PNG, in hex, by their ids.
+    pub pictures: BTreeMap<String, String>,
+}
+
+fn hex(data: &[u8]) -> String {
+    data.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn unhex(text: &str) -> Option<Vec<u8>> {
+    let digits: Option<Vec<u32>> = text.chars().map(|c| c.to_digit(16)).collect();
+    let digits = digits.filter(|digits| digits.len() % 2 == 0)?;
+    Some(
+        digits
+            .chunks(2)
+            .map(|two| (two[0] * 16 + two[1]) as u8)
+            .collect(),
+    )
+}
+
 pub struct Scratch(PathBuf);
 
 impl Scratch {
@@ -522,6 +550,52 @@ impl Store {
             };
             account.twin = others.iter().find(same).map(|(id, _)| (*id).clone());
         }
+    }
+
+    /// Everything that's needed to go on with another computer.
+    pub fn backup(&self) -> Backup {
+        let settings = self.settings();
+        let read = |file: PathBuf| std::fs::read(file).ok().map(|data| hex(&data));
+        let pictures = settings.accounts().filter_map(|account| {
+            let picture = read(self.picture_file(&account.id))?;
+            Some((account.id.clone(), picture))
+        });
+        Backup {
+            castellan: env!("CARGO_PKG_VERSION").into(),
+            pictures: pictures.collect(),
+            settings: serde_json::to_value(&settings).unwrap_or_default(),
+        }
+    }
+
+    /// Replaces all settings and accounts.
+    pub fn restore(&self, backup: Backup) -> Result<(), Refused> {
+        let wrong = || Refused::Wrong("This isn't a backup".into());
+        let new = older::update(backup.settings, &[]);
+        let new: Settings = serde_json::from_value(new).map_err(|_| wrong())?;
+        let mut pictures = Vec::new();
+        for account in new.accounts() {
+            let picture = backup.pictures.get(&account.id);
+            // Without it an account couldn't be found in the game.
+            if picture.is_none() && !account.open {
+                return Err(wrong());
+            }
+            if let Some(picture) = picture {
+                let data = unhex(picture).ok_or_else(wrong)?;
+                read_png(&data[..]).map_err(|_| wrong())?;
+                pictures.push((account.id.clone(), data));
+            }
+        }
+        self.change(|settings| {
+            // Names look different on other screens.
+            for account in new.accounts() {
+                self.forget_name(&account.id)?;
+            }
+            for (id, data) in &pictures {
+                write(&self.picture_file(id), data)?;
+            }
+            *settings = new;
+            Ok(())
+        })
     }
 
     /// See `Settings::take_over`. The history belongs to the id, so it comes along.
@@ -674,8 +748,13 @@ pub fn png(picture: &Frame) -> io::Result<Vec<u8>> {
 }
 
 pub fn read_picture(file: &Path) -> io::Result<Frame> {
-    let file = io::BufReader::new(std::fs::File::open(file)?);
-    let mut reader = png::Decoder::new(file)
+    read_png(io::BufReader::new(std::fs::File::open(file)?))
+}
+
+fn read_png(from: impl io::Read) -> io::Result<Frame> {
+    let mut data = Vec::new();
+    io::Read::read_to_end(&mut { from }, &mut data)?;
+    let mut reader = png::Decoder::new(io::Cursor::new(data))
         .read_info()
         .map_err(io::Error::other)?;
     let size = reader.output_buffer_size();
@@ -873,6 +952,35 @@ mod tests {
         add("a");
         assert_ne!(only("a").id, moved.id);
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_backup_brings_everything_back() {
+        let (one, two) = (folder("backup"), folder("restored"));
+        let open = |folder: &PathBuf| Store::open(folder.clone(), broadcast::Sender::new(8));
+        let store = open(&one).unwrap();
+        let picture = Frame::new(200, 93, vec![200; 200 * 93 * 3]);
+        store.add_accounts("a", &[picture]).unwrap();
+        let backup = serde_json::to_string(&store.backup()).unwrap();
+        let other = open(&two).unwrap();
+        other
+            .restore(serde_json::from_str(&backup).unwrap())
+            .unwrap();
+        assert_eq!(other.settings(), store.settings());
+        let id = &store.settings().setup("a").accounts[0].id;
+        let same = |store: &Store| std::fs::read(store.picture_file(id)).unwrap();
+        assert_eq!(same(&other), same(&store));
+        // Something else changes nothing.
+        let mut broken: Backup = serde_json::from_str(&backup).unwrap();
+        broken.pictures.insert(id.clone(), "00".into());
+        assert!(matches!(store.restore(broken), Err(Refused::Wrong(_))));
+        let mut without: Backup = serde_json::from_str(&backup).unwrap();
+        without.pictures.clear();
+        assert!(matches!(store.restore(without), Err(Refused::Wrong(_))));
+        assert_eq!(unhex("0g"), None);
+        for folder in [one, two] {
+            std::fs::remove_dir_all(folder).unwrap();
+        }
     }
 
     #[test]

@@ -23,6 +23,7 @@ use crate::play::{Game, keep_playing};
 use crate::resume::Resume;
 use crate::revive::{self, Reviver};
 use crate::store::Store;
+use crate::works::{Kept, Works};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -47,6 +48,7 @@ pub(crate) struct Shared {
     bots: Mutex<BTreeMap<String, Entry>>,
     events: broadcast::Sender<Event>,
     pub(crate) history: Arc<History>,
+    works: Kept,
 }
 
 #[derive(Default)]
@@ -73,6 +75,7 @@ impl Fleet {
             bots: Mutex::default(),
             events,
             history,
+            works: Kept::open(folder.join("upgrades.json"))?,
         };
         Ok(Self {
             adb,
@@ -123,6 +126,11 @@ impl Fleet {
     /// Hides or shows the window of a device's emulator.
     pub async fn hide(&self, serial: &str, hide: bool) -> Result<(), coc_device::Error> {
         revive::hide(&self.own, serial, hide).await
+    }
+
+    /// What's upgraded in each village, by the accounts' ids.
+    pub fn works(&self) -> BTreeMap<String, Vec<Works>> {
+        self.shared.works.all()
     }
 
     pub fn note(&self, serial: &str, text: String) {
@@ -181,6 +189,13 @@ impl Fleet {
             // Not if it crashed or the server ends, then it goes on later.
             resume.remove(&serial);
         });
+    }
+
+    /// Lets an account play as soon as possible.
+    pub fn play_next(&self, serial: &str, account: String) {
+        self.shared
+            .change(serial, |entry| entry.bot.next = Some(account));
+        self.start(serial);
     }
 
     /// Goes on where the server stopped the last time.
@@ -260,6 +275,7 @@ impl Drop for Stopped {
             entry.bot.stored = None;
             entry.bot.until = None;
             entry.bot.waits.clear();
+            entry.bot.next = None;
             if std::thread::panicking() {
                 entry.bot.problem = Some("The bot crashed".into());
             }
@@ -342,6 +358,14 @@ impl Shared {
                     self.log(serial, format!("Can't save the attack: {e}"));
                 }
                 let _ = self.events.send(Event::Attack { attack });
+            }
+            Report::Works(works) => {
+                let account = self.lock().get(serial).and_then(|e| e.bot.account.clone());
+                let Some(account) = account else { return };
+                if let Err(e) = self.works.save(&account, works, now()) {
+                    self.log(serial, format!("Can't save what's upgraded: {e}"));
+                }
+                let _ = self.events.send(Event::Works);
             }
             Report::Units(units) => {
                 let serial = serial.into();

@@ -8,6 +8,7 @@ import {
   devicesOptions,
   logOptions,
   settingsOptions,
+  worksOptions,
 } from "./generated/@tanstack/react-query.gen";
 import { unitsKey } from "./live/units";
 import { SAVING } from "./settings";
@@ -92,6 +93,9 @@ function apply(queries: QueryClient, event: Event) {
       break;
     case "units":
       queries.setQueryData(unitsKey(event.serial), event.units);
+      break;
+    case "works":
+      void queries.invalidateQueries({ queryKey: worksOptions().queryKey });
       break;
     case "settings":
       // Our own changes come back with their answer, and later ones are already shown.

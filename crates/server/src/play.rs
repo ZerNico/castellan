@@ -32,6 +32,8 @@ const RETRY: Duration = Duration::from_secs(15);
 const GONE: Duration = Duration::from_secs(60 * 60);
 /// How often to look whether the settings changed while nobody plays.
 const LOOKS: Duration = Duration::from_secs(60);
+/// The same while it waits for something to do.
+const GLANCES: Duration = Duration::from_secs(2);
 /// How often in a row an account may not work before it's another one's turn, and for how long.
 const FAILS: u32 = 3;
 const FAILED: Duration = Duration::from_secs(30 * 60);
@@ -137,6 +139,14 @@ pub async fn keep_playing(game: &Game, mut reviver: Reviver) {
 }
 
 impl Memory {
+    /// Gives the turn to an account, because the user wants it. Also during a break.
+    fn play(&mut self, id: String) {
+        self.away.forget(&id);
+        self.limited.remove(&id);
+        (self.pause, self.session) = (None, None);
+        self.turn = Some((id, Instant::now()));
+    }
+
     /// After something went wrong. If that's always with the same account, others can play.
     fn fail(&mut self) {
         let Some((id, _)) = &self.turn else { return };
@@ -215,14 +225,19 @@ impl Game {
         // Not before someone plays: opening the game ends it on the user's other devices.
         let mut open = None;
         loop {
-            self.tell_waits(memory);
             // Changes count from the next round on.
             let settings = self.store.settings();
+            if let Some(id) = self.shared.bot(&self.serial).next {
+                self.shared
+                    .change(&self.serial, |entry| entry.bot.next = None);
+                memory.play(id);
+            }
+            self.tell_waits(memory);
             let setup = settings.setup(&self.serial);
             let (account, config) = match turn(&settings, &setup, memory) {
                 Turn::Play(account, config) => (account, config),
                 Turn::Rest(why, time) => {
-                    self.rest(open.as_mut(), why, time).await?;
+                    self.rest(open.as_mut(), &settings, why, time).await?;
                     continue;
                 }
                 Turn::Over(why) => return Ok(Over(why)),
@@ -269,7 +284,10 @@ impl Game {
                             _ => false,
                         };
                         if stays {
-                            open.player.idle().await;
+                            tokio::select! {
+                                () = open.player.idle() => {}
+                                () = self.news(&settings) => {}
+                            }
                         }
                     }
                     continue;
@@ -370,6 +388,17 @@ impl Game {
         let at = accounts.iter().position(|other| other.id == account.id);
         let place = || format!("account {}", at.map_or(1, |at| at + 1));
         account.name.clone().unwrap_or_else(place)
+    }
+
+    /// Waits until the user changes something, or wants another account to play.
+    async fn news(&self, settings: &Settings) {
+        loop {
+            tokio::time::sleep(GLANCES).await;
+            let wants = self.shared.bot(&self.serial).next.is_some();
+            if wants || self.store.settings() != *settings {
+                return;
+            }
+        }
     }
 
     /// Tells who doesn't play for now, and why.
@@ -491,6 +520,7 @@ impl Game {
     async fn rest(
         &self,
         open: Option<&mut Open>,
+        settings: &Settings,
         why: &str,
         time: Duration,
     ) -> Result<(), Failure> {
@@ -508,7 +538,10 @@ impl Game {
                 open.close().await?;
             }
         }
-        tokio::time::sleep(time.min(LOOKS)).await;
+        tokio::select! {
+            () = tokio::time::sleep(time.min(LOOKS)) => {}
+            () = self.news(settings) => {}
+        }
         Ok(())
     }
 }
@@ -587,6 +620,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+    use crate::store::open_id;
     use coc_bot::config::{Hours, every_day};
 
     #[test]
@@ -610,7 +644,8 @@ mod tests {
         assert_eq!(plays(&settings, &mut memory), "plays");
         memory.pause = Some(Instant::now() + Duration::from_secs(60));
         assert_eq!(plays(&settings, &mut memory), "Taking a break");
-        memory.pause = None;
+        memory.play(open_id("a"));
+        assert_eq!(plays(&settings, &mut memory), "plays");
         settings.configs[0].config.playing = vec![Hours {
             from: (now + 120) % 1440,
             to: (now + 180) % 1440,

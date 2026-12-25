@@ -47,6 +47,8 @@ pub enum Chore {
     Research,
     Pets,
     Equipment,
+    /// Looks up what's upgraded and for how long.
+    Works,
     Helpers,
     SuperTroops,
     Request,
@@ -59,7 +61,7 @@ pub enum Chore {
 impl Chore {
     /// In the order they're done: what brings loot, what spends it, and what speeds that up.
     /// Obstacles come after upgrades, which need builders more.
-    const ALL: [Self; 19] = [
+    const ALL: [Self; 20] = [
         Self::Collect,
         Self::Gifts,
         Self::Rewards(Rewards::Achievements),
@@ -72,6 +74,7 @@ impl Chore {
         Self::Research,
         Self::Pets,
         Self::Equipment,
+        Self::Works,
         Self::Helpers,
         Self::SuperTroops,
         Self::Request,
@@ -92,6 +95,7 @@ impl Chore {
             Self::Research => config.upgrades.research.on,
             Self::Pets => config.pets.on,
             Self::Equipment => config.equipment.on,
+            Self::Works => true,
             Self::Helpers => config.helpers,
             Self::SuperTroops => !config.super_troops.active.is_empty(),
             Self::Request => config.farming.request,
@@ -164,6 +168,7 @@ impl Player {
             Chore::Research => return self.start(List::Army, config).await,
             Chore::Pets => return self.start(List::Pets, config).await,
             Chore::Equipment => return self.start(List::Equipment, config).await,
+            Chore::Works => return self.screen().look_at_works().await,
             Chore::Helpers => return self.screen().send_helpers().await,
             Chore::SuperTroops => {
                 return self.screen().activate_supers(&config.super_troops).await;
@@ -225,6 +230,7 @@ mod tests {
             Chore::Rewards(Rewards::Season),
             Chore::Rewards(Rewards::Journey),
             Chore::Journey,
+            Chore::Works,
         ];
         assert_eq!(wanted, expected);
     }

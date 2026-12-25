@@ -122,6 +122,11 @@ impl Away {
         self.add(village, why, text, Some(LOOKS));
     }
 
+    /// Lets one play again, whatever kept it from that.
+    pub fn forget(&mut self, village: &str) {
+        self.0.remove(village);
+    }
+
     fn add(&mut self, village: &str, why: Why, text: &str, time: Option<Duration>) {
         let reason = Reason {
             why,
@@ -335,5 +340,15 @@ mod tests {
         assert!(matches!(away.wait("a", &config, 0), Wait::Idle(_)));
         config.farming.spells = !config.farming.spells;
         assert_eq!(away.wait("a", &config, 0), Wait::Ready);
+    }
+
+    #[test]
+    fn someone_can_be_let_play_again() {
+        let mut away = Away::default();
+        away.skip("a", "It failed", None);
+        assert_eq!(away.wait("a", &Config::default(), 0), Wait::Over);
+        away.forget("a");
+        assert_eq!(away.wait("a", &Config::default(), 0), Wait::Ready);
+        assert!(away.told().is_empty());
     }
 }

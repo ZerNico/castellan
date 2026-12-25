@@ -47,6 +47,10 @@ pub struct Farming {
     pub rules: Vec<Rule>,
     /// Whether rules only count loot that there's still room for.
     pub only_what_fits: bool,
+    /// After so many bases in a row that no rule fits, the next one is attacked whatever it has.
+    /// Only its Town Hall still counts. `None` never does.
+    #[schema(minimum = 1, maximum = 500)]
+    pub any_after: Option<u32>,
     pub army: Army,
     /// Whether the clan is asked for troops while the castle has room.
     pub request: bool,
@@ -302,6 +306,7 @@ impl Default for Farming {
             on: true,
             rules: vec![Rule::default()],
             only_what_fits: true,
+            any_after: None,
             army: Army::Current,
             request: false,
             request_text: String::new(),
@@ -337,6 +342,12 @@ impl Config {
         };
         let checks = [
             (farming.army.is_fine(), "That isn't an army"),
+            (
+                farming
+                    .any_after
+                    .is_none_or(|bases| (1..=500).contains(&bases)),
+                "It takes any base after 1 to 500",
+            ),
             (
                 farming.request_text.len() <= REQUEST
                     && farming.request_text.chars().all(|c| matches!(c, ' '..='~')),

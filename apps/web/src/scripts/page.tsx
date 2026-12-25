@@ -142,7 +142,7 @@ function Open({ script }: { script: Script }) {
         </div>
         {/* If it's still used, it stays and says so. */}
         <DeleteButton name={name} onDelete={() => void remove().catch(() => {})} />
-        <span role="status" className="text-muted">
+        <span role="status" className="w-18 text-muted">
           {saved ? "Saved" : problem ? "Not saved" : "Saving"}
         </span>
         {problem !== null && <Button onClick={retry}>Try again</Button>}

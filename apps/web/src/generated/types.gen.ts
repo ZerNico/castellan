@@ -110,12 +110,38 @@ export type Attempt = {
     town_hall: number;
 };
 
+/**
+ * All settings and accounts in one file.
+ */
+export type Backup = {
+    /**
+     * The version that made it.
+     */
+    castellan: string;
+    /**
+     * The accounts' cards in the game's list as PNG, in hex, by their ids.
+     */
+    pictures: {
+        [key: string]: string;
+    };
+    /**
+     * See `Settings`. It can be from an older version.
+     */
+    settings: {
+        [key: string]: unknown;
+    };
+};
+
 export type Bot = {
     /**
      * Whose village it plays, if there are accounts.
      */
     account: string | null;
     doing: Doing | null;
+    /**
+     * The account that plays as soon as this round is over, because the user wants it.
+     */
+    next: string | null;
     /**
      * What went wrong last, if it hasn't played since.
      */
@@ -302,6 +328,11 @@ export type ConfigChange = {
 };
 
 /**
+ * Who upgrades something in the home village.
+ */
+export type Crew = 'builders' | 'laboratory' | 'pet_house';
+
+/**
  * What a village did on one day.
  */
 export type Day = {
@@ -441,6 +472,8 @@ export type Event = {
     type: 'units';
     units: Array<Spot>;
 } | {
+    type: 'works';
+} | {
     serial: string;
     text: string;
     type: 'limit';
@@ -456,6 +489,11 @@ export type Farming = {
      * uses them.
      */
     ability_health: number | null;
+    /**
+     * After so many bases in a row that no rule fits, the next one is attacked whatever it has.
+     * Only its Town Hall still counts. `None` never does.
+     */
+    any_after: number | null;
     army: Army;
     /**
      * Whether it takes on challenges of the Clan Games that attacks fulfill anyway.
@@ -1086,6 +1124,17 @@ export type Unit = {
 };
 
 /**
+ * An upgrade that runs.
+ */
+export type Upgrade = {
+    /**
+     * When it's done, in milliseconds since 1970.
+     */
+    done: number;
+    name: string;
+};
+
+/**
  * Spends what can't be taken back, so all of it is off until the user wants it.
  */
 export type Upgrades = {
@@ -1169,6 +1218,22 @@ export type When = {
      * The day's loot, at this minute after midnight.
      */
     summary: number | null;
+};
+
+/**
+ * What builders, the laboratory or the Pet House do.
+ */
+export type Works = {
+    /**
+     * How many there are.
+     */
+    all: number;
+    crew: Crew;
+    running: Array<Upgrade>;
+    /**
+     * What the bot is saving for.
+     */
+    saving: string | null;
 };
 
 export type RemoveAccountData = {
@@ -1257,6 +1322,28 @@ export type TakeOverResponses = {
 };
 
 export type TakeOverResponse = TakeOverResponses[keyof TakeOverResponses];
+
+export type PlayNowData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/accounts/{id}/play';
+};
+
+export type PlayNowErrors = {
+    404: Problem;
+    422: Problem;
+};
+
+export type PlayNowError = PlayNowErrors[keyof PlayNowErrors];
+
+export type PlayNowResponses = {
+    204: void;
+};
+
+export type PlayNowResponse = PlayNowResponses[keyof PlayNowResponses];
 
 export type AlertsData = {
     body?: never;
@@ -1347,6 +1434,38 @@ export type DaysResponses = {
 };
 
 export type DaysResponse = DaysResponses[keyof DaysResponses];
+
+export type BackupData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/backup';
+};
+
+export type BackupResponses = {
+    200: Backup;
+};
+
+export type BackupResponse = BackupResponses[keyof BackupResponses];
+
+export type RestoreData = {
+    body: Backup;
+    path?: never;
+    query?: never;
+    url: '/api/backup';
+};
+
+export type RestoreErrors = {
+    422: Problem;
+};
+
+export type RestoreError = RestoreErrors[keyof RestoreErrors];
+
+export type RestoreResponses = {
+    200: Settings;
+};
+
+export type RestoreResponse = RestoreResponses[keyof RestoreResponses];
 
 export type ChoicesData = {
     body?: never;
@@ -1958,6 +2077,21 @@ export type SettingsResponses = {
 };
 
 export type SettingsResponse = SettingsResponses[keyof SettingsResponses];
+
+export type WorksData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/upgrades';
+};
+
+export type WorksResponses = {
+    200: {
+        [key: string]: Array<Works>;
+    };
+};
+
+export type WorksResponse = WorksResponses[keyof WorksResponses];
 
 export type VersionData = {
     body?: never;

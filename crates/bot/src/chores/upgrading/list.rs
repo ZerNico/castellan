@@ -92,6 +92,13 @@ impl Memory {
         Some(now.clone())
     }
 
+    /// What a list is saving for, as far as it's known.
+    pub fn saving(&self, list: List) -> Option<String> {
+        let mut all = self.saving.iter();
+        all.find(|(which, _)| *which == list)
+            .map(|(_, name)| name.clone())
+    }
+
     /// The best of some rows that can be paid, and how early it comes. Saves for what's better
     /// than that.
     fn best(&self, rows: &[Row], wish: &mut Wish<'_>) -> Option<(usize, Row)> {
@@ -225,14 +232,7 @@ impl Screen {
         loop {
             let frame = self.device.frame().await?;
             let known = &self.known;
-            let names = match list {
-                List::Buildings => &known.buildings,
-                List::Army => &known.army,
-                List::BuilderBuildings => &known.builder_buildings,
-                List::BuilderArmy => &known.builder_army,
-                List::Equipment => &known.equipment,
-                List::Pets => &known.pets,
-            };
+            let names = names(known, list);
             let read = match list {
                 List::Equipment => upgrades::read_equipment,
                 _ => upgrades::read,
@@ -252,6 +252,18 @@ impl Screen {
         self.pull_places(from, to).await?;
         self.pause(0.3, 0.6).await;
         Ok(())
+    }
+}
+
+/// The names that can be in a list.
+pub(super) fn names(known: &Known, list: List) -> &[String] {
+    match list {
+        List::Buildings => &known.buildings,
+        List::Army => &known.army,
+        List::BuilderBuildings => &known.builder_buildings,
+        List::BuilderArmy => &known.builder_army,
+        List::Equipment => &known.equipment,
+        List::Pets => &known.pets,
     }
 }
 

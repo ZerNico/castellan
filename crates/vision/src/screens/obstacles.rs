@@ -147,7 +147,12 @@ pub fn builders(frame: &Frame, lettering: &Lettering) -> Option<u32> {
 
 /// How many can be free, and how the game writes it.
 pub(crate) fn free_of_all() -> impl Iterator<Item = (u32, String)> {
-    (1..=7).flat_map(|all| (0..=all).map(move |free| (free, format!("{free}/{all}"))))
+    free_and_all().map(|((free, _), text)| (free, text))
+}
+
+/// The same with how many there are.
+pub(crate) fn free_and_all() -> impl Iterator<Item = ((u32, u32), String)> {
+    (1..=7).flat_map(|all| (0..=all).map(move |free| ((free, all), format!("{free}/{all}"))))
 }
 
 fn distance(a: [f32; 3], b: [f32; 3], light: f32, color: f32) -> f32 {

@@ -113,7 +113,8 @@ export function botStatus(bot: Bot): string {
 }
 
 /** Whether a bot can start on it. One that's off may be an emulator the bot starts itself. */
-export const canStart = ({ ready, status }: Device) => ready || status === "gone";
+export const canStart = ({ ready, status }: Pick<Device, "ready" | "status">) =>
+  ready || status === "gone";
 
 /** adb's words for devices that can't be used. */
 const STATUS: Record<string, string> = {

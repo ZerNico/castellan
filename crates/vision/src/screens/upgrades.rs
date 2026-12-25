@@ -5,7 +5,7 @@ use coc_game::Frame;
 
 use crate::scene::{Area, Number, Place, Scene, Text, color, left, middle, right};
 use crate::screens::bubbles::Resource;
-use crate::screens::obstacles::free_of_all;
+use crate::screens::obstacles::{free_and_all, free_of_all};
 use crate::text::lettering::{Lettering, UNITS};
 use crate::text::numbers::spaced;
 
@@ -62,6 +62,17 @@ const ORE: [((f64, f64), f64); 3] = [
 /// All prices, and the hero who wears it: from where to where.
 const PRICES: (f64, f64) = (70.1, 25.1);
 const HERO: (f64, f64) = (290.0, 268.0);
+
+/// Those that run already are above all others: where the first name starts and the first time
+/// ends, how large they are, how far it is to the next one, and how many there can be.
+const RUNNING: (Place, f64) = (right(290.9, 67.3), TEXT);
+const LEFT: (Place, f64) = (right(28.9, 66.4), 8.3);
+const NEXT: f64 = 34.5;
+const MOST: usize = 7;
+/// How well a time has to fit.
+const TIME: f32 = 0.85;
+/// How much worse a longer number may fit than a shorter one.
+const WORSE: f32 = 0.04;
 
 /// The button to upgrade what's selected, and where it can be left of the list. From its text
 /// to what it's paid with, and to its own middle.
@@ -281,6 +292,64 @@ pub fn read_equipment(frame: &Frame, lettering: &Lettering, names: &[String]) ->
 pub fn free(frame: &Frame, lettering: &Lettering, list: List) -> Option<u32> {
     let place = Text::at("", right(list.middle(), FREE), TEXT).off(2.0, 2.0);
     Scene::new(frame, lettering).which(place, free_of_all())
+}
+
+/// How many are free and how many there are.
+pub fn free_and_total(frame: &Frame, lettering: &Lettering, list: List) -> Option<(u32, u32)> {
+    let place = Text::at("", right(list.middle(), FREE), TEXT).off(2.0, 2.0);
+    Scene::new(frame, lettering).which(place, free_and_all())
+}
+
+/// An upgrade that runs, and how many seconds it still takes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Running {
+    pub name: String,
+    pub seconds: u32,
+}
+
+/// The upgrades that run, while their list is open at its top.
+pub fn running(frame: &Frame, lettering: &Lettering, names: &[String]) -> Vec<Running> {
+    let scene = Scene::new(frame, lettering);
+    let row = |i: usize| {
+        let down = i as f64 * NEXT;
+        let name = name(&scene, names, RUNNING.0.plus(0.0, down), RUNNING.1)?;
+        let seconds = time(&scene, LEFT.0.plus(0.0, down), LEFT.1)?;
+        Some(Running {
+            name: name.clone(),
+            seconds,
+        })
+    };
+    (0..MOST).map_while(row).collect()
+}
+
+/// A time like `2d 3h`, `13m 24s` or `5s` by where it ends, in seconds.
+fn time(scene: &Scene<'_>, end: Place, size: f64) -> Option<u32> {
+    const UNITS: [(&str, u32); 4] = [("s", 1), ("m", 60), ("h", 60 * 60), ("d", 24 * 60 * 60)];
+    let place = Text::at("", end, size).ends().off(1.8, 1.8);
+    // The number that fits best before some text, and how well.
+    let before = |from: u32, after: &str| {
+        let best = |counts: std::ops::Range<u32>| {
+            let fits = counts.map(|n| (scene.look(&place.says(&format!("{n}{after}"))).fit, n));
+            fits.max_by(|a, b| a.0.total_cmp(&b.0))
+        };
+        let (short, long) = (best(from..10)?, best(10..60)?);
+        // The end of a longer one also fits a shorter one, but one digit too many is worse.
+        let found = if long.0 > short.0 - WORSE {
+            long
+        } else {
+            short
+        };
+        (found.0 > TIME).then_some(found)
+    };
+    let units = UNITS.iter().enumerate();
+    let tails = units.filter_map(|(i, (unit, _))| Some((before(0, unit)?, i)));
+    let ((_, count), i) = tails.max_by(|a, b| a.0.0.total_cmp(&b.0.0))?;
+    let (unit, length) = UNITS[i];
+    let larger = UNITS.get(i + 1).and_then(|(larger, length)| {
+        let (_, more) = before(1, &format!("{larger} {count}{unit}"))?;
+        Some(more * length)
+    });
+    Some(count * length + larger.unwrap_or(0))
 }
 
 /// Where to tap to confirm an upgrade. `None` unless the window asks for just

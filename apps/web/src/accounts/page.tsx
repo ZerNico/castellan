@@ -1,15 +1,17 @@
 // The accounts by their devices: what each does or why not, and what it won today.
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { ChevronRightIcon, EllipsisIcon } from "lucide-react";
+import { ChevronRightIcon, EllipsisIcon, PlayIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { deviceStatus, useDevice, useNames } from "../device";
+import { canStart, deviceStatus, useDevice, useNames } from "../device";
 import { PlayButton } from "../devices/play-button";
+import { Status } from "../devices/status";
 import { DeviceWindow } from "../devices/window";
 import { Wizard } from "../devices/wizard";
 import type { Account, Device, Loot, Settings } from "../generated";
-import { daysOptions } from "../generated/@tanstack/react-query.gen";
+import { daysOptions, playNowMutation } from "../generated/@tanstack/react-query.gen";
+import { Crews } from "../live/works";
 import { useSettings } from "../settings";
 import { AccountPicture, useAccountLabel } from "../ui/account";
 import { Amount } from "../ui/amount";
@@ -67,7 +69,7 @@ function DeviceCard({
   accounts: Account[];
   onOpen: () => void;
 }) {
-  const { serial, ready, bot } = device;
+  const { serial, ready } = device;
   const { addDevice } = useSettings();
   const name = useNames()(serial);
   const [only, ...more] = accounts;
@@ -95,7 +97,7 @@ function DeviceCard({
         ) : (
           <div className="min-w-0 flex-1">
             <h2 className="truncate font-semibold">{name}</h2>
-            <p className="truncate text-muted">{deviceStatus(device)}</p>
+            <Status device={device} />
           </div>
         )}
         <button
@@ -108,7 +110,6 @@ function DeviceCard({
         </button>
         <PlayButton device={device} />
       </div>
-      {bot.problem && <p className="px-3 pb-3 break-words text-danger">{bot.problem}</p>}
       {single?.twin && (
         <div className="border-t border-line p-3">
           <Twin account={single} />
@@ -139,6 +140,10 @@ function AccountRow({ account, device }: { account: Account; device: Device }) {
     <li className="grid gap-2 border-t border-line px-3 py-2.5">
       <div className="flex items-center gap-3">
         <AccountLink account={account} device={device} />
+        {/* Always as wide, whoever plays. */}
+        <span className="grid h-9 w-9 shrink-0 place-items-center">
+          {account.on && <PlayNow account={account} device={device} />}
+        </span>
         <Switch
           label={`Play ${label}`}
           checked={account.on}
@@ -147,6 +152,31 @@ function AccountRow({ account, device }: { account: Account; device: Device }) {
       </div>
       <Twin account={account} />
     </li>
+  );
+}
+
+/** Lets an account play as soon as the bot is done with another one. */
+function PlayNow({
+  account: { id },
+  device: { bot, ready, status },
+}: {
+  account: Account;
+  device: Device;
+}) {
+  const play = useMutation(playNowMutation());
+  if (bot.account === id) return null;
+  if (bot.next === id) return <span className="font-semibold">Next</span>;
+  return (
+    <button
+      type="button"
+      title="Play now"
+      aria-label="Play now"
+      disabled={!canStart({ ready, status })}
+      onClick={() => play.mutate({ path: { id } })}
+      className="grid size-9 place-items-center rounded-lg text-accent-deep hover:bg-tint disabled:opacity-40"
+    >
+      <PlayIcon aria-hidden="true" className="size-4.5" />
+    </button>
   );
 }
 
@@ -167,6 +197,8 @@ function AccountLink({
   const shared = settings?.configs.find(({ id }) => id === account.config)?.name;
   const status = accountStatus(account, device) ?? (title ? deviceStatus(device) : null);
   const name = title ?? account.name ?? (account.open ? "Current village" : null);
+  // The only one of a device also tells what's wrong with it.
+  const problem = title ? device.bot.problem : null;
   const about = [status, shared].filter(Boolean).join(", ");
   return (
     <Link
@@ -180,18 +212,22 @@ function AccountLink({
           {title && account.name && <span className="truncate">{account.name}</span>}
           {!account.open && !account.name && <AccountPicture id={account.id} />}
         </span>
-        <span className="block truncate text-muted">{about}</span>
-        {loot && (
-          <span className="sm:hidden">
-            <Won loot={loot} />
-          </span>
-        )}
-      </span>
-      {loot && (
-        <span className="shrink-0 max-sm:hidden">
-          <Won loot={loot} />
+        {/* One line, also without a status. */}
+        <span
+          title={problem ?? undefined}
+          className={`block min-h-5 truncate ${problem ? "text-danger" : "text-muted"}`}
+        >
+          {problem ?? about}
         </span>
-      )}
+        <span className="flex flex-wrap items-center gap-x-3 text-muted sm:hidden">
+          <Crews account={account.id} />
+          {loot && <Won loot={loot} />}
+        </span>
+      </span>
+      <span className="flex shrink-0 items-center gap-3 text-muted max-sm:hidden">
+        <Crews account={account.id} />
+        {loot && <Won loot={loot} />}
+      </span>
       <span className="flex shrink-0 items-center gap-1 text-muted group-hover:text-fg">
         <span className="max-sm:sr-only">Settings</span>
         <ChevronRightIcon aria-hidden="true" className="size-5" />

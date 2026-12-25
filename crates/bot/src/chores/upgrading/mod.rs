@@ -3,6 +3,7 @@
 mod list;
 mod walls;
 mod wish;
+mod works;
 
 use std::time::{Duration, Instant};
 
@@ -10,6 +11,7 @@ use coc_device::Error;
 use coc_vision::screens::upgrades::{self, List, Offer};
 use coc_vision::screens::{battle, builder, shop};
 
+use crate::chores::Chore;
 use crate::config::Full;
 use crate::known::Known;
 use crate::record;
@@ -80,6 +82,9 @@ impl Screen {
         // The Town Hall may only have been waiting for them.
         if started.iter().any(|offer| offer.new) {
             self.notes.upgrades.forget_refused();
+        }
+        if !started.is_empty() {
+            self.notes.hurry(Chore::Works);
         }
         self.village(list).await?;
         Ok(started)

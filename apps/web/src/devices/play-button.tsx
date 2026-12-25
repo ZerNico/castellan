@@ -15,7 +15,7 @@ export function PlayButton({ device }: { device: Device }) {
     what.mutateAsync({ path: { serial } }).catch(() => {});
   const error = start.error ?? stop.error;
   return (
-    <div className="relative shrink-0">
+    <div className="relative grid w-20 shrink-0">
       {bot.state === "stopped" ? (
         <Button variant="primary" disabled={!canStart(device)} onClick={() => act(start)}>
           Start

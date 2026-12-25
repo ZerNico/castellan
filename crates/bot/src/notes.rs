@@ -14,6 +14,8 @@ pub struct Notes {
     pub upgrades: Memory,
     /// The army that was set last.
     pub army: Option<Army>,
+    /// How many bases in a row weren't attacked.
+    pub skipped: u32,
     /// The village whose battles a challenge of the Clan Games wants, while one runs.
     pub challenge: Option<Village>,
     /// When chores are due again. All others are.

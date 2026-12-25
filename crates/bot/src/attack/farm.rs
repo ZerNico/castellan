@@ -112,11 +112,16 @@ impl Farm {
                     let dark = dark.unwrap_or_default();
                     self.screen
                         .log(format!("Base {seen}: {gold} gold, {elixir} elixir{dark}"));
-                    let rules: Vec<&Rule> = settings
-                        .rules
-                        .iter()
-                        .filter(|rule| rule.fits(&loot, full))
-                        .collect();
+                    let any = settings
+                        .any_after
+                        .is_some_and(|n| self.screen.notes.skipped >= n);
+                    let rules: Vec<Rule> = if any {
+                        settings.rules.iter().map(Rule::for_any).collect()
+                    } else {
+                        settings.rules.clone()
+                    };
+                    let rules: Vec<&Rule> =
+                        rules.iter().filter(|rule| rule.fits(&loot, full)).collect();
                     // Reading the whole base takes longer, so only if it's worth it.
                     if !rules.is_empty()
                         && let Some((base, scouted)) = self.read_base().await?
@@ -124,10 +129,12 @@ impl Farm {
                         && let Some(base) = self.choose_view(rule, base).await?
                         && let Some(attack) = self.attack(settings, rule, loot, &base).await?
                     {
+                        self.screen.notes.skipped = 0;
                         self.screen.report(Event::Attacked(attack));
                         self.screen.home().await?;
                         return Ok(Some(attack));
                     }
+                    self.screen.notes.skipped += 1;
                     if seen == bases {
                         self.screen.go(&look, Word::EndBattle).await?;
                         self.screen.home().await?;

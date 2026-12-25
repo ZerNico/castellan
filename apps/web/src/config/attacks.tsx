@@ -133,6 +133,20 @@ export function Attacks({ config: { farming }, save }: SectionProps) {
             onChange={(only_what_fits) => set({ only_what_fits })}
           />
         </Row>
+        <Row label="Accept any loot after (bases)">
+          <TextField
+            numeric
+            value={farming.any_after === null ? "" : String(farming.any_after)}
+            ifEmpty="Off"
+            onChange={(text) => {
+              const bases = Number(text);
+              if (!text) set({ any_after: null });
+              else if (Number.isInteger(bases)) {
+                set({ any_after: Math.min(500, Math.max(1, bases)) });
+              }
+            }}
+          />
+        </Row>
       </SwitchCard>
       <h3 className="mt-2 font-semibold">Rules, checked from top to bottom</h3>
       <Sortable

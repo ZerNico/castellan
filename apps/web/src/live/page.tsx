@@ -6,11 +6,15 @@ import { deviceStatus, useDevice, useNames } from "../device";
 import type { Device } from "../generated";
 import { attacksOptions, logOptions } from "../generated/@tanstack/react-query.gen";
 import { Today } from "../attacks/today-card";
+import { useAccounts } from "../ui/account";
 import { Button, buttonClass } from "../ui/button";
 import { Card } from "../ui/card";
 import { saveFile } from "../ui/file";
 import { Waiting } from "../ui/waiting";
+import { Head } from "./head";
 import { Video } from "./video";
+import { useLast } from "../ui/remember";
+import { UpgradesCard } from "./works";
 
 export function LivePage() {
   const { device, devices, error, loading } = useDevice();
@@ -26,24 +30,26 @@ export function LivePage() {
       </div>
     );
   }
+  const { serial } = device;
   return (
-    <div className="grid items-start gap-3 lg:grid-cols-[1fr_18rem]">
-      <div className="grid min-w-0 gap-3">
-        {device.bot.problem && (
-          <p role="alert" className="rounded-xl border border-danger/40 bg-card p-3.5 text-danger">
-            {device.bot.problem}
-          </p>
-        )}
-        <Video key={device.serial} serial={device.serial} disabled={!device.ready} />
-        <div className="lg:hidden">
-          <DeviceToday serial={device.serial} />
+    <>
+      <Head device={device} devices={devices} />
+      <div className="grid items-start gap-3 lg:grid-cols-[1fr_18rem]">
+        <div className="grid min-w-0 gap-3">
+          <Video key={serial} serial={serial} disabled={!device.ready} />
+          <div className="lg:hidden">
+            <DeviceToday serial={serial} />
+          </div>
+          <Log serial={serial} />
         </div>
-        <Log serial={device.serial} />
+        <div className="grid gap-3">
+          <div className="max-lg:hidden">
+            <DeviceToday serial={serial} />
+          </div>
+          <Works key={serial} device={device} />
+        </div>
       </div>
-      <div className="max-lg:hidden">
-        <DeviceToday serial={device.serial} />
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -67,6 +73,16 @@ function Choice({ devices }: { devices: Device[] }) {
       </ul>
     </Card>
   );
+}
+
+function Works({ device }: { device: Device }) {
+  const accounts = useAccounts().filter(
+    ({ serial, account }) => serial === device.serial && account.on,
+  );
+  // While it switches it's still the last one's, and before anyone played the first one's.
+  const last = useLast(device.bot.account, accounts[0]?.account.id ?? null);
+  const account = accounts.find((one) => one.account.id === last)?.account.id;
+  return account ? <UpgradesCard account={account} /> : null;
 }
 
 function DeviceToday({ serial }: { serial: string }) {

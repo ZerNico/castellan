@@ -153,6 +153,8 @@ One task per device:
 - One that isn't signed in any more is skipped for an hour, one that failed three times in a row for half an hour. A ban only sends that account away. The page says why someone doesn't play.
 - Once the game was closed, nobody knows which village is open. The bot looks at the name at the top left, as a picture and letter by letter (`vision/src/screens/name.rs`). If it's the right one it goes on, otherwise it switches. Where it can't switch it leaves another village alone, sends an alert and looks again every hour. Start means the village that's open then. A name that can't be told for sure never stops it.
 - After the chores the bot looks at the account's limits. A limit holds if everything in it is reached, like full storages, busy builders or a number of attacks since midnight. Then the bot only looks after the village, pauses for some time or until tomorrow, or stops. If several hold, the strictest counts. During an account's pause the others play, and without one the game is closed. A pause ends early if its limit is changed.
+- The user can choose who plays next. The bot finishes its round and switches, whatever kept that account from playing. While it waits it notices that, and changed settings, within seconds.
+- What builders, the laboratory and the Pet House do is looked up when something is started or done, and once an hour at least (`chores/upgrading/works.rs`). It's kept in `upgrades.json`.
 - Breaks now and then close the game, so they're for the whole device, after a random time and for a random time. So are regular restarts.
 - Which devices play is kept in `playing.json`, so they go on after a restart of the server or the computer.
 - Accounts are recognized by the picture of their card in the game's list. Names can be in any language and aren't in the game's font, so they aren't read. A card has to be alike and clearly more so than any other, otherwise nothing is tapped. Lists longer than the screen aren't scrolled yet.
@@ -164,7 +166,7 @@ One task per device:
 
 ## Alerts
 
-Discord, Telegram or ntfy. The bot writes when it has been stuck for 5 minutes, when it plays again, when it crashed, and a summary once a day if the user wants one. Trying again for a moment doesn't count as playing, only an attack does. Connecting sends a test first. The address or token is in a file of its own that only the user can read, and the API never sends it back.
+Discord, Telegram or ntfy. The bot writes when it has been stuck for 5 minutes, when it plays again, when it crashed, and a summary once a day if the user wants one. Trying again for a moment doesn't count as playing, only an attack does. Problems and limits come with a picture of the screen. Connecting sends a test first. The address or token is in a file of its own that only the user can read, and the API never sends it back.
 
 ## Settings
 
@@ -175,7 +177,9 @@ Every account has settings for both villages, a `Config`. Without a name they're
 - What older versions saved is brought up to date by `crates/server/src/older.rs` when the server starts. Before 0.3 devices had a config, and the file from then is kept as `settings-before-0.3.json`.
 - Changes are saved at once, there's no Save button. Only the parts that changed are sent, so two open pages don't undo each other. Bots follow them from their next round on.
 
-In the web app a new setting goes on the page it belongs to. A page has cards, a card with a switch only shows its details while it's on, and the menu says in a word or two what's set. Only what the bot really does is in there.
+A backup has all accounts and settings in one file, but no alerts, because those are secrets.
+
+Nothing on a page moves when a status changes: a status always has its line, and what comes and goes has a place of its own. In the web app a new setting goes on the page it belongs to. A page has cards, a card with a switch only shows its details while it's on, and the menu says in a word or two what's set. Only what the bot really does is in there.
 
 ## Server and web app
 

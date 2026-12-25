@@ -1,11 +1,11 @@
 // The routes: a device's live page, or `/` to choose one, the attacks, the accounts with their
-// settings, scripts and alerts.
+// settings, scripts, alerts and backups.
 
 import { createRootRoute, createRoute, createRouter, Link } from "@tanstack/react-router";
 import { AccountsPage } from "./accounts/page";
 import { AccountPage } from "./accounts/settings-page";
-import { AlertsPage } from "./alerts/page";
 import { AttacksPage } from "./attacks/page";
+import { GeneralPage } from "./general/page";
 import { Layout } from "./layout";
 import { LivePage } from "./live/page";
 import { ScriptsPage } from "./scripts/page";
@@ -25,7 +25,7 @@ const root = createRootRoute({
 const getParentRoute = () => root;
 const live = { component: LivePage, staticData: { title: "Live" } };
 const account = { component: AccountPage, staticData: { title: "Settings" } };
-const alerts = { component: AlertsPage, staticData: { title: "Alerts" } };
+const general = { component: GeneralPage, staticData: { title: "General" } };
 const scripts = { component: ScriptsPage, staticData: { title: "Scripts" } };
 const stats = { component: AttacksPage, staticData: { title: "Stats" } };
 const accounts = {
@@ -44,7 +44,7 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute, path: "/scripts", ...scripts }),
   createRoute({ getParentRoute, path: "/scripts/$id", ...scripts }),
   createRoute({ getParentRoute, path: "/stats", ...stats }),
-  createRoute({ getParentRoute, path: "/alerts", ...alerts }),
+  createRoute({ getParentRoute, path: "/general", ...general }),
 ]);
 
 export const router = createRouter({ routeTree });

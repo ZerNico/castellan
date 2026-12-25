@@ -44,28 +44,25 @@ export function useAccountLabel(): (id: string) => string {
   };
 }
 
-/** The part of an account's picture with its name. */
-export function AccountPicture({ id, onHead = false }: { id: string; onHead?: boolean }) {
+/** The part of an account's picture with its name, as large as the text around it. It's black on
+ * white, of which only the letters are left. */
+export function AccountPicture({ id }: { id: string }) {
   const label = useAccountLabel()(id);
   return (
-    // Black on white, of which only the letters are left.
-    <span
-      className={`block h-6 w-44 min-w-12 overflow-hidden ${onHead ? "mix-blend-screen invert" : "mix-blend-multiply dark:mix-blend-screen dark:invert"}`}
-    >
+    <span className="my-[0.12em] block h-[1.18em] w-[11.5em] min-w-12 overflow-hidden mix-blend-multiply dark:mix-blend-screen dark:invert">
       <img
         src={`/api/accounts/${encodeURIComponent(id)}/picture`}
         alt={label}
-        className="-mt-3.5 -ml-24 h-26 w-auto max-w-none"
+        className="-mt-[0.47em] -ml-[4.15em] h-[4.375em] w-auto max-w-none"
       />
     </span>
   );
 }
 
-/** `onHead` is on the header, which is always dark. */
-export function AccountName({ id, onHead }: { id: string; onHead?: boolean }) {
+export function AccountName({ id }: { id: string }) {
   const account = useAccounts().find((known) => known.account.id === id)?.account;
   const label = useAccountLabel()(id);
   const pictured = account ? !account.name && !account.open : !id.startsWith(OPEN);
-  if (pictured) return <AccountPicture id={id} onHead={onHead ?? false} />;
+  if (pictured) return <AccountPicture id={id} />;
   return <span className="min-w-0 truncate">{label}</span>;
 }

@@ -17,13 +17,15 @@ use utoipa::ToSchema;
 use crate::api::{Event, State};
 use crate::fleet::{Fleet, now};
 use crate::history::{Attack, History};
-use crate::store::{Store, write_secret};
+use crate::store::{Store, png, write_secret};
 use coc_bot::report::Village;
 
 /// How long a bot has to be stuck. Most problems go away by themselves.
 const STUCK: Duration = Duration::from_secs(5 * 60);
 /// How often to check whether something is due.
 const CHECK: Duration = Duration::from_secs(20);
+/// How long a device may take to show its screen.
+const LOOKS: Duration = Duration::from_secs(10);
 const DAY: u64 = 24 * 60 * 60 * 1000;
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -139,10 +141,13 @@ impl Alerts {
 
     /// Writes to wherever it's set up. Nothing depends on it, so if it doesn't
     /// work that's only noted.
-    async fn tell(&self, text: String) {
+    async fn tell(&self, text: String, picture: Option<Vec<u8>>) {
         let target = self.lock().target.clone();
         if let Some(target) = target
-            && let Err(e) = send(target, text).await
+            && let Err(e) = match picture {
+                Some(picture) => send_with(target, text, picture).await,
+                None => send(target, text).await,
+            }
         {
             eprintln!("an alert wasn't sent: {e}");
         }
@@ -159,49 +164,140 @@ impl Target {
     }
 
     /// Where to post and what, as JSON or plain text.
-    fn request(&self, text: &str) -> Result<(String, &'static str, String), &'static str> {
+    fn request(&self, text: &str) -> Result<Request, &'static str> {
         const JSON: &str = "application/json";
+        let url = self.url("sendMessage")?;
+        Ok(match self {
+            Self::Discord { .. } => Request::new(url, JSON, quiet(text).to_string()),
+            Self::Telegram { chat, .. } => {
+                let body = serde_json::json!({ "chat_id": chat, "text": text });
+                Request::new(url, JSON, body.to_string())
+            }
+            Self::Ntfy { .. } => Request::new(url, "text/plain; charset=utf-8", text),
+        })
+    }
+
+    /// The same with a picture as PNG.
+    fn request_with(&self, text: &str, picture: &[u8]) -> Result<Request, &'static str> {
+        let url = self.url("sendPhoto")?;
+        Ok(match self {
+            Self::Discord { .. } => {
+                let fields = [("payload_json", quiet(text).to_string())];
+                form(url, &fields, "files[0]", picture)
+            }
+            Self::Telegram { chat, .. } => {
+                let fields = [("chat_id", chat.clone()), ("caption", text.into())];
+                form(url, &fields, "photo", picture)
+            }
+            // The picture is all of the body there, and the text part of the address.
+            Self::Ntfy { .. } => {
+                let and = if url.contains('?') { '&' } else { '?' };
+                let url = format!("{url}{and}filename=screen.png&message={}", escaped(text));
+                Request::new(url, "image/png", picture)
+            }
+        })
+    }
+
+    /// Where to post, checked so it can't be somewhere else. `method` is Telegram's.
+    fn url(&self, method: &str) -> Result<String, &'static str> {
         match self {
             Self::Discord { webhook } => {
                 let known = ["https://discord.com/api/", "https://discordapp.com/api/"];
                 if !known.iter().any(|start| webhook.starts_with(start)) {
                     return Err("That isn't a Discord webhook");
                 }
-                // Names in the text shouldn't call anyone.
-                let body = serde_json::json!({
-                    "content": text, "allowed_mentions": { "parse": [] },
-                });
-                Ok((webhook.clone(), JSON, body.to_string()))
+                Ok(webhook.clone())
             }
-            Self::Telegram { token, chat } => {
+            Self::Telegram { token, .. } => {
                 let odd = |c: char| !c.is_ascii_alphanumeric() && !":_-".contains(c);
                 if token.is_empty() || token.contains(odd) {
                     return Err("That isn't a Telegram token");
                 }
-                let url = format!("https://api.telegram.org/bot{token}/sendMessage");
-                let body = serde_json::json!({ "chat_id": chat, "text": text });
-                Ok((url, JSON, body.to_string()))
+                Ok(format!("https://api.telegram.org/bot{token}/{method}"))
             }
             Self::Ntfy { url } => {
                 if !url.starts_with("https://") && !url.starts_with("http://") {
                     return Err("That isn't an address");
                 }
-                Ok((url.clone(), "text/plain; charset=utf-8", text.into()))
+                Ok(url.clone())
             }
         }
     }
 }
 
+struct Request {
+    url: String,
+    kind: String,
+    body: Vec<u8>,
+}
+
+impl Request {
+    fn new(url: String, kind: &str, body: impl Into<Vec<u8>>) -> Self {
+        Self {
+            url,
+            kind: kind.into(),
+            body: body.into(),
+        }
+    }
+}
+
+/// A message for Discord. Names in the text shouldn't call anyone.
+fn quiet(text: &str) -> serde_json::Value {
+    serde_json::json!({ "content": text, "allowed_mentions": { "parse": [] } })
+}
+
+/// A form with some fields and a picture.
+fn form(url: String, fields: &[(&str, String)], name: &str, picture: &[u8]) -> Request {
+    const EDGE: &str = "castellan-5f0c1d7e9ab34c62";
+    let mut body = Vec::new();
+    for (name, value) in fields {
+        let part = format!(
+            "--{EDGE}\r\ncontent-disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
+        );
+        body.extend(part.into_bytes());
+    }
+    let head = format!(
+        "--{EDGE}\r\ncontent-disposition: form-data; name=\"{name}\"; filename=\"screen.png\"\r\n\
+         content-type: image/png\r\n\r\n"
+    );
+    body.extend(head.into_bytes());
+    body.extend(picture);
+    body.extend(format!("\r\n--{EDGE}--\r\n").into_bytes());
+    Request::new(url, &format!("multipart/form-data; boundary={EDGE}"), body)
+}
+
+/// A text as part of an address.
+fn escaped(text: &str) -> String {
+    let one = |byte: u8| match byte {
+        b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' => {
+            char::from(byte).to_string()
+        }
+        _ => format!("%{byte:02X}"),
+    };
+    text.bytes().map(one).collect()
+}
+
 /// Writes a message. Errors never have the address in them.
 pub async fn send(target: Target, text: String) -> Result<(), String> {
-    let (url, kind, body) = target.request(&text)?;
+    post(target.request(&text)?).await
+}
+
+/// The same with a picture, or without if that isn't taken.
+async fn send_with(target: Target, text: String, picture: Vec<u8>) -> Result<(), String> {
+    if post(target.request_with(&text, &picture)?).await.is_ok() {
+        return Ok(());
+    }
+    send(target, text).await
+}
+
+async fn post(Request { url, kind, body }: Request) -> Result<(), String> {
     let post = move || {
         let config = ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(10)))
+            .timeout_global(Some(Duration::from_secs(20)))
             .max_redirects(0)
             .build();
         let agent = ureq::Agent::new_with_config(config);
-        match agent.post(&url).header("content-type", kind).send(&body) {
+        match agent.post(&url).header("content-type", &kind).send(&body) {
             Ok(answer) if answer.status().is_success() => Ok(()),
             Ok(answer) => Err(format!("It answered {}", answer.status().as_u16())),
             Err(ureq::Error::StatusCode(code)) => Err(format!("It answered {code}")),
@@ -210,6 +306,12 @@ pub async fn send(target: Target, text: String) -> Result<(), String> {
     };
     let done = tokio::task::spawn_blocking(post).await;
     done.map_err(|_| "It can't be reached".to_string())?
+}
+
+/// What a device shows, if it answers.
+async fn screen(fleet: &Fleet, serial: &str) -> Option<Vec<u8>> {
+    let frame = tokio::time::timeout(LOOKS, fleet.picture(serial)).await;
+    png(&frame.ok()?.ok()?).ok()
 }
 
 /// Follows all bots for as long as the server runs.
@@ -234,7 +336,8 @@ pub async fn watch(
                         _ => stuck.follow(&event, Instant::now()).filter(|_| when.problems),
                     };
                     if let Some(news) = news {
-                        alerts.tell(news.text(&store)).await;
+                        let picture = screen(&fleet, &news.serial).await;
+                        alerts.tell(news.text(&store), picture).await;
                     }
                 }
                 Err(RecvError::Lagged(_)) => {}
@@ -244,12 +347,13 @@ pub async fn watch(
                 let when = alerts.shown().when;
                 for news in stuck.due(Instant::now()) {
                     if when.problems {
-                        alerts.tell(news.text(&store)).await;
+                        let picture = screen(&fleet, &news.serial).await;
+                        alerts.tell(news.text(&store), picture).await;
                     }
                 }
                 let minute = minute_of_day();
                 if when.summary.is_some_and(|at| passed(summed, minute, at)) {
-                    alerts.tell(summary(&history, now())).await;
+                    alerts.tell(summary(&history, now()), None).await;
                 }
                 summed = minute;
             }
@@ -517,10 +621,36 @@ mod tests {
             token: token.into(),
             chat: "1".into(),
         };
-        let (url, _, body) = telegram("12:ab_C-d").request("a \"b\"").unwrap();
+        let Request { url, body, .. } = telegram("12:ab_C-d").request("a \"b\"").unwrap();
         assert_eq!(url, "https://api.telegram.org/bot12:ab_C-d/sendMessage");
-        assert!(body.contains(r#""text":"a \"b\"""#));
+        assert!(
+            String::from_utf8(body)
+                .unwrap()
+                .contains(r#""text":"a \"b\"""#)
+        );
         assert!(telegram("12/../x").request("a").is_err());
+        assert!(telegram("12/../x").request_with("a", b"x").is_err());
+    }
+
+    #[test]
+    fn pictures_go_along() {
+        let telegram = Target::Telegram {
+            token: "1:a".into(),
+            chat: "7".into(),
+        };
+        let Request { url, kind, body } = telegram.request_with("Stuck, ä", b"PNG").unwrap();
+        assert_eq!(url, "https://api.telegram.org/bot1:a/sendPhoto");
+        let edge = kind.strip_prefix("multipart/form-data; boundary=").unwrap();
+        let body = String::from_utf8(body).unwrap();
+        assert!(body.contains("name=\"caption\"\r\n\r\nStuck, ä\r\n"));
+        assert!(body.contains("content-type: image/png\r\n\r\nPNG\r\n"));
+        assert!(body.ends_with(&format!("--{edge}--\r\n")));
+        let ntfy = Target::Ntfy {
+            url: "https://ntfy.sh/x".into(),
+        };
+        let Request { url, body, .. } = ntfy.request_with("a: ä&b", b"PNG").unwrap();
+        let wanted = "https://ntfy.sh/x?filename=screen.png&message=a%3A%20%C3%A4%26b";
+        assert_eq!((url.as_str(), &body[..]), (wanted, &b"PNG"[..]));
     }
 
     /// Against a server of its own, which answers like ntfy.

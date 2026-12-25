@@ -21,6 +21,7 @@ mod store;
 mod turns;
 mod ui;
 mod updates;
+mod works;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

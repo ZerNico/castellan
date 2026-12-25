@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddDeviceData, AddDeviceErrors, AddDeviceResponses, AddScriptData, AddScriptErrors, AddScriptResponses, AlertsData, AlertsResponses, AttacksData, AttacksResponses, CheckData, CheckErrors, CheckResponses, CheckScriptData, CheckScriptResponses, ChoicesData, ChoicesResponses, ConnectData, ConnectErrors, ConnectResponses, DaysData, DaysResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, FindDevicesData, FindDevicesErrors, FindDevicesResponses, ForgetDeviceData, ForgetDeviceErrors, ForgetDeviceResponses, GameData, GameErrors, GameResponses, InstallGameData, InstallGameErrors, InstallGameResponses, ListEmulatorsData, ListEmulatorsErrors, ListEmulatorsResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, OpenStoreData, OpenStoreErrors, OpenStoreResponses, RemoveAccountData, RemoveAccountErrors, RemoveAccountResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, RemoveScriptData, RemoveScriptErrors, RemoveScriptResponses, RemoveTargetData, RemoveTargetResponses, ReplaceConfigData, ReplaceConfigErrors, ReplaceConfigResponses, SaveAccountData, SaveAccountErrors, SaveAccountResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveDeviceData, SaveDeviceErrors, SaveDeviceResponses, SaveScriptData, SaveScriptErrors, SaveScriptResponses, SaveTargetData, SaveTargetErrors, SaveTargetResponses, SaveWhenData, SaveWhenErrors, SaveWhenResponses, ScriptTypesData, ScriptTypesResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, SetUpEmulatorData, SetUpEmulatorErrors, SetUpEmulatorResponses, StartData, StartEmulatorData, StartEmulatorErrors, StartEmulatorResponses, StartErrors, StartResponses, StopData, StopEmulatorData, StopEmulatorErrors, StopEmulatorResponses, StopResponses, TakeOverData, TakeOverErrors, TakeOverResponses, TrialsData, TrialsResponses, TryScriptData, TryScriptErrors, TryScriptResponses, UseConfigData, UseConfigErrors, UseConfigResponses, VersionData, VersionResponses } from './types.gen';
+import type { AddDeviceData, AddDeviceErrors, AddDeviceResponses, AddScriptData, AddScriptErrors, AddScriptResponses, AlertsData, AlertsResponses, AttacksData, AttacksResponses, BackupData, BackupResponses, CheckData, CheckErrors, CheckResponses, CheckScriptData, CheckScriptResponses, ChoicesData, ChoicesResponses, ConnectData, ConnectErrors, ConnectResponses, DaysData, DaysResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, FindDevicesData, FindDevicesErrors, FindDevicesResponses, ForgetDeviceData, ForgetDeviceErrors, ForgetDeviceResponses, GameData, GameErrors, GameResponses, InstallGameData, InstallGameErrors, InstallGameResponses, ListEmulatorsData, ListEmulatorsErrors, ListEmulatorsResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, OpenStoreData, OpenStoreErrors, OpenStoreResponses, PlayNowData, PlayNowErrors, PlayNowResponses, RemoveAccountData, RemoveAccountErrors, RemoveAccountResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, RemoveScriptData, RemoveScriptErrors, RemoveScriptResponses, RemoveTargetData, RemoveTargetResponses, ReplaceConfigData, ReplaceConfigErrors, ReplaceConfigResponses, RestoreData, RestoreErrors, RestoreResponses, SaveAccountData, SaveAccountErrors, SaveAccountResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveDeviceData, SaveDeviceErrors, SaveDeviceResponses, SaveScriptData, SaveScriptErrors, SaveScriptResponses, SaveTargetData, SaveTargetErrors, SaveTargetResponses, SaveWhenData, SaveWhenErrors, SaveWhenResponses, ScriptTypesData, ScriptTypesResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, SetUpEmulatorData, SetUpEmulatorErrors, SetUpEmulatorResponses, StartData, StartEmulatorData, StartEmulatorErrors, StartEmulatorResponses, StartErrors, StartResponses, StopData, StopEmulatorData, StopEmulatorErrors, StopEmulatorResponses, StopResponses, TakeOverData, TakeOverErrors, TakeOverResponses, TrialsData, TrialsResponses, TryScriptData, TryScriptErrors, TryScriptResponses, UseConfigData, UseConfigErrors, UseConfigResponses, VersionData, VersionResponses, WorksData, WorksResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -58,6 +58,12 @@ export const takeOver = <ThrowOnError extends boolean = false>(options: Options<
 });
 
 /**
+ * Plays an account next, once its device's bot is done with what it does. Starts the bot if it
+ * doesn't play.
+ */
+export const playNow = <ThrowOnError extends boolean = false>(options: Options<PlayNowData, ThrowOnError>): RequestResult<PlayNowResponses, PlayNowErrors, ThrowOnError> => (options.client ?? client).post<PlayNowResponses, PlayNowErrors, ThrowOnError>({ url: '/api/accounts/{id}/play', ...options });
+
+/**
  * Where alerts go, without the address or token, and when.
  */
 export const alerts = <ThrowOnError extends boolean = false>(options?: Options<AlertsData, ThrowOnError>): RequestResult<AlertsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<AlertsResponses, unknown, ThrowOnError>({ url: '/api/alerts', ...options });
@@ -94,6 +100,23 @@ export const attacks = <ThrowOnError extends boolean = false>(options?: Options<
  * What every village did on each of the last 30 days, the oldest first.
  */
 export const days = <ThrowOnError extends boolean = false>(options?: Options<DaysData, ThrowOnError>): RequestResult<DaysResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DaysResponses, unknown, ThrowOnError>({ url: '/api/attacks/days', ...options });
+
+/**
+ * All settings and accounts in one file, to keep or for another computer.
+ */
+export const backup = <ThrowOnError extends boolean = false>(options?: Options<BackupData, ThrowOnError>): RequestResult<BackupResponses, unknown, ThrowOnError> => (options?.client ?? client).get<BackupResponses, unknown, ThrowOnError>({ url: '/api/backup', ...options });
+
+/**
+ * Replaces all settings and accounts, and stops all bots.
+ */
+export const restore = <ThrowOnError extends boolean = false>(options: Options<RestoreData, ThrowOnError>): RequestResult<RestoreResponses, RestoreErrors, ThrowOnError> => (options.client ?? client).put<RestoreResponses, RestoreErrors, ThrowOnError>({
+    url: '/api/backup',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * What configs can name.
@@ -313,6 +336,11 @@ export const login = <ThrowOnError extends boolean = false>(options: Options<Log
  * All configs and how devices use them.
  */
 export const settings = <ThrowOnError extends boolean = false>(options?: Options<SettingsData, ThrowOnError>): RequestResult<SettingsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<SettingsResponses, unknown, ThrowOnError>({ url: '/api/settings', ...options });
+
+/**
+ * What's upgraded in each home village, by the accounts' ids.
+ */
+export const works = <ThrowOnError extends boolean = false>(options?: Options<WorksData, ThrowOnError>): RequestResult<WorksResponses, unknown, ThrowOnError> => (options?.client ?? client).get<WorksResponses, unknown, ThrowOnError>({ url: '/api/upgrades', ...options });
 
 /**
  * Which version this is, and whether there's a newer one.

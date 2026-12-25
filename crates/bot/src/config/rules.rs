@@ -100,6 +100,19 @@ impl Default for End {
 }
 
 impl Rule {
+    /// The same for a base with any loot.
+    pub fn for_any(&self) -> Self {
+        Self {
+            gold: None,
+            elixir: None,
+            gold_and_elixir: None,
+            dark_elixir: None,
+            full_collectors: None,
+            half_full_collectors: None,
+            ..self.clone()
+        }
+    }
+
     /// Whether the loot is enough, which can be told right away. What's full doesn't count, and
     /// its minimum doesn't matter. If all that's asked for is full it counts anyway, because no
     /// base would ever fit.
@@ -180,6 +193,30 @@ impl Rule {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn any_base_still_needs_its_town_hall() {
+        let rule = Rule {
+            gold: Some(500),
+            full_collectors: Some(3),
+            town_hall: Some(9),
+            ..Rule::default()
+        };
+        let any = rule.for_any();
+        let poor = Loot {
+            gold: 0,
+            elixir: 0,
+            dark_elixir: None,
+        };
+        let base = |hall| Scouted {
+            collectors: Vec::new(),
+            town_hall: Some(hall),
+        };
+        assert!(any.fits(&poor, Full::default()));
+        assert!(any.fits_base(&base(9)) && !any.fits_base(&base(10)));
+        let off = Rule { on: false, ..rule };
+        assert!(!off.for_any().fits(&poor, Full::default()));
+    }
 
     #[test]
     fn a_rule_needs_all_it_asks_for() {

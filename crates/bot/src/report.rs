@@ -54,12 +54,35 @@ pub struct Spot {
     pub y: f64,
 }
 
+/// Who upgrades something in the home village.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Crew {
+    Builders,
+    Laboratory,
+    PetHouse,
+}
+
+/// What a crew does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Work {
+    pub crew: Crew,
+    pub free: u32,
+    pub all: u32,
+    /// What's upgraded, and how many seconds it still takes.
+    pub running: Vec<(String, u32)>,
+    /// What comes next, but is too expensive yet.
+    pub saving: Option<String>,
+}
+
 #[derive(Clone, Debug)]
 pub enum Event {
     Doing(Doing),
     Attacked(Attack),
     /// What the village has now.
     Stored(Stored),
+    /// What's upgraded in the home village.
+    Works(Vec<Work>),
     /// Where units are while a script plays. Empty once it's done.
     Units(Vec<Spot>),
     /// What the screen shows, small. Every few seconds.

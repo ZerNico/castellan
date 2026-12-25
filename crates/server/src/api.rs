@@ -32,8 +32,9 @@ use utoipa_axum::routes;
 use crate::alerts::{self, Shown, Target, When};
 use crate::history::{Attack, Day, Loot};
 use crate::older;
-use crate::store::{self, Named, Options, Refused, Script, Settings, Setup, Use};
+use crate::store::{self, Backup, Named, Options, Refused, Script, Settings, Setup, Use};
 use crate::updates::Version;
+use crate::works::Works;
 use crate::{App, live, revive};
 
 /// How long an emulator may take until adb reaches it, and how often to try.
@@ -55,6 +56,7 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(log))
         .routes(routes!(attacks))
         .routes(routes!(days))
+        .routes(routes!(works))
         .routes(routes!(alerts, save_when))
         .routes(routes!(save_target, remove_target))
         .routes(routes!(find_accounts))
@@ -66,10 +68,12 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(connect))
         .routes(routes!(check))
         .merge(game_routes())
+        .merge(backup_routes())
         .routes(routes!(add_device, save_device, forget_device))
         .routes(routes!(save_account, remove_account))
         .routes(routes!(use_config))
         .routes(routes!(take_over))
+        .routes(routes!(play_now))
         .routes(routes!(settings))
         .routes(routes!(save_config, replace_config, remove_config))
         .routes(routes!(list_emulators))
@@ -93,6 +97,13 @@ fn game_routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(game, install_game))
         .routes(routes!(open_store))
         .layer(DefaultBodyLimit::disable())
+}
+
+/// With many accounts it's larger than anything else.
+fn backup_routes() -> OpenApiRouter<Arc<App>> {
+    OpenApiRouter::new()
+        .routes(routes!(backup, restore))
+        .layer(DefaultBodyLimit::max(64 << 20))
 }
 
 /// The API's description as OpenAPI JSON.
@@ -147,6 +158,9 @@ pub struct Bot {
     /// When a rest is over, in milliseconds since 1970.
     #[schema(required)]
     pub until: Option<u64>,
+    /// The account that plays as soon as this round is over, because the user wants it.
+    #[schema(required)]
+    pub next: Option<String>,
     /// The accounts that don't play for now, by their ids, and why.
     pub waits: BTreeMap<String, String>,
 }
@@ -193,6 +207,8 @@ pub enum Event {
         serial: String,
         units: Vec<Spot>,
     },
+    /// What's upgraded somewhere was looked up.
+    Works,
     /// A limit is reached, and what the bot does.
     Limit {
         serial: String,
@@ -306,6 +322,13 @@ async fn log(Shared(app): Shared<Arc<App>>, Path(serial): Path<String>) -> Json<
 #[utoipa::path(get, path = "/api/attacks/days", responses((status = 200, body = Vec<Day>)))]
 async fn days(Shared(app): Shared<Arc<App>>) -> Json<Vec<Day>> {
     Json(app.history.days())
+}
+
+/// What's upgraded in each home village, by the accounts' ids.
+#[utoipa::path(get, path = "/api/upgrades", responses(
+    (status = 200, body = BTreeMap<String, Vec<Works>>)))]
+async fn works(Shared(app): Shared<Arc<App>>) -> Json<BTreeMap<String, Vec<Works>>> {
+    Json(app.fleet.works())
 }
 
 /// The last attacks of all devices, the newest first.
@@ -727,6 +750,29 @@ async fn use_config(
     Ok(Json(app.store.settings()))
 }
 
+/// Plays an account next, once its device's bot is done with what it does. Starts the bot if it
+/// doesn't play.
+#[utoipa::path(post, path = "/api/accounts/{id}/play", params(("id" = String, Path)),
+    responses((status = 204), (status = 404, body = Problem), (status = 422, body = Problem)))]
+async fn play_now(
+    Shared(app): Shared<Arc<App>>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, Failure> {
+    let settings = app.store.settings();
+    let one = settings.devices.iter().find_map(|(serial, setup)| {
+        let account = setup.accounts.iter().find(|account| account.id == id)?;
+        Some((serial, account.on))
+    });
+    found(one.is_some())?;
+    if let Some((serial, on)) = one {
+        if !on {
+            return Err(Refused::Wrong("Switch this account on first".into()).into());
+        }
+        app.fleet.play_next(serial, id);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, ToSchema)]
 pub struct Origin {
     /// The id of the account on the other device.
@@ -751,6 +797,26 @@ async fn take_over(
 #[utoipa::path(get, path = "/api/version", responses((status = 200, body = Version)))]
 async fn version(Shared(app): Shared<Arc<App>>) -> Json<Version> {
     Json(app.updates.version())
+}
+
+/// All settings and accounts in one file, to keep or for another computer.
+#[utoipa::path(get, path = "/api/backup", responses((status = 200, body = Backup)))]
+async fn backup(Shared(app): Shared<Arc<App>>) -> Json<Backup> {
+    Json(app.store.backup())
+}
+
+/// Replaces all settings and accounts, and stops all bots.
+#[utoipa::path(put, path = "/api/backup", request_body = Backup, responses(
+    (status = 200, body = Settings), (status = 422, body = Problem)))]
+async fn restore(
+    Shared(app): Shared<Arc<App>>,
+    Json(backup): Json<Backup>,
+) -> Result<Json<Settings>, Failure> {
+    app.store.restore(backup)?;
+    for serial in app.fleet.bots().into_keys() {
+        app.fleet.stop(&serial);
+    }
+    Ok(Json(app.store.settings()))
 }
 
 /// All configs and how devices use them.

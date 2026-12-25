@@ -216,3 +216,33 @@ fn finds_what_stands_nowhere() {
     near(upgrades::place(&free), 421.0, 490.0);
     assert_eq!(upgrades::misplaced(&home), None);
 }
+
+#[test]
+fn reads_what_runs() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let screens = data.join("screens/upgrades");
+    if !screens.exists() {
+        return;
+    }
+    let font = std::fs::read(data.join("assets/font/Supercell-Magic.ttf")).unwrap();
+    let lettering = Lettering::new(font).unwrap();
+    let names = known::upgrades(&data.join("assets"), List::Buildings).unwrap();
+    let read = |file: &str| {
+        let frame = common::read(&screens.join(format!("{file}.png")));
+        let running = upgrades::running(&frame, &lettering, &names);
+        running
+            .into_iter()
+            .map(|one| (one.name, one.seconds))
+            .collect::<Vec<_>>()
+    };
+    let both = [
+        ("Army Camp".to_string(), 13 * 60 + 24),
+        ("Barracks".to_string(), 109 * 60),
+    ];
+    assert_eq!(read("list-no-builder"), both);
+    assert!(read("list-top").is_empty());
+    let frame = common::read(&screens.join("list-no-builder.png"));
+    let total = |list| upgrades::free_and_total(&frame, &lettering, list);
+    assert_eq!(total(List::Buildings), Some((0, 2)));
+    assert_eq!((total(List::Army), total(List::Pets)), (Some((1, 1)), None));
+}

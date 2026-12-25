@@ -6,7 +6,7 @@ import type { ComponentProps } from "react";
 const variants = {
   primary: "bg-accent text-white hover:bg-accent/85",
   /** On the header. */
-  stop: "bg-card text-danger hover:bg-field",
+  stop: "border border-line bg-card text-danger hover:bg-field",
   plain: "border border-line bg-card hover:bg-page",
   danger: "bg-danger text-field hover:bg-danger/85",
 };

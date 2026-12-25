@@ -67,7 +67,7 @@ export function AccountPage() {
               <span className="flex min-w-0 md:hidden">
                 {named.name ?? <AccountName id={account.id} />}
               </span>
-              <span role="status" className="shrink-0">
+              <span role="status" className="w-18 shrink-0 text-right">
                 {saving ? "Saving" : problem ? "Not saved" : "Saved"}
               </span>
             </span>

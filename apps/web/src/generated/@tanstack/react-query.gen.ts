@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { addDevice, addScript, alerts, attacks, check, checkScript, choices, connect, days, devices, findAccounts, findDevices, forgetDevice, game, installGame, listEmulators, log, login, openStore, type Options, removeAccount, removeConfig, removeScript, removeTarget, replaceConfig, saveAccount, saveConfig, saveDevice, saveScript, saveTarget, saveWhen, scriptTypes, session, settings, setUpEmulator, start, startEmulator, stop, stopEmulator, takeOver, trials, tryScript, useConfig, version } from '../sdk.gen';
-import type { AddDeviceData, AddDeviceError, AddDeviceResponse, AddScriptData, AddScriptError, AddScriptResponse, AlertsData, AlertsResponse, AttacksData, AttacksResponse, CheckData, CheckError, CheckResponse, CheckScriptData, CheckScriptResponse, ChoicesData, ChoicesResponse, ConnectData, ConnectError, ConnectResponse, DaysData, DaysResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, FindDevicesData, FindDevicesError, FindDevicesResponse, ForgetDeviceData, ForgetDeviceError, ForgetDeviceResponse, GameData, GameError, GameResponse, InstallGameData, InstallGameError, InstallGameResponse, ListEmulatorsData, ListEmulatorsError, ListEmulatorsResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, OpenStoreData, OpenStoreError, OpenStoreResponse, RemoveAccountData, RemoveAccountError, RemoveAccountResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, RemoveScriptData, RemoveScriptError, RemoveScriptResponse, RemoveTargetData, RemoveTargetResponse, ReplaceConfigData, ReplaceConfigError, ReplaceConfigResponse, SaveAccountData, SaveAccountError, SaveAccountResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveDeviceData, SaveDeviceError, SaveDeviceResponse, SaveScriptData, SaveScriptError, SaveScriptResponse, SaveTargetData, SaveTargetError, SaveTargetResponse, SaveWhenData, SaveWhenError, SaveWhenResponse, ScriptTypesData, ScriptTypesResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, SetUpEmulatorData, SetUpEmulatorError, SetUpEmulatorResponse, StartData, StartEmulatorData, StartEmulatorError, StartEmulatorResponse, StartError, StartResponse, StopData, StopEmulatorData, StopEmulatorError, StopEmulatorResponse, StopResponse, TakeOverData, TakeOverError, TakeOverResponse, TrialsData, TrialsResponse, TryScriptData, TryScriptError, TryScriptResponse, UseConfigData, UseConfigError, UseConfigResponse, VersionData, VersionResponse } from '../types.gen';
+import { addDevice, addScript, alerts, attacks, backup, check, checkScript, choices, connect, days, devices, findAccounts, findDevices, forgetDevice, game, installGame, listEmulators, log, login, openStore, type Options, playNow, removeAccount, removeConfig, removeScript, removeTarget, replaceConfig, restore, saveAccount, saveConfig, saveDevice, saveScript, saveTarget, saveWhen, scriptTypes, session, settings, setUpEmulator, start, startEmulator, stop, stopEmulator, takeOver, trials, tryScript, useConfig, version, works } from '../sdk.gen';
+import type { AddDeviceData, AddDeviceError, AddDeviceResponse, AddScriptData, AddScriptError, AddScriptResponse, AlertsData, AlertsResponse, AttacksData, AttacksResponse, BackupData, BackupResponse, CheckData, CheckError, CheckResponse, CheckScriptData, CheckScriptResponse, ChoicesData, ChoicesResponse, ConnectData, ConnectError, ConnectResponse, DaysData, DaysResponse, DevicesData, DevicesError, DevicesResponse, FindAccountsData, FindAccountsError, FindAccountsResponse, FindDevicesData, FindDevicesError, FindDevicesResponse, ForgetDeviceData, ForgetDeviceError, ForgetDeviceResponse, GameData, GameError, GameResponse, InstallGameData, InstallGameError, InstallGameResponse, ListEmulatorsData, ListEmulatorsError, ListEmulatorsResponse, LogData, LoginData, LoginError, LoginResponse, LogResponse, OpenStoreData, OpenStoreError, OpenStoreResponse, PlayNowData, PlayNowError, PlayNowResponse, RemoveAccountData, RemoveAccountError, RemoveAccountResponse, RemoveConfigData, RemoveConfigError, RemoveConfigResponse, RemoveScriptData, RemoveScriptError, RemoveScriptResponse, RemoveTargetData, RemoveTargetResponse, ReplaceConfigData, ReplaceConfigError, ReplaceConfigResponse, RestoreData, RestoreError, RestoreResponse, SaveAccountData, SaveAccountError, SaveAccountResponse, SaveConfigData, SaveConfigError, SaveConfigResponse, SaveDeviceData, SaveDeviceError, SaveDeviceResponse, SaveScriptData, SaveScriptError, SaveScriptResponse, SaveTargetData, SaveTargetError, SaveTargetResponse, SaveWhenData, SaveWhenError, SaveWhenResponse, ScriptTypesData, ScriptTypesResponse, SessionData, SessionResponse, SettingsData, SettingsResponse, SetUpEmulatorData, SetUpEmulatorError, SetUpEmulatorResponse, StartData, StartEmulatorData, StartEmulatorError, StartEmulatorResponse, StartError, StartResponse, StopData, StopEmulatorData, StopEmulatorError, StopEmulatorResponse, StopResponse, TakeOverData, TakeOverError, TakeOverResponse, TrialsData, TrialsResponse, TryScriptData, TryScriptError, TryScriptResponse, UseConfigData, UseConfigError, UseConfigResponse, VersionData, VersionResponse, WorksData, WorksResponse } from '../types.gen';
 
 /**
  * Forgets an account. A bot that plays it goes on with another one, or stops.
@@ -62,6 +62,24 @@ export const takeOverMutation = (options?: Partial<Options<TakeOverData>>): UseM
     const mutationOptions: UseMutationOptions<TakeOverResponse, TakeOverError, Options<TakeOverData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await takeOver({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Plays an account next, once its device's bot is done with what it does. Starts the bot if it
+ * doesn't play.
+ */
+export const playNowMutation = (options?: Partial<Options<PlayNowData>>): UseMutationOptions<PlayNowResponse, PlayNowError, Options<PlayNowData>> => {
+    const mutationOptions: UseMutationOptions<PlayNowResponse, PlayNowError, Options<PlayNowData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await playNow({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -203,6 +221,41 @@ export const daysOptions = (options?: Options<DaysData>) => queryOptions<DaysRes
     },
     queryKey: daysQueryKey(options)
 });
+
+export const backupQueryKey = (options?: Options<BackupData>) => createQueryKey('backup', options);
+
+/**
+ * All settings and accounts in one file, to keep or for another computer.
+ */
+export const backupOptions = (options?: Options<BackupData>) => queryOptions<BackupResponse, DefaultError, BackupResponse, ReturnType<typeof backupQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await backup({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: backupQueryKey(options)
+});
+
+/**
+ * Replaces all settings and accounts, and stops all bots.
+ */
+export const restoreMutation = (options?: Partial<Options<RestoreData>>): UseMutationOptions<RestoreResponse, RestoreError, Options<RestoreData>> => {
+    const mutationOptions: UseMutationOptions<RestoreResponse, RestoreError, Options<RestoreData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await restore({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
 
 export const choicesQueryKey = (options?: Options<ChoicesData>) => createQueryKey('choices', options);
 
@@ -743,6 +796,24 @@ export const settingsOptions = (options?: Options<SettingsData>) => queryOptions
         return data;
     },
     queryKey: settingsQueryKey(options)
+});
+
+export const worksQueryKey = (options?: Options<WorksData>) => createQueryKey('works', options);
+
+/**
+ * What's upgraded in each home village, by the accounts' ids.
+ */
+export const worksOptions = (options?: Options<WorksData>) => queryOptions<WorksResponse, DefaultError, WorksResponse, ReturnType<typeof worksQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await works({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: worksQueryKey(options)
 });
 
 export const versionQueryKey = (options?: Options<VersionData>) => createQueryKey('version', options);
