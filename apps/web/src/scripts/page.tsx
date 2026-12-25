@@ -118,7 +118,8 @@ export function ScriptsPage() {
                   </li>
                 ))}
             </ul>
-            <div>
+            {/* In line with the names above it. */}
+            <div className="px-2.5">
               {village === "home" ? (
                 <Add
                   label="New script"
@@ -129,7 +130,13 @@ export function ScriptsPage() {
                   }}
                 />
               ) : (
-                <Button onClick={() => create(village)}>New script</Button>
+                <button
+                  type="button"
+                  onClick={() => void create(village)}
+                  className="h-11 rounded font-semibold text-accent-deep"
+                >
+                  New script
+                </button>
               )}
             </div>
           </section>
