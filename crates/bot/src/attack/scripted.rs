@@ -10,7 +10,7 @@ use coc_vision::screens::battle;
 use coc_vision::screens::cards::Kind;
 use coc_vision::{Base, Loot};
 use serde_json::{Map, Value, json};
-use tracing::info;
+use tracing::{debug, info};
 
 use crate::attack::aim::{self, Busy};
 use crate::attack::bar::{Bar, Slot};
@@ -222,18 +222,19 @@ impl Farm {
                 done
             }
             Request::Cast { spell, at } => {
-                if let Some(why) = fight.out_of_reach(&[at]) {
-                    return Ok(Answer::Wrong(why));
-                }
-                match fight.slot(&spell, 1, |kind| kind == Kind::Spell) {
-                    Ok(slot) => {
-                        if !self.put(fight, slot, &[at]).await? {
-                            return Ok(Answer::Wrong(format!("{spell} can't be cast there")));
-                        }
-                    }
+                let slot = match fight.slot(&spell, 1, |kind| kind == Kind::Spell) {
+                    Ok(slot) => slot,
                     Err(why) => return Ok(Answer::Wrong(why)),
-                }
-                done
+                };
+                // Further away it wouldn't do any more what it's for.
+                let most = self.screen.known.spells.get(&spell).unwrap_or(&0.0) / 2.0;
+                let can = |(x, y)| fight.base.in_reach(x, y);
+                let Some((x, y)) = aim::closest((at.x, at.y), most, can) else {
+                    debug!("{spell} can't be cast at {:.1}, {:.1}", at.x, at.y);
+                    return Ok(Answer::Is(false.into()));
+                };
+                let cast = self.put(fight, slot, &[Place { x, y }]).await?;
+                Answer::Is(cast.into())
             }
             Request::Cover {
                 spell,

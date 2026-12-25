@@ -144,7 +144,7 @@
       const all = count === undefined ? places : Array.from({ length: count }, (_, i) => places[i % places.length]);
       if (all.length) call("deploy", { unit, at: all });
     },
-    cast: (spell, at) => void call("cast", { spell, at: place(at) }),
+    cast: (spell, at) => call("cast", { spell, at: place(at) }),
     cover(spell, target, others = battle.defenses) {
       const square = (one) => ({ ...place(one), size: one.size ?? 0 });
       return call("cover", { spell, target: square(target), others: others.map(square) });

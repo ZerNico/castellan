@@ -25,6 +25,23 @@ pub fn hits(radius: f64, place: (f64, f64), building: &Square) -> bool {
     apart(place, building) <= radius - MISSES
 }
 
+/// The place closest to another one where it `can` be cast, up to so many tiles away. Some are
+/// behind the game's buttons.
+pub fn closest(
+    (x, y): (f64, f64),
+    most: f64,
+    can: impl Fn((f64, f64)) -> bool,
+) -> Option<(f64, f64)> {
+    let steps = (most / STEP) as i32;
+    let off = |step: i32| f64::from(step) * STEP;
+    let all = (-steps..=steps).flat_map(|a| (-steps..=steps).map(move |b| (off(a), off(b))));
+    let mut all: Vec<_> = all.filter(|(a, b)| a.hypot(*b) <= most).collect();
+    all.sort_by(|(a, b), (c, d)| a.hypot(*b).total_cmp(&c.hypot(*d)));
+    all.into_iter()
+        .map(|(a, b)| (x + a, y + b))
+        .find(|at| can(*at))
+}
+
 /// The place where a spell hits its target and the most `others`, the closest one to the target
 /// if there are several. Only where it `can` be cast.
 pub fn cover(
@@ -103,6 +120,14 @@ mod tests {
 
     fn square(x: f64, y: f64, size: f64) -> Square {
         Square { x, y, size }
+    }
+
+    #[test]
+    fn takes_the_closest_place_it_can() {
+        let below = |(_, y): (f64, f64)| y <= 10.0;
+        assert_eq!(closest((3.0, 8.0), 2.0, below), Some((3.0, 8.0)));
+        assert_eq!(closest((3.0, 11.0), 2.0, below), Some((3.0, 10.0)));
+        assert_eq!(closest((3.0, 13.0), 2.0, below), None);
     }
 
     #[test]

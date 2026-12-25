@@ -74,8 +74,7 @@ battle.every(1, () => {
   if (!group || !battle.left("Rage")) return;
   const place = battle.ahead(group, 5);
   if (raged.some((one) => distance(one, place) < 5)) return;
-  battle.cast("Rage", place);
-  raged.push(place);
+  if (battle.cast("Rage", place)) raged.push(place);
 });
 
 // Freeze for the worst one that has been shooting at them for a bit, and what's around it. Those

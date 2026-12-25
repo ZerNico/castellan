@@ -43,7 +43,10 @@ tauri = "2.13.0"
 tauri-build = "2.8.0"
 tokio = { version = "1.54.1", features = ["io-util", "net", "process", "time"] }
 # As new as the one axum brings.
-tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+tokio-tungstenite = { version = "0.29", default-features = false, features = [
+  "connect",
+  "rustls-tls-webpki-roots",
+] }
 tokio-stream = { version = "0.1", features = ["sync"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = [

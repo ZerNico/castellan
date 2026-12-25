@@ -399,7 +399,7 @@ impl Fight<'_> {
                 Err(why) => Answer::Wrong(why),
             },
             Request::Cast { spell, at } => match self.cast(&spell, at) {
-                Ok(()) => done,
+                Ok(()) => Answer::Is(true.into()),
                 Err(why) => Answer::Wrong(why),
             },
             Request::Cover {

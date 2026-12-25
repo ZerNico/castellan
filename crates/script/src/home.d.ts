@@ -103,7 +103,11 @@ interface Battle {
    * error if none of them can land.
    */
   deploy(unit: UnitName, at: Place | Place[], count?: number): void;
-  cast(spell: SpellName, at: Place): void;
+  /**
+   * If a place is behind the game's buttons, the closest one next to it counts. `false` if there's
+   * none, and then the spell is still there.
+   */
+  cast(spell: SpellName, at: Place): boolean;
   /**
    * The place where a spell surely hits something and as many others as possible, all defenses if
    * you don't say, like `battle.cast("Freeze", battle.cover("Freeze", inferno))`.
