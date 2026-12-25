@@ -42,10 +42,18 @@ pub fn after(dialog: &Dialog) -> Recovery {
     }
 }
 
-/// The button that gets rid of a message that's only a question.
-pub fn answer(dialog: &Dialog) -> Option<(f64, f64)> {
+/// The button that gets rid of a message that's only a question, and what it says. Android asks
+/// what to do with an app that doesn't respond, mostly because the computer is busy.
+pub fn answer(dialog: &Dialog) -> Option<(&'static str, (f64, f64))> {
     let rate = dialog.title.starts_with("Rate ");
-    dialog.button("Never").filter(|_| rate)
+    let never = dialog.button("Never").filter(|_| rate);
+    let never = never.map(|at| ("Never", at));
+    let known = ["Wait", "Close"].into_iter();
+    never.or_else(|| {
+        known
+            .filter_map(|says| Some((says, dialog.button(says)?)))
+            .next()
+    })
 }
 
 /// Minutes from the game's own words, like "in about 25 minutes".
@@ -106,7 +114,10 @@ mod tests {
             message: String::new(),
             buttons: never.clone(),
         };
-        assert_eq!(answer(&dialog("Rate Clash of Clans")), Some((5.0, 6.0)));
+        assert_eq!(
+            answer(&dialog("Rate Clash of Clans")),
+            Some(("Never", (5.0, 6.0)))
+        );
         assert_eq!(answer(&dialog("Connection lost")), None);
     }
 

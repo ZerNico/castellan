@@ -89,7 +89,13 @@ impl Reviver {
     }
 
     async fn answers(&self) -> bool {
-        self.is_listed().await && Device::open(self.adb.clone(), &self.serial).await.is_ok()
+        if !self.is_listed().await {
+            return false;
+        }
+        match Device::open(self.adb.clone(), &self.serial).await {
+            Ok(device) => !device.hangs().await.unwrap_or(true),
+            Err(_) => false,
+        }
     }
 
     async fn is_listed(&self) -> bool {

@@ -44,6 +44,27 @@ impl Dialog {
         })
     }
 
+    /// Android's own message that an app doesn't respond or stopped, whichever it is. It stays in
+    /// front of everything, also after the app was started again. Its buttons are called "Wait"
+    /// and "Close" here, in any language.
+    pub(crate) fn of_system(xml: &str) -> Option<Self> {
+        let node = |id: &str| {
+            let id = format!("resource-id=\"android:id/{id}\"");
+            xml.split("<node ").find(|node| node.contains(&id))
+        };
+        let known = [("aerr_wait", "Wait"), ("aerr_close", "Close")];
+        let button = |(id, says): (&str, &str)| {
+            Some((says.to_string(), middle(attribute(node(id)?, "bounds")?)?))
+        };
+        let buttons: Vec<_> = known.into_iter().filter_map(button).collect();
+        let title = node("alertTitle").and_then(|node| attribute(node, "text"));
+        (!buttons.is_empty()).then(|| Self {
+            title: title.map_or_else(|| "An app doesn't respond".into(), plain),
+            message: String::new(),
+            buttons,
+        })
+    }
+
     /// Where a button is that says this.
     pub fn button(&self, text: &str) -> Option<(f64, f64)> {
         let mut buttons = self.buttons.iter();
@@ -111,5 +132,17 @@ mod tests {
         // Another app's doesn't count, and neither does a screen without one.
         assert_eq!(Dialog::read(&xml, "c.d"), None);
         assert_eq!(Dialog::read(&node("", "Back"), "a.b"), None);
+        assert_eq!(Dialog::of_system(&xml), None);
+    }
+
+    #[test]
+    fn reads_that_an_app_doesnt_respond() {
+        let xml = "<node text=\"Close app\" resource-id=\"android:id/aerr_close\" \
+                   package=\"android\" bounds=\"[312,327][967,399]\" />\
+                   <node text=\"Warten\" resource-id=\"android:id/aerr_wait\" \
+                   package=\"android\" bounds=\"[312,399][967,471]\" />";
+        let dialog = Dialog::of_system(xml).unwrap();
+        assert_eq!(dialog.button("Wait"), Some((639.5, 435.0)));
+        assert_eq!(dialog.button("Close"), Some((639.5, 363.0)));
     }
 }

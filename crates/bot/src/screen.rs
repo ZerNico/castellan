@@ -30,6 +30,10 @@ use crate::screen::view::View;
 
 /// How often to look while waiting.
 const LOOK: Duration = Duration::from_millis(150);
+/// Waiting for something that doesn't respond helps mostly, but not if it says so again this soon
+/// and more often than that.
+const WAITS: Duration = Duration::from_secs(120);
+const PATIENT: u32 = 3;
 /// How long the screen may be unknown before asking Android what it shows, and
 /// how long until the next time.
 const UNKNOWN: Duration = Duration::from_secs(5);
@@ -54,6 +58,8 @@ pub struct Screen {
     pub notes: Notes,
     /// When the last picture was reported.
     shown: Option<Instant>,
+    /// When Android said the last time that something doesn't respond, and how often in a row.
+    waited: Option<(Instant, u32)>,
     /// How far an update of the game moved the loot of a base, in pixels.
     loot_moved: (i32, i32),
     /// The same for the window that was found last away from its place.
@@ -85,6 +91,7 @@ impl Screen {
             size: (frame.width, frame.height),
             report,
             unknown: None,
+            waited: None,
             loot_moved: (0, 0),
             window_moved: (0, 0),
             notes: Notes::default(),
@@ -155,10 +162,18 @@ impl Screen {
             }
             if let Some(dialog) = self.device.dialog(GAME).await? {
                 self.unknown = None;
-                let Some((x, y)) = recovery::answer(&dialog) else {
+                let Some((says, (x, y))) = recovery::answer(&dialog) else {
                     return Err(Error::Told(dialog));
                 };
-                self.log(format!("Never to \"{}\"", dialog.title));
+                self.log(format!("{says} to \"{}\"", dialog.title));
+                if says != "Never" {
+                    let before = self.waited.filter(|(at, _)| at.elapsed() < WAITS);
+                    let times = before.map_or(1, |(_, times)| times + 1);
+                    self.waited = Some((Instant::now(), times));
+                    if times > PATIENT {
+                        return Err(Error::Odd("Android doesn't respond".into()));
+                    }
+                }
                 self.tap(x, y, 0.03, 0.02).await?;
                 self.pause(0.8, 1.2).await;
                 return self.steady().await;
