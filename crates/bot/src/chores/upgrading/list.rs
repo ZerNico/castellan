@@ -171,11 +171,10 @@ impl Screen {
                 self.turn(true).await?;
                 *page += 1;
             }
-            // Even a village with nothing to upgrade shows what comes next.
-            if rows.is_empty() {
+            // There's nearly always a building to upgrade, while all troops can be locked.
+            if rows.is_empty() && list == List::Buildings {
                 record::keep("list", &self.device.frame().await?);
-                self.log(format!("Can't read the list of {list:?}"));
-                return Ok(None);
+                self.log("Found nothing in the list of buildings");
             }
             self.notes.upgrades.lists.push((list, Instant::now(), rows));
         } else {
