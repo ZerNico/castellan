@@ -193,6 +193,7 @@ function AccountLink({
   title?: string;
 }) {
   const { settings } = useSettings();
+  const label = useAccountLabel()(account.id);
   const { data: days = [] } = useQuery(daysOptions());
   const loot = lootToday(days, account.id);
   const shared = settings?.configs.find(({ id }) => id === account.config)?.name;
@@ -202,11 +203,7 @@ function AccountLink({
   const problem = title ? device.bot.problem : null;
   const about = [status, shared].filter(Boolean).join(", ");
   return (
-    <Link
-      to="/accounts/$id"
-      params={{ id: account.id }}
-      className="group flex min-w-0 flex-1 items-center gap-3 rounded-lg"
-    >
+    <div className="group relative flex min-w-0 flex-1 items-center gap-3">
       <span className={`min-w-0 flex-1 ${account.on ? "" : "text-muted"}`}>
         <span className="flex min-w-0 items-center gap-2">
           {name && <span className="truncate font-semibold">{name}</span>}
@@ -214,9 +211,13 @@ function AccountLink({
           {!account.open && !account.name && <AccountPicture id={account.id} />}
         </span>
         {/* One line, also without a status. */}
-        <span className={`block h-5 truncate ${problem ? "text-danger" : "text-muted"}`}>
-          {problem ?? about}
-        </span>
+        {problem ? (
+          <span className="relative z-10 flex w-fit max-w-full">
+            <Status device={device} />
+          </span>
+        ) : (
+          <span className="block h-5 truncate text-muted">{about}</span>
+        )}
         <span className="flex h-5 items-center gap-x-3 overflow-hidden text-muted sm:hidden">
           <Crews account={account.id} />
         </span>
@@ -232,11 +233,17 @@ function AccountLink({
           <Won loot={loot} />
         </span>
       </span>
-      <span className="flex shrink-0 items-center gap-1 text-muted group-hover:text-fg">
+      {/* All of the row opens them, except a problem. */}
+      <Link
+        to="/accounts/$id"
+        params={{ id: account.id }}
+        aria-label={`Settings of ${label}`}
+        className="flex shrink-0 items-center gap-1 text-muted group-hover:text-fg after:absolute after:inset-0 after:rounded-lg"
+      >
         <span className="max-sm:sr-only">Settings</span>
         <ChevronRightIcon aria-hidden="true" className="size-5" />
-      </span>
-    </Link>
+      </Link>
+    </div>
   );
 }
 
