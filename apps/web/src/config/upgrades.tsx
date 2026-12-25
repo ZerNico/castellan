@@ -226,7 +226,11 @@ function Kept({
   return (
     <Card title="Keep in storage">
       {LOOT.filter(({ key }) => !builder || key !== "dark_elixir").map(({ key, name, max }) => (
-        <Row key={key} label={name} icon={RESOURCES[key]}>
+        <Row
+          key={key}
+          label={name}
+          icon={RESOURCES[builder && key !== "dark_elixir" ? (`builder_${key}` as const) : key]}
+        >
           <NumberField
             value={keep[key]}
             min={0}

@@ -110,6 +110,18 @@ fn knows_whats_selected_and_its_buttons() {
 }
 
 #[test]
+fn helpers_sleep_after_work() {
+    let Some(signs) = font("CCBackBeat-Light.ttf") else {
+        return;
+    };
+    for (folder, asleep) in [("helpers", true), ("menus", false)] {
+        for (picture, frame) in pictures(folder) {
+            assert_eq!(menu::is_asleep(&frame, &signs), asleep, "{picture}");
+        }
+    }
+}
+
+#[test]
 fn reads_signs() {
     let Some(lettering) = font("CCBackBeat-Light.ttf") else {
         return;

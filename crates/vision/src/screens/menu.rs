@@ -10,6 +10,9 @@ const NAME: Text<'static> = Text::at("", middle(0.0, 434.7), 22.0);
 /// Where buttons can say something, and in which sizes. Long words are smaller.
 const BUTTONS: Area = Area::new(left(0.0, 529.0), right(0.0, 543.0));
 const SIZES: [f64; 6] = [14.1, 13.2, 12.4, 11.6, 10.8, 10.0];
+/// What's over a helper who has worked today, in the font of signs.
+const ASLEEP: (&str, f64) = ("Available in:", 16.0);
+const ASLEEP_AT: Area = Area::new(left(0.0, 461.0), right(0.0, 467.0));
 /// The middle of the buttons themselves.
 const MIDDLE: f64 = 502.0;
 /// How well a text has to fit, from -1 to 1.
@@ -31,4 +34,11 @@ pub fn button(frame: &Frame, lettering: &Lettering, text: &str) -> Option<(f64, 
     let found = sizes.filter_map(|size| scene.search(text, size, BUTTONS, FIT));
     let best = found.max_by(|a, b| a.fit.total_cmp(&b.fit))?;
     Some((best.at.0, MIDDLE * scene.unit))
+}
+
+/// Whether a helper of the hut that's selected has worked today. They have no button then.
+pub fn is_asleep(frame: &Frame, signs: &Lettering) -> bool {
+    let (text, size) = ASLEEP;
+    let scene = Scene::new(frame, signs);
+    scene.search(text, size, ASLEEP_AT, FIT).is_some()
 }

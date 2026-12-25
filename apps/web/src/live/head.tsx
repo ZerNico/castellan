@@ -2,6 +2,7 @@
 
 import { Link } from "@tanstack/react-router";
 import { useNames } from "../device";
+import { HideButton } from "../devices/hide-button";
 import { PauseButton, PlayButton } from "../devices/play-button";
 import { Status } from "../devices/status";
 import type { Device } from "../generated";
@@ -16,9 +17,9 @@ export function Head({ device, devices }: { device: Device; devices: Device[] })
   const nameOf = useNames();
   const { serial, bot } = device;
   return (
-    <div className="mb-3 grid grid-cols-[minmax(0,1fr)] gap-3">
+    <>
       {devices.length > 1 && (
-        <nav aria-label="Devices" className="flex gap-2 overflow-x-auto">
+        <nav aria-label="Devices" className="mb-1 flex gap-2 overflow-x-auto">
           {devices.map((one) => (
             <Link
               key={one.serial}
@@ -37,7 +38,8 @@ export function Head({ device, devices }: { device: Device; devices: Device[] })
           ))}
         </nav>
       )}
-      <div className="flex min-h-12 items-center gap-x-4 gap-y-2 max-sm:flex-wrap">
+      {/* Stays under the menu, so the bot can be stopped from anywhere. What scrolls below fades. */}
+      <div className="z-10 -mx-4 mb-1 flex min-h-16 items-center gap-x-4 gap-y-2 bg-page px-4 py-2 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3 after:bg-linear-to-b after:from-page after:to-transparent max-sm:flex-wrap [@media(min-height:35rem)]:sticky [@media(min-height:35rem)]:top-14 [@media(max-height:35rem)]:relative">
         <div className="min-w-0 flex-1">
           <div className="flex h-7 min-w-0 items-center text-lg font-semibold">
             {bot.account ? (
@@ -61,10 +63,11 @@ export function Head({ device, devices }: { device: Device; devices: Device[] })
           )}
         </div>
         <div className="flex shrink-0 gap-2">
+          <HideButton serial={serial} />
           <PauseButton device={device} />
           <PlayButton device={device} />
         </div>
       </div>
-    </div>
+    </>
   );
 }

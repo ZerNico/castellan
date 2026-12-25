@@ -1,7 +1,13 @@
 import { number, rounded } from "./format";
 import { Icon, RESOURCES } from "./icon";
 
-const NAMES = { gold: "Gold", elixir: "Elixir", dark_elixir: "Dark elixir" };
+const NAMES = {
+  gold: "Gold",
+  elixir: "Elixir",
+  dark_elixir: "Dark elixir",
+  builder_gold: "Builder Gold",
+  builder_elixir: "Builder Elixir",
+};
 
 export type Resource = keyof typeof NAMES;
 

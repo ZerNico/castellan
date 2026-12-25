@@ -3,9 +3,11 @@
 use std::time::Duration;
 
 use coc_device::Error;
+use coc_vision::screens::menu;
 use coc_vision::screens::windows::{APPRENTICE, LAB_ASSISTANT, SPEED_UP, Window};
-use tracing::info;
+use tracing::{debug, info};
 
+use crate::known::Known;
 use crate::report::Doing;
 use crate::screen::Screen;
 use crate::screen::building::missing;
@@ -17,6 +19,8 @@ const HELPERS: [(&str, &Window, &str); 2] = [
     ("Assistant", &LAB_ASSISTANT, "The Lab Assistant"),
     ("Apprentice", &APPRENTICE, "The Builder's Apprentice"),
 ];
+/// How long the hut's buttons may take to come.
+const OPENS: Duration = Duration::from_secs(4);
 /// How long until it looks again who has slept enough.
 const SLEEPS: Duration = Duration::from_secs(3 * 60 * 60);
 
@@ -27,6 +31,15 @@ impl Screen {
         for (button, window, who) in HELPERS {
             if !self.select(HUT, HUT).await? {
                 return Err(missing("the Helper Hut"));
+            }
+            // Whoever has worked today has no button.
+            let ready = |frame: &_, known: &Known| {
+                let ready = menu::button(frame, &known.lettering, button).is_some();
+                (ready || menu::is_asleep(frame, &known.signs)).then_some(ready)
+            };
+            if self.until_still(OPENS, ready).await? == Some(false) {
+                debug!("{who} has worked today");
+                continue;
             }
             self.choose_button(button).await?;
             if self.use_opened(window).await? && self.use_opened(&SPEED_UP).await? {

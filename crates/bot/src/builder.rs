@@ -46,17 +46,41 @@ impl Screen {
         if settings.boost {
             self.boost().await?;
         }
-        let fought = match self.builder_battles(settings, script, still).await {
-            Err(e @ (Error::Told(_) | Error::Lost(_))) => return Err(e),
-            // Upgrades don't need battles.
+        // First, because what battles bring is lost while the storages are full.
+        let upgraded = self.builder_upgrades(settings, still).await;
+        let upgraded = self.goes_on("Upgrading", upgraded).await?;
+        let fought = self.builder_battles(settings, script, still).await;
+        let fought = self.goes_on("A battle", fought).await?;
+        // And again with what they brought.
+        if upgraded.is_ok() && !matches!(fought, Ok(0)) {
+            self.builder_upgrades(settings, still).await?;
+        }
+        self.home().await?;
+        upgraded.and(fought.map(|_| ()))
+    }
+
+    /// One part of a visit doesn't need the others. An error if nothing can go on.
+    async fn goes_on<T>(
+        &mut self,
+        what: &str,
+        done: Result<T, Error>,
+    ) -> Result<Result<T, Error>, Error> {
+        match done {
+            Err(e @ (Error::Told(_) | Error::Lost(_))) => Err(e),
             Err(e) => {
-                warn!("A battle in the Builder Base went wrong: {e}");
+                warn!("{what} in the Builder Base went wrong: {e}");
                 self.builder_home().await?;
-                Err(e)
+                Ok(Err(e))
             }
-            fought => fought,
-        };
-        // Last, with what the battles brought.
+            done => Ok(done),
+        }
+    }
+
+    async fn builder_upgrades(
+        &mut self,
+        settings: &Builder,
+        still: Still<'_>,
+    ) -> Result<(), Error> {
         let upgrades = &settings.upgrades;
         for (list, choice) in [
             (List::BuilderBuildings, &upgrades.buildings),
@@ -75,22 +99,22 @@ impl Screen {
             })
             .await?;
         }
-        self.home().await?;
-        fought
+        Ok(())
     }
 
+    /// How many it played.
     async fn builder_battles(
         &mut self,
         settings: &Builder,
         script: Option<&str>,
         still: Still<'_>,
-    ) -> Result<(), Error> {
+    ) -> Result<u32, Error> {
         let mut battles = 0;
         while still() && self.wants_battle(settings, battles).await? {
             self.builder_battle(script).await?;
             battles += 1;
         }
-        Ok(())
+        Ok(battles)
     }
 
     /// Whether to play another battle after some in this visit.
