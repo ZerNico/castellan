@@ -11,7 +11,7 @@ use coc_vision::screens::buttons::{Covered, HOME};
 use coc_vision::screens::menu;
 use coc_vision::screens::windows::Window;
 use humantouch::Point;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::attack::farm::{LEAST, SIDE};
 use crate::known::Known;
@@ -108,8 +108,18 @@ impl Screen {
 
     /// Taps a window's button once it's open. `false` if it doesn't come.
     pub async fn use_window(&mut self, window: &Window) -> Result<bool, Error> {
-        self.press_button(|frame, lettering| window.button(frame, lettering))
-            .await
+        let button = |frame: &_, lettering: &_| window.button(frame, lettering);
+        let found = match self.wait_for_button(button).await? {
+            None => self.search_window(window).await?,
+            found => found,
+        };
+        let Some((x, y)) = found else {
+            record::keep("button", &self.device.frame().await?);
+            return Ok(false);
+        };
+        self.tap(x, y, 0.06, 0.03).await?;
+        self.pause(1.0, 1.5).await;
+        Ok(true)
     }
 
     /// The same for a window that has to come. `false` if it has no button, because there's
@@ -117,11 +127,16 @@ impl Screen {
     pub async fn use_opened(&mut self, window: &Window) -> Result<bool, Error> {
         let name = window.name();
         let open = |frame: &_, known: &Known| window.is_open(frame, &known.lettering).then_some(());
-        self.until(OPENS, open)
-            .await?
-            .ok_or_else(|| missing(&format!("the window {name}")))?;
+        let opened = self.until(OPENS, open).await?.is_some();
         let button = |frame: &_, known: &Known| window.button(frame, &known.lettering);
-        let Some((x, y)) = self.until_still(SETTLES, button).await? else {
+        let found = match self.until_still(SETTLES, button).await? {
+            None => self.search_window(window).await?,
+            found => found,
+        };
+        let Some((x, y)) = found else {
+            if !opened {
+                return Err(missing(&format!("the window {name}")));
+            }
             debug!("Nothing to do in {name}");
             return Ok(false);
         };
@@ -129,6 +144,17 @@ impl Screen {
         self.tap(x, y, 0.06, 0.03).await?;
         self.pause(1.0, 1.5).await;
         Ok(true)
+    }
+
+    /// The last try: an update can have changed how a window looks inside.
+    async fn search_window(&mut self, window: &Window) -> Result<Option<(f64, f64)>, Error> {
+        let frame = self.device.frame().await?;
+        let found = window.search(&frame, &self.known.lettering);
+        if found.is_some() {
+            record::keep("moved", &frame);
+            warn!("The window {} looks different now", window.name());
+        }
+        Ok(found)
     }
 
     /// Taps a button once it shows up. `false` if it doesn't.

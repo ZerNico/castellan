@@ -50,6 +50,8 @@ const SHORTEST: Duration = Duration::from_secs(30 * 60);
 /// before it's closed for that.
 const SCARCE: f64 = 0.06;
 const FRESH: Duration = Duration::from_secs(20 * 60);
+/// How long until it looks again whether the game was updated.
+const OUTDATED: Duration = Duration::from_secs(60 * 60);
 
 pub struct Game {
     pub adb: Adb,
@@ -78,6 +80,8 @@ struct Memory {
     whose: Option<String>,
     /// Whether the game may be open.
     opened: bool,
+    /// Whether the user knows that the game needs an update.
+    outdated: bool,
     /// Who plays now because the user wants it, whatever limits say, and since when.
     chosen: Option<(String, Instant)>,
     /// About each village, by the ids of their accounts.
@@ -321,6 +325,7 @@ impl Game {
             {
                 Ok(done) => {
                     (memory.failed, memory.tried) = (None, false);
+                    memory.outdated = false;
                     self.note_turn(memory);
                     if let Round::Nothing(why) = done {
                         // It makes way, unless nobody else can play either.
@@ -367,9 +372,30 @@ impl Game {
                     memory.away.skip(&id, &problem, None);
                     self.shared.trouble(&self.serial, problem);
                 }
-                Recovery::Stop(problem) => return Ok(Over(problem)),
+                Recovery::Update => self.update(open, memory, &setup.options).await,
             }
         }
+    }
+
+    /// The game wants a newer version. Gets it if the user allows that, and looks again later
+    /// otherwise: they may do it themselves.
+    async fn update(&self, open: &mut Open, memory: &mut Memory, options: &Options) {
+        let mut why = "The game needs an update".to_string();
+        if options.update_game {
+            match open.player.screen().update_game().await {
+                Ok(()) => {
+                    memory.outdated = false;
+                    self.follow(open.player.screen().device.clone());
+                    return;
+                }
+                Err(e) => why = format!("{why}. {e}"),
+            }
+        }
+        // Once is enough.
+        if !std::mem::replace(&mut memory.outdated, true) {
+            self.shared.trouble(&self.serial, why);
+        }
+        self.wait("The game needs an update".into(), OUTDATED).await;
     }
 
     /// Opens an account's village, or says why that's not possible.

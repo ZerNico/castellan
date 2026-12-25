@@ -42,6 +42,8 @@ pub enum Word {
     ConfirmExit,
     /// While someone attacks the own village.
     LiveReplay,
+    /// Below something new, over the village until it's tapped away. "Unlocked at level 12!"
+    Unlocked,
 }
 
 /// How a word looks.
@@ -63,7 +65,14 @@ const fn look(word: Word, text: &'static str, sizes: &'static [f64], area: Area)
     }
 }
 
-const LOOKS: [Look; 22] = [
+const LOOKS: [Look; 23] = [
+    // What it is comes first, so it can be further right.
+    look(
+        Word::Unlocked,
+        "unlocked at level",
+        &[25.5],
+        Area::new(middle(0.0, 440.0), middle(200.0, 468.0)),
+    ),
     look(
         Word::Battle,
         "Battle",

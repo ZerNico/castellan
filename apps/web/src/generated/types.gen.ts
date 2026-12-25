@@ -275,6 +275,13 @@ export type Choices = {
     units: Array<Unit>;
 };
 
+/**
+ * The pictures a user wants to have in it.
+ */
+export type Chosen = {
+    pictures: Array<string>;
+};
+
 export type Collect = {
     /**
      * What the shop gives away for free.
@@ -731,6 +738,10 @@ export type Options = {
      * computer can.
      */
     start_emulator: boolean;
+    /**
+     * Whether the bot updates the game in the Play Store once it has to be.
+     */
+    update_game: boolean;
 };
 
 export type Origin = {
@@ -761,6 +772,11 @@ export type Outcome = {
      */
     warnings: Array<string>;
 };
+
+/**
+ * A file with all of it.
+ */
+export type Packed = Blob | File;
 
 /**
  * Something an army can have, for putting one together.
@@ -935,6 +951,17 @@ export type ReplayUnit = {
 };
 
 /**
+ * What a report would have in it.
+ */
+export type Report = {
+    log: string;
+    /**
+     * The newest first.
+     */
+    pictures: Array<Snapshot>;
+};
+
+/**
  * Which bases to attack, and how. `None` doesn't matter.
  */
 export type Rule = {
@@ -1047,6 +1074,20 @@ export type Setup = Options & {
 export type Shown = {
     target: Kind | null;
     when: When;
+};
+
+/**
+ * A picture the bot kept when something went wrong.
+ */
+export type Snapshot = {
+    /**
+     * Milliseconds since 1970.
+     */
+    at: number;
+    /**
+     * The file's name without its ending.
+     */
+    name: string;
 };
 
 /**
@@ -1978,6 +2019,44 @@ export type StopEmulatorResponses = {
 };
 
 export type StopEmulatorResponse = StopEmulatorResponses[keyof StopEmulatorResponses];
+
+export type ReportData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/report';
+};
+
+export type ReportErrors = {
+    500: Problem;
+};
+
+export type ReportError = ReportErrors[keyof ReportErrors];
+
+export type ReportResponses = {
+    200: Report;
+};
+
+export type ReportResponse = ReportResponses[keyof ReportResponses];
+
+export type PackReportData = {
+    body: Chosen;
+    path?: never;
+    query?: never;
+    url: '/api/report';
+};
+
+export type PackReportErrors = {
+    500: Problem;
+};
+
+export type PackReportError = PackReportErrors[keyof PackReportErrors];
+
+export type PackReportResponses = {
+    200: Packed;
+};
+
+export type PackReportResponse = PackReportResponses[keyof PackReportResponses];
 
 export type AddScriptData = {
     body: NewScript;

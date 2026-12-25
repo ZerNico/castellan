@@ -90,6 +90,8 @@ pub struct Options {
     pub start_emulator: bool,
     /// Whether the emulator's window is hidden while it runs.
     pub hide_emulator: bool,
+    /// Whether the bot updates the game in the Play Store once it has to be.
+    pub update_game: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -125,6 +127,7 @@ impl Default for Options {
             restart: None,
             start_emulator: true,
             hide_emulator: false,
+            update_game: false,
         }
     }
 }

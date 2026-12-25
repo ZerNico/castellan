@@ -6,6 +6,7 @@ mod army;
 pub mod building;
 pub mod home;
 pub mod recovery;
+mod updating;
 pub mod view;
 mod waiting;
 

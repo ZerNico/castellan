@@ -109,6 +109,16 @@ const SALE: Cost = Cost {
     price: (middle(211.2, 563.6), 14.7),
     ..COST
 };
+/// The Crafting Station's window has a part for each thing that can be better, one below the other,
+/// and each with its own button. Only the one that was tapped in the list says Confirm.
+pub const CRAFTING: &str = "Crafting Station";
+const PART: Text<'static> = Text::at("Confirm", middle(375.8, 158.2), 10.0);
+const PART_COST: Cost = Cost {
+    price: (middle(363.2, 174.2), 10.0),
+    paid: middle(424.0, 172.0),
+};
+const PARTS: usize = 4;
+const PART_NEXT: f64 = 109.3;
 /// What the goblin says who works for gems.
 const GOBLIN: Text<'static> = Text::at("Hey Chief!", middle(215.3, 149.3), 17.75).off(40.0, 20.0);
 /// What's asked before the Town Hall is upgraded if other things could be first.
@@ -118,6 +128,7 @@ const ANYWAY: Text<'static> = Text::at("Continue", middle(98.7, 554.7), 17.25);
 const WORN_CONFIRM: Text<'static> = Text::at("Confirm", middle(320.8, 541.3), 14.0).off(4.0, 3.0);
 
 /// A centered price, with its line and size, and the picture of what it's paid with.
+#[derive(Clone, Copy)]
 struct Cost {
     price: (Place, f64),
     paid: Place,
@@ -155,6 +166,14 @@ impl Cost {
         let price = scene.number(&Number::starting(place.plus(-half, 0.0), size));
         let paid = Resource::paid(scene.frame, self.paid);
         price == Some(offer.price) && paid == Some(offer.resource)
+    }
+
+    const fn down(self, y: f64) -> Self {
+        let (place, size) = self.price;
+        Self {
+            price: (place.plus(0.0, y), size),
+            paid: self.paid.plus(0.0, y),
+        }
     }
 
     /// Where to tap to pay it, so far above the price.
@@ -378,6 +397,14 @@ fn time(scene: &Scene<'_>, end: Place, size: f64) -> Option<u32> {
 /// this one, for the same price.
 pub fn confirm(frame: &Frame, lettering: &Lettering, offer: &Offer) -> Option<(f64, f64)> {
     let scene = Scene::new(frame, lettering);
+    if offer.name == CRAFTING {
+        // The title only names what's crafted.
+        let mut parts = (0..PARTS).map(|i| i as f64 * PART_NEXT);
+        let part = parts.find(|down| {
+            scene.shows(&PART.plus(0.0, *down)) && PART_COST.down(*down).is_for(&scene, offer)
+        })?;
+        return Some(PART_COST.down(part).button(frame, 8.0));
+    }
     let after = format!("{} to Level ", offer.name);
     let title = titled(&scene, TITLE, "", "Upgrade", &format!(" {after}"))
         && titled(&scene, TITLE, "Upgrade ", &offer.name, " to Level ");

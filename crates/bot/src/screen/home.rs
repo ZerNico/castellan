@@ -27,6 +27,8 @@ pub const PATIENCE: Duration = Duration::from_secs(6);
 
 /// Where a chest is that wants to be tapped open.
 const CHEST: Place = middle(-11.4, 320.0);
+/// Where something new is shown.
+const NEWS: Place = middle(0.0, 310.0);
 /// How often the same screen may come back after it was closed. Introductions have several
 /// bubbles. After that its button isn't where the bot thinks.
 const STUCK: usize = 12;
@@ -77,6 +79,11 @@ impl Screen {
                     self.tap_place(CHEST, 0.1, 0.1).await?;
                     self.pause(0.5, 0.9).await;
                 }
+                Ok(())
+            }
+            View::Unlocked => {
+                self.tap_place(NEWS, 0.2, 0.1).await?;
+                self.pause(0.8, 1.4).await;
                 Ok(())
             }
             View::Popup | View::Army if self.press(look, Word::Close).await? => {

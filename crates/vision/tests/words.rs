@@ -3,7 +3,7 @@
 mod common;
 
 use coc_vision::{Lettering, Words};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 const THREADS: usize = 4;
 
@@ -25,9 +25,13 @@ fn check(words: &Words, screen: &Value) -> Result<f32, String> {
 
 #[test]
 fn finds_the_buttons_and_nothing_else() {
-    let Some(screens) = common::answers("words_ref.json") else {
+    let Some(mut screens) = common::answers("words_ref.json") else {
         return;
     };
+    screens.extend(["crown", "spear"].map(|new| {
+        let file = format!("data/screens/home/unlocked-{new}.png");
+        json!({ "file": file, "words": ["Unlocked"] })
+    }));
     let font = std::fs::read(common::root().join("data/assets/font/Supercell-Magic.ttf"));
     let words = Words::new(&Lettering::new(font.unwrap()).unwrap(), 720);
     // Each screen takes a while, and there are many.

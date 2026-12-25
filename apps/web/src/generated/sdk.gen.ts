@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddDeviceData, AddDeviceErrors, AddDeviceResponses, AddScriptData, AddScriptErrors, AddScriptResponses, AlertsData, AlertsResponses, AttacksData, AttacksResponses, BackupData, BackupResponses, CheckData, CheckErrors, CheckResponses, CheckScriptData, CheckScriptResponses, ChoicesData, ChoicesResponses, ConnectData, ConnectErrors, ConnectResponses, DaysData, DaysResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, FindDevicesData, FindDevicesErrors, FindDevicesResponses, ForgetDeviceData, ForgetDeviceErrors, ForgetDeviceResponses, GameData, GameErrors, GameResponses, InstallGameData, InstallGameErrors, InstallGameResponses, ListEmulatorsData, ListEmulatorsErrors, ListEmulatorsResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, OpenStoreData, OpenStoreErrors, OpenStoreResponses, PlayNowData, PlayNowErrors, PlayNowResponses, RemoveAccountData, RemoveAccountErrors, RemoveAccountResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, RemoveScriptData, RemoveScriptErrors, RemoveScriptResponses, RemoveTargetData, RemoveTargetResponses, ReplaceConfigData, ReplaceConfigErrors, ReplaceConfigResponses, RestoreData, RestoreErrors, RestoreResponses, SaveAccountData, SaveAccountErrors, SaveAccountResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveDeviceData, SaveDeviceErrors, SaveDeviceResponses, SaveScriptData, SaveScriptErrors, SaveScriptResponses, SaveTargetData, SaveTargetErrors, SaveTargetResponses, SaveWhenData, SaveWhenErrors, SaveWhenResponses, ScriptTypesData, ScriptTypesResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, SetUpEmulatorData, SetUpEmulatorErrors, SetUpEmulatorResponses, StartData, StartEmulatorData, StartEmulatorErrors, StartEmulatorResponses, StartErrors, StartResponses, StopData, StopEmulatorData, StopEmulatorErrors, StopEmulatorResponses, StopResponses, TakeOverData, TakeOverErrors, TakeOverResponses, TrialsData, TrialsResponses, TryScriptData, TryScriptErrors, TryScriptResponses, UseConfigData, UseConfigErrors, UseConfigResponses, VersionData, VersionResponses, WorksData, WorksResponses } from './types.gen';
+import type { AddDeviceData, AddDeviceErrors, AddDeviceResponses, AddScriptData, AddScriptErrors, AddScriptResponses, AlertsData, AlertsResponses, AttacksData, AttacksResponses, BackupData, BackupResponses, CheckData, CheckErrors, CheckResponses, CheckScriptData, CheckScriptResponses, ChoicesData, ChoicesResponses, ConnectData, ConnectErrors, ConnectResponses, DaysData, DaysResponses, DevicesData, DevicesErrors, DevicesResponses, FindAccountsData, FindAccountsErrors, FindAccountsResponses, FindDevicesData, FindDevicesErrors, FindDevicesResponses, ForgetDeviceData, ForgetDeviceErrors, ForgetDeviceResponses, GameData, GameErrors, GameResponses, InstallGameData, InstallGameErrors, InstallGameResponses, ListEmulatorsData, ListEmulatorsErrors, ListEmulatorsResponses, LogData, LoginData, LoginErrors, LoginResponses, LogResponses, OpenStoreData, OpenStoreErrors, OpenStoreResponses, PackReportData, PackReportErrors, PackReportResponses, PlayNowData, PlayNowErrors, PlayNowResponses, RemoveAccountData, RemoveAccountErrors, RemoveAccountResponses, RemoveConfigData, RemoveConfigErrors, RemoveConfigResponses, RemoveScriptData, RemoveScriptErrors, RemoveScriptResponses, RemoveTargetData, RemoveTargetResponses, ReplaceConfigData, ReplaceConfigErrors, ReplaceConfigResponses, ReportData, ReportErrors, ReportResponses, RestoreData, RestoreErrors, RestoreResponses, SaveAccountData, SaveAccountErrors, SaveAccountResponses, SaveConfigData, SaveConfigErrors, SaveConfigResponses, SaveDeviceData, SaveDeviceErrors, SaveDeviceResponses, SaveScriptData, SaveScriptErrors, SaveScriptResponses, SaveTargetData, SaveTargetErrors, SaveTargetResponses, SaveWhenData, SaveWhenErrors, SaveWhenResponses, ScriptTypesData, ScriptTypesResponses, SessionData, SessionResponses, SettingsData, SettingsResponses, SetUpEmulatorData, SetUpEmulatorErrors, SetUpEmulatorResponses, StartData, StartEmulatorData, StartEmulatorErrors, StartEmulatorResponses, StartErrors, StartResponses, StopData, StopEmulatorData, StopEmulatorErrors, StopEmulatorResponses, StopResponses, TakeOverData, TakeOverErrors, TakeOverResponses, TrialsData, TrialsResponses, TryScriptData, TryScriptErrors, TryScriptResponses, UseConfigData, UseConfigErrors, UseConfigResponses, VersionData, VersionResponses, WorksData, WorksResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -251,6 +251,23 @@ export const setUpEmulator = <ThrowOnError extends boolean = false>(options: Opt
 export const startEmulator = <ThrowOnError extends boolean = false>(options: Options<StartEmulatorData, ThrowOnError>): RequestResult<StartEmulatorResponses, StartEmulatorErrors, ThrowOnError> => (options.client ?? client).post<StartEmulatorResponses, StartEmulatorErrors, ThrowOnError>({ url: '/api/emulators/{id}/start', ...options });
 
 export const stopEmulator = <ThrowOnError extends boolean = false>(options: Options<StopEmulatorData, ThrowOnError>): RequestResult<StopEmulatorResponses, StopEmulatorErrors, ThrowOnError> => (options.client ?? client).post<StopEmulatorResponses, StopEmulatorErrors, ThrowOnError>({ url: '/api/emulators/{id}/stop', ...options });
+
+/**
+ * What a report of a problem would have in it.
+ */
+export const report = <ThrowOnError extends boolean = false>(options?: Options<ReportData, ThrowOnError>): RequestResult<ReportResponses, ReportErrors, ThrowOnError> => (options?.client ?? client).get<ReportResponses, ReportErrors, ThrowOnError>({ url: '/api/report', ...options });
+
+/**
+ * The report as a zip file, with the pictures the user chose.
+ */
+export const packReport = <ThrowOnError extends boolean = false>(options: Options<PackReportData, ThrowOnError>): RequestResult<PackReportResponses, PackReportErrors, ThrowOnError> => (options.client ?? client).post<PackReportResponses, PackReportErrors, ThrowOnError>({
+    url: '/api/report',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * Adds a script, which starts as one of the templates.

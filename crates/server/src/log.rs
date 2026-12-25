@@ -31,8 +31,8 @@ use crate::fleet::now;
 const LINES: usize = 300;
 /// How large the file gets, in bytes. The one before it stays, too.
 const FULL: u64 = 5_000_000;
-const FILE: &str = "log.txt";
-const BEFORE: &str = "log-before.txt";
+pub const FILE: &str = "log.txt";
+pub const BEFORE: &str = "log-before.txt";
 /// The field with a device.
 const SERIAL: &str = "serial";
 

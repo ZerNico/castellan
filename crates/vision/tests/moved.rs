@@ -162,3 +162,41 @@ fn reads_numbers_an_update_moved() {
         assert!(found.is_some() && found == loot(&base), "{by:?} {found:?}");
     }
 }
+
+#[test]
+fn a_window_is_found_if_its_parts_move_apart() {
+    let (font, screens) = (
+        common::root().join("data/assets/font"),
+        common::root().join("data"),
+    );
+    let Ok(font) = std::fs::read(font.join("Supercell-Magic.ttf")) else {
+        return;
+    };
+    let font = Lettering::new(font).unwrap();
+    let windows = [
+        ("menus/treasury", &TREASURY),
+        ("menus/request", &REQUEST),
+        ("menus/lab-assistant", &LAB_ASSISTANT),
+        ("home/storage-full", &STORAGE_FULL),
+        ("home/ore-full", &ORE_FULL),
+    ];
+    for (file, window) in windows {
+        let frame = common::read(&screens.join(format!("screens/{file}.png")));
+        let usual = window.button(&frame, &font).unwrap();
+        // The upper part goes up and the lower one down, as if the window was higher now.
+        let half = frame.height / 3 * frame.width * 3;
+        let (up, down) = (moved(&frame, (0, -30)), moved(&frame, (0, 50)));
+        let pixels = [&up.pixels[..half], &down.pixels[half..]].concat();
+        let apart = Frame::new(frame.width, frame.height, pixels);
+        assert_eq!(window.button(&apart, &font), None, "{file}");
+        let (x, y) = window
+            .search(&apart, &font)
+            .unwrap_or_else(|| panic!("{file}"));
+        let off = (x - usual.0, y - usual.1 - 50.0);
+        assert!(off.0.abs() < 4.0 && off.1.abs() < 4.0, "{file} {off:?}");
+        // And it isn't found on any other one.
+        for (_, other) in windows.iter().filter(|(name, _)| *name != file) {
+            assert_eq!(other.search(&frame, &font), None, "{file}");
+        }
+    }
+}

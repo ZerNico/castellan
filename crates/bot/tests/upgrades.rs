@@ -124,6 +124,15 @@ fn reads_offers_and_confirmations() {
         assert!(!upgrades::wants_gems(&open(file), &lettering), "{file}");
     }
 
+    // Each thing about what's crafted has a button of its own, and only one is the right one.
+    let craft = common::read(&screens.join("confirm-craft.png"));
+    let mut part = camp.clone();
+    (part.name, part.price, part.resource) = ("Crafting Station".into(), 50_000, DarkElixir);
+    let (_, y) = upgrades::confirm(&craft, &lettering, &part).unwrap();
+    assert!((y / craft.height as f64 - 0.26).abs() < 0.02, "{y}");
+    part.price = 3_000_000;
+    assert!(upgrades::confirm(&craft, &lettering, &part).is_none());
+
     // Before the Town Hall the game recommends other upgrades. The list is behind that.
     let before = open("before-upgrade");
     assert!(upgrades::anyway(&before, &lettering).is_some());

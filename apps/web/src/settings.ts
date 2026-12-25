@@ -36,6 +36,7 @@ const NEW_SETUP: Setup = {
   restart: null,
   start_emulator: true,
   hide_emulator: false,
+  update_game: false,
 };
 
 type Fields = Record<string, unknown>;

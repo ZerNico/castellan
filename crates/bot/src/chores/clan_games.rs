@@ -6,11 +6,13 @@ use std::time::Duration;
 
 use chrono::{Datelike, Utc};
 use coc_device::Error;
+use coc_game::Frame;
 use coc_vision::scene::{Place, left, middle};
 use coc_vision::screens::clan_games;
 use tracing::{debug, info};
 
 use super::{Chore, EVERY_ROUND};
+use crate::known::Known;
 use crate::record;
 use crate::report::{Doing, Village};
 use crate::screen::Screen;
@@ -28,6 +30,8 @@ const BESIDE: Place = middle(426.0, 293.0);
 const AGAIN: Duration = Duration::from_secs(10 * 60);
 const NONE: Duration = Duration::from_secs(60 * 60);
 const OVER: Duration = Duration::from_secs(6 * 60 * 60);
+/// How long the window may take to show again.
+const OPENS: Duration = Duration::from_secs(2);
 /// The days of a month on which there always are games, everywhere.
 const DAYS: RangeInclusive<u32> = 23..=27;
 /// How far down the list it looks. The game sorts it by nothing in particular.
@@ -73,12 +77,18 @@ impl Screen {
             if page > 0 {
                 self.pull_up().await?;
             }
+            let open = |frame: &Frame, known: &Known| {
+                clan_games::is_open(frame, &known.lettering).then_some(frame.moved)
+            };
+            // Everything in the window is as far off as its tabs.
+            let moved = self.until(OPENS, open).await?;
             let frame = self.device.frame().await?;
-            if !clan_games::is_open(&frame, &self.known.lettering) {
+            let Some(moved) = moved else {
                 debug!("The Clan Games have no challenges now");
                 record::keep("clan_games", &frame);
                 return Ok(OVER);
-            }
+            };
+            let frame = frame.with_moved(moved);
             if let Some(at) = clan_games::running(&frame) {
                 // It's from before the bot was started, or from the user.
                 if self.notes.challenge.is_none() {

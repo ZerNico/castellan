@@ -2,7 +2,7 @@
 
 use coc_vision::Resource;
 use coc_vision::screens::battle::Stored;
-use coc_vision::screens::upgrades::{List, Offer};
+use coc_vision::screens::upgrades::{CRAFTING, List, Offer};
 
 use crate::config::{Choice, Full, Keep, Upgrades, Walls};
 
@@ -110,6 +110,8 @@ impl<'a> Wish<'a> {
             (WALL, true) => settings.town_hall && settings.new_buildings,
             (WALL, false) => settings.walls.on,
             ("Town Hall" | "Builder Hall", _) => settings.town_hall,
+            // What's crafted is gone after some weeks.
+            (CRAFTING, _) => first.is_some(),
             (_, true) => settings.new_buildings,
             (_, false) => !offer.spare || first.is_some(),
         };

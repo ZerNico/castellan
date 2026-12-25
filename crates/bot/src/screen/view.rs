@@ -40,6 +40,8 @@ pub enum View {
     Quit,
     /// Someone attacks the own village. It only takes waiting.
     Attacked,
+    /// Shows something new, until it's tapped away.
+    Unlocked,
     /// Something with an X over the village.
     Popup,
     Unknown,
@@ -80,6 +82,7 @@ impl View {
         let telling = [
             (Word::ConfirmExit, Self::Quit),
             (Word::LiveReplay, Self::Attacked),
+            (Word::Unlocked, Self::Unlocked),
             (Word::DailyReward, Self::DailyReward),
             (Word::Claim, Self::StarBonus),
             (Word::Continue, Self::Reward),

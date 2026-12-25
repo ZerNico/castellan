@@ -3,7 +3,7 @@
 
 use coc_game::Frame;
 
-use crate::scene::{Place, Scene, Text, middle};
+use crate::scene::{Area, Place, Scene, Text, middle};
 use crate::text::lettering::Lettering;
 
 pub struct Window {
@@ -11,9 +11,14 @@ pub struct Window {
     button: Text<'static>,
 }
 
+/// How well texts have to fit.
+const FIT: f32 = 0.78;
+/// How far an update may move them, to both sides and up and down.
+const AROUND: (f64, f64) = (130.0, 90.0);
+
 /// What a title or a button says, from the screen's middle, its line and size.
 const fn text(text: &'static str, x: f64, line: f64, size: f64) -> Text<'static> {
-    Text::at(text, middle(x, line), size).fit(0.78).in_front()
+    Text::at(text, middle(x, line), size).fit(FIT).in_front()
 }
 
 /// What the Clan Castle keeps, with Collect.
@@ -141,6 +146,24 @@ impl Window {
     /// Whether it's open, also if it has no button now.
     pub fn is_open(&self, frame: &Frame, lettering: &Lettering) -> bool {
         Scene::new(frame, lettering).shows(&self.title)
+    }
+
+    /// The same if an update moved its title, its button, or both by different ways. Texts are
+    /// looked for all around, so it takes a moment. Another window can't be taken for it, because
+    /// both have to be there.
+    pub fn search(&self, frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
+        let scene = Scene::new(frame, lettering);
+        let find = |text: &Text<'static>| {
+            // Not by its start: some are looked for along a whole line already.
+            let (place, (x, y)) = (text.place(), AROUND);
+            let area = Area::new(place.plus(-x, -y), place.plus(x, y));
+            let found = scene.search(text.text(), text.size(), area, FIT)?;
+            scene
+                .is_white(text.text(), text.size(), found)
+                .then_some(found)
+        };
+        find(&self.title)?;
+        find(&self.button).map(|found| found.at)
     }
 
     /// Where to tap its button, if it's open.

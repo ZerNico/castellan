@@ -16,6 +16,7 @@ mod log;
 mod mp4;
 mod older;
 mod play;
+mod problems;
 mod remote;
 mod resume;
 mod revive;
@@ -38,8 +39,12 @@ use crate::auth::Auth;
 use crate::content::Library;
 use crate::fleet::Fleet;
 use crate::history::History;
+use crate::problems::Problems;
 use crate::store::Store;
 use crate::updates::Updates;
+
+/// Where the log and pictures of problems are, next to what else is saved.
+const PROBLEMS: &str = "problems";
 
 pub struct App {
     pub(crate) fleet: Arc<Fleet>,
@@ -48,6 +53,7 @@ pub struct App {
     pub(crate) history: Arc<History>,
     pub(crate) auth: Auth,
     pub(crate) updates: Arc<Updates>,
+    pub(crate) problems: Arc<Problems>,
     /// What's in the game.
     pub(crate) library: Arc<Library>,
 }
@@ -78,8 +84,11 @@ pub fn router(config: Config) -> Result<Router, Error> {
     let alerts = Arc::new(Alerts::open(config.own.join("alerts.json"))?);
     let library = Arc::new(Library::open(config.folders.clone(), events.clone())?);
     let updates = Arc::new(Updates::default());
+    let folder = config.own.join(PROBLEMS);
+    let problems = Arc::new(Problems::new(folder, config.folders.clone()));
     let app = Arc::new(App {
         updates: updates.clone(),
+        problems,
         auth: Auth::new(store.key()?, config.password),
         library: library.clone(),
         fleet: Arc::new(Fleet::new(

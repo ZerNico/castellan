@@ -73,6 +73,19 @@ impl Dialog {
     }
 }
 
+/// Where a text is on the screen that says just one of these, the first one if there are several.
+pub(crate) fn find(xml: &str, texts: &[&str]) -> Option<(f64, f64)> {
+    let says = |node: &str, name: &str| {
+        let text = attribute(node, name).map(plain).unwrap_or_default();
+        texts
+            .iter()
+            .any(|one| text.to_lowercase() == one.to_lowercase())
+    };
+    let mut nodes = xml.split("<node ");
+    let node = nodes.find(|node| says(node, "text") || says(node, "content-desc"))?;
+    middle(attribute(node, "bounds")?)
+}
+
 fn attribute<'a>(node: &'a str, name: &str) -> Option<&'a str> {
     let (_, value) = node.split_once(&format!(" {name}=\""))?;
     Some(value.split_once('"')?.0)
@@ -133,6 +146,15 @@ mod tests {
         assert_eq!(Dialog::read(&xml, "c.d"), None);
         assert_eq!(Dialog::read(&node("", "Back"), "a.b"), None);
         assert_eq!(Dialog::of_system(&xml), None);
+    }
+
+    #[test]
+    fn finds_a_text_in_any_language() {
+        let xml = "<node text=\"Updates\" bounds=\"[0,0][9,9]\" />\
+                   <node text=\"\" content-desc=\"METTRE \u{c0} JOUR\" bounds=\"[10,20][30,40]\" />";
+        let texts = ["Update", "Mettre \u{e0} jour"];
+        assert_eq!(find(xml, &texts), Some((20.0, 30.0)));
+        assert_eq!(find(xml, &["Update"]), None);
     }
 
     #[test]

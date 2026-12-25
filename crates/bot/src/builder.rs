@@ -13,7 +13,7 @@ use coc_vision::screens::builder;
 use coc_vision::screens::upgrades::List;
 use coc_vision::screens::windows::FREE_BOOST;
 use humantouch::Point;
-use tracing::info;
+use tracing::{info, warn};
 
 use crate::chores::upgrading::Wanted;
 use crate::config::{Builder, Keep};
@@ -44,11 +44,16 @@ impl Screen {
         if settings.boost {
             self.boost().await?;
         }
-        let mut battles = 0;
-        while self.wants_battle(settings, battles).await? {
-            self.builder_battle(script).await?;
-            battles += 1;
-        }
+        let fought = match self.builder_battles(settings, script).await {
+            Err(e @ (Error::Told(_) | Error::Lost(_))) => return Err(e),
+            // Upgrades don't need battles.
+            Err(e) => {
+                warn!("A battle in the Builder Base went wrong: {e}");
+                self.builder_home().await?;
+                Err(e)
+            }
+            fought => fought,
+        };
         // Last, with what the battles brought.
         let upgrades = &settings.upgrades;
         for (list, choice) in [
@@ -68,7 +73,21 @@ impl Screen {
             })
             .await?;
         }
-        self.home().await
+        self.home().await?;
+        fought
+    }
+
+    async fn builder_battles(
+        &mut self,
+        settings: &Builder,
+        script: Option<&str>,
+    ) -> Result<(), Error> {
+        let mut battles = 0;
+        while self.wants_battle(settings, battles).await? {
+            self.builder_battle(script).await?;
+            battles += 1;
+        }
+        Ok(())
     }
 
     /// Whether to play another battle after some in this visit.

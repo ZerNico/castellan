@@ -31,7 +31,7 @@ pub use stats::*;
 const CORES: usize = 2;
 
 /// The classes of the two models that find buildings, in the order they were trained with.
-const HOME: &str = include_str!("classes/home.json");
+pub(crate) const HOME: &str = include_str!("classes/home.json");
 
 const BUILDER: &str = include_str!("classes/builder.json");
 
@@ -181,7 +181,7 @@ impl Known {
 }
 
 /// A detector's classes with their sizes.
-fn kinds(assets: &Path, classes: &str) -> Result<Vec<Kind>, Error> {
+pub(crate) fn kinds(assets: &Path, classes: &str) -> Result<Vec<Kind>, Error> {
     let names: Vec<String> = serde_json::from_str(classes)?;
     let rows = table(assets, "buildings")?;
     let size = |name: &String| {

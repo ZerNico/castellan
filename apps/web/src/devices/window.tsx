@@ -44,6 +44,9 @@ export function DeviceWindow({
           </span>
         </Row>
         <Times serial={serial} />
+        <Row label="Update the game automatically">
+          <Switch checked={setup.update_game} onChange={(update_game) => save({ update_game })} />
+        </Row>
         {emulator && (
           <>
             <GroupRow label={emulator.running ? "Emulator running" : "Emulator off"}>

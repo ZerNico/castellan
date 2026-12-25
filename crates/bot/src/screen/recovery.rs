@@ -15,8 +15,8 @@ pub enum Recovery {
     Break(Duration),
     /// This village can't be played any more.
     Banned(String),
-    /// Only the user can do something about it.
-    Stop(String),
+    /// The game can only be played with a newer version.
+    Update,
 }
 
 /// How long a maintenance break is if the game doesn't say.
@@ -34,7 +34,7 @@ pub fn after(dialog: &Dialog) -> Recovery {
     } else if has("Personal Break") || has("Extended Break") {
         minutes(PERSONAL)
     } else if has("Update is available") || has("new version of the game is available") {
-        Recovery::Stop("The game needs an update".into())
+        Recovery::Update
     } else if has("banned") {
         Recovery::Banned(dialog.to_string())
     } else {
@@ -99,8 +99,7 @@ mod tests {
         let shield = "Villagers need a short break due to being too long without Shield";
         assert_eq!(told("Personal Break", shield), minutes(6));
         let update = "Good news! A new version of the game is available.";
-        let stop = told("Update is available!", update);
-        assert_eq!(stop, Recovery::Stop("The game needs an update".into()));
+        assert_eq!(told("Update is available!", update), Recovery::Update);
         // One of its texts mentions updates, but it only has to load again.
         let sync = "Client and server are out of sync! Please check if your application store has a new version available to improve reliability";
         assert_eq!(told("Error!", sync), Recovery::Reload);

@@ -35,6 +35,7 @@ use crate::alerts::{self, Shown, Target, When};
 use crate::history::{Attack, Day, Loot};
 use crate::log::Level;
 use crate::older;
+use crate::problems::{Chosen, Packed, Report};
 use crate::store::{self, Backup, Named, Options, Refused, Script, Settings, Setup, Use};
 use crate::updates::Version;
 use crate::works::Works;
@@ -87,10 +88,12 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(choices))
         .routes(routes!(session, login))
         .routes(routes!(version))
+        .routes(routes!(report, pack_report))
         .route("/api/events", axum::routing::get(events))
         .route("/api/devices/{serial}/live", axum::routing::get(watch))
         .route("/api/accounts/{id}/picture", axum::routing::get(picture))
         .route("/api/devices/{serial}/picture", axum::routing::get(screen))
+        .route("/api/report/{name}", axum::routing::get(report_picture))
         .route("/api/icons/{name}", axum::routing::get(icon))
 }
 
@@ -824,6 +827,51 @@ async fn take_over(
 #[utoipa::path(get, path = "/api/version", responses((status = 200, body = Version)))]
 async fn version(Shared(app): Shared<Arc<App>>) -> Json<Version> {
     Json(app.updates.version())
+}
+
+/// What a report of a problem would have in it.
+#[utoipa::path(get, path = "/api/report", responses(
+    (status = 200, body = Report), (status = 500, body = Problem)))]
+async fn report(Shared(app): Shared<Arc<App>>) -> Result<Json<Report>, Failure> {
+    let report = app.problems.report(&app.store.settings());
+    Ok(Json(report.map_err(|e| broken(&e))?))
+}
+
+/// The report as a zip file, with the pictures the user chose.
+#[utoipa::path(post, path = "/api/report", request_body = Chosen, responses(
+    (status = 200, body = Packed, content_type = "application/zip"),
+    (status = 500, body = Problem)))]
+async fn pack_report(
+    Shared(app): Shared<Arc<App>>,
+    Json(Chosen { pictures }): Json<Chosen>,
+) -> Result<Response, Failure> {
+    let (problems, settings) = (app.problems.clone(), app.store.settings());
+    let pack = move || problems.pack(&settings, &pictures);
+    let data = tokio::task::spawn_blocking(pack).await;
+    let data = data.map_err(|e| broken(&e))?.map_err(|e| broken(&e))?;
+    Ok(([(header::CONTENT_TYPE, "application/zip")], data).into_response())
+}
+
+/// One of its pictures, without names.
+async fn report_picture(
+    Shared(app): Shared<Arc<App>>,
+    Path(name): Path<String>,
+) -> Result<Response, Failure> {
+    let problems = app.problems.clone();
+    let data = tokio::task::spawn_blocking(move || problems.picture(&name)).await;
+    let data = data.map_err(|e| broken(&e))?.map_err(|e| broken(&e))?;
+    Ok(match data {
+        Some(data) => {
+            let kind = (header::CONTENT_TYPE, "image/png");
+            let keep = (header::CACHE_CONTROL, "private, max-age=300");
+            ([kind, keep], data).into_response()
+        }
+        None => StatusCode::NOT_FOUND.into_response(),
+    })
+}
+
+fn broken(e: &dyn std::fmt::Display) -> Failure {
+    Failure(StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
 }
 
 /// All settings and accounts in one file, to keep or for another computer.

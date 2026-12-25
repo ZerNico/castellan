@@ -187,6 +187,10 @@ impl<'a> Text<'a> {
         self.text
     }
 
+    pub const fn size(&self) -> f64 {
+        self.size
+    }
+
     /// Where it is.
     pub const fn place(&self) -> Place {
         self.place

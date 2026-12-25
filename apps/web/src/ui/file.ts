@@ -1,7 +1,7 @@
-/** Gives the user a file with this text. */
-export function saveFile(name: string, text: string, type = "text/plain") {
+/** Gives the user a file. */
+export function saveFile(name: string, content: string | Blob, type = "text/plain") {
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([text], { type }));
+  link.href = URL.createObjectURL(new Blob([content], { type }));
   link.download = name;
   link.click();
   URL.revokeObjectURL(link.href);

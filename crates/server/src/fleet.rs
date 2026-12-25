@@ -20,6 +20,7 @@ use tokio::runtime::Handle;
 use tokio::sync::{Notify, broadcast};
 use tracing::{Instrument, error, info, info_span, warn};
 
+use crate::PROBLEMS;
 use crate::api::{Bot, Event, Line, State};
 use crate::content::Library;
 use crate::history::{Attack, History};
@@ -86,7 +87,7 @@ impl Fleet {
             history,
             works: Kept::open(folder.join("upgrades.json"))?,
         };
-        let problems = folder.join("problems");
+        let problems = folder.join(PROBLEMS);
         let lines = log::start(&problems, shared.events.clone());
         record::keep_in(problems);
         Ok(Self {

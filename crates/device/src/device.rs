@@ -7,7 +7,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 use crate::turn::Panel;
-use crate::{Dialog, Error, Result, Server, Turn};
+use crate::{Dialog, Error, Result, Server, Turn, dialog};
 
 pub(crate) const FOLDER: &str = "/data/local/tmp";
 /// Where the touch daemon listens.
@@ -185,10 +185,20 @@ impl Device {
         if count == 1 && !system.iter().any(|title| windows.contains(title)) {
             return Ok(None);
         }
+        let xml = self.described().await?;
+        Ok(Dialog::read(&xml, app).or_else(|| Dialog::of_system(&xml)))
+    }
+
+    /// Android's description of everything on the screen. Games are only one large area there.
+    async fn described(&self) -> Result<String> {
         let file = format!("{FOLDER}/window.xml");
         let command = format!("uiautomator dump {file} > /dev/null 2>&1; cat {file}; rm -f {file}");
-        let xml = self.text(&command).await?;
-        Ok(Dialog::read(&xml, app).or_else(|| Dialog::of_system(&xml)))
+        self.text(&command).await
+    }
+
+    /// Where the screen says just one of these texts, in pixels. Not for games.
+    pub async fn find_text(&self, texts: &[&str]) -> Result<Option<(f64, f64)>> {
+        Ok(dialog::find(&self.described().await?, texts))
     }
 
     /// An app's version, or `None` if it isn't installed.

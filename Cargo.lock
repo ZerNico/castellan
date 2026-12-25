@@ -613,6 +613,7 @@ dependencies = [
  "ureq",
  "utoipa",
  "utoipa-axum",
+ "zip",
 ]
 
 [[package]]

@@ -3,6 +3,7 @@
 
 pub mod attack;
 pub mod builder;
+pub mod censor;
 pub mod check;
 pub mod chores;
 pub mod config;
