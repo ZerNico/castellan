@@ -1386,6 +1386,10 @@ export type Upgrade = {
 export type Upgrades = {
     buildings: Choice;
     /**
+     * How many heroes are upgraded at once at most, so the others can fight.
+     */
+    heroes: number | null;
+    /**
      * Whether buildings that aren't there yet are placed, too. The game picks
      * the place. New walls only if the Town Hall may be upgraded, which needs them.
      */
