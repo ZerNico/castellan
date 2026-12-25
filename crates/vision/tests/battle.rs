@@ -2,6 +2,7 @@
 
 mod common;
 
+use coc_game::Frame;
 use coc_vision::screens::battle;
 use coc_vision::{Lettering, Loot, Outcome, Scene, Stored};
 
@@ -54,6 +55,21 @@ fn reads_battles_results_and_storages() {
     }
     let pairs = battle::loot(&Scene::new(&open("battle/pairs"), &lettering)).unwrap();
     assert_eq!((pairs.gold, pairs.elixir), (744_748, 1_457_737));
+    // The same on a screen that's twice as high, and a bit off there.
+    let small = open("battle/pairs");
+    let (w, h) = (small.width * 2, small.height * 2);
+    let places = (0..h).flat_map(|y| (0..w).map(move |x| (x, y)));
+    let pixels = places.flat_map(|(x, y)| small.pixel(x / 2, y.saturating_sub(3) / 2));
+    let large = Frame::new(w, h, pixels.collect());
+    let loot = battle::loot(&Scene::new(&large, &lettering)).unwrap();
+    assert_eq!((loot.gold, loot.elixir), (744_748, 1_457_737));
+    // If something covers a digit, it's not a smaller number.
+    let mut covered = open("battle/pairs");
+    for y in 88..112 {
+        let at = (y * covered.width + 129) * 3;
+        covered.pixels[at..at + 13 * 3].fill(120);
+    }
+    assert_eq!(battle::loot(&Scene::new(&covered, &lettering)), None);
     let bonus = battle::loot(&Scene::new(&open("bonus/loot-4x"), &lettering)).unwrap();
     assert_eq!(bonus.dark_elixir, Some(28160));
 

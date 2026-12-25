@@ -3,7 +3,7 @@
 
 use coc_game::Frame;
 
-use crate::scene::{Area, Place, Scene, Text, color, left, middle, right};
+use crate::scene::{Area, Place, Scene, Text, color, left, middle, right, share};
 use crate::screens::battle::fills;
 use crate::screens::bubbles::fit;
 use crate::screens::buttons::{Covered, NEAR_BOAT};
@@ -76,7 +76,7 @@ pub fn has_bonus(frame: &Frame, lettering: &Lettering) -> bool {
 
 /// Whether a village, or a window over it, is in the Builder Base.
 pub fn shown(frame: &Frame) -> bool {
-    is_purple(color(frame, ELIXIR))
+    share(frame, ELIXIR, 2.5, is_purple) > 0.45
 }
 
 /// Whether the gold and the elixir storages are full. Their bars are where the ones at home are.

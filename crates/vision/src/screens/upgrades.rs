@@ -141,7 +141,7 @@ impl Cost {
         let text = spaced(offer.price);
         let half = scene.wide(&Text::at(&text, place, size)) / 2.0;
         let price = scene.number(&Number::starting(place.plus(-half, 0.0), size));
-        let paid = Resource::of(color(scene.frame, self.paid));
+        let paid = Resource::paid(scene.frame, self.paid);
         price == Some(offer.price) && paid == Some(offer.resource)
     }
 
@@ -240,7 +240,7 @@ fn read_row(scene: &Scene<'_>, names: &[String], row: &Row, top: f64, new: bool)
     } else {
         let paid = right(RESOURCE, top + row.price - 0.36 * TEXT);
         let price = scene.number(&Number::ending(end, TEXT))?;
-        (price, Resource::of(color(scene.frame, paid))?)
+        (price, Resource::paid(scene.frame, paid)?)
     };
     // The digits are white or red.
     let digits = Text::at("", end.plus(-10.0, 0.0), TEXT);

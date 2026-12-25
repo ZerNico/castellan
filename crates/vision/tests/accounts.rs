@@ -58,3 +58,24 @@ fn finds_accounts_by_their_pictures() {
         assert!(read(other).is_empty(), "{other}");
     }
 }
+
+#[test]
+fn finds_the_button_to_switch() {
+    let root = common::root();
+    let Ok(font) = std::fs::read(root.join("data/assets/font/Supercell-Magic.ttf")) else {
+        return;
+    };
+    let lettering = coc_vision::Lettering::new(font).unwrap();
+    let open = |name: &str| common::read(&root.join(format!("data/screens/{name}.png")));
+    let (x, y) = accounts::switch(&open("accounts/settings"), &lettering).unwrap();
+    assert!(
+        (x - 842.0).abs() < 8.0 && (y - 137.0).abs() < 8.0,
+        "{x} {y}"
+    );
+    for other in ["accounts/list", "profile/top", "profile/claims"] {
+        assert!(
+            accounts::switch(&open(other), &lettering).is_none(),
+            "{other}"
+        );
+    }
+}

@@ -3,7 +3,9 @@
 
 use coc_game::Frame;
 
+use crate::scene::Place;
 use crate::screens::units::Image;
+use crate::text::lettering::UNITS;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Resource {
@@ -36,7 +38,32 @@ impl Resource {
             None
         }
     }
+
+    /// What a price is paid with, from the picture around a place. It has to be clear, and if
+    /// there's any sign of gems, it's gems.
+    pub(crate) fn paid(frame: &Frame, place: Place) -> Option<Self> {
+        let ((x, y), unit) = (place.on(frame), frame.height as f64 / UNITS);
+        let at = |i: i32| f64::from(i) * unit;
+        let all = (-HALF..=HALF).flat_map(|v| (-HALF..=HALF).map(move |u| (u, v)));
+        let seen: Vec<Self> = all
+            .map(|(u, v)| (x + at(u), y + at(v)))
+            .filter_map(|(x, y)| Self::of(frame.pixel(x.max(0.0) as usize, y.max(0.0) as usize)))
+            .collect();
+        let count = |one: Self| seen.iter().filter(|seen| **seen == one).count();
+        if count(Self::Gems) > GEMS {
+            return Some(Self::Gems);
+        }
+        let kinds = [Self::Gold, Self::Elixir, Self::DarkElixir];
+        let most = kinds.into_iter().max_by_key(|one| count(*one))?;
+        (count(most) > seen.len() * 2 / 3 && count(most) >= FEW).then_some(most)
+    }
 }
+
+/// So many units to each side of a place belong to a resource's picture. More than so many green
+/// ones are gems, and fewer than so many of anything say nothing.
+const HALF: i32 = 3;
+const GEMS: usize = 4;
+const FEW: usize = 12;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bubble {

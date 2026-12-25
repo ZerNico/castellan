@@ -275,12 +275,12 @@ impl Words {
         Self { height, all }
     }
 
-    /// Every word on the screen.
-    ///
-    /// # Panics
-    /// If the frame has another height than the words were drawn for.
+    /// Every word on the screen. None on one of another height than they were drawn for, like a
+    /// phone's launcher that's upright.
     pub fn find(&self, frame: &Frame) -> Vec<Seen> {
-        assert_eq!(frame.height, self.height, "words for another screen");
+        if frame.height != self.height {
+            return Vec::new();
+        }
         let gray = gray(frame);
         let mut out: Vec<Seen> = Vec::new();
         for Drawn { word, area, shape } in &self.all {

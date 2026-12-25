@@ -5,7 +5,8 @@
 use coc_game::Frame;
 
 use crate::pixels::resize::shrink;
-use crate::text::lettering::UNITS;
+use crate::scene::{Scene, Text, middle, share};
+use crate::text::lettering::{Lettering, UNITS};
 
 /// Everything here is in units, and from the screen's right edge if it goes
 /// across: a column where cards have nothing on them, one through the left
@@ -22,6 +23,19 @@ const NAMES: (f64, f64) = (10.0, 62.0);
 /// much more any other one has to.
 const SAME: f32 = 0.2;
 const CLEAR: f32 = 0.15;
+
+/// The button that opens Supercell ID in the settings, and from there the one to switch.
+const OPEN: Text<'static> = Text::at("Open", middle(299.5, 126.2), 14.75).off(40.0, 14.0);
+const SWITCH: f64 = -119.0;
+
+/// Where to tap to switch between accounts, in the game's settings.
+pub fn switch(frame: &Frame, lettering: &Lettering) -> Option<(f64, f64)> {
+    let scene = Scene::new(frame, lettering);
+    let place = scene.place(scene.find(&OPEN)?.at).plus(SWITCH, 0.0);
+    // Two white arrows on blue.
+    let is_blue = |[r, g, b]: [u8; 3]| r < 110 && g > 100 && b > 200;
+    (share(frame, place, 12.0, is_blue) > 0.4).then(|| place.on(frame))
+}
 
 pub struct Card {
     /// Its middle in pixels, to tap it.

@@ -79,7 +79,7 @@ pub fn state(frame: &Frame, lettering: &Lettering) -> Option<(Raid, (f64, f64))>
     }
     let found = scene.find(&MAP)?;
     let counts = (0..=MOST).map(|count| (count, count.to_string()));
-    Some((Raid::Open(scene.which(LEFT, counts).unwrap_or(0)), found.at))
+    Some((Raid::Open(scene.which(LEFT, counts)?), found.at))
 }
 
 /// Whether it's an enemy's capital with its districts.
