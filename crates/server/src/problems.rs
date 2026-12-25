@@ -9,6 +9,7 @@ use std::sync::{Mutex, PoisonError};
 use coc_bot::censor::Censor;
 use coc_bot::known::Folders;
 use serde::{Deserialize, Serialize};
+use tracing::warn;
 use utoipa::ToSchema;
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -126,8 +127,11 @@ impl Problems {
         add("about.txt", about.as_bytes())?;
         add("log.txt", self.report(settings)?.log.as_bytes())?;
         for name in chosen {
-            if let Some(data) = self.picture(name)? {
-                add(&format!("{name}.png"), &data)?;
+            match self.picture(name) {
+                Ok(Some(data)) => add(&format!("{name}.png"), &data)?,
+                Ok(None) => {}
+                // The others are still of use.
+                Err(e) => warn!("Can't add the picture {name}: {e}"),
             }
         }
         Ok(zip.finish()?.into_inner())
