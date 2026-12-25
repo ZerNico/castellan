@@ -62,6 +62,7 @@ impl Screen {
             return Ok(false);
         }
         let (mut last, mut same) = (Vec::new(), 0);
+        let mut past = false;
         for turn in 0..MOST {
             let Some(Saves { at, free }) = self.until_still(OPENS, open).await? else {
                 return Ok(false);
@@ -70,6 +71,12 @@ impl Screen {
                 self.tap(x, y, 0.08, 0.05).await?;
                 let tab = |frame: &_, known: &Known| recipes::tab(frame, &known.lettering);
                 return Ok(self.until_still(OPENS, tab).await?.is_some());
+            }
+            // Only places that can't be used yet are left, so it went past the empty one.
+            past |= at.is_empty();
+            if past {
+                self.scroll(-SCROLL).await?;
+                continue;
             }
             same = if self.stays(&last, &at) { same + 1 } else { 0 };
             if same == SWIPES.len() {
