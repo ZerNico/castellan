@@ -27,8 +27,8 @@ const HELPERS: [(&str, &Window, &str, List); 2] = [
 ];
 /// How long the hut's buttons may take to come.
 const OPENS: Duration = Duration::from_secs(4);
-/// The same while the village has no hut.
-const NONE: Duration = Duration::from_secs(24 * 60 * 60);
+/// The same while the village has no hut, or it wasn't seen.
+const NONE: Duration = Duration::from_secs(3 * 60 * 60);
 /// How long until it looks again who has slept enough.
 const SLEEPS: Duration = Duration::from_secs(3 * 60 * 60);
 

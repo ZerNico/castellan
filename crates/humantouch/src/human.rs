@@ -187,18 +187,31 @@ impl Human {
         let (mu, sigma) = (d.mu, d.sigma);
         let mu = self.rng.gauss(mu.mean, mu.sd);
         let sigma = self.normal(sigma, 0.2, 4.0);
-        self.shaped(start, a, b, k, (mu, sigma))
+        let time = self.time(a.dist(b), k);
+        self.shaped(start, a, b, time, (mu, sigma))
     }
 
-    /// A stroke whose speed over time follows `mu` and `sigma`.
-    fn shaped(&mut self, start: f64, a: Point, b: Point, k: f64, (mu, sigma): (f64, f64)) -> Touch {
-        let d = self.profile.drag.clone();
-        let length = (a.dist(b) / self.h).max(1e-3);
-        let dl = d.duration;
+    /// How long a finger rests before a stroke of that length, and how long it then moves.
+    fn time(&mut self, length: f64, k: f64) -> (f64, f64) {
+        let d = &self.profile.drag;
+        let (dwell, dl) = (d.dwell, d.duration.clone());
+        let length = (length / self.h).max(1e-3);
+        let noise = self.rng.gauss(0.0, dl.noise);
         let duration =
-            ((dl.my + dl.slope * (length.ln() - dl.mx) + self.rng.gauss(0.0, dl.noise)).exp() * k)
-                .clamp(0.06, 3.0);
-        let dwell = (self.lognormal(d.dwell) * k).min(0.25);
+            ((dl.my + dl.slope * (length.ln() - dl.mx) + noise).exp() * k).clamp(0.06, 3.0);
+        ((self.lognormal(dwell) * k).min(0.25), duration)
+    }
+
+    /// A stroke that takes this `time`, and whose speed over it follows `mu` and `sigma`.
+    fn shaped(
+        &mut self,
+        start: f64,
+        a: Point,
+        b: Point,
+        (dwell, duration): (f64, f64),
+        (mu, sigma): (f64, f64),
+    ) -> Touch {
+        let d = self.profile.drag.clone();
         let bow = self.rng.laplace(d.bow.median, d.bow.scale).clamp(-0.5, 0.5);
         // The bend peaks late (where the profile says) and the path leaves the
         // start almost straight: shape s^q (1 - s), scaled to peak at 1.
@@ -255,7 +268,8 @@ impl Human {
     pub fn pull(&mut self, from: Point, to: Point) -> Gesture {
         let k = self.step_tempo() * self.rng.range(1.2, 1.7);
         let (mu, sigma) = (self.rng.range(-1.35, -1.15), self.rng.range(0.4, 0.5));
-        let mut finger = self.shaped(0.0, from, to, k, (mu, sigma));
+        let time = self.time(from.dist(to), k);
+        let mut finger = self.shaped(0.0, from, to, time, (mu, sigma));
         // Only its end is told again. With anything in between, even the pressure, the game keeps
         // the last speed.
         if let Some(last) = finger.samples.last().copied() {
@@ -268,7 +282,8 @@ impl Human {
     }
 
     /// Two fingers around `center`. `zoom` above 1 moves them apart (zoom in),
-    /// below 1 together; the finger distance changes by that factor.
+    /// below 1 together; the finger distance changes by that factor. One hand does it, so both
+    /// move at the same time. If one is done long before the other, the game takes it for a drag.
     pub fn pinch(&mut self, center: Point, zoom: f64) -> Gesture {
         let k = self.step_tempo();
         let a = std::f64::consts::FRAC_PI_4 + self.rng.range(-0.6, 0.6);
@@ -282,8 +297,14 @@ impl Human {
         let (c, s) = (a.cos(), a.sin());
         let delay = (self.lognormal(self.profile.pinch.second_finger) * k).min(0.12);
         let p = |r: f64, sign: f64| Point::new(center.x + sign * c * r, center.y + sign * s * r);
-        let f1 = self.stroke(0.0, p(start, -1.0), p(end, -1.0), k);
-        let f2 = self.stroke(delay, p(start, 1.0), p(end, 1.0), k);
+        let (dwell, duration) = self.time((start - end).abs(), k);
+        let duration = duration.clamp(0.3, 0.9);
+        let speed = (self.rng.range(-1.35, -1.15), self.rng.range(0.4, 0.5));
+        let second = (dwell, duration * self.rng.range(0.94, 1.06));
+        // The first one waits for the second.
+        let first = (delay + dwell, duration);
+        let f1 = self.shaped(0.0, p(start, -1.0), p(end, -1.0), first, speed);
+        let f2 = self.shaped(delay, p(start, 1.0), p(end, 1.0), second, speed);
         Gesture {
             fingers: vec![f1, f2],
         }
@@ -375,6 +396,11 @@ mod tests {
             assert!(
                 (ratio / zoom - 1.0).abs() < 0.05,
                 "zoom {zoom} gave {ratio}"
+            );
+            let ends = [0, 1].map(|i: usize| g.fingers[i].end());
+            assert!(
+                (ends[0] - ends[1]).abs() < 0.1,
+                "one is done early: {ends:?}"
             );
         }
     }
