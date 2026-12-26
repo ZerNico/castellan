@@ -218,13 +218,25 @@ def level_count(name: str) -> int:
     return next((len(t[name]) for t in map(_levels, ("characters", "heroes", "pets", "spells")) if name in t), 1)
 
 
+@functools.cache
+def first_level(name: str) -> int:
+    """Where the levels the game shows begin. A Boxer Giant starts at 3."""
+    row = (_levels("characters").get(name) or _levels("heroes").get(name) or [{}])[0]
+    return int(row.get("VisualLevel") or 1)
+
+
+def row_at(name: str, level: int) -> dict[str, str]:
+    """What the game's tables say about a unit at a level."""
+    rows = _levels("characters").get(name, [])
+    return rows[max(0, min(level - first_level(name), len(rows) - 1))] if rows else {}
+
+
 def look_at(name: str, level: int, rng) -> dict[str, list[Clip]]:
     """What a unit of the game's tables looks like at a level. Heroes wear any skin."""
-    rows = _levels("characters").get(name, [])
-    animation = rows[min(level, len(rows)) - 1].get("Animation", "") if rows else ""
+    animation = row_at(name, level).get("Animation", "")
     if modes := name.startswith(BUILDER) and _modes(animation):
         return rng.choice(modes)
-    look = _look(animation) if rows else {}
+    look = _look(animation)
     return look or rng.choice(units()[class_of(name)].looks)
 
 
@@ -350,6 +362,18 @@ def lifts() -> dict[str, float]:
             for clip in (look.get("walk") or next(iter(look.values())))[:1]:
                 heights += [(clip.raised - body(n, 0)[1]) * clip.scale for n in clip.sprites[:3] if body(n, 0)[2]]
         out[unit.name] = round(float(np.median(heights or [0])) / TILE, 3)
+    return out
+
+
+@functools.cache
+def tops() -> dict[str, float]:
+    """How high above the ground what's drawn of a unit ends, in tiles."""
+    out = {}
+    for unit in units().values():
+        clip = (unit.looks[-1].get("idle") or next(iter(unit.looks[-1].values())))[0]
+        rows = np.nonzero((np.asarray(frame(clip.sprites[-1], 0))[..., 3] > SOLID).any(1))[0]
+        high = sprites()[clip.sprites[-1]].origin[1] - (int(rows[0]) if len(rows) else 0)
+        out[unit.name] = round((high + clip.raised) * clip.scale / TILE, 3)
     return out
 
 
