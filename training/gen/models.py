@@ -6,6 +6,7 @@ The models are glTF files whose JSON part is a FlatBuffers table instead (chunk
 "FLA2"), with vertices and bones described in Supercell's own extension.
 
     python -m gen.models        # writes data/assets/models/manifest.json and the sprites
+    python -m gen.models "BB Battle Machine" "BB Battle Copter"     # only these, the others stay
 """
 
 import csv
@@ -14,6 +15,7 @@ import json
 import math
 import re
 import struct
+import sys
 from dataclasses import dataclass
 from multiprocessing import Pool
 from pathlib import Path
@@ -28,6 +30,7 @@ from .assets import ASSETS, RATIO, TILE, _rows
 FOLDER = ASSETS / "models"
 GUARDIANS = ("Longshot", "Smasher", "Guardian Logger")
 HEROES = ("Barbarian King", "Archer Queen", "Grand Warden", "Royal Champion", "Minion Prince", "Dragon Duke")
+BUILDER_HEROES = ("BB Battle Machine", "BB Battle Copter")
 GUARDIAN_POSES = ("idle1", "attack1", "attack2", "jump1", "stunned1", "walk1")
 HERO_POSES = ("idle1", "walk1", "fly1", "sleep1", "attack1", "fly_idle1", "fly_sleep1")
 TURNS = 16
@@ -36,6 +39,8 @@ MOVING, STEPS = ("walk1", "fly1", "attack1"), 4
 # Tiles per model unit, fitted to real screenshots.
 GUARDIAN_UNIT, HERO_UNIT = 0.09, 0.07
 EXT = "SC_odin_format"
+# Which part of a skin is glass. It's left out, so what's behind it shows.
+GLASS = {"ArmoredMachine": 2}
 # Fields of glTF objects, numbered by name in alphabetical order.
 ACCESSORS, VIEWS, ROOT_EXT, MESHES, NODES, SKINS = 0, 3, 6, 12, 13, 17
 
@@ -75,7 +80,7 @@ def figures() -> list[Figure]:
     out = []
     for r in _rows("skins"):
         character = r["Character"]
-        if not character or character.startswith("BB ") or r["Name"] in {f.name for f in out}:
+        if not character or r["Name"] in {f.name for f in out}:
             continue
         maps = {k: f for k, column in (("a", "Texture"), ("m", "MaterialMap"), ("n", "NormalMap"), ("e", "EmissionMap")) if (f := _file(r[column]))}
         poses = {}
@@ -207,7 +212,7 @@ def pose(path: Path, at: float = 0) -> dict[str, np.ndarray]:
     return dict(zip(m.names, world))
 
 
-def shape(path: Path, bones: dict[str, np.ndarray]) -> tuple[tuple, np.ndarray]:
+def shape(path: Path, bones: dict[str, np.ndarray], glass: int | None = None) -> tuple[tuple, np.ndarray]:
     """Posed vertices (place, normal, tangent, texture place) and the triangles between them."""
     m = Model(path)
     skin = m.root.tables(SKINS)[0]
@@ -228,7 +233,7 @@ def shape(path: Path, bones: dict[str, np.ndarray]) -> tuple[tuple, np.ndarray]:
     # Without tangents there are no bumps to turn.
     tangent = part["a_tangent"].view("i1") / 127 if "a_tangent" in part else np.tile([1.0, 0, 0, 1], (n, 1))
     # Corners are the only 16 bit numbers.
-    corners = [m.numbers(i, "<u2", c.value(3, "I")) for i, c in enumerate(m.accessors) if c.value(2, "H") == 5123]
+    corners = [m.numbers(i, "<u2", c.value(3, "I")) for i, c in enumerate(m.accessors) if c.value(2, "H") == 5123 and i != glass]
     turn = mix[:, :3, :3]
     tangent[:, :3] = np.einsum("nij,nj->ni", turn, tangent[:, :3])
     vertices = np.einsum("nij,nj->ni", turn, at) + mix[:, :3, 3], np.einsum("nij,nj->ni", turn, normal[:, :3]), tangent, uv
@@ -363,12 +368,12 @@ def _together(pictures: list[tuple[np.ndarray, tuple[float, float]]]) -> tuple[l
 def _export(figure: Figure) -> list[dict]:
     maps = textures(figure)
     guardian = figure.character in GUARDIANS
-    kind = "guardian" if guardian else "hero" if figure.character in HEROES else "unit"
+    kind = "guardian" if guardian else "hero" if figure.character in HEROES + BUILDER_HEROES else "unit"
     unit = (GUARDIAN_UNIT if guardian else HERO_UNIT) * figure.size * TILE
     out = []
     for action, file in figure.poses.items():
         steps = STEPS if action in MOVING and not guardian else 1
-        shapes = [shape(figure.shape, pose(file, i / steps)) for i in range(steps)]
+        shapes = [shape(figure.shape, pose(file, i / steps), GLASS.get(figure.name)) for i in range(steps)]
         for i in range(0, TURNS, 1 if guardian else 2):
             pictures, x, y = _together([draw(*s, maps, 2 * math.pi * i / TURNS, unit) for s in shapes])
             name = f"{kind}:{figure.name}:{action}:{i}"
@@ -379,8 +384,14 @@ def _export(figure: Figure) -> list[dict]:
 
 
 def main():
+    only, kept = sys.argv[1:], []
+    wanted = [f for f in figures() if not only or f.character in only]
     with Pool(4) as pool:
-        exports = sum(pool.imap(_export, figures()), [])
+        exports = sum(pool.imap(_export, wanted), [])
+    if only:
+        new = {e["name"] for e in exports}
+        kept = [e for e in json.loads((FOLDER / "manifest.json").read_text())["exports"] if e["name"] not in new]
+    exports = kept + exports
     (FOLDER / "manifest.json").write_text(json.dumps({"exports": exports}, indent=1))
     print(len(exports), "sprites")
 
