@@ -17,5 +17,9 @@ tauri-build.workspace = true
 [dependencies]
 coc-device.workspace = true
 coc-server.workspace = true
+open.workspace = true
+# What Tauri makes of its config needs it.
+serde_json.workspace = true
 tauri.workspace = true
+tauri-plugin-updater.workspace = true
 tokio.workspace = true

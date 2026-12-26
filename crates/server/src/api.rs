@@ -93,6 +93,7 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<App>> {
         .routes(routes!(choices))
         .routes(routes!(session, login))
         .routes(routes!(version))
+        .routes(routes!(update))
         .routes(routes!(report, pack_report))
         .route("/api/events", axum::routing::get(events))
         .route("/api/devices/{serial}/live", axum::routing::get(watch))
@@ -856,6 +857,18 @@ async fn take_over(
 #[utoipa::path(get, path = "/api/version", responses((status = 200, body = Version)))]
 async fn version(Shared(app): Shared<Arc<App>>) -> Json<Version> {
     Json(app.updates.version())
+}
+
+/// Installs the newer version once the bots are done with what they do, and starts the app again.
+/// `/api/version` says how far it is.
+#[utoipa::path(post, path = "/api/version", responses(
+    (status = 204), (status = 409, body = Problem)))]
+async fn update(Shared(app): Shared<Arc<App>>) -> Result<StatusCode, Failure> {
+    if app.updates.install(&app.fleet) {
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    let why = "There's nothing to install";
+    Err(Failure(StatusCode::CONFLICT, why.into()))
 }
 
 /// What a report of a problem would have in it.

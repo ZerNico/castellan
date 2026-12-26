@@ -46,6 +46,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         folders: folders(&data, &own),
         own,
         password,
+        fetch: None,
     };
     println!("http://{address}");
     // Streams stay open for as long as someone looks, so it doesn't wait for them.

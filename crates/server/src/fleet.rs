@@ -39,6 +39,9 @@ const LOOKS: Duration = Duration::from_secs(10);
 const FRESH: Duration = Duration::from_secs(10);
 /// How long it waits after a crash. That doubles each time, up to half an hour.
 const CRASHED: Duration = Duration::from_secs(60);
+/// How long to wait until every bot is done with what it does, and how often to look.
+const FINISHES: Duration = Duration::from_secs(20 * 60);
+const FINISHED: Duration = Duration::from_millis(500);
 
 pub struct Fleet {
     adb: Adb,
@@ -322,6 +325,46 @@ impl Fleet {
         pauses
     }
 
+    /// Pauses every bot once it can, because the server ends then. Unlike after a pause by the user
+    /// they play on when it starts again. Says why not if it takes too long, or if the user starts
+    /// one meanwhile.
+    pub async fn finish(&self) -> Result<(), &'static str> {
+        for serial in self.playing() {
+            self.shared.change(&serial, |entry| {
+                let plays = entry.stop.is_some() && entry.bot.state != State::Looking;
+                entry.bot.pausing |= plays;
+            });
+        }
+        let finished = async {
+            loop {
+                if let Some(finished) = finished(self.shared.lock().values()) {
+                    return finished;
+                }
+                tokio::time::sleep(FINISHED).await;
+            }
+        };
+        match tokio::time::timeout(FINISHES, finished).await {
+            Ok(true) => Ok(()),
+            Ok(false) => Err("A bot was started again"),
+            Err(_) => Err("The bots took too long to finish"),
+        }
+    }
+
+    /// Lets those play on that `finish` paused.
+    pub fn go_on(&self) {
+        for serial in self.playing() {
+            self.shared
+                .change(&serial, |entry| entry.bot.pausing = false);
+        }
+    }
+
+    /// Those that would play on after a restart, so not the ones the user paused.
+    fn playing(&self) -> Vec<String> {
+        let known = self.shared.lock();
+        let all = self.resume.all().into_iter();
+        all.filter(|serial| known.contains_key(serial)).collect()
+    }
+
     /// Stops a bot as soon as it waits for something, within a second or two.
     /// The game stays as it is. `false` if there's none.
     pub fn stop(&self, serial: &str) -> bool {
@@ -378,6 +421,23 @@ fn survive<F: Future<Output = ()>>(
         }
         wait = (wait * 2).min(most);
     }
+}
+
+/// Whether no bot is in the middle of something. `None` if one still is, and `false` if one plays
+/// that wasn't told to pause.
+fn finished<'a>(bots: impl Iterator<Item = &'a Entry>) -> Option<bool> {
+    let mut all = true;
+    for entry in bots {
+        let state = entry.bot.state;
+        if entry.stop.is_none() || state == State::Paused {
+            continue;
+        }
+        if !entry.bot.pausing && !entry.stopping && state != State::Looking {
+            return Some(false);
+        }
+        all = false;
+    }
+    all.then_some(true)
 }
 
 /// Marks a bot as stopped however it ends.
@@ -511,6 +571,26 @@ pub fn now() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn knows_when_everyone_is_done() {
+        let entry = |state, pausing| Entry {
+            bot: Bot {
+                state,
+                pausing,
+                ..Bot::default()
+            },
+            stop: (state != State::Stopped).then(Arc::default),
+            ..Entry::default()
+        };
+        let done = [entry(State::Stopped, false), entry(State::Paused, true)];
+        assert_eq!(finished(done.iter()), Some(true));
+        assert_eq!(finished([].iter()), Some(true));
+        let busy = [entry(State::Playing, true), entry(State::Looking, false)];
+        assert_eq!(finished(done.iter().chain(&busy)), None);
+        let started = entry(State::Starting, false);
+        assert_eq!(finished(busy.iter().chain([&started])), Some(false));
+    }
 
     #[test]
     fn starts_again_after_a_crash() {

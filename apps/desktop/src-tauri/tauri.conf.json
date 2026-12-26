@@ -25,5 +25,12 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA4RUNCOUVFMTNCRTg4QzYKUldUR2lMNFQ3cm5zQ0VaU1R0cVFubVM0Z2xrM2Y5dWdmZHBYdHkwdzFTZEFGRTlOaWFNOVBwN3AK",
+      "endpoints": ["https://github.com/byzeni/castellan/releases/latest/download/latest.json"],
+      "requireSignedVersion": true
+    }
   }
 }

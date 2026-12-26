@@ -60,6 +60,25 @@ jobs:
       contents: write
       packages: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y minisign
+      - run: npm install --global pnpm@10.33.2
+      - run: pnpm install --frozen-lockfile --filter @castellan/desktop
+      - name: Get what was built
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: gh release download "$TAG" --dir files -R "$GITHUB_REPOSITORY"
+      # The only step that has the key.
+      - name: Sign it for the apps that update themselves
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.CASTELLAN_UPDATE_KEY }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: tools/update-feed.sh files "$VERSION" "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
@@ -73,4 +92,5 @@ jobs:
         run: |
           docker buildx imagetools create -t "$IMAGE:$VERSION" -t "$IMAGE:latest" \
             "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+          gh release upload "$TAG" files/latest.json --clobber -R "$GITHUB_REPOSITORY"
           gh release edit "$TAG" --draft=false -R "$GITHUB_REPOSITORY"

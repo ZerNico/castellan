@@ -25,7 +25,7 @@ mod store;
 mod telegram;
 mod turns;
 mod ui;
-mod updates;
+pub mod updates;
 mod works;
 
 use std::path::{Path, PathBuf};
@@ -43,7 +43,7 @@ use crate::fleet::Fleet;
 use crate::history::History;
 use crate::problems::Problems;
 use crate::store::Store;
-use crate::updates::Updates;
+use crate::updates::{Fetch, Updates};
 
 /// Where the log and pictures of problems are, next to what else is saved.
 const PROBLEMS: &str = "problems";
@@ -68,6 +68,8 @@ pub struct Config {
     /// Where the server saves.
     pub own: PathBuf,
     pub password: Option<String>,
+    /// Gets a newer version, if whoever runs the server can install it.
+    pub fetch: Option<Fetch>,
 }
 
 /// Where everything is. What's downloaded can be shared, the user's own things are apart.
@@ -85,7 +87,7 @@ pub fn router(config: Config) -> Result<Router, Error> {
     let history = Arc::new(History::open(&config.own.join("attacks.jsonl"))?);
     let alerts = Arc::new(Alerts::open(config.own.join("alerts.json"))?);
     let library = Arc::new(Library::open(config.folders.clone(), events.clone())?);
-    let updates = Arc::new(Updates::default());
+    let updates = Arc::new(Updates::new(config.fetch));
     let folder = config.own.join(PROBLEMS);
     let problems = Arc::new(Problems::new(folder, config.folders.clone()));
     let app = Arc::new(App {

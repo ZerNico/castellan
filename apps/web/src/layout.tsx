@@ -8,7 +8,7 @@ import { onlineKey } from "./events";
 import type { Device } from "./generated";
 import { message, PROBLEM } from "./settings";
 import { RemoveButton } from "./ui/controls";
-import { Version } from "./ui/version";
+import { NewVersion, Version } from "./ui/version";
 
 export function Layout() {
   const { device, devices } = useDevice();
@@ -39,6 +39,7 @@ export function Layout() {
             <Tab to="/scripts">Scripts</Tab>
             <Tab to="/general">General</Tab>
           </nav>
+          <NewVersion />
           <Playing devices={devices} />
         </div>
       </header>

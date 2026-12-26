@@ -25,7 +25,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends adb ca-certificates tzdata \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=server /src/target/release/castellan-server /usr/local/bin/
-ENV CASTELLAN_BIND=0.0.0.0:7450 CASTELLAN_DATA=/data
+ENV CASTELLAN_BIND=0.0.0.0:7450 CASTELLAN_DATA=/data CASTELLAN_DOCKER=1
 VOLUME /data
 EXPOSE 7450
 HEALTHCHECK --start-period=5m CMD ["castellan-server", "health"]

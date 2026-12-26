@@ -52,7 +52,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - { runner: macos-15, bundles: dmg }
+          - { runner: macos-15, bundles: "app,dmg" }
           - { runner: windows-2025, bundles: nsis }
           - { runner: ubuntu-24.04, bundles: "appimage,deb" }
     runs-on: ${{ matrix.runner }}
@@ -85,7 +85,12 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           shopt -s nullglob
-          files=(target/release/bundle/*/*.{dmg,exe,AppImage,deb})
+          # What an app on a Mac updates itself with.
+          for app in target/release/bundle/macos/*.app; do
+            version=$(jq -r .version package.json)
+            COPYFILE_DISABLE=1 tar -czf "${app%.app}_${version}_aarch64.app.tar.gz" -C "${app%/*}" "${app##*/}"
+          done
+          files=(target/release/bundle/*/*.{dmg,exe,AppImage,deb,app.tar.gz})
           (( ${#files[@]} ))
           ls -l "${files[@]}"
           [[ -z $TAG ]] || gh release upload "$TAG" "${files[@]}" --clobber

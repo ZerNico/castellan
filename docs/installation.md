@@ -16,6 +16,8 @@ Get it from the [latest release](https://github.com/byzeni/castellan/releases/la
 - **macOS** (Apple processors): after the first try, choose *Open Anyway* in System Settings under Privacy & Security.
 - **Windows:** *More info*, then *Run anyway*.
 
+Newer versions show up at the top. *Update* there downloads one, checks its signature, lets running attacks finish and starts the app again. The bots play on by themselves. The `.deb` has to be downloaded again.
+
 It needs adb. Without the Android platform tools installed it uses the one of your emulator if it finds it, otherwise get [Google's](https://developer.android.com/tools/releases/platform-tools).
 
 ## Docker
@@ -25,6 +27,8 @@ CASTELLAN_PASSWORD=secret docker compose up -d
 ```
 
 Then open <http://localhost:7450>. The image has adb. An emulator on the same computer is at `host.docker.internal:5555`, a phone at its own address. Everything is kept in the volume `data`.
+
+To update, run `docker compose pull && docker compose up -d`.
 
 Docker can't start emulators on the computer it runs on. For Android in another container or on another machine there are [your own commands](emulators.md#your-own-commands).
 

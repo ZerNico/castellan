@@ -4,10 +4,13 @@
 // No console window next to the app on Windows, in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod update;
+
 use std::error::Error;
 
 use coc_device::Server as Adb;
 use coc_server::{Config, folders};
+use tauri::webview::NewWindowResponse;
 use tauri::window::Color;
 use tauri::{App, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 use tokio::net::TcpListener;
@@ -18,6 +21,7 @@ const PORT: u16 = 7450;
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(open)
         .run(tauri::generate_context!())
         .expect("the app can't start");
@@ -31,6 +35,7 @@ fn open(app: &mut App) -> Result<(), Box<dyn Error>> {
         folders: folders(&data, &own),
         own,
         password: None,
+        fetch: update::fetch(app.handle()),
     };
     // Bound before the window opens, so it can't show something else.
     let listener = tauri::async_runtime::block_on(async {
@@ -52,6 +57,15 @@ fn open(app: &mut App) -> Result<(), Box<dyn Error>> {
         .inner_size(1180.0, 800.0)
         .min_inner_size(380.0, 560.0)
         .background_color(Color(241, 234, 221, 255))
+        // Other pages belong into the browser.
+        .on_new_window(|url, _| {
+            if ["http", "https"].contains(&url.scheme())
+                && let Err(e) = open::that_detached(url.as_str())
+            {
+                eprintln!("can't open {url}: {e}");
+            }
+            NewWindowResponse::Deny
+        })
         .build()?;
     Ok(())
 }

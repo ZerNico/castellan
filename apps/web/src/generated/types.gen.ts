@@ -1372,6 +1372,18 @@ export type Unit = {
     name: string;
 };
 
+export type Updating = {
+    /**
+     * In percent.
+     */
+    done: number;
+    type: 'downloading';
+} | {
+    type: 'finishing';
+} | {
+    type: 'installing';
+};
+
 /**
  * An upgrade that runs.
  */
@@ -1435,6 +1447,12 @@ export type Version = {
      * This one, like `0.2.0`.
      */
     own: string;
+    /**
+     * Why it couldn't be installed the last time.
+     */
+    problem: string | null;
+    step: Updating | null;
+    way: Way;
 };
 
 /**
@@ -1457,6 +1475,11 @@ export type Walls = {
     level: number | null;
     on: boolean;
 };
+
+/**
+ * How a newer version gets here.
+ */
+export type Way = 'install' | 'docker' | 'download';
 
 export type Weekday = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
 
@@ -2472,3 +2495,22 @@ export type VersionResponses = {
 };
 
 export type VersionResponse = VersionResponses[keyof VersionResponses];
+
+export type UpdateData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/version';
+};
+
+export type UpdateErrors = {
+    409: Problem;
+};
+
+export type UpdateError = UpdateErrors[keyof UpdateErrors];
+
+export type UpdateResponses = {
+    204: void;
+};
+
+export type UpdateResponse = UpdateResponses[keyof UpdateResponses];
