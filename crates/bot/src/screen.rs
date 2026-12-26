@@ -253,9 +253,9 @@ impl Screen {
         tokio::time::sleep(Duration::from_secs_f64(pause)).await;
     }
 
-    /// Any number below `end`.
+    /// Any number below `end`, each as likely as the others.
     pub fn random(&mut self, end: usize) -> usize {
-        (self.human.pause(0.0, end as f64) as usize).min(end.saturating_sub(1))
+        self.human.below(end)
     }
 
     /// Taps somewhere in an area around a place, in parts of the screen's height.

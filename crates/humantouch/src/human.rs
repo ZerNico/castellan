@@ -310,6 +310,11 @@ impl Human {
         }
     }
 
+    /// Any number below `end`, each as likely as the others.
+    pub fn below(&mut self, end: usize) -> usize {
+        self.rng.below(end)
+    }
+
     /// Seconds to wait before the next action, within [lo, hi], at the
     /// current tempo.
     pub fn pause(&mut self, lo: f64, hi: f64) -> f64 {
