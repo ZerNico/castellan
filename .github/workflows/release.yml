@@ -16,7 +16,7 @@ permissions:
 jobs:
   checks:
     # They ran on the release's pull request, which only changes the version.
-    if: ${{ !startsWith(github.event.head_commit.message, 'chore(main): release ') }}
+    if: "!startsWith(github.event.head_commit.message, 'chore(main): release ')"
     uses: ./.github/workflows/ci.yml
   prepare:
     needs: checks
