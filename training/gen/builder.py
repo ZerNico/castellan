@@ -14,7 +14,7 @@ from multiprocessing import Pool
 from pathlib import Path
 
 from . import attack, battle, fight, layout, render, units
-from .assets import MAP, ROOT, building_types
+from .assets import MAP, ROOT, building_types, frame_count, sprites
 
 # Scenes of one battle.
 MOMENTS = fight.MOMENTS
@@ -104,6 +104,24 @@ def numbered(film: dict, story: dict) -> dict[int, int]:
     return out
 
 
+@functools.cache
+def wrecks() -> list[str]:
+    return [k for k in sprites() if k.startswith("model:hero:") and ":stunned1:" in k]
+
+
+def fallen(village: list[layout.Placed], rng: random.Random) -> list[render.Figure]:
+    """Heroes that fell stay where they are, without a tag. They aren't units any more."""
+    out = []
+    for _ in range(rng.choice([1, 1, 2])):
+        p, name = rng.choice(village), rng.choice(wrecks())
+        x, y = p.x + rng.uniform(-1.5, p.size + 1.5), p.y + rng.uniform(-1.5, p.size + 1.5)
+        # It has collapsed in the second half of its movement.
+        half = frame_count(name) // 2
+        im, ox, oy = units.picture(name, half + rng.randrange(half), units.Clip((name,), solid=True), False)
+        out.append(render.Figure("unit", 1, x, y, 0, name, "", battle.tinted(battle.lit(im, rng), (60, 55, 55), rng.uniform(0, 0.45)), (ox, oy)))
+    return out
+
+
 def made_up(village: list[layout.Placed], standing: list[layout.Placed], rng: random.Random) -> battle.Scene:
     """Random groups. Those that come out of others and the defender's in larger numbers."""
     scene = battle.Scene(standing, village, rng)
@@ -139,6 +157,8 @@ def sample(i: int, seed: int, hall: int, stage: int, whole: list[layout.Placed],
     fresh = attack.add_tombstones(whole + around, rng, rng.choice([0, 2, 6, 15]))
     if rng.random() < 0.3:
         fresh += attack.add_traps(whole + around + fresh, rng, rng.randrange(1, 6), builder=True)
+    if rng.random() < 0.4:
+        fresh += fallen(whole, rng)
     scene = battle.played(moment, whole, rng) if moment else made_up(whole, village, rng)
 
     w, h = rng.choice([(1280, 720), (1280, 720), (1280, 720), (1600, 720), (1520, 720)])
@@ -159,7 +179,8 @@ def sample(i: int, seed: int, hall: int, stage: int, whole: list[layout.Placed],
     rubble, shaken = battle.rubble, battle.shaken
     images = {}
     images["images"], meta = battle.shoot(camera, scene, village, ruins + rubble(whole, village) + around + fresh, moment.spells if moment else burning, moment, rng)
-    fresh = fresh[rng.randint(0, 2) :]
+    # The last ones are heroes, who fell before that.
+    fresh = fresh[rng.randint(0, 2) :] if len(fresh) > 4 else fresh
     if moment:
         then = moment.earlier
         images["earlier"], _ = battle.shoot(camera, battle.played(then, whole, rng), then.standing, then.ruins + rubble(whole, then.standing) + around + fresh, then.spells, then, rng, shaken(rng))

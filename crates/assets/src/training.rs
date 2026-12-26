@@ -188,9 +188,12 @@ fn models(game: &Game) -> Result<Vec<(String, String)>> {
             ];
             files.extend(columns.iter().filter_map(|c| skin.get(*c).cloned()));
             let poses = skin.get("Animation").and_then(|a| animations.get(a));
+            // Those of the Builder Base stay where they fell.
+            let fallen = character.starts_with("BB ").then_some("_stunned1");
             for path in poses.into_iter().flatten() {
                 if ["_idle1", "_walk1", "_fly1", "_sleep1", "_attack1"]
                     .iter()
+                    .chain(&fallen)
                     .any(|p| path.contains(p))
                 {
                     files.insert(path.clone());

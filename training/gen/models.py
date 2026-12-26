@@ -32,10 +32,10 @@ GUARDIANS = ("Longshot", "Smasher", "Guardian Logger")
 HEROES = ("Barbarian King", "Archer Queen", "Grand Warden", "Royal Champion", "Minion Prince", "Dragon Duke")
 BUILDER_HEROES = ("BB Battle Machine", "BB Battle Copter")
 GUARDIAN_POSES = ("idle1", "attack1", "attack2", "jump1", "stunned1", "walk1")
-HERO_POSES = ("idle1", "walk1", "fly1", "sleep1", "attack1", "fly_idle1", "fly_sleep1")
+HERO_POSES = ("idle1", "walk1", "fly1", "sleep1", "attack1", "fly_idle1", "fly_sleep1", "stunned1")
 TURNS = 16
 # Pictures of a movement. Of the others one is enough.
-MOVING, STEPS = ("walk1", "fly1", "attack1"), 4
+MOVING, STEPS = ("walk1", "fly1", "attack1", "stunned1"), 4
 # Tiles per model unit, fitted to real screenshots.
 GUARDIAN_UNIT, HERO_UNIT = 0.09, 0.07
 EXT = "SC_odin_format"
@@ -175,18 +175,26 @@ MOVES = ((2, 4), (4, 3), (8, 1), (16, 3))
 
 
 def _moved(m: Model, packed: dict, at: float) -> dict[int, dict[int, np.ndarray]]:
-    """How bones differ at a moment from 0 to 1, by bone and flag. Each has its
-    number of frames, then all of a frame's numbers together. A few leave out
-    frames that don't matter, and stay as they start."""
+    """How bones differ at a moment from 0 to 1, by bone and flag. A bone's data are runs: a number of
+    frames and all of their numbers, or below 0 for how many frames it stays as it was."""
     out, start = {}, 0
     for i, node in enumerate(packed["nodes"]):
-        size, frames, wide = node.get("dataSize", 0), node.get("frameCount", 0), sum(n for flag, n in MOVES if node.get("flags", 0) & flag)
-        if wide and size == 1 + frames * wide:
-            data = m.numbers(packed["dataAccessor"], "<i2", start + size)[start + 1 :].reshape(frames, wide)
-            parts, k = data[min(int(at * frames), frames - 1)] / 32767, 0
-            for flag, n in MOVES:
-                if node.get("flags", 0) & flag:
-                    out.setdefault(i, {})[flag], k = parts[k : k + n], k + n
+        size, frames = node.get("dataSize", 0), node.get("frameCount", 0)
+        # With three sizes there isn't the one for all.
+        has = [(flag, n) for flag, n in MOVES if node.get("flags", 0) & flag and not (flag == 8 and node["flags"] & 16)]
+        wide = sum(n for _, n in has)
+        if wide and size:
+            data = m.numbers(packed["dataAccessor"], "<i2", start + size)[start:]
+            wanted, here, k = min(int(at * frames), frames - 1), 0, 0
+            parts = np.zeros(wide)
+            while k < size and here <= wanted:
+                run = int(data[k])
+                if run > 0:
+                    parts = data[k + 1 :][: run * wide].reshape(-1, wide)[min(wanted - here, run - 1)] / 32767
+                here, k = here + abs(run), k + 1 + max(run, 0) * wide
+            k = 0
+            for flag, n in has:
+                out.setdefault(i, {})[flag], k = parts[k : k + n], k + n
         start += size
     return out
 
