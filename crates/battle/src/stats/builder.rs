@@ -237,6 +237,12 @@ impl GameData {
         Ok(first + (allowed.count().max(1) as u32) - 1)
     }
 
+    /// Whether a Builder Hall already allows a hero.
+    pub fn builder_has(&self, hero: &str, builder_hall: u32) -> bool {
+        self.row("heroes", hero, 1)
+            .is_ok_and(|row| row.num("RequiredTownHallLevel") <= builder_hall as f32)
+    }
+
     /// How many of a building a Builder Hall allows, like "BB Army Camp".
     pub fn builder_count(&self, name: &str, builder_hall: u32) -> u32 {
         // A level's row only has what it changes.

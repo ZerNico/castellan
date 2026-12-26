@@ -25,6 +25,7 @@ use crate::known::facts::AllFacts;
 
 const BASES: &str = include_str!("builder.json");
 
+const HEROES: [&str; 2] = ["BB Battle Machine", "BB Battle Copter"];
 const HALL: &str = "BB Builder Hall";
 const OUTPOST: &str = "BB OTTOs Outpost";
 /// How long the bot takes for a tap on a card, and from there until it sees that a camp
@@ -218,8 +219,13 @@ fn bring(
         0 => 0,
         _ => data.builder_level(hut, builder_hall)?,
     };
+    let mut others = HEROES.iter().filter(|name| **name != army.hero);
+    let other = others.find(|name| data.builder_has(name, builder_hall));
     Ok(BuilderArmy {
         hero: Some(camp(&army.hero, "heroes")?),
+        other_hero: other
+            .map(|name| camp(&name.to_string(), "heroes"))
+            .transpose()?,
         camps,
         reinforcements,
         healing_hut,

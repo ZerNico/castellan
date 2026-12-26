@@ -416,6 +416,46 @@ fn a_glider_stuns_and_leaves_its_rider() {
 }
 
 #[test]
+fn the_other_hero_comes_for_one_that_fell() {
+    let Some(data) = &*DATA else { return };
+    let mut first = vec![at("Builder Hall", 1, 20, 20)];
+    first.extend([14, 17, 24, 27].map(|x| at("Cannon", 10, x, 20)));
+    let second = vec![at("OTTOs Outpost", 10, 20, 20)];
+    let base = two(first, Some(second));
+    let army = BuilderArmy {
+        hero: Some(camp("Battle Machine", 1)),
+        other_hero: Some(camp("Battle Copter", 18)),
+        camps: vec![camp("Power PEKKA", 20); 6],
+        ..BuilderArmy::default()
+    };
+    for (falls, expected) in [(true, "BB Battle Copter"), (false, "BB Battle Machine")] {
+        let mut battle = BuilderBattle::new(data, &base, &army, 1).unwrap();
+        if falls {
+            battle.act(&land(0, 25.0, 18.5)).unwrap();
+            for _ in 0..1500 {
+                if battle.cards()[0].state == CardState::Gone {
+                    break;
+                }
+                battle.step();
+            }
+            assert_eq!(battle.cards()[0].state, CardState::Gone);
+        }
+        for card in 1..7 {
+            battle
+                .act(&land(card, 12.0 + 2.0 * card as f32, 18.0))
+                .unwrap();
+        }
+        while !battle.over() {
+            battle.step();
+        }
+        assert!(battle.go_on().unwrap());
+        let hero = &battle.cards()[0];
+        assert_eq!((hero.unit.as_str(), hero.health), (expected, 1.0));
+        assert!(hero.hero && hero.state == CardState::Ready);
+    }
+}
+
+#[test]
 fn who_survives_goes_on_to_the_second_village() {
     let Some(data) = &*DATA else { return };
     let first = vec![at("Builder Hall", 1, 20, 20), at("Cannon", 10, 25, 20)];

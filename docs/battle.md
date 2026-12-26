@@ -506,6 +506,8 @@ Sources besides T:
 | --- | --- | --- |
 | A hero lands with one charge, gets another every 13.4 s and up to three (`CHARGE_SHARE`). After a use it's at none, and charges again once the ability began, so 13.9 s after the tap | T and W say 14 s, K about 13. V: 13.4 s from landing to the second and to the third, 13.9 to 14.0 s after a use, in 19 battles. Why it isn't 14 is open | high |
 | The Battle Machine stands still for 0.4 s, heals itself and does three strong hits, from level 15 on with lightning on two or three targets | T, K | high |
+| If the hero fell in the first village, the other one stands ready for the second, with full health | V: `1798237450` and `1798240866`, the Battle Copter for a fallen Battle Machine. The other way round is assumed | high |
+| A hero who lives can be swapped for the other one before the second village | V: the green arrows on the card, like on the reinforcements. The simulator and the bot don't do it | high |
 | The Battle Copter dives at 8 tiles per second until it's 2.5 tiles away, and drops one bomb | T | mid |
 | A hero that would fall uses a charged ability and lives on with what that heals | T (`SimulatePlayerInputOnDeath`), V: 4 battles, both heroes | high |
 | Baby Dragon, Power P.E.K.K.A, Night Witch and Drop Ship use theirs when they fall | T, K for the Baby Dragon. K says the Drop Ship doesn't | mid, low for the Drop Ship |

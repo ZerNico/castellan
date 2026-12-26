@@ -289,6 +289,27 @@ fn counts_the_units_on_a_card() {
 }
 
 #[test]
+fn the_other_hero_is_one_too() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let screens = data.join("screens/builder/counts");
+    // The Battle Copter came for a fallen Battle Machine, and it's selected.
+    for file in [
+        "second-1798237450",
+        "second-1798240866",
+        "second-1798242472",
+    ] {
+        let file = screens.join(format!("{file}.png"));
+        if !file.exists() {
+            return;
+        }
+        let cards = builder::cards(&common::read(&file));
+        assert_eq!(cards.len(), 9, "{}", file.display());
+        assert!(cards[0].hero && cards[0].state == State::Ready);
+        assert!(cards[1..].iter().all(|card| !card.hero));
+    }
+}
+
+#[test]
 fn knows_who_can_be_chosen_for_the_army() {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let screens = data.join("screens/builder/army");

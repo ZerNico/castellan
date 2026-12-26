@@ -33,6 +33,8 @@ pub struct BuilderArmy {
     pub camps: Vec<Camp>,
     /// They only come to the second village.
     pub reinforcements: Vec<Camp>,
+    /// The attacker's other hero, who fights in the second village if the first one fell.
+    pub other_hero: Option<Camp>,
     /// The attacker's Healing Hut, 0 without one.
     pub healing_hut: u32,
     /// How much health is left of the hero and each camp at the start, in percent. All of it
@@ -114,6 +116,7 @@ pub struct BuilderBattle<'a> {
     battle: Battle<'a>,
     slots: Vec<Slot>,
     reinforcements: Vec<Camp>,
+    other_hero: Option<Camp>,
     recovery: f32,
     seed: u64,
     films: bool,
@@ -151,7 +154,7 @@ impl<'a> BuilderBattle<'a> {
             return Err(Error("a base has one or two villages".into()));
         }
         // What's wrong with the second one shouldn't show in the middle of the battle.
-        for camp in &army.reinforcements {
+        for camp in army.reinforcements.iter().chain(&army.other_hero) {
             data.crew_unit(&camp.name, camp.level)?;
         }
         if let Some(second) = base.villages.get(1) {
@@ -163,6 +166,7 @@ impl<'a> BuilderBattle<'a> {
             battle: open(data, &base.villages[0], seed, films)?,
             slots: Vec::new(),
             reinforcements: army.reinforcements.clone(),
+            other_hero: army.other_hero.clone(),
             recovery: data.recovery(army.healing_hut)?,
             seed,
             films,
@@ -222,7 +226,16 @@ impl<'a> BuilderBattle<'a> {
         };
         let mut battle = open(self.data, next, self.seed, self.films)?;
         for card in 0..self.slots.len() {
-            battle.enlist(self.battle.withdraw(card, self.recovery));
+            let mut crew = self.battle.withdraw(card, self.recovery);
+            let slot = &mut self.slots[card];
+            if slot.hero
+                && crew.waiting.is_empty()
+                && let Some(other) = self.other_hero.take()
+            {
+                crew = Crew::new(&self.data.crew_unit(&other.name, other.level)?);
+                slot.unit = other.name;
+            }
+            battle.enlist(crew);
         }
         let before = std::mem::replace(&mut self.battle, battle);
         self.done.push(before.finish());

@@ -40,6 +40,7 @@ const OUTLINE: [(f64, f64); 6] = [
 const STRIP: (f64, [f64; 3]) = (511.1, [9.0, 18.0, 31.0]);
 /// From the hero's card to the first troop's, in units.
 const HERO: f64 = 101.3;
+const ALONE: f64 = 4.0;
 const CHARGES: [(f64, f64); 3] = [(-23.1, 500.4), (-1.8, 496.9), (18.7, 493.3)];
 /// The health bars of heroes and of others: their line, and how far they reach to both
 /// sides of the card's middle, in units.
@@ -184,6 +185,11 @@ pub fn cards(frame: &Frame) -> Vec<Card> {
             charges,
         };
         out.splice(..i, [hero]);
+    }
+    // A selected card has the same rim for everyone, but the hero stands apart from the troops.
+    if let [first, second, ..] = &mut out[..] {
+        let apart = (second.at.0 - first.at.0) / unit;
+        first.hero |= (apart - HERO).abs() < ALONE;
     }
     // One of them can be missing, if something bright is in front of it.
     let apart = |two: &[Card]| {

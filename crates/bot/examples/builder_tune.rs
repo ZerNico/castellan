@@ -60,6 +60,7 @@ fn army(plan: &Value) -> Result<BuilderArmy, Failure> {
         hero: Some(camp(plan["hero"].as_str().ok_or("no hero")?)),
         camps,
         reinforcements,
+        other_hero: plan["other"].as_str().map(camp),
         healing_hut: 2,
         ..BuilderArmy::default()
     })
