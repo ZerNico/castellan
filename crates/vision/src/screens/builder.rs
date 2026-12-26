@@ -17,6 +17,10 @@ const ELIXIR_END: Place = right(236.0, 71.1);
 /// The rim at the bottom of the cards, in units, and how wide it is at least.
 const RIM: f64 = 629.9;
 const RIM_WIDE: f64 = 48.0;
+/// Up to so many units of a rim can have another color.
+const NOISE: f64 = 5.0;
+/// How many pixels to both sides count for the color of one.
+const BESIDE: usize = 3;
 /// How many units are left on a card, like 4x: from its middle to where that ends, its line and
 /// size. The first is for the card that's selected, which is larger. Those with only one say
 /// nothing.
@@ -25,15 +29,17 @@ const MOST_LEFT: u32 = 12;
 /// Where to tap a card, in units.
 const CARD: f64 = 570.0;
 /// Over a fighting hero's card are three charges for the ability. Places on their
-/// outline and inside of each, from the card's middle and from the top, in units.
-const OUTLINE: [(f64, f64); 6] = [
+/// outline and inside of each, from the card's middle and from the top, in units. There's no
+/// line between two that are charged.
+const OUTLINE: [(f64, f64); 5] = [
     (-13.3, 494.2),
     (-13.3, 499.6),
     (5.3, 490.7),
-    (5.3, 497.8),
     (32.0, 491.6),
     (32.0, 497.8),
 ];
+/// The outline is black, but shines a bit while it charges.
+const DARK: u8 = 45;
 /// The strip on top of a fighting troop's card: its line, and places on it from the card's
 /// middle, in units. It's pink while the ability can be used, blue if the troop fights the
 /// other way, and dark once it's used up.
@@ -138,11 +144,13 @@ const APART: std::ops::Range<f64> = 78.0..112.0;
 /// Empty if it isn't a battle: then nothing stands side by side like cards do.
 pub fn cards(frame: &Frame) -> Vec<Card> {
     let unit = frame.height as f64 / UNITS;
-    let kind = |x: usize| rim(frame.pixel(x, (RIM * unit) as usize));
+    let kinds = (0..frame.width).map(|x| rim(smooth(frame, x, (RIM * unit) as usize)));
+    let mut kinds: Vec<_> = kinds.collect();
+    bridge(&mut kinds, (NOISE * unit) as usize);
     let mut out = Vec::new();
     let (mut start, mut last) = (0, None);
     for x in 0..=frame.width {
-        let now = if x < frame.width { kind(x) } else { None };
+        let now = kinds.get(x).copied().flatten();
         if now == last {
             continue;
         }
@@ -150,44 +158,21 @@ pub fn cards(frame: &Frame) -> Vec<Card> {
             && (x - start) as f64 > RIM_WIDE * unit
         {
             let middle = (start + x) as f64 / 2.0;
-            let strip = STRIP.1.map(|right| {
-                let x = (middle + right * unit) as usize;
-                frame.pixel(x, (STRIP.0 * unit) as usize)
-            });
-            // Without its ability a fighting one has the same rim as one that's gone, but only it
-            // has a health bar. That's covered at times, and the strip as well.
-            let health = health(frame, middle, TROOP_BAR);
-            let lives = health > 0.0 || strip.iter().all(|color| is_used(*color));
-            let state = match state {
-                State::Gone if lives => State::Fighting,
-                state => state,
-            };
-            out.push(Card {
-                state,
-                hero,
-                at: (middle, CARD * unit),
-                health,
-                usable: state == State::Fighting && strip.iter().all(|color| is_usable(*color)),
-                charges: 0,
-            });
+            out.push(card(frame, middle, state, hero));
         }
         (start, last) = (x, now);
     }
     // A veil moves over a fighting hero's card while the ability rests, so its rim
-    // doesn't tell. It's left of the first troop.
-    let hero = |card: &Card| card.at.0 - HERO * unit;
-    if let Some(i) = out.iter().take(2).position(|c| hero_fights(frame, hero(c))) {
-        let middle = hero(&out[i]);
-        let charges = charges(frame, middle);
-        let hero = Card {
-            state: State::Fighting,
-            hero: true,
-            at: (middle, CARD * unit),
-            health: health(frame, middle, HERO_BAR),
-            usable: charges > 0,
-            charges,
-        };
-        out.splice(..i, [hero]);
+    // doesn't tell. It's left of the first troop. Without the veil its own rim shows where it is.
+    let own = out
+        .first()
+        .filter(|card| card.hero)
+        .map(|card| (1, card.at.0));
+    let beside = out.iter().take(2).enumerate();
+    let beside = beside.map(|(i, card)| (i, card.at.0 - HERO * unit));
+    let mut places = own.into_iter().chain(beside);
+    if let Some((i, middle)) = places.find(|(_, middle)| hero_fights(frame, *middle)) {
+        out.splice(..i, [fighting_hero(frame, middle)]);
     }
     // A selected card has the same rim for everyone, but the hero stands apart from the troops.
     if let [first, second, ..] = &mut out[..] {
@@ -201,6 +186,96 @@ pub fn cards(frame: &Frame) -> Vec<Card> {
     };
     let row = out.len() > 1 && out.windows(2).all(apart);
     if row { out } else { Vec::new() }
+}
+
+/// The cards of a battle whose places are known, by their middles in pixels. The first can be a
+/// hero's. Those that can't be read are left out. It's surer than `cards`, which looks for them.
+pub fn cards_at(frame: &Frame, middles: &[f64]) -> Vec<Card> {
+    let unit = frame.height as f64 / UNITS;
+    let read = |(i, &middle): (usize, &f64)| {
+        if i == 0 && hero_fights(frame, middle) {
+            return Some(fighting_hero(frame, middle));
+        }
+        let half = RIM_WIDE / 2.0 * unit;
+        let colors = (middle - half) as usize..((middle + half) as usize).min(frame.width);
+        let colors: Vec<_> = colors
+            .map(|x| frame.pixel(x, (RIM * unit) as usize))
+            .collect();
+        let usual = [0, 1, 2].map(|part| {
+            let mut values: Vec<u8> = colors.iter().map(|color| color[part]).collect();
+            values.sort_unstable();
+            values.get(values.len() / 2).copied().unwrap_or(0)
+        });
+        let (state, hero) = rim(usual)?;
+        Some(card(frame, middle, state, hero))
+    };
+    middles.iter().enumerate().filter_map(read).collect()
+}
+
+/// A card with a rim that says this.
+fn card(frame: &Frame, middle: f64, state: State, hero: bool) -> Card {
+    let unit = frame.height as f64 / UNITS;
+    let strip = STRIP.1.map(|right| {
+        let x = (middle + right * unit) as usize;
+        frame.pixel(x.min(frame.width - 1), (STRIP.0 * unit) as usize)
+    });
+    // Without its ability a fighting one has the same rim as one that's gone, but only it
+    // has a health bar. That's covered at times, and the strip as well.
+    let health = health(frame, middle, TROOP_BAR);
+    let lives = health > 0.0 || strip.iter().all(|color| is_used(*color));
+    let state = match state {
+        State::Gone if lives => State::Fighting,
+        state => state,
+    };
+    Card {
+        state,
+        hero,
+        at: (middle, CARD * unit),
+        health,
+        usable: state == State::Fighting && strip.iter().all(|color| is_usable(*color)),
+        charges: 0,
+    }
+}
+
+fn fighting_hero(frame: &Frame, middle: f64) -> Card {
+    let charges = charges(frame, middle);
+    Card {
+        state: State::Fighting,
+        hero: true,
+        at: (middle, CARD * frame.height as f64 / UNITS),
+        health: health(frame, middle, HERO_BAR),
+        usable: charges > 0,
+        charges,
+    }
+}
+
+/// The color of a few pixels side by side, because the video's noise is in each of them.
+fn smooth(frame: &Frame, x: usize, y: usize) -> [u8; 3] {
+    let near = x.saturating_sub(BESIDE)..(x + BESIDE + 1).min(frame.width);
+    let count = near.len() as u32;
+    let sum = near.fold([0; 3], |sum: [u32; 3], x| {
+        let color = frame.pixel(x, y);
+        [0, 1, 2].map(|i| sum[i] + u32::from(color[i]))
+    });
+    sum.map(|v| (v / count) as u8)
+}
+
+/// Closes gaps between two pieces of the same rim, which the video's noise tears.
+fn bridge(kinds: &mut [Option<(State, bool)>], most: usize) {
+    let mut last: Option<usize> = None;
+    for x in 0..kinds.len() {
+        if kinds[x].is_none() {
+            continue;
+        }
+        if let Some(before) = last
+            && kinds[before] == kinds[x]
+            && x - before <= most + 1
+        {
+            let kind = kinds[x];
+            kinds[before..x].fill(kind);
+        }
+        last = Some(x);
+    }
 }
 
 /// What a card's rim says, and whether it's a hero's.
@@ -218,7 +293,7 @@ fn rim(color: [u8; 3]) -> Option<(State, bool)> {
     } else if (80..130).contains(&r) && g < 35 && (g - b).abs() < 5 {
         // Its ability rests.
         Some((State::Fighting, false))
-    } else if (52..112).contains(&g) && (r - g).abs() < 5 && (g - b).abs() < 5 {
+    } else if (52..112).contains(&g) && (r - g).abs() < 7 && (g - b).abs() < 7 {
         Some((State::Gone, false))
     } else {
         None
@@ -232,7 +307,8 @@ fn hero_fights(frame: &Frame, middle: f64) -> bool {
         let (x, y) = (middle + x * unit, (y * unit) as usize);
         // It's thin, and the middle can be off by a pixel.
         x > 1.0
-            && (x as usize - 1..=x as usize + 1).any(|x| frame.pixel(x, y).iter().all(|v| *v < 25))
+            && (x as usize - 1..=x as usize + 1)
+                .any(|x| frame.pixel(x, y).iter().all(|v| *v < DARK))
     })
 }
 
