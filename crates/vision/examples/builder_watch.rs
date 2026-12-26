@@ -1,10 +1,10 @@
 //! Reads the damage and the cards of a Builder Base battle from every picture of a video:
 //!
-//!     ffmpeg -i battle.h264 -fps_mode passthrough -f rawvideo -pix_fmt rgb24 - | builder_watch FONTS WIDTH HEIGHT
+//!     ffmpeg -i battle.h264 -fps_mode passthrough -f rawvideo -pix_fmt rgb24 - | builder_watch FONTS WIDTH HEIGHT [CARD...]
 //!
 //! Prints one line of JSON per picture: the damage, and `[x, state, hero, health, usable, charges]`
 //! for each card, with how many units it still has. The first ones also have the levels on the cards. `training/builder.py` uses it.
-//! FONTS is the folder with the game's fonts.
+//! FONTS is the folder with the game's fonts, CARD the middle of each card in pixels if it's known.
 
 use std::io::Read;
 
@@ -50,20 +50,25 @@ fn read(
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let [fonts, width, height] = &args[..] else {
-        panic!("builder_watch FONTS WIDTH HEIGHT")
+    let [fonts, width, height, middles @ ..] = &args[..] else {
+        panic!("builder_watch FONTS WIDTH HEIGHT [CARD...]")
     };
     let font =
         |name| Lettering::new(std::fs::read(format!("{fonts}/{name}.ttf")).unwrap()).unwrap();
     let (lettering, small) = (font("Supercell-Magic"), font("CCBackBeat-Light"));
     let (width, height) = (width.parse().unwrap(), height.parse().unwrap());
+    let middles: Vec<f64> = middles.iter().map(|x| x.parse().unwrap()).collect();
     let mut pixels = vec![0; width * height * 3];
     let mut input = std::io::stdin().lock();
     let mut n = 0;
     while input.read_exact(&mut pixels).is_ok() {
         let frame = Frame::new(width, height, pixels.clone());
         assert!(frame.height as f64 > UNITS / 2.0, "too small to read");
-        let cards = builder::cards(&frame);
+        let cards = if middles.is_empty() {
+            builder::cards(&frame)
+        } else {
+            builder::cards_at(&frame, &middles)
+        };
         let told: Vec<_> = cards
             .iter()
             .map(|card| {
