@@ -49,6 +49,8 @@ PORTRAIT, SAME = (95, 600, 165, 672), 30
 # How long after the note a unit lands, and how much later its card may show that.
 LANDS, LATE = 270, 1300
 SCRIPTED = 870
+# The second village of a battle begins at most so many seconds after the first.
+VILLAGE = 240
 # A card's second unit is tapped this long after the first, and each further one after the last.
 FOLLOWS, EARLY = (780, 250), 1000
 # Hidden Teslas are looked for this often, and have to fit this well.
@@ -836,7 +838,9 @@ if __name__ == "__main__":
         for folder, read, told in pool.map(tried, sorted(folders), (f.name in names for f in sorted(folders))):
             if told:
                 print(told, flush=True)
-            if read is None or read["number"] == 1:
+            began = int(folder.name.removeprefix("builder-"))
+            late = battle and began - int(battle[-1][0].name.removeprefix("builder-")) > VILLAGE
+            if read is None or read["number"] == 1 or late:
                 battle = []
             if read is not None and (read["number"] == 1 or battle):
                 battle.append((folder, read))
