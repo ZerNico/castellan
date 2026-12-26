@@ -30,8 +30,10 @@ fn knows_windows_that_come_by_themselves() {
     let attacked = common::read(&screens.join("home/under-attack.png"));
     let view = View::seen(&attacked, &words.find(&attacked));
     assert_eq!(view, View::Attacked);
-    let over = common::read(&screens.join("home/attack-over.png"));
-    assert_eq!(View::seen(&over, &words.find(&over)), View::Result);
+    for over in ["attack-over", "result-claim"] {
+        let over = common::read(&screens.join(format!("home/{over}.png")));
+        assert_eq!(View::seen(&over, &words.find(&over)), View::Result);
+    }
     let home = common::read(&screens.join("home/loot-cart.png"));
     assert_eq!(View::seen(&home, &words.find(&home)), View::Home);
     assert_eq!(daily::claim(&home), None);

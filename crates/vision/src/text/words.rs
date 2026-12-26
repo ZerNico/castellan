@@ -65,7 +65,7 @@ const fn look(word: Word, text: &'static str, sizes: &'static [f64], area: Area)
     }
 }
 
-const LOOKS: [Look; 23] = [
+const LOOKS: [Look; 24] = [
     // What it is comes first, so it can be further right.
     look(
         Word::Unlocked,
@@ -119,6 +119,13 @@ const LOOKS: [Look; 23] = [
     look(
         Word::Return,
         "Return",
+        &[14.0],
+        Area::new(middle(-170.7, 499.2), middle(170.7, 588.8)),
+    ),
+    // The same if there's a chest for it.
+    look(
+        Word::Return,
+        "Claim Reward",
         &[14.0],
         Area::new(middle(-170.7, 499.2), middle(170.7, 588.8)),
     ),
