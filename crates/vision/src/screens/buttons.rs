@@ -7,8 +7,9 @@ use crate::scene::{Area, BEYOND, left, middle, right};
 
 /// At home, with some room around everything.
 pub const HOME: &[Area] = &[
-    // The row at the bottom, and the columns at both sides.
-    Area::new(left(-BEYOND, 550.4), right(-BEYOND, 640.0)),
+    // The row at the bottom, and the columns at both sides. Its buttons begin at 560, and a tap
+    // can land a bit lower than it's meant.
+    Area::new(left(-BEYOND, 540.0), right(-BEYOND, 640.0)),
     Area::new(left(-BEYOND, 0.0), left(128.0, 640.0)),
     // The player, and Battle.
     Area::new(left(-BEYOND, 0.0), left(268.8, 128.0)),
@@ -49,7 +50,8 @@ pub const BUILDER_BATTLE: &[Area] = &[
 
 /// In both villages while the bot looks for the boat, which can be close to them.
 pub const NEAR_BOAT: &[Area] = &[
-    Area::new(left(-BEYOND, 553.6), right(-BEYOND, 640.0)),
+    // The buttons begin at 560, and a tap on the bubble can land a bit lower than its middle.
+    Area::new(left(-BEYOND, 542.0), right(-BEYOND, 640.0)),
     Area::new(left(-BEYOND, 0.0), left(108.8, 640.0)),
     Area::new(right(108.8, 0.0), right(-BEYOND, 640.0)),
     Area::new(left(-BEYOND, 467.2), left(153.6, 640.0)),

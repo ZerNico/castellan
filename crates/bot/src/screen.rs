@@ -301,6 +301,11 @@ impl Screen {
     /// Drags slowly, so a list doesn't roll on.
     pub async fn pull(&mut self, from: Point, to: Point) -> Result<(), Error> {
         let gesture = self.human.pull(from, to);
+        let time = gesture.fingers.first().map_or(0.0, |finger| finger.end());
+        debug!(
+            "Dragging {:.0}, {:.0} to {:.0}, {:.0} in {time:.2} s",
+            from.x, from.y, to.x, to.y
+        );
         self.device.play(&gesture).await
     }
 

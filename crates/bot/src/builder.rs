@@ -225,6 +225,8 @@ impl Screen {
             &[(0.35, -0.3), (0.2, 0.2)]
         };
         let (mut left, mut again) = (drags.iter(), true);
+        // Whether the boat was just tapped, and nothing came of it.
+        let mut failed = false;
         let (here, there) = if back {
             (View::BuilderHome, View::Home)
         } else {
@@ -243,12 +245,19 @@ impl Screen {
                 }
                 continue;
             }
-            if let Some((x, y)) = self.still_place(builder::boat).await? {
+            // One that can't be tapped here may be somewhere better.
+            let boat = match failed {
+                true => None,
+                false => self.still_place(builder::boat).await?,
+            };
+            failed = false;
+            if let Some((x, y)) = boat {
                 self.tap(x, y, 0.02, 0.02).await?;
                 if self.arrived(back).await? {
                     self.tell_village(back).await?;
                     return Ok(true);
                 }
+                failed = true;
             } else if let Some(by) = left.next() {
                 self.drag_map(*by).await?;
             } else if again {
@@ -313,8 +322,17 @@ impl Screen {
 
     /// Drags the map, in parts of the screen's height.
     pub(crate) async fn drag_map(&mut self, (right, down): (f64, f64)) -> Result<(), Error> {
-        let (x, y) = (self.width() / 2.0, 0.47 * self.height());
-        let (dx, dy) = (right * self.height() / 2.0, down * self.height() / 2.0);
+        // Nobody puts the finger down on the same spot each time, or goes exactly as far.
+        let mut about = |most: f64| (self.random(201) as f64 / 100.0 - 1.0) * most;
+        let (off, far) = ((about(0.08), about(0.05)), 1.0 + about(0.06));
+        let (x, y) = (
+            self.width() / 2.0 + off.0 * self.height(),
+            (0.47 + off.1) * self.height(),
+        );
+        let (dx, dy) = (
+            far * right * self.height() / 2.0,
+            far * down * self.height() / 2.0,
+        );
         self.pull(Point::new(x - dx, y - dy), Point::new(x + dx, y + dy))
             .await?;
         self.pause(0.5, 0.9).await;

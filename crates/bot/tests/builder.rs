@@ -124,6 +124,8 @@ fn reads_the_builder_base() {
     };
     let start = std::time::Instant::now();
     let boat = |file: &str| builder::boat(&open(file));
+    // A tap on this one would hit the button below it.
+    assert_eq!(boat("builder/boat-at-button"), None);
     for (file, x, y) in [
         ("builder/home-th13", 310.0, 598.0),
         ("bubbles/th13", 310.0, 598.0),
