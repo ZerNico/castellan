@@ -29,6 +29,9 @@ const SELECTS: Duration = Duration::from_millis(1500);
 const TRIES: usize = 4;
 /// How far the map is moved at most, in parts of the screen.
 const MOST: f64 = 0.3;
+/// How to move the map if a building isn't in view, one after the other: not at all, then so
+/// what's at the bottom comes out from behind the game's buttons, then the same for the top.
+const ELSEWHERE: [Option<(f64, f64)>; 3] = [None, Some((0.0, -0.35)), Some((0.0, 0.7))];
 /// Closer than this to the upper edge it's moved, too.
 const TOP: f64 = 0.15;
 /// Where nothing can be tapped, neither in the village nor of the game's buttons.
@@ -54,15 +57,18 @@ impl Screen {
         // The game's buttons can be over it, and at the upper edge taps go past it.
         let buttons = Covered::by(HOME, self.layout());
         let hard = |at: (f64, f64)| buttons.has(at) || at.1 < h * TOP;
+        // Where else to look for it.
+        let mut elsewhere = ELSEWHERE.into_iter();
         // The map can still move, and something else can stand in front.
-        for attempt in 0..TRIES {
+        for _ in 0..TRIES + ELSEWHERE.len() {
             let Some((x, y)) = self.find_building(class).await? else {
-                if attempt > 0 {
-                    break;
+                match elsewhere.next() {
+                    Some(Some(way)) => self.drag_map(way).await?,
+                    // Another one's buttons can be over it, and go away with a tap beside the
+                    // village.
+                    Some(None) => self.let_go().await?,
+                    None => break,
                 }
-                // Another one's buttons can be over it, and go away with a tap beside the
-                // village.
-                self.let_go().await?;
                 continue;
             };
             if hard((x, y)) {

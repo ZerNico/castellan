@@ -194,7 +194,7 @@ impl Human {
     /// How long a finger rests before a stroke of that length, and how long it then moves.
     fn time(&mut self, length: f64, k: f64) -> (f64, f64) {
         let d = &self.profile.drag;
-        let (dwell, dl) = (d.dwell, d.duration.clone());
+        let (dwell, dl) = (d.dwell, d.duration);
         let length = (length / self.h).max(1e-3);
         let noise = self.rng.gauss(0.0, dl.noise);
         let duration =
@@ -308,6 +308,11 @@ impl Human {
         Gesture {
             fingers: vec![f1, f2],
         }
+    }
+
+    /// Any number below `end`, each as likely as the others.
+    pub fn below(&mut self, end: usize) -> usize {
+        self.rng.below(end)
     }
 
     /// Seconds to wait before the next action, within [lo, hi], at the
