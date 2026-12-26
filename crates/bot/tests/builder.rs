@@ -92,6 +92,40 @@ fn reads_the_builder_base() {
         let counts = [State::Ready, State::Fighting, State::Gone].map(count);
         assert_eq!(counts, [ready, fighting, gone], "{file}");
     }
+    // Who comes from the first village can be hurt and without an ability, the last two never are.
+    for (file, health, spent) in [
+        ("found2", vec![100; 7], vec![]),
+        (
+            "second-stage",
+            vec![3, 0, 60, 86, 100, 60, 100, 100, 100],
+            vec![],
+        ),
+        (
+            "second-spent",
+            vec![100, 0, 0, 12, 38, 0, 52, 100, 100],
+            vec![3, 4, 6],
+        ),
+        (
+            "second-copter",
+            vec![100, 0, 0, 62, 0, 0, 52, 100, 100],
+            vec![3, 6],
+        ),
+    ] {
+        let cards = builder::cards(&open(&format!("builder/{file}")));
+        let ready = |card: &builder::Card| card.state == State::Ready;
+        let read = cards.iter().map(|c| if ready(c) { c.health } else { 0.0 });
+        let read: Vec<f64> = read.map(|part| (part * 100.0).round()).collect();
+        println!("{file}: {read:?}");
+        assert_eq!(read.len(), health.len(), "{file}");
+        for (read, health) in read.iter().zip(health) {
+            assert!(
+                (read - f64::from(health)).abs() < 5.0,
+                "{file}: {read} not {health}"
+            );
+        }
+        let used = (0..cards.len()).filter(|i| ready(&cards[*i]) && cards[*i].spent);
+        assert_eq!(used.collect::<Vec<_>>(), spent, "{file}");
+    }
     // Anything else has no cards, so nothing is tapped there.
     for file in [
         "builder/village",

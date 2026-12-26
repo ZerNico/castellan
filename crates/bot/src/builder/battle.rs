@@ -66,6 +66,8 @@ struct Fight<'a> {
     /// Which village it is, and whether the next base is a new one.
     village: u32,
     new: bool,
+    /// How many cards the first village had. Those after them only come for the second one.
+    own: Option<usize>,
     /// Where to land in this village, the best place last.
     spots: Vec<Landing>,
     camps: Vec<Camp>,
@@ -81,6 +83,7 @@ impl<'a> Fight<'a> {
             script,
             village: 0,
             new: true,
+            own: None,
             spots: Vec::new(),
             camps: Vec::new(),
             lasts: 0,
@@ -199,9 +202,10 @@ impl Screen {
             }
             if let (Some(script), Some(ground), true) = (fight.script, &ground, new) {
                 info!("Attacking with a script");
+                let own = *fight.own.get_or_insert(cards.len());
                 let recording = &mut fight.recording;
                 let placed = self
-                    .play_builder(script, ground, fight.village, recording)
+                    .play_builder(script, ground, (fight.village, own), recording)
                     .await?;
                 if !placed.is_empty() {
                     (fight.camps, fight.lasts) = (placed, 0);
@@ -427,6 +431,7 @@ mod tests {
             at: (x, 650.0),
             health: 1.0,
             usable: false,
+            spent: false,
             charges: 0,
         };
         let camps = [129.0, 243.0].map(|at| Camp {

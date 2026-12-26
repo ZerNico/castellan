@@ -14,7 +14,7 @@ use tracing::{info, warn};
 use crate::attack::farm::{LEAST, SIDE};
 use crate::attack::follow::{Field, Follow, Group, Unit};
 use crate::attack::playing::Playing;
-use crate::attack::scripted::{group, place};
+use crate::attack::scripted::{group, place, refused};
 use crate::builder::battle::{BATTLE, Camp, LASTS};
 use crate::builder::landing::{Ground, Standing};
 use crate::known::Ability;
@@ -33,6 +33,10 @@ pub(crate) const FURTHER: [f64; 3] = [0.0, 1.5, 3.0];
 const RESTS: Duration = Duration::from_secs(2);
 /// How often units are looked for, which takes longer than a look at the cards.
 const FOLLOWS: Duration = Duration::from_secs(1);
+/// How long after it landed a unit surely was looked for.
+const FOUND: Duration = Duration::from_secs(3);
+/// How long a battle lasts from the first camp on, in each village.
+const LENGTH: Duration = Duration::from_secs(120);
 const HEROES: [&str; 2] = ["BB Battle Machine", "BB Battle Copter"];
 /// How many looks in a row without any cards mean that it's over.
 const EMPTY: usize = 8;
@@ -46,6 +50,7 @@ struct Slot {
     state: State,
     health: f64,
     usable: bool,
+    spent: bool,
     charges: usize,
     /// Once it's placed.
     camp: Option<Camp>,
@@ -57,6 +62,8 @@ struct Fight<'a> {
     since: Instant,
     ground: &'a Ground,
     village: u32,
+    /// How many cards there were in the first village.
+    own: usize,
     slots: Vec<Slot>,
     standing: Vec<Standing>,
     damage: u32,
@@ -72,12 +79,13 @@ struct Fight<'a> {
 }
 
 impl Screen {
-    /// Lets a script play one village. What it placed, which is nothing if it didn't work.
+    /// Lets a script play one village: which one it is, and how many cards the first had. What it
+    /// placed, which is nothing if it didn't work.
     pub(crate) async fn play_builder(
         &mut self,
         script: &str,
         ground: &Ground,
-        village: u32,
+        (village, own): (u32, usize),
         recording: &mut Option<Recording>,
     ) -> Result<Vec<Camp>, Error> {
         let now = Instant::now();
@@ -85,6 +93,7 @@ impl Screen {
             since: now,
             ground,
             village,
+            own,
             slots: Vec::new(),
             standing: ground.buildings(),
             damage: 0,
@@ -160,7 +169,7 @@ impl Screen {
                 Answer::Is(standing.map(|b| building(b, facts)).collect())
             }
             Request::Groups => Answer::Is(fight.field.groups.iter().map(group_there).collect()),
-            Request::Fighting => {
+            Request::Units => {
                 let ours = fight.field.units.iter().filter(|unit| unit.ours);
                 Answer::Is(ours.map(unit_there).collect())
             }
@@ -170,32 +179,36 @@ impl Screen {
             }
             Request::Village => Answer::Is(json!(fight.village.clamp(1, 2))),
             Request::Time => Answer::Is(json!(fight.since.elapsed().as_secs_f64())),
+            Request::TimeLeft => {
+                let placed = fight.slots.iter().filter_map(|slot| slot.camp);
+                let first = placed.map(|camp| camp.placed).min();
+                let fought = first.map_or(Duration::ZERO, |first| first.elapsed());
+                Answer::Is(json!(LENGTH.saturating_sub(fought).as_secs()))
+            }
             Request::Damage => Answer::Is(json!(fight.damage)),
             Request::Place { card, at } => {
                 let at = (at.x, at.y);
-                if let Some(why) = fight.refuses(card, at) {
-                    Answer::Wrong(why)
-                } else if self.land(fight, card, at).await? {
-                    done
-                } else {
-                    let name = fight.slots[card].name();
-                    Answer::Wrong(format!("{name} can't land there"))
+                let refuses = fight.refuses(card, at);
+                let landed = refuses.is_none() && self.land(fight, card, at).await?;
+                if !landed {
+                    let name = fight.slots.get(card).map_or("It", Slot::name);
+                    refused(&refuses.unwrap_or_else(|| format!("{name} can't land there")));
                 }
+                Answer::Is(landed.into())
             }
             Request::Tap { card } => match fight.slots.get_mut(card) {
-                None => Answer::Wrong(format!("There's no card {card}")),
-                Some(slot) if slot.state == State::Ready => {
-                    Answer::Wrong(format!("{} isn't fighting", slot.name()))
-                }
                 // It can fall, or use it by itself, between the script's look and this.
-                Some(slot) if slot.state == State::Gone || !slot.usable => done,
+                None => Answer::Is(false.into()),
+                Some(slot) if slot.state != State::Fighting || !slot.usable => {
+                    Answer::Is(false.into())
+                }
                 Some(slot) => {
                     self.tap(slot.tap.0, slot.tap.1, 0.06, 0.06).await?;
                     (slot.usable, slot.charges) = (false, 0);
                     if let Some(camp) = &mut slot.camp {
                         camp.used = Some(Instant::now());
                     }
-                    done
+                    Answer::Is(true.into())
                 }
             },
             Request::Wait { seconds } => {
@@ -214,6 +227,10 @@ impl Screen {
             }
             Request::Log { text } => {
                 info!("Script: {text}");
+                done
+            }
+            Request::Problem { text } => {
+                warn!("The script made a mistake. {text}");
                 done
             }
             _ => Answer::Wrong("Only in the home village".into()),
@@ -302,6 +319,7 @@ impl Screen {
                     state: card.state,
                     health: card.health,
                     usable: card.usable,
+                    spent: card.spent,
                     charges: card.charges,
                     camp: None,
                     again: 0,
@@ -322,6 +340,7 @@ impl Screen {
             let resting = used.is_some_and(|used| used.elapsed() < RESTS);
             (slot.state, slot.health) = (card.state, card.health);
             slot.usable = card.usable && !resting;
+            slot.spent = card.spent;
             slot.charges = if resting { 0 } else { card.charges };
             if slot.unit.is_none() && !slot.hero {
                 let name = self.known.units.builder_name(&look.frame, slot.at);
@@ -335,9 +354,12 @@ impl Screen {
         let damage = builder::damage(&look.frame, &self.known.lettering);
         fight.damage = damage.unwrap_or(0).max(fight.damage);
         let left = fight.slots.iter().any(|slot| slot.state != State::Gone);
-        // Cards with several troops are gray as soon as those are placed, and they fight on.
+        // Cards with several troops are gray as soon as those are placed, and they fight on. It
+        // takes a moment until they're found.
         let fights = fight.field.units.iter().any(|unit| unit.ours);
-        fight.over |= !left && !fights;
+        let placed = fight.slots.iter().filter_map(|slot| slot.camp);
+        let calm = placed.map(|camp| camp.placed.elapsed()).min() > Some(FOUND);
+        fight.over |= !left && !fights && calm;
         self.find_units(fight, &look.frame);
         Ok(())
     }
@@ -383,7 +405,9 @@ impl Screen {
                     State::Gone => "gone",
                 },
                 "health": (slot.health * 100.0).round(),
+                "fresh": fight.village > 1 && card >= fight.own,
                 "usable": slot.usable,
+                "spent": slot.spent && ability == Some(&Ability::Once),
                 "charges": slot.charges,
                 "ability": ability.map(|ability| named(*ability)),
             })

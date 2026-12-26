@@ -1,5 +1,5 @@
 //! Runs attack scripts, written in TypeScript. What they can do is described in
-//! `home.d.ts` and `builder.d.ts`. A script only sees what's in there: no files, no
+//! `shared.d.ts`, `home.d.ts` and `builder.d.ts`. A script only sees what's in there: no files, no
 //! network.
 
 mod strip;
@@ -50,8 +50,8 @@ impl Village {
     /// The types its scripts are written against.
     pub fn types(self) -> &'static str {
         match self {
-            Self::Home => include_str!("home.d.ts"),
-            Self::Builder => include_str!("builder.d.ts"),
+            Self::Home => concat!(include_str!("shared.d.ts"), include_str!("home.d.ts")),
+            Self::Builder => concat!(include_str!("shared.d.ts"), include_str!("builder.d.ts")),
         }
     }
 }
@@ -88,7 +88,7 @@ pub enum Request {
     Buildings,
     Groups,
     /// Every unit of ours that's likely alive.
-    Fighting,
+    Units,
     /// The fighting heroes, with their health and whether they have their ability.
     Heroes,
     Edge,
@@ -122,6 +122,10 @@ pub enum Request {
     Log {
         text: String,
     },
+    /// The script made a mistake, and where. What it can do without that part goes on.
+    Problem {
+        text: String,
+    },
     // Only in the Builder Base:
     /// Whether it's the first or the second one.
     Village,
@@ -147,14 +151,14 @@ pub trait Battlefield {
     fn answer(&mut self, request: Request) -> Answer;
 }
 
-/// Runs a script until it's done or the battle is over. An error says what's
-/// wrong with it and where.
+/// Runs a script until it's done or the battle is over. After a mistake its rules go on, and the
+/// battlefield gets told. An error is why it can't run at all, or had to be stopped.
 pub fn run(
     script: &str,
     village: Village,
     field: impl Battlefield + 'static,
 ) -> Result<(), String> {
-    let script = to_javascript(script)?;
+    let script = Rc::new(to_javascript(script)?);
     let runtime = Runtime::new().map_err(|e| e.to_string())?;
     runtime.set_memory_limit(MEMORY);
     let context = Context::full(&runtime).map_err(|e| e.to_string())?;
@@ -167,11 +171,12 @@ pub fn run(
         *done.borrow() || since.borrow().elapsed() > THINK
     })));
 
-    let (requests, field) = (thinking.clone(), RefCell::new(field));
+    let field = Rc::new(RefCell::new(field));
+    let (requests, asked, code) = (thinking.clone(), field.clone(), script.clone());
     let ended = over.clone();
     let ask = move |request: String| -> String {
-        let answer = match serde_json::from_str(&request) {
-            Ok(request) => field.borrow_mut().answer(request),
+        let answer = match read(&request, &code) {
+            Ok(request) => asked.borrow_mut().answer(request),
             Err(e) => Answer::Wrong(e.to_string()),
         };
         *requests.borrow_mut() = Instant::now();
@@ -180,7 +185,7 @@ pub fn run(
             Answer::Wrong(why) => json!({ "wrong": why }),
             Answer::Over => {
                 *ended.borrow_mut() = true;
-                json!({ "wrong": "The battle is over" })
+                json!({ "wrong": "The battle is over", "over": true })
             }
         };
         answer.to_string()
@@ -197,8 +202,15 @@ pub fn run(
         // It gives back what has to run after the script.
         let finish: Function = ctx.eval(PRELUDE).catch(&ctx).map_err(text)?;
         let module = Module::evaluate(ctx.clone(), NAME, script.code.as_str());
-        let module = module.catch(&ctx).map_err(text)?;
-        module.finish::<()>().catch(&ctx).map_err(text)?;
+        let played = module.and_then(|module| module.finish::<()>());
+        if let Err(problem) = played.catch(&ctx).map_err(text) {
+            if *over.borrow() || thinking.borrow().elapsed() > THINK {
+                return Err(problem);
+            }
+            let told = Request::Problem { text: problem };
+            field.borrow_mut().answer(told);
+            *thinking.borrow_mut() = Instant::now();
+        }
         finish.call::<_, ()>(()).catch(&ctx).map_err(text)
     });
     match result {
@@ -210,19 +222,40 @@ pub fn run(
     }
 }
 
+/// What a script asks for. A mistake in a rule comes as the error itself.
+fn read(request: &str, script: &JavaScript) -> Result<Request, serde_json::Error> {
+    #[derive(Deserialize)]
+    struct Mistake {
+        mistake: String,
+        stack: String,
+    }
+    if let Ok(Mistake { mistake, stack }) = serde_json::from_str(request) {
+        let text = located(&mistake, &stack, script);
+        return Ok(Request::Problem { text });
+    }
+    serde_json::from_str(request)
+}
+
 fn message(error: &CaughtError, script: &JavaScript) -> String {
     match error {
         CaughtError::Exception(e) => {
-            let what = e.message().unwrap_or_default();
-            // Where in the script, not in what's around it.
-            let stack = e.stack().unwrap_or_default();
-            let line = stack.lines().find_map(|line| {
-                let (_, at) = line.split_once(&format!("({NAME}:"))?;
-                let line = at.split([':', ')']).next()?.parse().ok()?;
-                Some(script.line(line))
-            });
-            line.map_or(what.clone(), |line| format!("Line {line}: {what}"))
+            let (what, stack) = (e.message(), e.stack());
+            located(
+                &what.unwrap_or_default(),
+                &stack.unwrap_or_default(),
+                script,
+            )
         }
         other => other.to_string(),
     }
+}
+
+/// An error with where it is in the script, not in what's around it.
+fn located(what: &str, stack: &str, script: &JavaScript) -> String {
+    let line = stack.lines().find_map(|line| {
+        let (_, at) = line.split_once(&format!("({NAME}:"))?;
+        let line = at.split([':', ')']).next()?.parse().ok()?;
+        Some(script.line(line))
+    });
+    line.map_or(what.into(), |line| format!("Line {line}: {what}"))
 }

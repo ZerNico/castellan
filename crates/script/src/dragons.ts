@@ -79,21 +79,15 @@ function findStart(): Place {
 
 const start = findStart();
 
-// Placing takes a moment. After each unit, `battle.wait(0)` lets the bot look whether a spell or an
-// ability is needed. It doesn't wait itself.
-
 /** Places all of a unit next to each other, over a part of the front. */
 function placeInLine(unit: string, part: number) {
   const count = battle.left(unit);
   if (count > 0) battle.deploy(unit, battle.spread(start, FRONT_WIDTH * part, count));
-  battle.wait(0);
 }
 
 /** Places one in the middle of the front. */
 function placeInMiddle(unit: string) {
-  if (battle.left(unit) === 0) return;
-  battle.deploy(unit, start);
-  battle.wait(0);
+  if (battle.left(unit) > 0) battle.deploy(unit, start);
 }
 
 // 2. The funnel.
@@ -110,11 +104,11 @@ if (funnelDragon) {
 }
 
 // 4. Abilities and spells. They come before the other units, because from here on the bot looks for
-//    a good moment all the time.
+//    a good moment all the time, also while it places units.
 
 // The Grand Warden protects the others as soon as they're attacked.
 battle.when(
-  () => battle.fighting("Grand Warden").some((warden) => battle.danger(warden, "air") >= 2),
+  () => battle.units("Grand Warden").some((warden) => battle.danger(warden, "air") >= 2),
   () => battle.ability("Grand Warden"),
 );
 

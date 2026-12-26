@@ -109,6 +109,15 @@ impl Battle<'_> {
         self.members(card).any(|id| self.usable(id).is_some())
     }
 
+    /// Whether someone on a card used up what works only once.
+    pub(crate) fn crew_spent(&self, card: usize) -> bool {
+        let used = |a: &AbilityState| a.ability.is_tapped() && a.uses == 0;
+        self.crews[card].waiting.iter().any(|one| one.spent)
+            || self
+                .members(card)
+                .any(|id| self.bodies[id].abilities.iter().any(used))
+    }
+
     /// Uses the ability of everyone on a card who can.
     pub(crate) fn tap_crew(&mut self, card: usize) -> Result<(), Error> {
         let ready = self

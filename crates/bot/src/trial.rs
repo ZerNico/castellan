@@ -71,11 +71,25 @@ pub struct Trial {
     pub replay: Replay,
 }
 
-/// A line the script logged.
+/// What a script did, or what came of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SaidKind {
+    /// It logged this.
+    Log,
+    /// Something it did in the battle.
+    Did,
+    /// Something it wanted that wasn't possible.
+    Refused,
+    /// A mistake in it.
+    Problem,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Said {
     /// Milliseconds since the start.
     pub at: i32,
+    pub kind: SaidKind,
     pub text: String,
 }
 
@@ -154,6 +168,7 @@ pub async fn fight(
         log: Vec::new(),
         used: Vec::new(),
         asked: 0,
+        ended: false,
     };
     let start = Instant::now();
     let mut playing = Playing::start(script, Village::Home);
@@ -172,9 +187,13 @@ pub async fn fight(
             }
         }
     }
-    let (_, replay) = fight.battle.finish();
+    let (_, replay) = if fight.ended {
+        fight.battle.give_up()
+    } else {
+        fight.battle.finish()
+    };
     Ok(Trial {
-        problem,
+        problem: problem.or_else(|| mistake(&fight.log)),
         log: fight.log,
         replay,
     })
@@ -323,9 +342,22 @@ struct Fight<'a> {
     asked: u32,
     /// Heroes that used their ability.
     used: Vec<String>,
+    /// Whether the script ended the battle.
+    ended: bool,
+}
+
+/// The first mistake in a script.
+fn mistake(log: &[Said]) -> Option<String> {
+    let first = log.iter().find(|said| said.kind == SaidKind::Problem);
+    first.map(|said| said.text.clone())
 }
 
 impl Fight<'_> {
+    fn say(&mut self, kind: SaidKind, text: String) {
+        let at = self.battle.time();
+        self.log.push(Said { at, kind, text });
+    }
+
     fn pass(&mut self, ms: i32) {
         let end = self.battle.time() + ms;
         while self.battle.time() < end && !self.battle.over() {
@@ -362,7 +394,7 @@ impl Fight<'_> {
             request,
             Request::Buildings
                 | Request::Groups
-                | Request::Fighting
+                | Request::Units
                 | Request::Heroes
                 | Request::Loot
                 | Request::Damage
@@ -379,7 +411,7 @@ impl Fight<'_> {
                     |name: &str| self.tables.walks.get(name).map_or(5.0, |walk| walk.weight);
                 Answer::Is(groups(&self.units(), &weight).iter().map(group).collect())
             }
-            Request::Fighting => Answer::Is(self.units().iter().map(fighter).collect()),
+            Request::Units => Answer::Is(self.units().iter().map(fighter).collect()),
             Request::Heroes => Answer::Is(self.heroes()),
             Request::Damage => Answer::Is(json!(self.look.percent)),
             Request::Loot => {
@@ -396,14 +428,8 @@ impl Fight<'_> {
             }
             Request::Edge => Answer::Is(self.edge()),
             Request::Time => Answer::Is(json!(f64::from(self.battle.time()) / 1000.0)),
-            Request::Deploy { unit, at } => match self.deploy(&unit, &at) {
-                Ok(()) => done,
-                Err(why) => Answer::Wrong(why),
-            },
-            Request::Cast { spell, at } => match self.cast(&spell, at) {
-                Ok(()) => Answer::Is(true.into()),
-                Err(why) => Answer::Wrong(why),
-            },
+            Request::Deploy { unit, at } => Answer::Is(json!(self.deploy(&unit, &at))),
+            Request::Cast { spell, at } => Answer::Is(self.cast(&spell, at).into()),
             Request::Cover {
                 spell,
                 target,
@@ -416,15 +442,19 @@ impl Fight<'_> {
                 None => Answer::Wrong(format!("There's no {spell}")),
             },
             Request::Ability { hero } => {
-                let card = self.cards.iter().find(|c| c.name == hero);
-                if card.is_none_or(|card| card.kind != "hero") {
-                    return Answer::Wrong(format!("There's no {hero}"));
+                let is = |card: &Card| card.kind == "hero" && card.name == hero && card.left == 0;
+                if !self.cards.iter().any(is) {
+                    self.say(SaidKind::Refused, format!("{hero} isn't fighting"));
+                    return Answer::Is(false.into());
                 }
                 self.pass(PICKS / 2);
-                // In the game nothing happens either if it's used up.
-                let _ = self.battle.act(&Action::Ability { unit: hero.clone() });
-                self.used.push(hero);
-                done
+                let action = Action::Ability { unit: hero.clone() };
+                let used = self.battle.act(&action).is_ok();
+                if used {
+                    self.say(SaidKind::Did, format!("Ability of {hero}"));
+                    self.used.push(hero);
+                }
+                Answer::Is(used.into())
             }
             Request::Wait { seconds } => {
                 let end = self.battle.time() + (seconds.clamp(0.0, 200.0) * 1000.0) as i32;
@@ -440,10 +470,17 @@ impl Fight<'_> {
                     self.pass(rest.min(SLEEPS));
                 }
             }
-            Request::End => Answer::Over,
+            Request::End => {
+                self.say(SaidKind::Did, "Ended the battle".into());
+                self.ended = true;
+                Answer::Over
+            }
             Request::Log { text } => {
-                let at = self.battle.time();
-                self.log.push(Said { at, text });
+                self.say(SaidKind::Log, text);
+                done
+            }
+            Request::Problem { text } => {
+                self.say(SaidKind::Problem, text);
                 done
             }
             Request::Village | Request::Place { .. } | Request::Tap { .. } => {
@@ -452,28 +489,26 @@ impl Fight<'_> {
         }
     }
 
-    fn card(&self, name: &str, count: u32, spell: bool) -> Result<usize, String> {
-        let fits = |card: &&Card| (card.kind == "spell") == spell;
+    /// The card that still has some of a unit.
+    fn card(&mut self, name: &str, spell: bool) -> Option<usize> {
+        let fits = |card: &Card| (card.kind == "spell") == spell && card.name == name;
         let at = self
             .cards
             .iter()
-            .position(|card| card.name == name && fits(&card));
-        let at = at.ok_or_else(|| {
-            let names = self.cards.iter().map(|card| card.name.as_str());
-            let names: Vec<&str> = names.collect();
-            format!("There's no {name}, only {}", names.join(", "))
-        })?;
-        match self.cards[at].left {
-            left if left < count => Err(format!("Only {left} {name} left, not {count}")),
-            _ => Ok(at),
+            .position(|card| fits(card) && card.left > 0);
+        if at.is_none() {
+            self.say(SaidKind::Refused, format!("There's no {name} left"));
         }
+        at
     }
 
-    fn deploy(&mut self, unit: &str, at: &[Place]) -> Result<(), String> {
-        let card = self.card(unit, at.len() as u32, false)?;
+    fn deploy(&mut self, unit: &str, at: &[Place]) -> u32 {
+        let Some(card) = self.card(unit, false) else {
+            return 0;
+        };
         self.pass(PICKS);
         let mut landed = 0;
-        for place in at {
+        for place in at.iter().take(self.cards[card].left as usize) {
             let [x, y] = spot(*place);
             let (unit, count) = (unit.into(), 1);
             let done = self.battle.act(&Action::Deploy { unit, x, y, count });
@@ -483,25 +518,37 @@ impl Fight<'_> {
         self.cards[card].left -= landed;
         self.pass(CHECKS);
         self.look();
-        if landed == 0 {
-            return Err(format!("{unit} can't land there"));
+        match landed {
+            0 => self.say(SaidKind::Refused, format!("{unit} can't land there")),
+            _ => self.say(SaidKind::Did, format!("{landed} {unit}")),
         }
-        Ok(())
+        landed
     }
 
-    fn cast(&mut self, spell: &str, at: Place) -> Result<(), String> {
-        let card = self.card(spell, 1, true)?;
-        self.pass(PICKS);
+    fn cast(&mut self, spell: &str, at: Place) -> bool {
+        let Some(card) = self.card(spell, true) else {
+            return false;
+        };
         let [x, y] = spot(at);
+        let map = TILES.start as f32..TILES.end as f32;
+        if !map.contains(&x) || !map.contains(&y) {
+            let why = format!("{spell} can't be cast at {:.1}, {:.1}", at.x, at.y);
+            self.say(SaidKind::Refused, why);
+            return false;
+        }
+        self.pass(PICKS);
         let action = Action::Spell {
             spell: spell.into(),
             x,
             y,
         };
-        self.battle.act(&action).map_err(|e| e.to_string())?;
-        self.cards[card].left -= 1;
+        let cast = self.battle.act(&action).is_ok();
+        if cast {
+            self.cards[card].left -= 1;
+            self.say(SaidKind::Did, spell.into());
+        }
         self.pass(CHECKS);
-        Ok(())
+        cast
     }
 
     fn army(&self) -> Value {
@@ -663,19 +710,55 @@ mod tests {
         let script = r#"
             const start = battle.closest(battle.find("Town Hall")[0]);
             battle.deploy("Giant", start, 3);
-            log(battle.left("Giant"), battle.fighting("Giant").length, battle.time > 2);
-            battle.cast("Rage", start);
-            battle.deploy("Archer", start);
+            log(battle.left("Giant"), battle.units("Giant").length, battle.time > 2);
+            log(battle.cast("Rage", { x: 60, y: 60 }), battle.cast("Rage", start));
+            log(battle.deploy("Archer", start));
+            nothing();
         "#;
         let trial = game.run(script, 4, &army).await.unwrap();
-        assert_eq!(trial.log[0].text, "0 3 true");
+        let said = trial.log.iter().map(|one| (one.kind, one.text.as_str()));
+        let expected = [
+            (SaidKind::Did, "3 Giant"),
+            (SaidKind::Log, "0 3 true"),
+            (SaidKind::Refused, "Rage can't be cast at 60.0, 60.0"),
+            (SaidKind::Did, "Rage"),
+            (SaidKind::Log, "false true"),
+            (SaidKind::Refused, "There's no Archer left"),
+            (SaidKind::Log, "0"),
+        ];
+        assert_eq!(said.take(7).collect::<Vec<_>>(), expected);
         let problem = trial.problem.unwrap();
-        assert!(
-            problem.contains("There's no Archer, only Giant, Rage"),
-            "{problem}"
-        );
+        assert!(problem.starts_with("Line 7: "), "{problem}");
         assert!(game.run(script, 5, &army).await.is_err());
         assert!(game.run(script, 4, &[]).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn the_battle_ends_when_a_script_says_so() {
+        let Some(game) = Game::load() else {
+            return;
+        };
+        let army = [("Giant", 5), ("Archer Queen", 1)].map(|(name, count)| Amount {
+            name: name.into(),
+            count,
+        });
+        let script = r#"
+            const [side] = battle.sides;
+            log(battle.ability("Archer Queen"));
+            battle.deploy("Archer Queen", side);
+            log(battle.heroes[0].ready, battle.ability("Archer Queen"));
+            battle.deploy("Giant", side, 5);
+            battle.wait(5);
+            battle.end();
+        "#;
+        let trial = game.run(script, 12, &army).await.unwrap();
+        assert_eq!(trial.problem, None);
+        let logged = trial.log.iter().filter(|one| one.kind == SaidKind::Log);
+        let logged: Vec<&str> = logged.map(|one| one.text.as_str()).collect();
+        assert_eq!(logged, ["false", "true true"]);
+        let (end, outcome) = (trial.log.last().unwrap(), trial.replay.outcome().unwrap());
+        assert_eq!(end.text, "Ended the battle");
+        assert!((outcome.time - end.at).abs() < 100, "{outcome:?}");
     }
 
     #[tokio::test]
@@ -702,7 +785,8 @@ mod tests {
         "#;
         let trial = game.run(script, 12, &army).await.unwrap();
         assert_eq!(trial.problem, None);
-        let said: Vec<&str> = trial.log.iter().map(|one| one.text.as_str()).collect();
+        let said = trial.log.iter().filter(|one| one.kind == SaidKind::Log);
+        let said: Vec<&str> = said.map(|one| one.text.as_str()).collect();
         assert_eq!(said, ["quiet true", "shoots true", "more true true"]);
     }
 

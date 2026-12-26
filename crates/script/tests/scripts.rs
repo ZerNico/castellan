@@ -36,7 +36,7 @@ impl Battlefield for Notes {
             Request::Heroes => Answer::Is(json!([
                 { "name": "Archer Queen", "health": 35, "ready": true },
             ])),
-            Request::Fighting => Answer::Is(json!([
+            Request::Units => Answer::Is(json!([
                 { "name": "Giant", "x": 4, "y": 5, "sure": 0.9 },
                 { "name": "Healer", "x": 3, "y": 5, "sure": 0.5 },
             ])),
@@ -49,13 +49,15 @@ impl Battlefield for Notes {
             Request::Damage => Answer::Is(json!(self.time * 10.0)),
             Request::TimeLeft => Answer::Is(json!(180.0 - self.time)),
             Request::Loot => Answer::Is(json!({ "gold": 5, "elixir": 6, "darkElixir": 0 })),
-            Request::Deploy { unit, .. } if unit != "Giant" => {
-                Answer::Wrong(format!("There's no {unit}"))
-            }
-            Request::Deploy { unit, at } => {
+            Request::Deploy { unit, .. } if unit != "Giant" => Answer::Is(json!(0)),
+            Request::Deploy { unit, mut at } => {
+                at.truncate(5 - self.giants as usize);
                 self.giants += at.len() as u32;
+                self.time += 0.2 * at.len() as f64;
+                let landed = at.len();
                 let at: Vec<_> = at.iter().map(|p| (p.x, p.y)).collect();
-                note(format!("{unit} {at:?}"))
+                note(format!("{unit} {at:?}"));
+                Answer::Is(json!(landed))
             }
             Request::Cast { spell, at } => note(format!("{spell} {},{}", at.x, at.y)),
             Request::Cover {
@@ -79,6 +81,7 @@ impl Battlefield for Notes {
             }
             Request::End => Answer::Over,
             Request::Log { text } => note(text),
+            Request::Problem { text } => note(format!("Wrong: {text}")),
             other => Answer::Wrong(format!("{other:?}")),
         }
     }
@@ -101,7 +104,7 @@ fn places_and_waits() {
         battle.deploy("Giant", start, 2);
         log("left", battle.left("Giant"), battle.left("Archer"));
         if (battle.waitUntil(() => battle.damage >= 20, 5)) battle.cast("Rage", { x: 5, y: 19 });
-        log(battle.time, distance({ x: 0, y: 0 }, { x: 3, y: 4 }));
+        log(battle.time.toFixed(1), distance({ x: 0, y: 0 }, { x: 3, y: 4 }));
         "#,
     );
     assert_eq!(result, Ok(()));
@@ -110,7 +113,7 @@ fn places_and_waits() {
         "Giant [(0.0, 19.0), (0.0, 19.0)]",
         "left 0 0",
         "Rage 5,19",
-        "2 5",
+        "2.0 5",
     ];
     assert_eq!(done, expected);
 }
@@ -119,8 +122,8 @@ fn places_and_waits() {
 fn knows_which_units_are_where() {
     let (result, done) = play(
         r#"
-        const [healer] = battle.fighting("Healer");
-        log(battle.fighting().length, healer.x, battle.fighting("Archer").length);
+        const [healer] = battle.units("Healer");
+        log(battle.units().length, healer.x, battle.units("Archer").length);
         const [group] = battle.groups;
         log(group.counts["Giant"], group.counts["Archer"] ?? 0);
         for (const { name, health, ready } of battle.heroes) log(name, health, ready);
@@ -162,9 +165,60 @@ fn rules_go_on_after_the_script() {
     assert_eq!(result, Ok(()));
     let expected = ["every 0", "end", "every 3", "when 40", "every 6", "every 9"];
     assert_eq!(done, expected);
-    // Mistakes in them have a line, too.
-    let problem = play("battle.every(1, () => {\n  battle.cast('Rage', undefined);\n});").0;
-    assert!(problem.unwrap_err().starts_with("Line 2: "));
+}
+
+#[test]
+fn rules_can_be_stopped() {
+    let (_, done) = play(
+        r#"
+        const stop = battle.every(1, () => log("every", battle.time));
+        battle.when(() => battle.time >= 2, stop);
+        battle.when(() => battle.time >= 3, () => log("never"))();
+        "#,
+    );
+    assert_eq!(done, ["every 0", "every 1", "every 2"]);
+}
+
+#[test]
+fn rules_go_on_while_units_are_placed() {
+    let (_, done) = play(
+        r#"
+        battle.every(0.5, () => log("look"));
+        for (let i = 0; i < 4; i++) battle.deploy("Giant", { x: 0, y: i });
+        battle.end();
+        "#,
+    );
+    assert_eq!(done.iter().filter(|line| *line == "look").count(), 2);
+    // Many are placed in parts, and it tells how many there were.
+    let (_, done) = play(
+        r#"
+        battle.every(100, () => {});
+        log(battle.deploy("Giant", { x: 0, y: 0 }, 50), battle.deploy("Giant", { x: 0, y: 0 }));
+        battle.end();
+        "#,
+    );
+    assert_eq!(done.last().unwrap(), "5 0");
+}
+
+#[test]
+fn a_mistake_doesnt_end_the_attack() {
+    // In a rule: it's told once, and the others go on.
+    let (result, done) = play(
+        r#"
+        battle.every(1, () => {
+          battle.cast("Rage", undefined);
+        });
+        battle.every(4, () => log("fine"));
+        "#,
+    );
+    assert_eq!(result, Ok(()));
+    assert!(done[0].starts_with("Wrong: Line 3: "), "{done:?}");
+    assert_eq!(done[1..], ["fine", "fine", "fine"]);
+    // Outside of them: they go on, too.
+    let (result, done) = play("battle.every(4, () => log('fine'));\nnothing();");
+    assert_eq!(result, Ok(()));
+    assert!(done[0].starts_with("Wrong: Line 2: "), "{done:?}");
+    assert_eq!(done[1..], ["fine", "fine", "fine"]);
 }
 
 #[test]
@@ -188,18 +242,16 @@ fn stops_when_the_battle_is_over() {
 
 #[test]
 fn says_whats_wrong_and_where() {
-    let wrong = |script: &str| play(script).0.unwrap_err();
-    assert_eq!(
-        wrong("log('a');\n\nbattle.deploy('Dragon', { x: 1, y: 1 });"),
-        "Line 3: There's no Dragon"
-    );
-    assert!(wrong("const a = 1;\nconst b = ;").starts_with("Line 2: "));
-    assert!(wrong("battle.cast('Rage', undefined)").starts_with("Line 1: "));
+    let error = play("const a = 1;\nconst b = ;").0.unwrap_err();
+    assert!(error.starts_with("Line 2: "));
+    let wrong = |script: &str| play(script).1.pop().unwrap();
+    assert!(wrong("log('a');\n\nbattle.cast('Rage', undefined)").starts_with("Wrong: Line 3: "));
+    assert!(wrong("battle.deploy('Giant', { x: 1, y: 1 }, -1)").starts_with("Wrong: Line 1: "));
     assert!(wrong("nothing()").contains("nothing"));
+    // What isn't possible in the battle is no mistake.
+    assert_eq!(wrong("log(battle.deploy('X', { x: 1, y: 1 }))"), "0");
     // A mistake can be caught.
-    let (result, done) =
-        play("try { battle.deploy('X', { x: 1, y: 1 }) } catch (e) { log(e.message) }");
-    assert_eq!((result, done), (Ok(()), vec!["There's no X".to_string()]));
+    assert_eq!(wrong("try { nothing() } catch { log('caught') }"), "caught");
 }
 
 #[test]
@@ -287,7 +339,7 @@ impl Battlefield for Camps {
             Request::Groups => Answer::Is(json!([
                 { "x": 4, "y": 5, "counts": { "Night Witch": 1.8 } },
             ])),
-            Request::Fighting => Answer::Is(json!([
+            Request::Units => Answer::Is(json!([
                 { "name": "Night Witch", "x": 4, "y": 5, "sure": 0.9, "card": 1 },
                 { "name": "Night Witch", "x": 8, "y": 5, "sure": 0.9, "card": 2 },
                 { "name": "Bat", "x": 9, "y": 5, "sure": 0.4, "card": null },
@@ -297,12 +349,12 @@ impl Battlefield for Camps {
             Request::Place { card, at } => {
                 self.placed.push(card);
                 note(format!("place {card} {},{}", at.x, at.y));
-                nothing
+                Answer::Is(json!(true))
             }
             Request::Tap { card } => {
                 self.used.push(card);
                 note(format!("tap {card}"));
-                nothing
+                Answer::Is(json!(true))
             }
             Request::Wait { seconds } => {
                 self.time += seconds;

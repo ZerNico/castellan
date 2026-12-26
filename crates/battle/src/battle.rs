@@ -736,6 +736,11 @@ impl<'a> Battle<'a> {
     /// Lets everyone fight on until the end.
     pub fn finish(mut self) -> (Outcome, Replay) {
         self.play(&Plan::default());
+        self.give_up()
+    }
+
+    /// Ends the battle now.
+    pub fn give_up(mut self) -> (Outcome, Replay) {
         let outcome = self.outcome();
         let mut replay = self.replay.take().unwrap_or_default();
         replay.finish(&outcome);

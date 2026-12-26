@@ -2,7 +2,7 @@
 
 import { PauseIcon, PlayIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { Replay, Said } from "../generated";
+import type { Replay, Said, SaidKind } from "../generated";
 import { Button } from "../ui/button";
 import { Segments } from "../ui/controls";
 
@@ -23,6 +23,14 @@ const SPEEDS = ["1", "2", "4", "8"].map((value) => ({ value, label: `${value}×`
 const BUILDER = "BB ";
 /** How much is shown around a base of the Builder Base, in tiles on both sides together. */
 const AROUND = 6;
+
+/** How a line of the script's log looks. */
+const LINES: Record<SaidKind, string> = {
+  log: "",
+  did: "text-muted",
+  refused: "text-danger",
+  problem: "text-danger",
+};
 
 const seconds = (ms: number) => `${Math.floor(ms / 1000)} s`;
 
@@ -91,8 +99,8 @@ export function Player({ replay, log }: { replay: Replay; log: Said[] }) {
         {seconds(now)}, {at?.percent ?? 0}%, {at?.stars ?? 0} {at?.stars === 1 ? "star" : "stars"}
       </p>
       {log.length > 0 && (
-        <ol aria-label="What the script logged" className="max-h-48 overflow-y-auto">
-          {log.map(({ at: when, text }, i) => (
+        <ol aria-label="What the script did" className="max-h-48 overflow-y-auto">
+          {log.map(({ at: when, kind, text }, i) => (
             // Lines have no name of their own and don't change.
             // oxlint-disable-next-line react/no-array-index-key
             <li key={i}>
@@ -102,7 +110,7 @@ export function Player({ replay, log }: { replay: Replay; log: Said[] }) {
                 className={`flex w-full gap-3 rounded px-1 py-0.5 text-left hover:bg-tint ${when > now ? "opacity-50" : ""}`}
               >
                 <span className="w-10 shrink-0 text-right text-muted">{seconds(when)}</span>
-                <span className="min-w-0 break-words">{text}</span>
+                <span className={`min-w-0 break-words ${LINES[kind]}`}>{text}</span>
               </button>
             </li>
           ))}

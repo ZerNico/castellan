@@ -7,8 +7,10 @@
   delete globalThis.ASK;
   const builder = globalThis.BUILDER;
   delete globalThis.BUILDER;
+  let ended = false;
   const call = (what, details = {}) => {
-    const { is, wrong } = parse(ask(stringify({ what, ...details })));
+    const { is, wrong, over } = parse(ask(stringify({ what, ...details })));
+    ended ||= over === true;
     if (wrong !== undefined) throw new Error(wrong);
     return is;
   };
@@ -63,18 +65,48 @@
   // What `when` and `every` asked for. It's looked at while the script waits.
   const rules = [];
   let checking = false;
+  const stop = (rule) => {
+    const at = rules.indexOf(rule);
+    if (at >= 0) rules.splice(at, 1);
+  };
+  const add = (rule) => {
+    rules.push(rule);
+    return () => stop(rule);
+  };
+  const follow = (rule) => {
+    if (rule.what ? !rule.what() : battle.time < rule.next) return;
+    if (rule.what) stop(rule);
+    try {
+      rule.then();
+    } finally {
+      if (!ended) rule.next = battle.time + rule.seconds;
+    }
+  };
   const check = () => {
     checking = true;
     try {
       for (const rule of [...rules]) {
-        if (rule.what ? !rule.what() : battle.time < rule.next) continue;
-        if (rule.what) rules.splice(rules.indexOf(rule), 1);
-        rule.then();
-        rule.next = battle.time + rule.seconds;
+        // Another one can have stopped it.
+        if (!rules.includes(rule)) continue;
+        try {
+          follow(rule);
+        } catch (problem) {
+          if (ended) throw problem;
+          // The others go on. One that always goes wrong is only told about once.
+          if (!rule.wrong) {
+            const { message = String(problem), stack = "" } = problem ?? {};
+            ask(stringify({ mistake: String(message), stack: String(stack) }));
+          }
+          rule.wrong = true;
+        }
       }
     } finally {
       checking = false;
     }
+  };
+  /** Looks whether it's time for a rule, between two things the script does. */
+  const react = () => {
+    if (rules.length && !checking) check();
   };
 
   const get = (what) => ({ enumerable: true, get: () => call(what) });
@@ -84,8 +116,7 @@
     edge,
     wait(seconds) {
       const long = Math.max(0, Number(seconds) || 0);
-      // No time for a look, only for what `when` and `every` asked for.
-      if (!long) return checking ? undefined : check();
+      if (!long) return react();
       const end = battle.time + long;
       if (!rules.length || checking) return void call("wait", { seconds: end - battle.time });
       check();
@@ -94,13 +125,14 @@
         check();
       }
     },
-    when: (what, then) => void rules.push({ what, then }),
-    every: (seconds, then) => void rules.push({ seconds, then, next: 0 }),
+    when: (what, then) => add({ what, then }),
+    every: (seconds, then) => add({ seconds, then, next: 0 }),
     waitUntil(what, seconds) {
       const end = battle.time + seconds;
       while (!what()) {
-        if (battle.time >= end) return false;
-        battle.wait(0.5);
+        const rest = end - battle.time;
+        if (rest <= 0) return false;
+        battle.wait(Math.min(rest, 0.5));
       }
       return true;
     },
@@ -131,6 +163,9 @@
   };
   // An Air Sweeper blows this far to each side.
   const BLOWS = Math.cos((60 * Math.PI) / 180);
+  // This many land before the next look at the rules.
+  const PART = 5;
+  const MOST = 500;
   const home = {
     swept: (at) =>
       battle.find("Air Sweeper").filter((one) => {
@@ -141,34 +176,48 @@
       }).length,
     deploy(unit, at, count) {
       const places = list(at).map(place);
-      const all = count === undefined ? places : Array.from({ length: count }, (_, i) => places[i % places.length]);
-      if (all.length) call("deploy", { unit, at: all });
+      if (count !== undefined && !(count >= 0)) throw new Error("That isn't a count");
+      if (!places.length) return 0;
+      const length = Math.min(Math.floor(count ?? places.length), MOST);
+      const all = Array.from({ length }, (_, i) => places[i % places.length]);
+      let landed = 0;
+      while (all.length) {
+        const some = all.splice(0, rules.length && !checking ? PART : MOST);
+        landed += call("deploy", { unit, at: some });
+        react();
+        if (all.length && !home.left(unit)) break;
+      }
+      return landed;
     },
     cast: (spell, at) => call("cast", { spell, at: place(at) }),
     cover(spell, target, others = battle.defenses) {
       const square = (one) => ({ ...place(one), size: one.size ?? 0 });
       return call("cover", { spell, target: square(target), others: others.map(square) });
     },
-    ability: (hero) => void call("ability", { hero }),
+    ability: (hero) => call("ability", { hero }),
     end: () => call("end"),
-    fighting: (unit) => call("fighting").filter(({ name }) => unit === undefined || name === unit),
-    left: (unit) => battle.army.find(({ name }) => name === unit)?.count ?? 0,
+    units: (unit) => call("units").filter(({ name }) => unit === undefined || name === unit),
+    left: (unit) => battle.army.reduce((sum, { name, count }) => sum + (name === unit ? count : 0), 0),
   };
   const away = {
-    deploy: (camp, at) => void call("place", { card: camp.card, at: place(at) }),
-    ability: (camp) => void call("tap", { card: camp.card }),
+    deploy(camp, at) {
+      const landed = call("place", { card: camp.card, at: place(at) });
+      react();
+      return landed;
+    },
+    ability: (camp) => call("tap", { card: camp.card }),
     ready: (unit) => camps("ready", unit),
     fighting: (unit) => camps("fighting", unit),
     units: (of) =>
-      call("fighting").filter(({ name, card }) => of === undefined || (typeof of === "object" ? card === of.card : name === of)),
+      call("units").filter(({ name, card }) => of === undefined || (typeof of === "object" ? card === of.card : name === of)),
   };
   const asked = ["army", "buildings", "time", "damage", "groups", ...(builder ? ["village"] : ["heroes", "loot"])];
   const made = {
     defenses: () => battle.buildings.filter(({ kind }) => kind === "defense"),
     sides,
+    timeLeft: () => call("time_left"),
   };
   if (!builder) {
-    made.timeLeft = () => call("time_left");
     const halls = call("buildings").filter(({ kind }) => kind === "hall").length;
     made.stars = () => {
       const { damage, buildings } = battle;
@@ -185,10 +234,16 @@
   );
   globalThis.battle = Object.freeze(battle);
 
-  // Rules go on as long as someone fights.
+  // Rules go on as long as someone fights. After the last one fell they can still send others, and
+  // everyone can be out of sight for a moment.
+  const ALONE = 5;
   const finish = () => {
-    const fights = () => battle.fighting().length || (builder && battle.units().length);
-    while (rules.length && fights()) battle.wait(1);
+    let fought = battle.time;
+    while (rules.length && battle.time - fought < ALONE) {
+      battle.wait(1);
+      const fights = builder ? battle.fighting().length : battle.heroes.length;
+      if (fights || battle.units().length) fought = battle.time;
+    }
   };
   // oxlint-disable-next-line no-unused-expressions
   finish;

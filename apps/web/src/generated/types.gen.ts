@@ -1134,16 +1134,19 @@ export type Rule = {
     town_hall_from: number | null;
 };
 
-/**
- * A line the script logged.
- */
 export type Said = {
     /**
      * Milliseconds since the start.
      */
     at: number;
+    kind: SaidKind;
     text: string;
 };
+
+/**
+ * What a script did, or what came of it.
+ */
+export type SaidKind = 'log' | 'did' | 'refused' | 'problem';
 
 export type Script = {
     id: string;

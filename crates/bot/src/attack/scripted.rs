@@ -10,7 +10,7 @@ use coc_vision::screens::battle;
 use coc_vision::screens::cards::Kind;
 use coc_vision::{Base, Loot};
 use serde_json::{Map, Value, json};
-use tracing::{debug, info};
+use tracing::{info, warn};
 
 use crate::attack::aim::{self, Busy};
 use crate::attack::bar::{Bar, Slot};
@@ -140,7 +140,7 @@ impl Farm {
             // Without this a script that only asks would never see anything new.
             Request::Buildings
             | Request::Groups
-            | Request::Fighting
+            | Request::Units
             | Request::Heroes
             | Request::Loot
             | Request::Damage
@@ -179,7 +179,7 @@ impl Farm {
                 let groups = sight.flat_map(|sight| &sight.field.groups);
                 Answer::Is(groups.map(group).collect())
             }
-            Request::Fighting => {
+            Request::Units => {
                 let sight = self.sight.iter();
                 let units = sight.flat_map(|sight| &sight.field.units);
                 let ours = units.filter(|unit| unit.ours);
@@ -202,39 +202,24 @@ impl Farm {
                 "elixir": fight.loot.elixir,
                 "darkElixir": fight.loot.dark_elixir.unwrap_or(0),
             })),
-            Request::Deploy { unit, at } => {
-                if let Some(why) = fight.out_of_reach(&at) {
-                    return Ok(Answer::Wrong(why));
-                }
-                let slot = match fight.slot(&unit, at.len() as u32, |kind| kind != Kind::Spell) {
-                    Ok(slot) => slot,
-                    Err(why) => return Ok(Answer::Wrong(why)),
-                };
-                if !self.put(fight, slot, &at).await? {
-                    return Ok(Answer::Wrong(format!("{unit} can't land there")));
-                }
-                let placed = fight.placed_of(&unit);
-                if let Some(sight) = &mut self.sight {
-                    sight.at_most(&unit, placed);
-                }
-                // The others walk on while many are placed.
-                self.watch(fight).await?;
-                done
-            }
+            Request::Deploy { unit, at } => Answer::Is(json!(self.deploy(fight, &unit, at).await?)),
             Request::Cast { spell, at } => {
-                let slot = match fight.slot(&spell, 1, |kind| kind == Kind::Spell) {
-                    Ok(slot) => slot,
-                    Err(why) => return Ok(Answer::Wrong(why)),
+                let Some(slot) = fight.slot(&spell, |kind| kind == Kind::Spell) else {
+                    refused(&format!("There's no {spell} left"));
+                    return Ok(Answer::Is(false.into()));
                 };
                 // Further away it wouldn't do any more what it's for.
                 let most = self.screen.known.spells.get(&spell).unwrap_or(&0.0) / 2.0;
                 let can = |(x, y)| fight.base.in_reach(x, y);
                 let Some((x, y)) = aim::closest((at.x, at.y), most, can) else {
-                    debug!("{spell} can't be cast at {:.1}, {:.1}", at.x, at.y);
+                    refused(&format!(
+                        "{spell} can't be cast at {:.1}, {:.1}",
+                        at.x, at.y
+                    ));
                     return Ok(Answer::Is(false.into()));
                 };
                 let cast = self.put(fight, slot, &[Place { x, y }]).await?;
-                Answer::Is(cast.into())
+                Answer::Is((cast > 0).into())
             }
             Request::Cover {
                 spell,
@@ -249,17 +234,30 @@ impl Farm {
                 Answer::Is(place(x, y))
             }
             Request::Ability { hero } => {
-                let is = |s: &&Slot| s.kind == Kind::Hero && s.name.as_deref() == Some(&*hero);
-                let Some(slot) = fight.bar.slots.iter().find(is).cloned() else {
-                    return Ok(Answer::Wrong(format!("There's no {hero}")));
+                let is = |(s, left): &(&Slot, &u32)| {
+                    s.kind == Kind::Hero && named(s) == hero && **left == 0
                 };
+                let mut placed = fight.bar.slots.iter().zip(&fight.left);
+                let Some((slot, _)) = placed.find(is) else {
+                    refused(&format!("{hero} isn't fighting"));
+                    return Ok(Answer::Is(false.into()));
+                };
+                let slot = slot.clone();
+                // If its health can't be seen right now, a tap can't hurt.
+                if fight
+                    .heroes
+                    .iter()
+                    .any(|one| one.name == hero && !one.ready)
+                {
+                    return Ok(Answer::Is(false.into()));
+                }
                 fight.bar.use_ability(&mut self.screen, &slot).await?;
                 self.note("ability", &slot, &[]);
                 // Its card takes a moment to change.
                 for one in fight.heroes.iter_mut().filter(|one| one.name == hero) {
                     one.ready = false;
                 }
-                done
+                Answer::Is(true.into())
             }
             Request::Wait { seconds } => {
                 let end = Instant::now() + Duration::from_secs_f64(seconds.clamp(0.0, 200.0));
@@ -285,19 +283,59 @@ impl Farm {
                 info!("Script: {text}");
                 done
             }
+            Request::Problem { text } => {
+                warn!("The script made a mistake. {text}");
+                done
+            }
             Request::Village | Request::Place { .. } | Request::Tap { .. } => {
                 Answer::Wrong("Only in the Builder Base".into())
             }
         })
     }
 
-    /// Taps places with a unit or spell. `false` if nothing landed.
+    /// Places as many of a unit as there are and as can land. How many did.
+    async fn deploy(
+        &mut self,
+        fight: &mut Fight<'_>,
+        unit: &str,
+        mut at: Vec<Place>,
+    ) -> Result<u32, Error> {
+        let wanted = at.len();
+        at.retain(|at| fight.base.in_reach(at.x, at.y));
+        if at.len() < wanted {
+            let far = wanted - at.len();
+            refused(&format!(
+                "{far} of {wanted} places for {unit} aren't in reach"
+            ));
+        }
+        let Some(slot) = fight.slot(unit, |kind| kind != Kind::Spell) else {
+            refused(&format!("There's no {unit} left"));
+            return Ok(0);
+        };
+        at.truncate(fight.left[slot] as usize);
+        if at.is_empty() {
+            return Ok(0);
+        }
+        let landed = self.put(fight, slot, &at).await?;
+        if landed == 0 {
+            refused(&format!("{unit} can't land there"));
+        }
+        let placed = fight.placed_of(unit);
+        if let Some(sight) = &mut self.sight {
+            sight.at_most(unit, placed);
+        }
+        // The others walk on while many are placed.
+        self.watch(fight).await?;
+        Ok(landed)
+    }
+
+    /// Taps places with a unit or spell. How many landed.
     async fn put(
         &mut self,
         fight: &mut Fight<'_>,
         slot: usize,
         at: &[Place],
-    ) -> Result<bool, Error> {
+    ) -> Result<u32, Error> {
         let unit = fight.bar.slots[slot].clone();
         if fight.bar.pick(&mut self.screen, &unit).await? {
             let at: Vec<(f64, f64)> = at.iter().map(|at| (at.x, at.y)).collect();
@@ -313,8 +351,14 @@ impl Farm {
             for _ in 0..3 {
                 self.screen.pause(0.3, 0.5).await;
                 let count = fight.bar.count(&mut self.screen, &unit).await?;
-                // Heroes and sieges have none.
+                // Heroes and sieges have none, only their health tells.
                 let Some(count) = count.filter(|_| unit.count.is_some()) else {
+                    if unit.count.is_none()
+                        && matches!(unit.kind, Kind::Hero | Kind::Siege)
+                        && fight.bar.is_waiting(&mut self.screen, &unit).await?
+                    {
+                        fight.left[slot] = before;
+                    }
                     break;
                 };
                 fight.left[slot] = count;
@@ -326,9 +370,9 @@ impl Farm {
                 fight.placed = true;
                 fight.first.get_or_insert_with(Instant::now);
             }
-            return Ok(fight.left[slot] < before);
+            return Ok(before.saturating_sub(fight.left[slot]));
         }
-        Ok(false)
+        Ok(0)
     }
 
     fn loot(&self, frame: &Frame) -> Option<Loot> {
@@ -383,12 +427,6 @@ impl Farm {
 }
 
 impl Fight<'_> {
-    /// Why not all places can be tapped, if so.
-    fn out_of_reach(&self, at: &[Place]) -> Option<String> {
-        let far = at.iter().find(|at| !self.base.in_reach(at.x, at.y))?;
-        Some(format!("{}, {} isn't in reach", far.x, far.y))
-    }
-
     /// Reads the heroes' cards. One can be out of view for a moment.
     fn see_heroes(&mut self, frame: &Frame) {
         // A card that isn't used yet can look like it for a moment.
@@ -412,41 +450,40 @@ impl Fight<'_> {
     /// How many of a unit were placed, as its card tells.
     fn placed_of(&self, unit: &str) -> usize {
         let cards = self.bar.slots.iter().zip(&self.left);
-        let cards = cards.filter(|(slot, _)| slot.name.as_deref() == Some(unit));
+        let cards = cards.filter(|(slot, _)| named(slot) == unit);
         let placed = cards.map(|(slot, left)| slot.count.unwrap_or(1).saturating_sub(*left));
         placed.sum::<u32>() as usize
     }
 
     fn army(&self) -> Value {
         let units = self.bar.slots.iter().zip(&self.left);
-        let known = units.filter_map(|(slot, left)| {
+        let cards = units.map(|(slot, left)| {
             let kind = match slot.kind {
                 Kind::Troop => "troop",
                 Kind::Siege => "siege",
                 Kind::Hero => "hero",
                 Kind::Spell => "spell",
             };
-            Some(json!({ "name": slot.name.as_ref()?, "kind": kind, "count": left }))
+            json!({ "name": named(slot), "kind": kind, "count": left })
         });
-        known.collect()
+        cards.collect()
     }
 
-    /// Which slot has enough of a unit, or why there's none.
-    fn slot(&self, name: &str, count: u32, fits: impl Fn(Kind) -> bool) -> Result<usize, String> {
-        let slots = self.bar.slots.iter();
-        let at = slots
-            .clone()
-            .position(|s| fits(s.kind) && s.name.as_deref() == Some(name));
-        let at = at.ok_or_else(|| {
-            let names = slots.filter_map(|s| s.name.as_deref());
-            let names: Vec<&str> = names.collect();
-            format!("There's no {name}, only {}", names.join(", "))
-        })?;
-        match self.left[at] {
-            left if left < count => Err(format!("Only {left} {name} left, not {count}")),
-            _ => Ok(at),
-        }
+    /// Which slot still has some of a unit.
+    fn slot(&self, name: &str, fits: impl Fn(Kind) -> bool) -> Option<usize> {
+        let mut slots = self.bar.slots.iter().zip(&self.left);
+        slots.position(|(slot, left)| fits(slot.kind) && named(slot) == name && *left > 0)
     }
+}
+
+/// What scripts call it.
+fn named(slot: &Slot) -> &str {
+    slot.name.as_deref().unwrap_or("Unknown")
+}
+
+/// Something a script wanted that isn't possible. It goes on.
+pub(crate) fn refused(why: &str) {
+    info!("Script: {why}");
 }
 
 /// Explosions can hide what's on the screen, so an unknown view isn't the end.

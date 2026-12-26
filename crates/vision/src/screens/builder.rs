@@ -46,6 +46,12 @@ const CHARGES: [(f64, f64); 3] = [(-23.1, 500.4), (-1.8, 496.9), (18.7, 493.3)];
 /// sides of the card's middle, in units.
 const HERO_BAR: (f64, f64, f64) = (511.1, -30.0, 30.0);
 const TROOP_BAR: (f64, f64, f64) = (540.4, -36.0, 37.0);
+/// The same on cards that wait. In the second village those who are hurt have a bar, whose outline
+/// is black.
+const HURT_HERO: (f64, f64, f64) = (533.3, -32.0, 32.9);
+const HURT_TROOP: (f64, f64, f64) = (558.2, -29.3, 29.3);
+/// The line of the strip on a card that waits.
+const WAITING_STRIP: f64 = 528.0;
 /// The damage and the gold in the result, and the damage while fighting.
 const TOTAL: Text<'static> = Text::at("", middle(0.0, 297.8), 36.8).off(2.0, 2.0);
 const GOLD: Text<'static> = Text::at("", middle(148.2, 403.3), 14.7).off(2.0, 2.0);
@@ -122,10 +128,12 @@ pub struct Card {
     pub hero: bool,
     /// Where to tap it, in pixels.
     pub at: (f64, f64),
-    /// Of what's fighting, from 0 to 1.
+    /// From 0 to 1.
     pub health: f64,
     /// Whether tapping it uses an ability now.
     pub usable: bool,
+    /// Whether a troop's ability is used up, or it has none.
+    pub spent: bool,
     /// How many times a hero's ability is charged, up to three. More make it stronger.
     pub charges: usize,
 }
@@ -150,14 +158,17 @@ pub fn cards(frame: &Frame) -> Vec<Card> {
             && (x - start) as f64 > RIM_WIDE * unit
         {
             let middle = (start + x) as f64 / 2.0;
-            let strip = STRIP.1.map(|right| {
-                let x = (middle + right * unit) as usize;
-                frame.pixel(x, (STRIP.0 * unit) as usize)
-            });
+            let strip = |line: f64| {
+                STRIP.1.map(|right| {
+                    let x = (middle + right * unit) as usize;
+                    frame.pixel(x, (line * unit) as usize)
+                })
+            };
+            let (above, strip) = (strip(WAITING_STRIP), strip(STRIP.0));
             // Without its ability a fighting one has the same rim as one that's gone, but only it
             // has a health bar. That's covered at times, and the strip as well.
-            let health = health(frame, middle, TROOP_BAR);
-            let lives = health > 0.0 || strip.iter().all(|color| is_used(*color));
+            let fights = health(frame, middle, TROOP_BAR);
+            let lives = fights > 0.0 || strip.iter().all(|color| is_used(*color));
             let state = match state {
                 State::Gone if lives => State::Fighting,
                 state => state,
@@ -166,8 +177,16 @@ pub fn cards(frame: &Frame) -> Vec<Card> {
                 state,
                 hero,
                 at: (middle, CARD * unit),
-                health,
+                health: match state {
+                    State::Ready if hero => waiting(frame, middle, HURT_HERO),
+                    State::Ready => waiting(frame, middle, HURT_TROOP),
+                    _ => fights,
+                },
                 usable: state == State::Fighting && strip.iter().all(|color| is_usable(*color)),
+                spent: match state {
+                    State::Ready => !hero && !above.iter().all(|color| is_usable(*color)),
+                    _ => strip.iter().all(|color| is_used(*color)),
+                },
                 charges: 0,
             });
         }
@@ -185,6 +204,7 @@ pub fn cards(frame: &Frame) -> Vec<Card> {
             at: (middle, CARD * unit),
             health: health(frame, middle, HERO_BAR),
             usable: charges > 0,
+            spent: false,
             charges,
         };
         out.splice(..i, [hero]);
@@ -192,7 +212,13 @@ pub fn cards(frame: &Frame) -> Vec<Card> {
     // A selected card has the same rim for everyone, but the hero stands apart from the troops.
     if let [first, second, ..] = &mut out[..] {
         let apart = (second.at.0 - first.at.0) / unit;
-        first.hero |= (apart - HERO).abs() < ALONE;
+        if !first.hero && (apart - HERO).abs() < ALONE {
+            first.hero = true;
+            if first.state == State::Ready {
+                first.health = waiting(frame, first.at.0, HURT_HERO);
+                first.spent = false;
+            }
+        }
     }
     // One of them can be missing, if something bright is in front of it.
     let apart = |two: &[Card]| {
@@ -245,16 +271,36 @@ fn is_used([r, g, b]: [u8; 3]) -> bool {
     (28..40).contains(&r) && r.abs_diff(g) < 3 && g.abs_diff(b) < 3
 }
 
-/// How much of a health bar is filled. It's green, orange or red.
+/// How much of a health bar is filled.
 fn health(frame: &Frame, middle: f64, (line, left, right): (f64, f64, f64)) -> f64 {
     let unit = frame.height as f64 / UNITS;
     let at = |v: f64| (middle + v * unit) as usize;
-    let filled = |x: &usize| {
-        let [r, g, b] = frame.pixel(*x, (line * unit) as usize);
-        r.max(g) > b.saturating_add(60)
-    };
+    let filled = |x: &usize| is_filled(frame.pixel(*x, (line * unit) as usize));
     let (left, right) = (at(left), at(right));
     (left..right).take_while(filled).count() as f64 / (right - left) as f64
+}
+
+/// It's green, orange or red.
+fn is_filled([r, g, b]: [u8; 3]) -> bool {
+    r.max(g) > b.saturating_add(60)
+}
+
+/// The health of who waits on a card. Without a bar nobody is hurt.
+fn waiting(frame: &Frame, middle: f64, (line, left, right): (f64, f64, f64)) -> f64 {
+    let unit = frame.height as f64 / UNITS;
+    let y = (line * unit) as usize;
+    let start = (middle + left * unit) as usize;
+    // Next to the card's blue it can have some of that in a picture from a video.
+    let is_black = |x: usize| frame.pixel(x, y)[..2].iter().all(|v| *v < 20);
+    let is_filled = |x: &usize| is_filled(frame.pixel(*x, y));
+    // The middle can be off by a pixel or two, and so can the filling behind the outline.
+    let edges = (start.saturating_sub(5)..start + 3).filter(|x| is_black(*x));
+    let Some(from) = edges.flat_map(|x| [x + 1, x + 2]).find(is_filled) else {
+        return 1.0;
+    };
+    let wide = ((right - left) * unit).round() as usize;
+    let filled = (from..from + wide).take_while(is_filled);
+    (filled.count() as f64 / wide as f64).min(1.0)
 }
 
 /// Those that are full are pink, the one that's charging is blue.

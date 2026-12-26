@@ -89,6 +89,8 @@ pub struct Card {
     /// From 0 to 1.
     pub health: f32,
     pub usable: bool,
+    /// Whether an ability that works only once was used.
+    pub spent: bool,
     /// How many times a hero's ability is charged.
     pub charges: u32,
 }
@@ -274,6 +276,7 @@ impl<'a> BuilderBattle<'a> {
                 },
                 health,
                 usable: self.battle.crew_usable(card),
+                spent: self.battle.crew_spent(card),
                 charges: self.battle.crew_charges(card),
             }
         };

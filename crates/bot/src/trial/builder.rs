@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use utoipa::ToSchema;
 
-use super::{LONGEST, QUESTIONS, Said, percent, seen, spot};
+use super::{LONGEST, QUESTIONS, Said, SaidKind, mistake, percent, seen, spot};
 use crate::attack::follow::{Unit, Walk, groups};
 use crate::attack::playing::Playing;
 use crate::attack::scripted::place;
@@ -37,6 +37,8 @@ const QUICK: i32 = 100;
 const CHECKS: i32 = 1250;
 /// The same without a script, which needs fewer looks, and what it waits after the hero.
 const QUICKER: i32 = 900;
+/// How long a battle lasts in each village, in ms.
+const LENGTH: i32 = 120_000;
 const AFTER_HERO: i32 = 1100;
 /// How long a look at the cards takes, how old it may get, and the sleep between two.
 const LOOKS: i32 = 300;
@@ -144,12 +146,14 @@ pub async fn play(
     let mut battle = BuilderBattle::filmed(data, base, army, seed)?;
     let start = Instant::now();
     let (mut problem, mut logs) = (None, Vec::new());
+    let own = battle.cards().len();
     loop {
-        let mut fight = Fight::new(battle, tables);
+        let mut fight = Fight::new(battle, tables, own);
         if let Err(why) = fight.play(script, start).await {
             // It would most likely stop again, but the bot tries, too.
             problem = problem.or(Some(why));
         }
+        problem = problem.or_else(|| mistake(&fight.log));
         fight.rest();
         logs.push(fight.log);
         battle = fight.battle;
@@ -254,17 +258,23 @@ struct Fight<'a> {
     checks: i32,
     /// When each card was placed or its ability was used.
     used: Vec<i32>,
+    /// Which cards had several units, and are gray once those are placed.
+    many: Vec<bool>,
+    /// How many cards the first village had.
+    own: usize,
     log: Vec<Said>,
     /// How much was asked since time went on for that.
     asked: u32,
 }
 
 impl<'a> Fight<'a> {
-    fn new(battle: BuilderBattle<'a>, tables: Tables<'a>) -> Self {
+    fn new(battle: BuilderBattle<'a>, tables: Tables<'a>, own: usize) -> Self {
         let cards = battle.cards();
         let mut fight = Self {
             tables,
             used: vec![0; cards.len()],
+            many: vec![false; cards.len()],
+            own,
             cards,
             looked: 0,
             units: Vec::new(),
@@ -442,32 +452,36 @@ impl<'a> Fight<'a> {
                 let placed: Vec<Unit> = placed.cloned().collect();
                 Answer::Is(groups(&placed, &weight).iter().map(group_there).collect())
             }
-            Request::Fighting => Answer::Is(self.units.iter().map(unit_there).collect()),
+            Request::Units => Answer::Is(self.units.iter().map(unit_there).collect()),
             Request::Edge => {
                 let edge = self.edge().into_iter();
                 Answer::Is(edge.map(|(x, y)| place(x, y)).collect())
             }
             Request::Village => Answer::Is(json!(self.battle.number())),
             Request::Time => Answer::Is(json!(f64::from(self.time()) / 1000.0)),
+            Request::TimeLeft => Answer::Is(json!((LENGTH - self.time()).max(0) / 1000)),
             Request::Damage => Answer::Is(json!(self.damage)),
-            Request::Place { card, at } => match self.refuses(card, CardState::Ready) {
-                Some(why) => Answer::Wrong(why),
-                None if self.land(card, (at.x, at.y)) => done,
-                None => Answer::Wrong(format!("{} can't land there", self.name(card))),
-            },
-            Request::Tap { card } => match self.cards.get(card).map(|shown| shown.state) {
-                None => Answer::Wrong(format!("There's no card {card}")),
-                Some(CardState::Ready) => {
-                    Answer::Wrong(format!("{} isn't fighting", self.name(card)))
+            Request::Place { card, at } => {
+                let refuses = self.refuses(card);
+                let landed = refuses.is_none() && self.land(card, (at.x, at.y));
+                if landed {
+                    self.say(SaidKind::Did, self.name(card).into());
+                } else {
+                    let why = format!("{} can't land there", self.name(card));
+                    self.say(SaidKind::Refused, refuses.unwrap_or(why));
                 }
+                Answer::Is(landed.into())
+            }
+            Request::Tap { card } => {
                 // Like in the game, where it can fall before the tap.
-                Some(CardState::Gone) => done,
-                Some(CardState::Fighting) if !self.cards[card].usable => done,
-                Some(CardState::Fighting) => {
+                let fights = self.state(card) == Some(CardState::Fighting);
+                let usable = fights && self.cards[card].usable;
+                if usable {
                     self.tap(card);
-                    done
+                    self.say(SaidKind::Did, format!("Ability of {}", self.name(card)));
                 }
-            },
+                Answer::Is(usable.into())
+            }
             Request::Wait { seconds } => {
                 let end = self.time() + (seconds.clamp(0.0, 200.0) * 1000.0) as i32;
                 loop {
@@ -483,24 +497,37 @@ impl<'a> Fight<'a> {
                 }
             }
             Request::Log { text } => {
-                let at = self.time();
-                self.log.push(Said { at, text });
+                self.say(SaidKind::Log, text);
+                done
+            }
+            Request::Problem { text } => {
+                self.say(SaidKind::Problem, text);
                 done
             }
             _ => Answer::Wrong("Only in the home village".into()),
         }
     }
 
-    /// Why nothing can be done with a card, if so. The same words as in the game.
-    fn refuses(&self, card: usize, needs: CardState) -> Option<String> {
-        let Some(shown) = self.cards.get(card) else {
-            return Some(format!("There's no card {card}"));
-        };
-        let what = match needs {
-            CardState::Ready => "is already placed",
-            _ => "isn't fighting",
-        };
-        (shown.state != needs).then(|| format!("{} {what}", self.name(card)))
+    fn say(&mut self, kind: SaidKind, text: String) {
+        let at = self.time();
+        self.log.push(Said { at, kind, text });
+    }
+
+    /// Why a card can't be placed, if so. The same words as in the game.
+    fn refuses(&self, card: usize) -> Option<String> {
+        match self.state(card) {
+            None => Some(format!("There's no card {card}")),
+            Some(CardState::Ready) => None,
+            Some(_) => Some(format!("{} is already placed", self.name(card))),
+        }
+    }
+
+    /// What a card looks like in the game.
+    fn state(&self, card: usize) -> Option<CardState> {
+        Some(match self.cards.get(card)?.state {
+            CardState::Fighting if self.many[card] => CardState::Gone,
+            state => state,
+        })
     }
 
     /// Places a camp, a bit further out if it can't land there.
@@ -523,6 +550,7 @@ impl<'a> Fight<'a> {
                     if self.battle.act(&Move::Deploy { card, x, y }).is_err() {
                         break;
                     }
+                    self.many[card] = true;
                 }
             }
             self.pass(self.checks - LOOKS);
@@ -542,8 +570,13 @@ impl<'a> Fight<'a> {
         (self.cards[card].usable, self.cards[card].charges) = (false, 0);
     }
 
+    /// What scripts call it. The game's card doesn't tell which hero it is.
     fn name(&self, card: usize) -> &str {
-        self.cards[card].unit.trim_start_matches(BUILDER)
+        match self.cards.get(card) {
+            Some(shown) if shown.hero => "Hero",
+            Some(shown) => shown.unit.trim_start_matches(BUILDER),
+            None => "It",
+        }
     }
 
     fn army(&self) -> Value {
@@ -553,9 +586,11 @@ impl<'a> Fight<'a> {
                 "card": n,
                 "unit": self.name(n),
                 "hero": card.hero,
-                "state": card.state,
+                "state": self.state(n),
                 "health": percent(card.health),
-                "usable": card.usable,
+                "fresh": self.battle.number() > 1 && n >= self.own,
+                "usable": card.usable && !self.many[n],
+                "spent": card.spent && ability == Some(&Ability::Once),
                 "charges": card.charges,
                 "ability": ability.map(|ability| named(*ability)),
             })
@@ -628,6 +663,12 @@ mod tests {
         }
     }
 
+    fn logged(trial: &BuilderTrial, village: usize) -> Vec<&str> {
+        let log = trial.villages[village].log.iter();
+        let logged = log.filter(|said| said.kind == SaidKind::Log);
+        logged.map(|said| said.text.as_str()).collect()
+    }
+
     #[tokio::test]
     async fn scripts_know_where_units_are() {
         let Some(game) = Game::load() else {
@@ -650,9 +691,57 @@ mod tests {
         let hall = targets(&game.data)[0].builder_hall;
         let trial = game.run(script, hall, &army).await.unwrap();
         assert_eq!(trial.problem, None);
-        let log: Vec<_> = trial.villages[0].log.iter().map(|s| &*s.text).collect();
+        let log = logged(&trial, 0);
         let expected = ["Night Witch true true", "0 1", "Battle Machine true"];
         assert_eq!(log, expected);
+    }
+
+    #[tokio::test]
+    async fn a_card_with_several_is_gone_once_they_are_placed() {
+        let Some(game) = Game::load() else {
+            return;
+        };
+        let script = r#"
+            const [hero, many] = battle.army;
+            battle.deploy(many, battle.sides[0]);
+            log(hero.unit, battle.army[1].state, battle.units(many).length > 1);
+        "#;
+        let army = config::BuilderArmy {
+            hero: "BB Battle Machine".into(),
+            troops: vec!["BB Raged Barbarian".into()],
+        };
+        let trial = game.run(script, 8, &army).await.unwrap();
+        assert_eq!(logged(&trial, 0), ["Hero gone true"]);
+    }
+
+    #[tokio::test]
+    async fn cards_tell_who_is_new_in_the_second_village() {
+        let Some(game) = Game::load() else {
+            return;
+        };
+        let bot = Template::Bot.text(Village::Builder);
+        let script = format!(
+            "log(battle.army.map((one) => [one.fresh, one.health < 100, one.spent]));\n{bot}"
+        );
+        let mut seconds = 0;
+        for target in targets(&game.data) {
+            let hall = target.builder_hall;
+            let trial = game.run(&script, hall, &target.army).await.unwrap();
+            let read = |village: usize| -> Vec<[bool; 3]> {
+                serde_json::from_str(logged(&trial, village)[0]).unwrap()
+            };
+            let first = read(0);
+            assert!(first.iter().all(|one| *one == [false; 3]));
+            if trial.villages.len() > 1 {
+                seconds += 1;
+                let second = read(1);
+                let (own, fresh) = second.split_at(first.len());
+                assert!(own.iter().all(|[fresh, ..]| !fresh));
+                assert!(fresh.iter().all(|one| *one == [true, false, false]));
+                assert!(own.iter().any(|[_, hurt, _]| *hurt), "{own:?}");
+            }
+        }
+        assert!(seconds > 0);
     }
 
     #[tokio::test]
@@ -696,22 +785,25 @@ mod tests {
             log(battle.army[1].state, battle.time < 2);
             battle.ability(battle.army[1]);
             log(battle.army[1].usable, battle.ready().length);
-            battle.deploy(battle.army[1], { x, y });
+            log(battle.deploy(battle.army[1], { x, y }), battle.timeLeft > 100);
+            nothing();
         "#;
         let trial = game.run(script, 10, &army).await.unwrap();
-        let log = trial.villages[0].log.iter();
-        let log: Vec<&str> = log.map(|said| said.text.as_str()).collect();
         assert_eq!(
-            log,
+            logged(&trial, 0),
             [
                 "1 7 0",
                 "true ready Bomber again 100",
                 "fighting true",
-                "false 6"
+                "false 6",
+                "false true"
             ]
         );
+        let refused = |said: &Said| said.kind == SaidKind::Refused;
+        let refused = trial.villages[0].log.iter().find(|said| refused(said));
+        assert_eq!(refused.unwrap().text, "Bomber is already placed");
         let problem = trial.problem.unwrap();
-        assert!(problem.contains("Bomber is already placed"), "{problem}");
+        assert!(problem.starts_with("Line 11: "), "{problem}");
         // The bot does the rest.
         assert!(trial.percent > 20, "{}", trial.percent);
         let odd = config::BuilderArmy {

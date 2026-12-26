@@ -4,7 +4,7 @@ Attack scripts need to know where which units are: "when the Healers are within 
 
 ## In the bot
 
-`Follow` in `crates/bot/src/attack/follow.rs` follows our units through a battle. Attack scripts see it as `battle.fighting()` and `battle.groups`, through `scripted.rs`:
+`Follow` in `crates/bot/src/attack/follow.rs` follows our units through a battle. Attack scripts see it as `battle.units()` and `battle.groups`, through `scripted.rs`:
 
     let mut fighters = Fighters::open(model, cores)?;
     let mut follow = Follow::new(grid, &before, fighters.kinds(), known::walks(assets)?);
@@ -195,7 +195,7 @@ Drawn units that were matched to the right sprite have the game's size within 4%
 
 ## Builder Base
 
-Scripts there have `battle.units()` and `battle.groups`, through `crates/bot/src/builder/script.rs`. `battle.fighting()` was taken: it's the cards. A unit has the `card` it came from. `battle.units(camp)` gives those of one card.
+Scripts there have `battle.units()` and `battle.groups`, through `crates/bot/src/builder/script.rs`. `battle.fighting()` are the cards. A unit has the `card` it came from. `battle.units(camp)` gives those of one card.
 
 ### A network of its own
 
