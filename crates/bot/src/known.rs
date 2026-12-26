@@ -110,6 +110,8 @@ pub struct Known {
     folders: Folders,
     /// The Builder Base's detector and its classes, while it's visited.
     builder: Option<(Detector, Vec<Kind>)>,
+    /// What finds units there.
+    builder_fighters: Option<Fighters>,
 }
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -153,6 +155,7 @@ impl Known {
             facts,
             folders: folders.clone(),
             builder: None,
+            builder_fighters: None,
         })
     }
 
@@ -177,9 +180,19 @@ impl Known {
         Ok((detector.find(frame, least, side)?, kinds))
     }
 
+    /// Finds units in battles there, also a model of its own.
+    pub fn builder_fighters(&mut self) -> Result<&mut Fighters, Error> {
+        if self.builder_fighters.is_none() {
+            let model = models::BUILDER_UNITS.file(&self.folders.models);
+            self.builder_fighters = Some(Fighters::open(&model, CORES)?);
+        }
+        Ok(self.builder_fighters.as_mut().ok_or("no model")?)
+    }
+
     /// Frees the memory for that again.
     pub fn leave_builder_base(&mut self) {
         self.builder = None;
+        self.builder_fighters = None;
     }
 }
 

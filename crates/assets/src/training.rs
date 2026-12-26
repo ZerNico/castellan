@@ -16,7 +16,7 @@ const CHARACTERS: [&str; 6] = [
 ];
 
 /// Those of the Builder Base.
-const BUILDER_CHARACTERS: [&str; 12] = [
+const BUILDER_CHARACTERS: [&str; 14] = [
     "chr_archer2",
     "chr_b_skeleton",
     "chr_barbarian2",
@@ -28,7 +28,9 @@ const BUILDER_CHARACTERS: [&str; 12] = [
     "chr_giant2",
     "chr_hog_glider",
     "chr_night_witch",
+    "chr_skeleton",
     "chr_super_pekka",
+    "chr_zappies",
 ];
 
 /// What the game draws over buildings.
@@ -115,7 +117,7 @@ pub fn selection(game: &Game) -> Result<Selection> {
     sets.extend(characters.iter().map(character));
     sets.extend(EFFECTS.map(|n| whole(&format!("effects/{n}"), n, 6)));
     sets.push(set("projectiles", projectiles(game)?, 8));
-    let builder = |n: &str| whole(&format!("characters_builder/{n}"), n, 2);
+    let builder = |n: &str| whole(&format!("characters_builder/{n}"), n, 8);
     sets.extend(BUILDER_CHARACTERS.map(builder));
     let overlays = Clips::Named(OVERLAYS.map(String::from).to_vec());
     sets.push(set(
@@ -165,7 +167,7 @@ fn models(game: &Game) -> Result<Vec<(String, String)>> {
     let animations = animations(&game.text("csv/animations.csv")?, ".glb")?;
     let skins = game.table("logic/skins.csv")?;
     let characters: BTreeSet<&String> = skins.iter().filter_map(|r| r.get("Character")).collect();
-    for character in characters.into_iter().filter(|c| !c.starts_with("BB ")) {
+    for character in characters {
         let (default, other): (Vec<&Row>, Vec<&Row>) = skins
             .iter()
             .filter(|r| r.get("Character") == Some(character))
@@ -186,9 +188,12 @@ fn models(game: &Game) -> Result<Vec<(String, String)>> {
             ];
             files.extend(columns.iter().filter_map(|c| skin.get(*c).cloned()));
             let poses = skin.get("Animation").and_then(|a| animations.get(a));
+            // Those of the Builder Base stay where they fell.
+            let fallen = character.starts_with("BB ").then_some("_stunned1");
             for path in poses.into_iter().flatten() {
                 if ["_idle1", "_walk1", "_fly1", "_sleep1", "_attack1"]
                     .iter()
+                    .chain(&fallen)
                     .any(|p| path.contains(p))
                 {
                     files.insert(path.clone());

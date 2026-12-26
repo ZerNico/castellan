@@ -1232,6 +1232,7 @@ async fn try_builder_script(
         let data = GameData::load(&content.tables)?;
         let tables = trial::builder::Tables {
             facts: &content.facts,
+            walks: &content.walks,
             abilities: &content.abilities,
         };
         let BuilderAttempt {

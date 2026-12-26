@@ -2,15 +2,19 @@
 
 use std::time::{Duration, Instant};
 
+use coc_battle::BUILDER;
 use coc_device::Error;
+use coc_game::Frame;
 use coc_script::{Answer, Request, Village};
+use coc_vision::models::fighters::Finds;
 use coc_vision::screens::builder::{self, State};
 use serde_json::{Value, json};
-use tracing::info;
+use tracing::{info, warn};
 
 use crate::attack::farm::{LEAST, SIDE};
+use crate::attack::follow::{Field, Follow, Group, Unit};
 use crate::attack::playing::Playing;
-use crate::attack::scripted::place;
+use crate::attack::scripted::{group, place};
 use crate::builder::battle::{BATTLE, Camp, LASTS};
 use crate::builder::landing::{Ground, Standing};
 use crate::known::Ability;
@@ -27,6 +31,9 @@ const RECENT: Duration = Duration::from_secs(4);
 pub(crate) const FURTHER: [f64; 3] = [0.0, 1.5, 3.0];
 /// How long a card can still show an ability that was just used.
 const RESTS: Duration = Duration::from_secs(2);
+/// How often units are looked for, which takes longer than a look at the cards.
+const FOLLOWS: Duration = Duration::from_secs(1);
+const HEROES: [&str; 2] = ["BB Battle Machine", "BB Battle Copter"];
 /// How many looks in a row without any cards mean that it's over.
 const EMPTY: usize = 8;
 
@@ -58,6 +65,10 @@ struct Fight<'a> {
     counted: Instant,
     empty: usize,
     over: bool,
+    /// Where the units are. `None` if that can't be told.
+    follow: Option<Follow>,
+    field: Field,
+    followed: Instant,
 }
 
 impl Screen {
@@ -81,6 +92,9 @@ impl Screen {
             counted: now,
             empty: 0,
             over: false,
+            follow: self.follow_builder(ground).await?,
+            field: Field::default(),
+            followed: now,
         };
         self.watch_cards(&mut fight).await?;
         let mut playing = Playing::start(script, Village::Builder);
@@ -107,6 +121,19 @@ impl Screen {
         Ok(fight.slots.into_iter().filter_map(|s| s.camp).collect())
     }
 
+    /// Starts to follow units, before any of them landed.
+    async fn follow_builder(&mut self, ground: &Ground) -> Result<Option<Follow>, Error> {
+        let before = self.device.frame().await?;
+        let walks = self.known.walks.clone();
+        Ok(match self.known.builder_fighters() {
+            Ok(fighters) => Some(Follow::new(ground.grid(), &before, fighters.kinds(), walks)),
+            Err(problem) => {
+                warn!("Can't tell where units are: {problem}");
+                None
+            }
+        })
+    }
+
     async fn answer(&mut self, fight: &mut Fight<'_>, request: Request) -> Result<Answer, Error> {
         // Placing looks by itself, and every moment counts then.
         let places = matches!(request, Request::Place { .. });
@@ -131,6 +158,11 @@ impl Screen {
                 let facts = &self.known.facts;
                 let standing = fight.standing.iter();
                 Answer::Is(standing.map(|b| building(b, facts)).collect())
+            }
+            Request::Groups => Answer::Is(fight.field.groups.iter().map(group_there).collect()),
+            Request::Fighting => {
+                let ours = fight.field.units.iter().filter(|unit| unit.ours);
+                Answer::Is(ours.map(unit_there).collect())
             }
             Request::Edge => {
                 let edge = fight.ground.edge().into_iter();
@@ -208,6 +240,7 @@ impl Screen {
             let count = self.left_on(middle).await?;
             let (x, y) = fight.ground.on_screen(at);
             self.tap(x, y, 0.012, 0.012).await?;
+            let tapped = fight.since.elapsed();
             let camp = Camp {
                 at: fight.slots[card].at,
                 placed: Instant::now(),
@@ -222,6 +255,14 @@ impl Screen {
                 if self.has_landed(middle).await? {
                     let slot = &mut fight.slots[card];
                     (slot.state, slot.camp) = (State::Fighting, Some(camp));
+                    let names = match &slot.unit {
+                        Some(unit) => vec![unit.as_str()],
+                        None if slot.hero => HEROES.to_vec(),
+                        None => Vec::new(),
+                    };
+                    if let Some(follow) = &mut fight.follow {
+                        follow.placed_card(card, &names, count, at, tapped);
+                    }
                     return Ok(true);
                 }
             }
@@ -294,8 +335,38 @@ impl Screen {
         let damage = builder::damage(&look.frame, &self.known.lettering);
         fight.damage = damage.unwrap_or(0).max(fight.damage);
         let left = fight.slots.iter().any(|slot| slot.state != State::Gone);
-        fight.over |= !left;
+        // Cards with several troops are gray as soon as those are placed, and they fight on.
+        let fights = fight.field.units.iter().any(|unit| unit.ours);
+        fight.over |= !left && !fights;
+        self.find_units(fight, &look.frame);
         Ok(())
+    }
+
+    /// Remembers a picture, and once in a while finds the units in it.
+    fn find_units(&mut self, fight: &mut Fight<'_>, frame: &Frame) {
+        let Some(follow) = &mut fight.follow else {
+            return;
+        };
+        let now = fight.since.elapsed();
+        let landed = fight.slots.iter().any(|slot| slot.camp.is_some());
+        if fight.over || !landed || fight.followed.elapsed() < FOLLOWS {
+            follow.glance(frame, now);
+            return;
+        }
+        for (card, slot) in fight.slots.iter().enumerate() {
+            if slot.camp.is_some() {
+                follow.card(card, slot.state != State::Gone);
+            }
+        }
+        let fighters = self.known.builder_fighters();
+        match fighters.and_then(|fighters| follow.look(fighters, frame, now)) {
+            Ok(field) => fight.field = field,
+            Err(problem) => {
+                warn!("Can't find units: {problem}");
+                fight.follow = None;
+            }
+        }
+        fight.followed = Instant::now();
     }
 
     fn army(&self, fight: &Fight<'_>) -> Value {
@@ -367,6 +438,23 @@ fn noted(fight: &Fight<'_>, request: &Request) -> Option<(&'static str, Value)> 
             ("ability", json!({ "card": card(which)? }))
         }
         _ => return None,
+    })
+}
+
+/// What scripts get to know about a unit.
+pub(crate) fn unit_there(unit: &Unit) -> Value {
+    let (x, y) = unit.place;
+    let name = unit.name.trim_start_matches(BUILDER);
+    json!({ "name": name, "x": x, "y": y, "sure": unit.sure, "card": unit.card })
+}
+
+/// The same for some of them, whose names are without what says that they're from here.
+pub(crate) fn group_there(one: &Group) -> Value {
+    let counts = one.counts.iter();
+    let named = counts.map(|(name, n)| (name.trim_start_matches(BUILDER).to_string(), *n));
+    group(&Group {
+        place: one.place,
+        counts: named.collect(),
     })
 }
 

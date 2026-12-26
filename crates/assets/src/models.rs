@@ -39,7 +39,13 @@ pub const UNITS: Model = Model {
     sha: "7f3494366450d87df4bf0c97cf7673e8e7e3915ca33dacd0fa2e0e4740f9b629",
     size: 3_113_492,
 };
-const ALL: [&Model; 3] = [&HOME, &BUILDER, &UNITS];
+/// The same in the Builder Base.
+pub const BUILDER_UNITS: Model = Model {
+    name: "builder_units",
+    sha: "7d921a8c065538c0711c894aefc5a5a7acd4d0850778988a31f47c1377e59ac5",
+    size: 3_132_141,
+};
+const ALL: [&Model; 4] = [&HOME, &BUILDER, &UNITS, &BUILDER_UNITS];
 
 impl Model {
     /// Where it is in a folder. A new version gets a new name.

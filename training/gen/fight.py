@@ -47,6 +47,8 @@ CASTLE = ("Archer", "Wizard", "Giant", "Balloon", "Dragon", "Baby Dragon", "Witc
 # The simulator lets units stand on the same spot, but in recordings they're
 # apart. Each gets a place of its own around it, this many tiles away.
 APART = 0.3
+# These come out of other units, not from the sky.
+SUMMONED = ("BB Bat", "BB Drop Ship Skeleton", "BB Hog Rider")
 # The simulator doesn't know them.
 UNKNOWN = ("Guardian Building", "Crafting Station")
 
@@ -140,11 +142,11 @@ def _shooter(film: dict, village: list[layout.Placed], alive: list, shot: list) 
     return units.ammo(p.type, p.level) if p and not shot[6] else None
 
 
-def moments(film: dict, village: list[layout.Placed], rng: random.Random, n: int) -> list[battle.Moment]:
-    """A few moments with units in them, spread over the battle, each with how
-    it looked about half a second before."""
+def moments(film: dict, village: list[layout.Placed], rng: random.Random, n: int, cards: dict[int, int] | None = None, least: int = 3) -> list[battle.Moment]:
+    """A few moments with at least some units in them, spread over the battle, each with
+    how it looked about half a second before. `cards` has the camps' numbers by unit."""
     frames = film["frames"]
-    good = [i for i, f in enumerate(frames) if i > 4 and len(f["units"]) > 2]
+    good = [i for i, f in enumerate(frames) if i > 4 and len(f["units"]) >= least]
     if not good:
         return []
     chosen = [good[int((k + rng.random()) / n * len(good))] for k in range(n)]
@@ -193,7 +195,7 @@ def moments(film: dict, village: list[layout.Placed], rng: random.Random, n: int
             action = "walk" if moving else "idle" if about["defends"] and random.Random(who).random() < 0.5 else "attack"
             look = looks.setdefault((about["name"], about["level"], about["defends"]), units.look_at(about["name"], about["level"], rng))
             fighters.append({"who": who, "name": name, "look": look, "x": x + own[u][0], "y": y + own[u][1], "angle": math.atan2((dx + dy) * 0.75, dx - dy), "mine": not about["defends"],
-                             "health": h / 100, "action": action, "landing": not about["defends"] and f["t"] - born[u] < 500})
+                             "health": h / 100, "action": action, "landing": not about["defends"] and name not in SUMMONED and f["t"] - born[u] < 500, "card": (cards or {}).get(u)})
         spells = [(s["name"], s["x"], s["y"], s["radius"]) for s in film["spells"] if s["from"] <= f["t"] <= s["to"]]
         return battle.Moment(standing, ruins, hurt, fighters, spells, shots)
 

@@ -37,10 +37,9 @@ def main():
     net = UnitNet(len(classes))
     if a.init:
         saved = opened(a.init)
-        assert [c["name"] for c in saved["classes"]] == [c["name"] for c in classes], "other classes"
-        # Parts that were built differently start anew.
-        own = net.state_dict()
-        same = {k: v for k, v in saved["model"].items() if k in own and own[k].shape == v.shape}
+        # Parts that were built differently start anew, and what tells units apart if they're others.
+        own, others = net.state_dict(), [c["name"] for c in saved["classes"]] != [c["name"] for c in classes]
+        same = {k: v for k, v in saved["model"].items() if k in own and own[k].shape == v.shape and not (others and k.startswith("what.2."))}
         net.load_state_dict(same, strict=False)
         print(f"{len(same)} of {len(own)} parts from {a.init}")
     net = net.to(a.device)

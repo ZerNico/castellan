@@ -154,16 +154,19 @@ pub fn cards(frame: &Frame) -> Vec<Card> {
                 let x = (middle + right * unit) as usize;
                 frame.pixel(x, (STRIP.0 * unit) as usize)
             });
-            // Without its ability a fighting one has the same rim as one that's gone.
+            // Without its ability a fighting one has the same rim as one that's gone, but only it
+            // has a health bar. That's covered at times, and the strip as well.
+            let health = health(frame, middle, TROOP_BAR);
+            let lives = health > 0.0 || strip.iter().all(|color| is_used(*color));
             let state = match state {
-                State::Gone if strip.iter().all(|color| is_used(*color)) => State::Fighting,
+                State::Gone if lives => State::Fighting,
                 state => state,
             };
             out.push(Card {
                 state,
                 hero,
                 at: (middle, CARD * unit),
-                health: health(frame, middle, TROOP_BAR),
+                health,
                 usable: state == State::Fighting && strip.iter().all(|color| is_usable(*color)),
                 charges: 0,
             });

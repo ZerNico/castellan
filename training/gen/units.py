@@ -1,4 +1,4 @@
-"""Every unit of the home village with every look it has: which sprites the
+"""Every unit of both villages with every look it has: which sprites the
 game's tables name for each level, movement and direction, at which size and
 color. Used by `gen.battle`, which draws battles with them."""
 
@@ -6,6 +6,7 @@ import csv
 import functools
 import json
 import math
+import re
 from dataclasses import dataclass, field
 
 import cv2
@@ -22,7 +23,10 @@ ACTIONS = ("walk", "idle", "attack", "attack2", "attack3", "charge", "ability")
 # Everything that isn't a class of its own: event troops and what they summon.
 OTHER = "Other"
 HEROES = ("Barbarian King", "Archer Queen", "Minion Prince", "Grand Warden", "Royal Champion", "Dragon Duke")
-FLYING_HEROES = ("Minion Prince", "Dragon Duke")
+FLYING_HEROES = ("Minion Prince", "Dragon Duke", "BB Battle Copter")
+BUILDER_HEROES = models.BUILDER_HEROES
+# How everything from the Builder Base is called.
+BUILDER = "BB "
 # How sprites are named that show a unit from three sides. Mirrored they show the others.
 SIDES = ("_1", "_2", "_3")
 # The shadow below a unit is this dark at most, its body is solid.
@@ -82,14 +86,14 @@ def animations() -> dict[str, list[dict[str, str]]]:
     return out
 
 
-def _look(animation: str) -> dict[str, list[Clip]]:
+def _look(animation: str, kind: str = "chr:") -> dict[str, list[Clip]]:
     """What a look does, as far as its sprites are there."""
     out: dict[str, list[Clip]] = {}
     for r in animations().get(animation, []):
         export, file = r.get("ExportName", ""), r.get("SWF", "")
         if r["Name"] not in ACTIONS or not export or not file:
             continue
-        names = tuple(n for s in SIDES if (n := f"chr:{export}{s}") in sprites()) or tuple(n for n in (f"chr:{export}",) if n in sprites())
+        names = tuple(n for s in SIDES if (n := f"{kind}{export}{s}") in sprites()) or tuple(n for n in (f"{kind}{export}",) if n in sprites())
         color = tuple(min(int(r.get(f"ColorMul{c}") or 255), 255) / 255 for c in "RGB")
         # A few say 1 where they mean nothing is drawn.
         scale = int(r.get("Scale") or 100) / 100
@@ -105,12 +109,12 @@ def _summoned(rows: list[dict[str, str]]) -> set[str]:
 def units() -> dict[str, Unit]:
     """The units by name. Those with the same looks are one, like a Skeleton
     from a trap and one from a Witch."""
-    return _catalog()[0]
+    return _catalog()[0] | _builder()[0]
 
 
 def class_of(name: str) -> str | None:
     """Which of the units something in the game's tables looks like."""
-    out, owner, table = _catalog()
+    out, owner, table = _builder() if name.startswith(BUILDER) else _catalog()
     if name in out:
         return name
     like = next((owner[r["Animation"]] for r in table.get(name, []) if r.get("Animation") in owner), None)
@@ -167,6 +171,33 @@ def _catalog() -> tuple[dict[str, Unit], dict[str, str], dict[str, list[dict[str
     return out, owner, table
 
 
+def _modes(animation: str) -> list[dict[str, list[Clip]]]:
+    """How a unit of the Builder Base looks at a level: before and after its ability is used, or in
+    both of its modes. Some have their sprites from the home village."""
+    stem = re.sub(r" \(.*\)$|_Inferno$", "", animation)
+    names = [a for a in animations() if a == stem or a.startswith((stem + " (", stem + "_"))]
+    return [look for a in names if (look := _look(a, "bbchr:") or _look(a))]
+
+
+@functools.cache
+def _builder() -> tuple[dict[str, Unit], dict[str, str], dict[str, list[dict[str, str]]]]:
+    """The same as `_catalog` for the Builder Base."""
+    table = {k: v for k, v in _levels("characters").items() if v[0].get("VillageType") == "1"}
+    out: dict[str, Unit] = {}
+    owner: dict[str, str] = {}
+    for name, rows in table.items():
+        looks = list(dict.fromkeys(r["Animation"] for r in rows if r.get("Animation") and r["Animation"] not in owner))
+        # A bat that's enraged is a bat, and the mortar of a Cannon Cart is a Cannon Cart.
+        if not looks or name == "BB MovingCannonSecondary":
+            continue
+        owner |= dict.fromkeys(looks, name)
+        out[name] = Unit(name, rows[0].get("IsFlying") == "TRUE", int(rows[0].get("HousingSpace") or 1), list({str(look): look for a in looks for look in _modes(a)}.values()))
+    for hero in BUILDER_HEROES:
+        if looks := _hero(hero):
+            out[hero] = Unit(hero, hero in FLYING_HEROES, 25, looks)
+    return out, owner, table
+
+
 def _figure(prefix: str, flying: bool) -> dict[str, list[Clip]]:
     """What a 3D figure does. Its pictures show it from eight sides."""
     look: dict[str, list[Clip]] = {}
@@ -177,8 +208,8 @@ def _figure(prefix: str, flying: bool) -> dict[str, list[Clip]]:
 
 
 def _hero(name: str) -> list[dict[str, list[Clip]]]:
-    """The skins of a hero, the default one first."""
-    return [look for f in models.figures() if f.character == name and (look := _figure(f"model:hero:{f.name}:", name in FLYING_HEROES))]
+    """The skins of a hero, the default one first. The Battle Copter is modeled as high as it flies."""
+    return [look for f in models.figures() if f.character == name and (look := _figure(f"model:hero:{f.name}:", name in FLYING_HEROES and name not in BUILDER_HEROES))]
 
 
 @functools.cache
@@ -187,10 +218,25 @@ def level_count(name: str) -> int:
     return next((len(t[name]) for t in map(_levels, ("characters", "heroes", "pets", "spells")) if name in t), 1)
 
 
+@functools.cache
+def first_level(name: str) -> int:
+    """Where the levels the game shows begin. A Boxer Giant starts at 3."""
+    row = (_levels("characters").get(name) or _levels("heroes").get(name) or [{}])[0]
+    return int(row.get("VisualLevel") or 1)
+
+
+def row_at(name: str, level: int) -> dict[str, str]:
+    """What the game's tables say about a unit at a level."""
+    rows = _levels("characters").get(name, [])
+    return rows[max(0, min(level - first_level(name), len(rows) - 1))] if rows else {}
+
+
 def look_at(name: str, level: int, rng) -> dict[str, list[Clip]]:
     """What a unit of the game's tables looks like at a level. Heroes wear any skin."""
-    rows = _levels("characters").get(name, [])
-    look = _look(rows[min(level, len(rows)) - 1].get("Animation", "")) if rows else {}
+    animation = row_at(name, level).get("Animation", "")
+    if modes := name.startswith(BUILDER) and _modes(animation):
+        return rng.choice(modes)
+    look = _look(animation)
     return look or rng.choice(units()[class_of(name)].looks)
 
 
@@ -253,9 +299,9 @@ def diggers() -> frozenset[str]:
     return frozenset(k for k in units() if _levels("characters").get(k, [{}])[0].get("IsUnderground") == "TRUE")
 
 
-def classes() -> list[str]:
-    """What a unit can be, in a fixed order."""
-    return list(units())
+def classes(builder: bool = False) -> list[str]:
+    """What a unit can be in one of the villages, in a fixed order."""
+    return list((_builder() if builder else _catalog())[0])
 
 
 @functools.lru_cache(maxsize=6000)
@@ -316,6 +362,18 @@ def lifts() -> dict[str, float]:
             for clip in (look.get("walk") or next(iter(look.values())))[:1]:
                 heights += [(clip.raised - body(n, 0)[1]) * clip.scale for n in clip.sprites[:3] if body(n, 0)[2]]
         out[unit.name] = round(float(np.median(heights or [0])) / TILE, 3)
+    return out
+
+
+@functools.cache
+def tops() -> dict[str, float]:
+    """How high above the ground what's drawn of a unit ends, in tiles."""
+    out = {}
+    for unit in units().values():
+        clip = (unit.looks[-1].get("idle") or next(iter(unit.looks[-1].values())))[0]
+        rows = np.nonzero((np.asarray(frame(clip.sprites[-1], 0))[..., 3] > SOLID).any(1))[0]
+        high = sprites()[clip.sprites[-1]].origin[1] - (int(rows[0]) if len(rows) else 0)
+        out[unit.name] = round((high + clip.raised) * clip.scale / TILE, 3)
     return out
 
 

@@ -21,6 +21,8 @@ Attack scripts need to know where which units are: "when the Healers are within 
 
 `Finds` in `coc_vision::fighters` is what finds units in a frame, so a better model can take its place. The names and heights of its units are in the model file. The numbers in `follow.rs` were fitted together with a model. The three-picture one does as well with the numbers of the one before. `placed` and `now` count from the same moment, and `before` is a frame before anything was placed.
 
+In the Builder Base it's the same `Follow` with another model, see [Builder Base](#builder-base).
+
 `examples/follow.rs` replays a recording. On three attacks it has the same units as `training/track_units.py`, 94 to 98% of them within 0.3 tiles, and the same score on labeled pictures. A look takes about 130 ms on one core of an Apple M-series processor and 90 ms on two without tags, almost all of it the model. Tags add 20 to 60 ms.
 
 ## Approaches
@@ -190,3 +192,60 @@ Names hold even without knowing the army (95% at 0.3). Of the 50 wrong answers a
 The file has 3.5 MB. On one core of an Apple M-series processor a battle picture takes about 95 ms without the cards at the bottom, on two 55 ms, and a part of 768 by 384 pixels 37 ms. It hasn't been timed on an old PC, which will be slower.
 
 Drawn units that were matched to the right sprite have the game's size within 4% and are 2 to 10% brighter than the real ones, which the generator makes up for. Colors differ by 17 to 28 of 255 on average, mostly because an animation is between two of the exported pictures.
+
+## Builder Base
+
+Scripts there have `battle.units()` and `battle.groups`, through `crates/bot/src/builder/script.rs`. `battle.fighting()` was taken: it's the cards. A unit has the `card` it came from. `battle.units(camp)` gives those of one card.
+
+### A network of its own
+
+It has the same shape as the one for the home village and started from it, but only knows the 18 units from there: 12 troops, both heroes, and what others bring: Bats, the Skeletons of a Drop Ship, Hog Riders and the Zappies of O.T.T.O's Outpost. An enraged Bat is a Bat, and a Cannon Cart is one in both modes.
+
+One network for both villages was not trained, so this isn't a measurement. The reasons: the bot always knows which village it's in, the file has only 3 MB and is loaded only there, no unit has to be told from one that can't be there, and the home village's scores can't change.
+
+### Pictures
+
+`gen/builder.py` draws 70% battles the simulator plays and 30% random groups, on made-up and real bases of both villages, with the light of the night. The real bases come from the recordings for the simulator, none of which is used for scoring. What's different from home:
+
+- Troops that are alone on their card have a tag with its number, health and ability, heroes one with their level. Those with several on a card only have a small bar once they're hurt.
+- Some glow: Raged Barbarians after landing, a lone Baby Dragon, enraged Bats, Beta Minions with their long shots, a Boxer Giant that blocks.
+- Who falls rises as a white figure, and lava burns on the ground.
+
+Right after landing, drawn units fit real ones at 0.92 to 1.0 of their size and about 95% of their brightness.
+
+### Results
+
+`$CASTELLAN_DATA/units/builder/labels.json` has 223 units in 115 areas of 31 recorded battles, labeled before any network was trained. None of these battles was used for drawing or tuning. There are 39 Night Witches, 37 Battle Machines, 21 Raged Barbarians, 19 Sneaky Archers, 14 Bats, 14 Power P.E.K.K.A.s, 13 Cannon Carts, 12 Baby Dragons, 12 Beta Minions, 9 Battle Copters, 9 Hog Gliders, 8 Boxer Giants, 7 Drop Ships, 6 Bombers, 2 Zappies and 1 Hog Rider. 12 of them are the defender's.
+
+Areas with clumps or fire where nobody can count by eye are left out or cut smaller, so real crowds are harder than these numbers say. It only has bases, levels and skins that one account met.
+
+The network, one picture at a time, trained on 12,000 drawn scenes:
+
+| Least score | Found | Answers that are right | Right name | Right side |
+| --- | --- | --- | --- | --- |
+| 0.2 | 97% | 60% | 98% | 99% |
+| 0.3 | 94% | 76% | 99% | 99% |
+| 0.4 | 91% | 87% | 99% | 99% |
+
+Found units are off by 0.10 tiles. Without knowing the army 98% have the right name at 0.3. Most wrong answers seen in other recordings are Bats in smoke and dark corners, and Battle Machines that fell.
+
+A second network also saw fallen heroes and 7,000 new scenes. It found 96% at 0.3 and 75% of its answers were right, and followed 92%. That's no better, so the first is used. Both were compared on the same labels, so the choice is slightly in its favor.
+
+Following, one look per second, replayed from the start of each battle. Zappies and other defenders aren't in it:
+
+| | Units | Found | Answers that are right | Right name |
+| --- | --- | --- | --- | --- |
+| Placed ones | 196 | 94% | 83% | 99% |
+| Summoned ones | 15 | 53% | 42% | 100% |
+
+A look takes 119 ms on one core of an Apple M-series processor, 95% take less than 131. The numbers in `follow.rs` are the ones from home and weren't fitted again. The first run found 56%: cards were read wrongly. That showed on this set, but was looked into and fixed on other recordings, where 93% of what the network surely sees is followed.
+
+- **Good:** both heroes, Night Witch, Power P.E.K.K.A, Hog Glider, Drop Ship, Boxer Giant, Baby Dragon.
+- **Weaker:** Beta Minions, 8 of 12 are followed.
+- **Bad:** Bats and other summoned units. They aren't followed, only what one look shows is known. Don't count them.
+- **Not tested:** Electrofire Wizards and Skeletons have no label at all, Hog Riders one.
+- **Not known:** how many of a card with several still live. Times of death weren't measured.
+
+### Cards
+
+A card with one unit says whether it lives, and the tracker believes it. One with several turns gray as soon as they're placed, so there only the pictures tell. The hero's card doesn't say which one it is, so the first look decides that.
