@@ -29,6 +29,14 @@ const LOOK: u32 = 3;
 /// More than any star bonus takes.
 const MOST: u32 = 12;
 
+/// The two villages of the Builder Base.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stage {
+    First,
+    /// Not everyone has it yet.
+    Second,
+}
+
 impl Screen {
     /// One visit, from home to home. `script` plays the
     /// battles instead of the bot.
@@ -43,15 +51,18 @@ impl Screen {
             info!("Found no boat to the Builder Base");
             return self.home().await;
         }
-        if settings.collect {
-            self.collect_builder().await?;
-        }
+        // Where a clock tower may be ready.
+        let clocks = if settings.collect {
+            self.collect_builder().await?
+        } else {
+            vec![Stage::First, Stage::Second]
+        };
         // First, because what battles bring is lost while the storages are full.
         let upgraded = self.builder_upgrades(settings, still).await;
         let upgraded = self.goes_on("Upgrading", upgraded).await?;
         // It speeds up what was just started, too.
-        if settings.boost {
-            self.boost().await?;
+        if settings.boost && !clocks.is_empty() {
+            self.boost(&clocks).await?;
         }
         let fought = self.builder_battles(settings, script, still).await;
         let fought = self.goes_on("A battle", fought).await?;
@@ -165,16 +176,17 @@ impl Screen {
         Err(Error::Odd("not in the Builder Base any more".into()))
     }
 
-    /// Starts the clock tower's free boost, if it's ready.
-    async fn boost(&mut self) -> Result<(), Error> {
+    /// Starts the clock tower's free boost, if it's ready in one of these.
+    async fn boost(&mut self, clocks: &[Stage]) -> Result<(), Error> {
         self.builder_home().await?;
         self.zoom_out().await?;
-        // It can stand in the second village, too.
-        let mut away = false;
-        let mut found = self.clock().await?;
-        if found.is_none() {
-            away = true;
-            self.look_around(1.0).await?;
+        let mut found = None;
+        if clocks.contains(&Stage::First) {
+            found = self.clock().await?;
+        }
+        let away = found.is_none() && clocks.contains(&Stage::Second);
+        if away {
+            self.go_to(Stage::Second).await?;
             found = self.clock().await?;
         }
         if let Some((x, y)) = found {
@@ -190,7 +202,7 @@ impl Screen {
             self.builder_home().await?;
         }
         if away {
-            self.look_around(-1.0).await?;
+            self.go_to(Stage::First).await?;
         }
         Ok(())
     }
@@ -317,12 +329,11 @@ impl Screen {
         Ok(false)
     }
 
-    /// Moves the view to the second village with 1, and back with -1.
-    async fn look_around(&mut self, way: f64) -> Result<(), Error> {
-        for _ in 0..2 {
-            self.drag_map((0.7 * way, 0.42 * way)).await?;
-        }
-        Ok(())
+    /// Moves the view from one village to the other. The second lies to the left and above, and
+    /// one drag is enough.
+    async fn go_to(&mut self, stage: Stage) -> Result<(), Error> {
+        let way = if stage == Stage::Second { 1.0 } else { -1.0 };
+        self.drag_map((0.85 * way, 0.45 * way)).await
     }
 
     /// Drags the map, in parts of the screen's height.
@@ -344,21 +355,28 @@ impl Screen {
         Ok(())
     }
 
-    /// Taps every bubble in both villages, and empties the elixir cart.
-    async fn collect_builder(&mut self) -> Result<(), Error> {
+    /// Taps every bubble in both villages, and empties the elixir cart. Where a clock tower is
+    /// ready.
+    async fn collect_builder(&mut self) -> Result<Vec<Stage>, Error> {
         self.doing(Doing::Collecting);
         self.zoom_out().await?;
         // So the cart at the shore is in view.
         self.drag_map((-0.35, 0.35)).await?;
-        let mut count = self.tap_bubbles().await?;
-        // The second village, which not everyone has yet.
-        self.look_around(1.0).await?;
-        count += self.tap_bubbles().await?;
-        self.look_around(-1.0).await?;
+        let (mut count, mut clocks) = (0, Vec::new());
+        for stage in [Stage::First, Stage::Second] {
+            if stage == Stage::Second {
+                self.go_to(stage).await?;
+            }
+            if self.clock().await?.is_some() {
+                clocks.push(stage);
+            }
+            count += self.tap_bubbles().await?;
+        }
+        self.go_to(Stage::First).await?;
         if count > 0 {
             info!("Collected from {count} in the Builder Base");
         }
-        Ok(())
+        Ok(clocks)
     }
 
     async fn tap_bubbles(&mut self) -> Result<usize, Error> {

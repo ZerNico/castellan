@@ -12,6 +12,11 @@ const AIM: f64 = 0.16;
 /// across the intended line.
 const DRAG_END_ALONG: f64 = 0.05;
 const DRAG_END_ACROSS: f64 = 0.025;
+/// How long a pull over the screen's whole height takes at least, in seconds. Much faster and what
+/// is under the finger jumps from picture to picture.
+const PULL_TIME: f64 = 0.95;
+/// How far a stroke bends at most, as a share of its length.
+const BOW: f64 = 0.12;
 /// How long the sideways wobble takes to change direction, in seconds.
 const WOBBLE_TIME: f64 = 0.05;
 
@@ -212,10 +217,10 @@ impl Human {
         (mu, sigma): (f64, f64),
     ) -> Touch {
         let d = self.profile.drag.clone();
-        let bow = self.rng.laplace(d.bow.median, d.bow.scale).clamp(-0.5, 0.5);
+        let bow = self.rng.laplace(d.bow.median, d.bow.scale).clamp(-BOW, BOW);
         // The bend peaks late (where the profile says) and the path leaves the
         // start almost straight: shape s^q (1 - s), scaled to peak at 1.
-        let at = self.normal(d.bow_at, 0.3, 0.9);
+        let at = self.normal(d.bow_at, 0.3, 0.7);
         let q = at / (1.0 - at);
         let peak = q.powf(q) / (q + 1.0).powf(q + 1.0);
         // Slow sideways wobble (Ornstein-Uhlenbeck), not per-sample jitter.
@@ -266,9 +271,14 @@ impl Human {
     /// fifth of a second they stay where they are. With less, one drag goes twice as far as the
     /// next.
     pub fn pull(&mut self, from: Point, to: Point) -> Gesture {
-        let k = self.step_tempo() * self.rng.range(1.2, 1.7);
-        let (mu, sigma) = (self.rng.range(-1.35, -1.15), self.rng.range(0.4, 0.5));
-        let time = self.time(from.dist(to), k);
+        let k = self.step_tempo();
+        // It's fastest a bit before the middle.
+        let (mu, sigma) = (self.rng.range(-0.95, -0.8), self.rng.range(0.36, 0.44));
+        let length = from.dist(to);
+        let slower = self.rng.range(1.2, 1.7);
+        let (dwell, duration) = self.time(length, k * slower);
+        let least = (0.2 + (PULL_TIME - 0.2) * length / self.h) * k * self.rng.range(0.9, 1.15);
+        let time = (dwell, duration.clamp(least, 1.6 * least));
         let mut finger = self.shaped(0.0, from, to, time, (mu, sigma));
         // Only its end is told again. With anything in between, even the pressure, the game keeps
         // the last speed.
