@@ -8,7 +8,7 @@ import { pauseMutation, startMutation, stopMutation } from "../generated/@tansta
 import { Button } from "../ui/button";
 import { Failed } from "../ui/problem";
 
-/** Keeps its place while the bot is stopped, so nothing moves. */
+/** Stays there while the bot is stopped, so nothing moves. */
 export function PauseButton({ device: { serial, bot } }: { device: Device }) {
   const name = useNames()(serial);
   const start = useMutation(startMutation());
@@ -21,9 +21,9 @@ export function PauseButton({ device: { serial, bot } }: { device: Device }) {
         type="button"
         aria-label={label}
         title={bot.pausing ? "Continue" : "Pause"}
-        disabled={bot.state === "looking"}
+        disabled={bot.state === "looking" || bot.state === "stopped"}
         onClick={() => act.mutate({ path: { serial } })}
-        className={`grid size-9 place-items-center rounded-lg border border-line bg-card transition-colors hover:bg-page disabled:opacity-50 ${bot.state === "stopped" ? "invisible" : ""}`}
+        className="grid size-9 place-items-center rounded-lg border border-line bg-card transition-colors hover:bg-page disabled:opacity-50"
       >
         {bot.pausing ? (
           <PlayIcon aria-hidden="true" className="size-4 fill-current text-accent" />
