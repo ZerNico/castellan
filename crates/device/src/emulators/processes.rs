@@ -97,8 +97,16 @@ mod tests {
             .arg("61.7")
             .spawn()
             .unwrap();
-        let mut all = of(sleeps).await;
-        all.retain(|process| process.line.ends_with("61.7"));
+        // Linux lists a new process for a moment before its command is known.
+        let mut all = Vec::new();
+        for _ in 0..50 {
+            all = of(sleeps).await;
+            all.retain(|process| process.line.ends_with("61.7"));
+            if !all.is_empty() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
         assert_eq!(
             all.iter().map(|p| Some(p.id)).collect::<Vec<_>>(),
             [child.id()]
