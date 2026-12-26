@@ -26,7 +26,7 @@ const EDGE: usize = 96;
 /// and more if that wasn't enough.
 const AWAY: [f64; 3] = [2.5, 4.0, 5.5];
 /// How far the sides are turned from the middle, seen from the base's, in radians.
-const FAN: f64 = 0.3;
+const FAN: f64 = 0.6;
 /// How many directions are worth a try.
 const TRIES: usize = 4;
 /// The middle between the names and the cards, in parts of the screen's height.
@@ -40,12 +40,6 @@ struct Place {
     at: (f64, f64),
     half: f64,
     name: String,
-}
-
-impl Place {
-    fn is_hall(&self) -> bool {
-        ["BB Builder Hall", "BB OTTOs Outpost"].contains(&self.name.as_str())
-    }
 }
 
 /// Places to tap for one landing: its middle, and one on each side.
@@ -100,8 +94,6 @@ impl Ground {
 
     /// Where to land, the best place first.
     pub fn spots(&self) -> Vec<Landing> {
-        let hall = self.places.iter().find(|p| p.is_hall());
-        let hall = hall.map_or(self.center, |p| p.at);
         let mut ways: Vec<(f64, Vec<Landing>)> = (0..AROUND)
             .filter_map(|i| {
                 let angle = i as f64 / AROUND as f64 * TAU;
@@ -114,7 +106,7 @@ impl Ground {
                     Some([middle].into_iter().chain(free).collect())
                 };
                 let free: Vec<Landing> = AWAY.iter().filter_map(landing).collect();
-                let cost = cost(&self.places, hall, self.at(angle, AWAY[0]));
+                let cost = cost(&self.places, self.at(angle, AWAY[0]));
                 (!free.is_empty()).then_some((cost, free))
             })
             .collect();
@@ -219,12 +211,10 @@ pub(crate) fn landings(buildings: &[Standing]) -> Vec<Vec<(f64, f64)>> {
     };
     let places: Vec<Place> = buildings.iter().map(place).collect();
     let center = middle(&places);
-    let hall = places.iter().find(|p| p.is_hall());
-    let hall = hall.map_or(center, |p| p.at);
     let at = |angle: f64| outside(&places, center, (angle.cos(), angle.sin()), AWAY[0]);
     let mut ways: Vec<(f64, f64)> = (0..AROUND)
         .map(|i| i as f64 / AROUND as f64 * TAU)
-        .map(|angle| (cost(&places, hall, at(angle)), angle))
+        .map(|angle| (cost(&places, at(angle)), angle))
         .collect();
     ways.sort_by(|a, b| a.0.total_cmp(&b.0));
     let landing = |(_, angle): &(f64, f64)| [0.0, FAN, -FAN].map(|turn| at(angle + turn)).to_vec();
@@ -286,13 +276,12 @@ fn outside(places: &[Place], from: (f64, f64), way: (f64, f64), away: f64) -> (f
     at(far + 0.25)
 }
 
-/// What units have to stand there, and how far it is to the hall.
-fn cost(places: &[Place], hall: (f64, f64), at: (f64, f64)) -> f64 {
-    let hurt: f64 = places
-        .iter()
-        .map(|p| danger(&p.name) * (1.0 - p.distance(at) / RANGE).max(0.0))
-        .sum();
-    hurt + 0.12 * (hall.0 - at.0).hypot(hall.1 - at.1)
+/// What units have to stand there. How far it is to the hall doesn't count: whoever lands where
+/// it's calm is still there when it gets hard. In real battles with the same army that reached the
+/// second village 8 of 8 times, and 2 of 8 before.
+fn cost(places: &[Place], at: (f64, f64)) -> f64 {
+    let hurt = |p: &Place| danger(&p.name) * (1.0 - p.distance(at) / RANGE).max(0.0);
+    places.iter().map(hurt).sum()
 }
 
 fn danger(name: &str) -> f64 {

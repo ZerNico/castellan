@@ -31,9 +31,8 @@ pub enum Template {
     Example,
     /// An attack with Electro Dragons, only for the home village.
     ElectroDragons,
-    /// Attacks for the Builder Base.
-    NightWitches,
-    PowerPekkas,
+    /// What the bot does by itself, only for the Builder Base.
+    Bot,
 }
 
 impl Template {
@@ -41,8 +40,7 @@ impl Template {
         match (self, village) {
             (Self::ElectroDragons, Village::Home) => include_str!("dragons.ts"),
             (_, Village::Home) => include_str!("home.ts"),
-            (Self::NightWitches, Village::Builder) => include_str!("builder/witches.ts"),
-            (Self::PowerPekkas, Village::Builder) => include_str!("builder/pekkas.ts"),
+            (Self::Bot, Village::Builder) => include_str!("builder/bot.ts"),
             (_, Village::Builder) => include_str!("builder/example.ts"),
         }
     }

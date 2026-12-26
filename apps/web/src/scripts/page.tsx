@@ -39,8 +39,7 @@ const TEMPLATES: Record<Village, { template: Template; title: string }[]> = {
   ],
   builder: [
     { template: "example", title: "Example" },
-    { template: "night_witches", title: "Night Witches" },
-    { template: "power_pekkas", title: "Power P.E.K.K.A.s" },
+    { template: "bot", title: "Bot's attack" },
   ],
 };
 
@@ -106,9 +105,9 @@ export function ScriptsPage() {
             onClick={() => void create("home")}
           />
           <Option
-            title="Night Witches"
-            about="A ready attack for the Builder Base"
-            onClick={() => void create("builder", "night_witches")}
+            title="Builder Base"
+            about="The bot's own attack there, to change"
+            onClick={() => void create("builder", "bot")}
           />
         </div>
         <Problem error={add.error} />

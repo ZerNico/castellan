@@ -611,9 +611,9 @@ mod tests {
         };
         let (witch, pekka) = ("BB Night Witch", "BB Power PEKKA");
         for (template, troops) in [
-            (Template::NightWitches, [witch, witch]),
-            (Template::NightWitches, [pekka, witch]),
-            (Template::PowerPekkas, ["BB Cannon Cart", pekka]),
+            (Template::Bot, [witch, witch]),
+            (Template::Bot, [pekka, witch]),
+            (Template::Bot, ["BB Beta Minion", "BB Cannon Cart"]),
         ] {
             let army = config::BuilderArmy {
                 hero: "BB Battle Machine".into(),
