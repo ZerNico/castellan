@@ -126,26 +126,24 @@ function Builders({ upgrades, names, save, hall }: Props & { hall: string }) {
         <Switch checked={upgrades.town_hall} onChange={(town_hall) => set({ town_hall })} />
       </Row>
       {hall === "Town Hall" && (
-        <>
-          <Row label="Heroes upgraded at once">
-            <OptionalNumberField
-              value={upgrades.heroes}
-              min={1}
-              max={6}
-              empty="Any"
-              onChange={(heroes) => set({ heroes })}
-            />
-          </Row>
-          <Row label="Reserved builders">
-            <NumberField
-              value={upgrades.reserved}
-              min={0}
-              max={6}
-              onChange={(reserved) => set({ reserved })}
-            />
-          </Row>
-        </>
+        <Row label="Heroes upgraded at once">
+          <OptionalNumberField
+            value={upgrades.heroes}
+            min={1}
+            max={6}
+            empty="Any"
+            onChange={(heroes) => set({ heroes })}
+          />
+        </Row>
       )}
+      <Row label="Reserved builders">
+        <NumberField
+          value={upgrades.reserved}
+          min={0}
+          max={hall === "Town Hall" ? 6 : 2}
+          onChange={(reserved) => set({ reserved })}
+        />
+      </Row>
       <Names choice={buildings} names={possible} onChange={(next) => set({ buildings: next })} />
     </SwitchCard>
   );

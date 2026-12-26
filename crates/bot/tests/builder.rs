@@ -5,6 +5,7 @@ mod common;
 
 use std::path::Path;
 
+use coc_bot::builder::to_collect;
 use coc_bot::known::{self, Ability};
 use coc_bot::screen::view::View;
 use coc_vision::screens::builder::{self, Outcome, State};
@@ -199,6 +200,23 @@ fn reads_the_builder_base() {
     // The cart has one, too.
     assert_eq!(count("builder/boat"), [(0, 1), (2, 0), (1, 0)]);
     assert_eq!(count("builder/second-village"), [(0, 2), (2, 0), (0, 0)]);
+
+    // The cart is red once it's full itself, with room in the storage. The gold's is, too.
+    let frame = open("builder/cart-full");
+    let (found, full) = (bubbles.find(&frame), builder::full(&frame));
+    assert_eq!(full, [true, false]);
+    let red = found.iter().filter(|bubble| bubble.full);
+    assert_eq!(red.count(), 2, "{found:?}");
+    let taps = to_collect(found.clone(), full);
+    let cart = |x: usize, y: usize| x.abs_diff(755) < 12 && y.abs_diff(278) < 14;
+    assert!(taps.iter().any(|one| cart(one.at.0, one.at.1)), "{taps:?}");
+    assert!(
+        taps.iter()
+            .all(|one| one.resource == Resource::BuilderElixir)
+    );
+    // Without room for it, it stays.
+    let taps = to_collect(found, [true, true]);
+    assert!(taps.iter().all(|one| !one.full));
 }
 
 #[test]

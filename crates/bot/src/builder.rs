@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use coc_device::Error;
 use coc_game::Frame;
 use coc_vision::Resource;
+use coc_vision::screens::bubbles::Bubble;
 use coc_vision::screens::builder;
 use coc_vision::screens::upgrades::List;
 use coc_vision::screens::windows::FREE_BOOST;
@@ -362,8 +363,7 @@ impl Screen {
 
     async fn tap_bubbles(&mut self) -> Result<usize, Error> {
         let frame = self.device.frame().await?;
-        let mut found = self.known.bubbles.find(&frame);
-        found.retain(|bubble| !bubble.full && bubble.resource != Resource::ClockTower);
+        let found = to_collect(self.known.bubbles.find(&frame), builder::full(&frame));
         for bubble in &found {
             let (x, y) = bubble.at;
             self.tap(x as f64, y as f64, 0.03, 0.03).await?;
@@ -378,4 +378,15 @@ impl Screen {
         }
         Ok(found.len())
     }
+}
+
+/// The bubbles that are worth a tap. A red one says that the storages are full, but the cart's is also
+/// red once the cart itself is, and then it stays that way until someone empties it.
+pub fn to_collect(mut found: Vec<Bubble>, [_, elixir]: [bool; 2]) -> Vec<Bubble> {
+    found.retain(|bubble| match bubble.resource {
+        Resource::ClockTower => false,
+        Resource::BuilderElixir => !bubble.full || !elixir,
+        _ => !bubble.full,
+    });
+    found
 }
