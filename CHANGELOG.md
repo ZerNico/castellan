@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.5.1](https://github.com/byzeni/castellan/compare/v0.5.0...v0.5.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* a video that stands still starts again ([c64025c](https://github.com/byzeni/castellan/commit/c64025c4688d2102184b9e32af1bbc9a3cd5c35e))
+* moves around the Builder Base with fewer and calmer drags ([53821a6](https://github.com/byzeni/castellan/commit/53821a62900a7015501e4aed845af6e3024f2dd3))
+* opens the list of upgrades again if something is over it ([b808db8](https://github.com/byzeni/castellan/commit/b808db87661e1e9d59116cf4f13f8a8c40ded9e5))
+* walls in the Builder Base are upgraded one by one, too, and prices over a million are read ([13c558d](https://github.com/byzeni/castellan/commit/13c558dcbeb49882178161a1de96c1e3fca80bef))
+
 ## [0.5.0](https://github.com/byzeni/castellan/compare/v0.4.0...v0.5.0) (2026-12-26)
 
 
