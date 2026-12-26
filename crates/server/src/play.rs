@@ -45,6 +45,8 @@ const PAUSED: Duration = Duration::from_millis(500);
 const VISITS: u64 = 10 * 60 * 1000;
 /// How often in a row an account may not work before it's another one's turn, and for how long.
 const FAILS: u32 = 3;
+/// After how many rounds with problems in a row the game is started again.
+const RESTARTS: u32 = 2;
 const FAILED: Duration = Duration::from_secs(30 * 60);
 /// The shortest a limit sends an account away while others play. Switching takes a while.
 const SHORTEST: Duration = Duration::from_secs(30 * 60);
@@ -81,6 +83,8 @@ struct Memory {
     tried: bool,
     /// How often in a row someone couldn't be played.
     failed: Option<(String, u32)>,
+    /// How many rounds ended with a problem since the last good one.
+    problems: u32,
     /// Whose village the game opened last, as far as that's known.
     whose: Option<String>,
     /// Whether the game may be open.
@@ -170,6 +174,14 @@ pub async fn keep_playing(game: &Game, mut reviver: Reviver) {
         });
         tokio::time::sleep(RETRY).await;
         reviver.revive(&setup).await;
+        memory.problems += 1;
+        // Going on didn't help, so the game itself may be the problem.
+        if memory.problems.is_multiple_of(RESTARTS)
+            && let Ok(device) = Device::open(game.adb.clone(), serial).await
+            && device.stop(GAME).await.is_ok()
+        {
+            info!("Starting the game again, {RESTARTS} rounds failed in a row");
+        }
     }
 }
 
@@ -335,6 +347,7 @@ impl Game {
             {
                 Ok(done) => {
                     (memory.failed, memory.tried) = (None, false);
+                    memory.problems = 0;
                     memory.outdated = false;
                     self.note_turn(memory);
                     if let Round::Nothing(why) = done {

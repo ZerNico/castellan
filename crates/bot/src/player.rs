@@ -1,7 +1,7 @@
 //! Plays one device: opens it, and then collects, upgrades and attacks in turn.
 
 use std::collections::HashMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use coc_device::{Device, Server, Wide};
 use coc_game::Frame;
@@ -30,6 +30,9 @@ const IDLE: (f64, f64) = (240.0, 420.0);
 
 pub struct Player {
     pub(crate) farm: Farm,
+    /// Chores that failed in a row, and when the game was started again for that.
+    pub(crate) failing: Vec<Chore>,
+    pub(crate) restarted: Option<Instant>,
     /// While the screen is shown wider than it is.
     _wide: Option<Wide>,
 }
@@ -84,6 +87,8 @@ impl Player {
                 sight: None,
                 scripts: HashMap::new(),
             },
+            failing: Vec::new(),
+            restarted: None,
             _wide: wide,
         })
     }

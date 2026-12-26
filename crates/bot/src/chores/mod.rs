@@ -15,7 +15,7 @@ pub(crate) mod upgrading;
 mod village;
 
 use std::fmt;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use coc_device::Error;
 use coc_vision::screens::rewards::Rewards;
@@ -39,6 +39,10 @@ const SOMETIMES: Range = Range { from: 5, to: 9 };
 const ORE: Duration = Duration::from_secs(60 * 60);
 /// How long one that failed, or found nothing, is put off.
 const FAILED: Duration = Duration::from_secs(60 * 60);
+/// After so many chores that fail one after the other the game is started again, but not more often
+/// than this.
+const IN_A_ROW: usize = 2;
+const AGAIN: Duration = Duration::from_secs(30 * 60);
 /// So many failures in a row are worth telling the user.
 const TROUBLE: u32 = 3;
 /// No chore takes so long, and battles in the Builder Base neither.
@@ -273,6 +277,7 @@ impl Player {
     async fn run(&mut self, chore: Chore, config: &Config, still: Still<'_>) -> Result<(), Error> {
         // Before it runs, so one that ends the whole round doesn't come first again.
         let failed = self.screen().notes.fail(chore);
+        let taps = self.screen().taps;
         let limit = if chore == Chore::BuilderBase {
             LONGER
         } else {
@@ -285,6 +290,10 @@ impl Player {
             Ok(wait) => {
                 debug!("Done, due again in {} s", wait.as_secs());
                 self.screen().notes.worked(chore);
+                // One with nothing to do says nothing about the game.
+                if self.screen().taps != taps {
+                    self.failing.clear();
+                }
                 // It may have stopped for that.
                 if still() { wait } else { EVERY_ROUND }
             }
@@ -296,6 +305,11 @@ impl Player {
                 // If it's more than this chore, there's no way home either.
                 self.screen().home().await?;
                 let hours = failed.as_secs() / 3600;
+                self.failing.push(chore);
+                if self.restarts().await? {
+                    warn!("{chore} failed: {e}");
+                    return Ok(());
+                }
                 warn!("{chore} failed, trying again in {hours} h: {e}");
                 // Once is nothing, but by now an update may have changed something.
                 if self.screen().notes.failed(chore) == TROUBLE {
@@ -307,6 +321,23 @@ impl Player {
         };
         self.screen().notes.put_off(chore, wait);
         Ok(())
+    }
+
+    /// If several fail one after the other it's most likely the game itself. Starts that again,
+    /// and lets them try once more. `false` if there's no reason to, or it was just done.
+    async fn restarts(&mut self) -> Result<bool, Error> {
+        let just = self.restarted.is_some_and(|at| at.elapsed() < AGAIN);
+        if self.failing.len() < IN_A_ROW || just {
+            return Ok(false);
+        }
+        warn!("Starting the game again, {IN_A_ROW} chores failed in a row");
+        self.restarted = Some(Instant::now());
+        self.screen().restart().await?;
+        self.screen().home().await?;
+        for chore in std::mem::take(&mut self.failing) {
+            self.screen().notes.hurry(chore);
+        }
+        Ok(true)
     }
 
     /// Does one, and tells how long it can wait after that.
