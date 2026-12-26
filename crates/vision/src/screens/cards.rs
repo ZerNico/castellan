@@ -10,9 +10,11 @@ use crate::text::numbers::Field;
 /// Where a row of pixels crosses the top of every card, below its edge, as a
 /// part of the screen's height.
 const ROW: f64 = 0.845;
-/// The same for the rim at the bottom, and for the one of a selected card,
-/// whose frame is white where the others' rim is.
-const RIMS: [f64; 2] = [0.984, 0.987];
+/// The same for the rim at the bottom, and for the one of a selected card, whose frame is white
+/// where the others' rim is. Then both for the Clan Castle's own card, which is a bit higher.
+const RIMS: [f64; 4] = [0.984, 0.987, 0.9785, 0.981];
+/// Where the frame of a selected card is white: on others, and on that one.
+const FRAMES: [f64; 2] = [RIMS[0], 0.9775];
 /// Units from a card to the next, and its own width.
 pub const PITCH: f64 = 86.3;
 pub const WIDTH: f64 = 78.0;
@@ -63,8 +65,60 @@ impl Card {
     /// Where to tap it: left, top, width and height in pixels.
     pub fn area(&self, height: usize) -> (f64, f64, f64, f64) {
         let h = height as f64;
-        (self.left as f64 + 0.02 * h, 0.875 * h, 0.08 * h, 0.08 * h)
+        // Above the arrows that some have at the bottom.
+        (self.left as f64 + 0.02 * h, 0.85 * h, 0.08 * h, 0.08 * h)
     }
+}
+
+/// What scripts call the troops from the clan on their own card.
+pub const CASTLE: &str = "Clan Castle";
+/// Places inside of the shield on that card, from its left edge and from the top, in units.
+const SHIELD: [(f64, f64); 5] = [
+    (32.0, 568.9),
+    (39.1, 568.9),
+    (46.2, 568.9),
+    (39.1, 575.6),
+    (39.1, 582.2),
+];
+/// The arrows to choose something else: from the card's left edge and from the top, in units.
+const ARROWS: (f64, f64) = (53.3, 608.9);
+/// The cards to choose from are so many units above those of the bar, and look the same.
+const ABOVE: f64 = 138.0;
+
+/// Whether the card with its left edge at `left` is the Clan Castle's own, so its troops come without
+/// a siege machine.
+pub fn is_castle(frame: &Frame, left: usize) -> bool {
+    let unit = frame.height as f64 / UNITS;
+    SHIELD.iter().all(|(x, y)| {
+        let x = left + (x * unit) as usize;
+        let [r, g, b] = pixel(frame, x.min(frame.width - 1), (y * unit) as usize);
+        r < 60.0 && (80.0..170.0).contains(&b) && b > 1.5 * g
+    })
+}
+
+/// Where to tap to choose what brings the clan's troops, if a card has the arrows for that.
+pub fn arrows(frame: &Frame, left: usize) -> Option<(f64, f64)> {
+    let unit = frame.height as f64 / UNITS;
+    let (x, y) = (left as f64 + ARROWS.0 * unit, ARROWS.1 * unit);
+    let reach = (10.0 * unit) as usize;
+    let (left, top) = (x as usize - reach, y as usize - reach);
+    let points = (0..2 * reach).flat_map(|dy| (0..2 * reach).map(move |dx| (left + dx, top + dy)));
+    let green = |(x, y): &(usize, usize)| {
+        let [r, g, b] = pixel(frame, (*x).min(frame.width - 1), *y);
+        g > r + 30.0 && g > b + 60.0
+    };
+    let part = points.filter(green).count() as f64 / (4 * reach * reach) as f64;
+    (part > 0.2).then_some((x, y))
+}
+
+/// The cards to choose from once those arrows were tapped, on a picture that has them where the bar
+/// is, so everything else reads them, too. How much further up they really are, in pixels.
+pub fn choice(frame: &Frame) -> (Frame, usize) {
+    let up = (ABOVE * frame.height as f64 / UNITS) as usize;
+    let mut moved = frame.clone();
+    let row = frame.width * 3;
+    moved.pixels[up * row..].copy_from_slice(&frame.pixels[..(frame.height - up) * row]);
+    (moved, up)
 }
 
 /// The cards that can be used, from left to right. Those of used up units are
@@ -276,11 +330,14 @@ fn is_raised(frame: &Frame, bar: usize) -> bool {
 /// a white frame.
 pub fn selected(frame: &Frame, left: usize) -> bool {
     let unit = frame.height as f64 / UNITS;
-    let y = (frame.height as f64 * RIMS[0]) as usize;
     // Some have a button to swap them over the right half.
     let (from, to) = (left + (12.0 * unit) as usize, left + (32.0 * unit) as usize);
-    let white = |x: &usize| pixel(frame, *x, y).iter().all(|v| *v > 230.0);
-    to < frame.width && (from..to).filter(white).count() > (to - from) * 3 / 4
+    let is_white = |row: &f64| {
+        let y = (frame.height as f64 * row) as usize;
+        let white = |x: &usize| pixel(frame, *x, y).iter().all(|v| *v > 230.0);
+        (from..to).filter(white).count() > (to - from) * 3 / 4
+    };
+    to < frame.width && FRAMES.iter().any(is_white)
 }
 
 /// How many pixels the bar was pushed to the left between two frames, or

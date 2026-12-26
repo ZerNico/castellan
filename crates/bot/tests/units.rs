@@ -8,6 +8,7 @@ use std::path::Path;
 
 use coc_bot::attack::order::Group;
 use coc_bot::known;
+use coc_game::Frame;
 use coc_vision::Lettering;
 use coc_vision::screens::{cards, recipes};
 
@@ -112,6 +113,53 @@ fn names_every_unit() {
             .collect();
         assert_eq!(names, BAR[first..first + names.len()], "{file}");
     }
+}
+
+#[test]
+fn sees_who_comes_from_the_castle() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let screens = data.join("screens/bar");
+    if !screens.join("castle-alone.png").exists() {
+        return;
+    }
+    let units = known::units(&data.join("assets")).unwrap();
+    let font = std::fs::read(data.join("assets/font/Supercell-Magic.ttf")).unwrap();
+    let lettering = Lettering::new(font).unwrap();
+    let siege = |frame: &Frame| -> Vec<(String, usize)> {
+        let found = cards::read(frame, &lettering).into_iter();
+        let found = found.filter(|card| card.kind == cards::Kind::Siege);
+        let name = |card: &cards::Card| {
+            if cards::is_castle(frame, card.left) {
+                return cards::CASTLE.to_string();
+            }
+            let name = units.name(frame, card);
+            name.map_or("?".into(), |(name, _)| name.to_string())
+        };
+        found.map(|card| (name(&card), card.left)).collect()
+    };
+    let open = |file: &str| common::read(&screens.join(format!("{file}.png")));
+    for file in ["castle-alone", "castle-late"] {
+        let frame = open(file);
+        let found = siege(&frame);
+        assert_eq!(found.len(), 1, "{file}");
+        assert_eq!(found[0].0, cards::CASTLE, "{file}");
+        let (x, y) = cards::arrows(&frame, found[0].1).unwrap();
+        assert!((x - 364.0).hypot(y - 685.0) < 12.0, "{file}: {x}, {y}");
+    }
+    // Once it's selected its frame is white.
+    let chosen = open("castle-chosen");
+    let found = siege(&chosen);
+    assert_eq!(found[0].0, cards::CASTLE);
+    assert!(cards::selected(&chosen, found[0].1));
+    assert!(!cards::selected(&open("castle-alone"), 306));
+    // A siege machine is no castle, but has them, too. Others don't.
+    let frame = open("castle-siege");
+    assert!(!cards::is_castle(&frame, 304) && cards::arrows(&frame, 304).is_some());
+    assert_eq!(cards::arrows(&frame, 99), None);
+    let (frame, _) = cards::choice(&open("castle-choice"));
+    let found = siege(&frame);
+    let names: Vec<&str> = found.iter().map(|one| one.0.as_str()).collect();
+    assert_eq!(names, [cards::CASTLE, "Stone Slammer"]);
 }
 
 #[test]

@@ -15,7 +15,10 @@ interface Building {
 }
 
 interface Unit {
-  /** As in the game's tables, like "Archer" or "Rage". "Unknown" if the bot can't tell. */
+  /**
+   * As in the game's tables, like "Archer" or "Rage". "Clan Castle" are the clan's troops if no siege
+   * machine brings them. "Unknown" if the bot can't tell.
+   */
   name: string;
   kind: "troop" | "siege" | "hero" | "spell";
   /** How many are left to place. */

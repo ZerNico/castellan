@@ -9,7 +9,7 @@ use coc_game::Frame;
 use coc_vision::Base;
 use coc_vision::models::fighters::Finds;
 use coc_vision::pixels::motion::Before;
-use coc_vision::screens::cards::Kind;
+use coc_vision::screens::cards::{CASTLE, Kind};
 
 use crate::attack::bar::{Bar, Slot};
 use crate::attack::farm::Farm;
@@ -57,7 +57,9 @@ impl Sight {
         if let Some(track) = &mut self.track {
             track.land(places.iter().copied(), now);
         }
-        if let (Some(follow), Some(name)) = (&mut self.follow, &slot.name) {
+        // Who comes out of the castle isn't known.
+        let name = slot.name.as_ref().filter(|name| *name != CASTLE);
+        if let (Some(follow), Some(name)) = (&mut self.follow, name) {
             for (place, later) in places.iter().zip((0..places.len() as u32).rev()) {
                 follow.placed(name, *place, now.saturating_sub(TAPS * later));
             }

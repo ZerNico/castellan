@@ -8,13 +8,15 @@ use coc_game::Frame;
 use coc_vision::gray;
 use coc_vision::screens::cards::{self, Card, Health, Kind};
 use humantouch::Point;
-use tracing::warn;
+use tracing::{info, warn};
 
 use crate::record;
 use crate::screen::Screen;
 
 /// How often to look whether a card is selected before it's tapped again.
 const SHOWS: usize = 4;
+/// How long the choice of siege machines may take to open.
+const OPENS: Duration = Duration::from_secs(4);
 
 /// A unit on the bar.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -73,7 +75,15 @@ impl Bar {
             let new = f64::from(left) > f64::from(seen) + 0.5 * cards::PITCH * unit;
             let whole = card.left as f64 + cards::WIDTH * unit < self.frame.width as f64;
             if new && whole {
-                let name = screen.known.units.name(&self.frame, card);
+                let castle = card.kind == Kind::Siege && cards::is_castle(&self.frame, card.left);
+                let name = screen
+                    .known
+                    .units
+                    .name(&self.frame, card)
+                    .filter(|_| !castle);
+                let name = name
+                    .map(|(name, _)| name)
+                    .or(castle.then_some(cards::CASTLE));
                 // Some sceneries' ground has the color of cards.
                 if name.is_none() && card.count.is_none() {
                     continue;
@@ -84,7 +94,7 @@ impl Bar {
                     cards::level(&gray(&self.frame), signs, card.left)
                 });
                 self.slots.push(Slot {
-                    name: name.map(|(name, _)| name.to_string()),
+                    name: name.map(String::from),
                     kind: card.kind,
                     count: card.count,
                     level: level.flatten(),
@@ -92,6 +102,51 @@ impl Bar {
                 });
             }
         }
+    }
+
+    /// The clan's troops can come alone or in a siege machine. If there's one it's better, so it's
+    /// chosen, the first of those the game offers. The bar has to be at its start.
+    pub async fn take_siege(&mut self, screen: &mut Screen) -> Result<(), Error> {
+        let castle = |slot: &&Slot| slot.name.as_deref() == Some(cards::CASTLE);
+        let Some(castle) = self.slots.iter().find(castle).cloned() else {
+            return Ok(());
+        };
+        let start = Instant::now();
+        let left = loop {
+            if let Some(left) = self.bring(screen, &castle).await? {
+                break left;
+            }
+            if start.elapsed() > OPENS {
+                return Ok(());
+            }
+        };
+        let Some((x, y)) = cards::arrows(&self.frame, left) else {
+            return Ok(());
+        };
+        screen.tap(x, y, 0.02, 0.02).await?;
+        let start = Instant::now();
+        while start.elapsed() < OPENS {
+            screen.pause(0.3, 0.5).await;
+            let (frame, up) = cards::choice(&screen.device.frame().await?);
+            let offered = cards::read(&frame, &screen.known.lettering);
+            let offered = offered.iter().filter(|card| card.kind == Kind::Siege);
+            let (own, sieges): (Vec<Card>, Vec<Card>) =
+                offered.partition(|card| cards::is_castle(&frame, card.left));
+            if let (Some(siege), false) = (sieges.first(), own.is_empty()) {
+                let name = screen.known.units.name(&frame, siege);
+                info!(
+                    "Taking a {}",
+                    name.map_or("siege machine", |(name, _)| name)
+                );
+                let (x, y, w, h) = siege.area(frame.height);
+                let y = y + h / 2.0 - up as f64;
+                screen.tap(x + w / 2.0, y, 0.06, 0.06).await?;
+                screen.pause(0.5, 0.9).await;
+                break;
+            }
+        }
+        self.frame = screen.device.frame().await?;
+        self.again(screen).await
     }
 
     /// Reads the bar again, from its start.
@@ -152,6 +207,21 @@ impl Bar {
 
     /// Taps a unit's card. `false` if it wasn't in view yet, but may be now.
     async fn tap(&mut self, screen: &mut Screen, slot: &Slot) -> Result<bool, Error> {
+        let Some(left) = self.bring(screen, slot).await? else {
+            return Ok(false);
+        };
+        let shown = Card {
+            left,
+            kind: slot.kind,
+            count: slot.count,
+        };
+        let (x, y, w, h) = shown.area(self.frame.height);
+        screen.tap(x + w / 2.0, y + h / 2.0, 0.06, 0.06).await?;
+        Ok(true)
+    }
+
+    /// The left edge of a unit's card. `None` if it wasn't in view yet, but may be now.
+    async fn bring(&mut self, screen: &mut Screen, slot: &Slot) -> Result<Option<usize>, Error> {
         let card = (cards::WIDTH * screen.unit()) as i32;
         let width = self.frame.width as i32;
         // Tapping a bar that's still rolling would only stop it.
@@ -161,16 +231,9 @@ impl Bar {
             if self.drag(screen, left - width / 2).await?.is_none() {
                 self.rewind(screen).await?;
             }
-            return Ok(false);
+            return Ok(None);
         }
-        let shown = Card {
-            left: left as usize,
-            kind: slot.kind,
-            count: slot.count,
-        };
-        let (x, y, w, h) = shown.area(self.frame.height);
-        screen.tap(x + w / 2.0, y + h / 2.0, 0.06, 0.06).await?;
-        Ok(true)
+        Ok(usize::try_from(left).ok())
     }
 
     fn is_picked(&self, slot: &Slot) -> bool {

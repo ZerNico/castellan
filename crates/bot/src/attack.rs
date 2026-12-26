@@ -52,6 +52,7 @@ impl Farm {
         // An attack that was interrupted leaves what it saw.
         self.sight = None;
         let mut bar = Bar::read(&mut self.screen).await?;
+        bar.take_siege(&mut self.screen).await?;
         let script = rule.script.as_ref();
         if let Some(script) = script.and_then(|id| self.scripts.get(id)).cloned() {
             info!("Attacking with a script");
