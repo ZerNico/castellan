@@ -278,7 +278,7 @@ fn outside(places: &[Place], from: (f64, f64), way: (f64, f64), away: f64) -> (f
 
 /// What units have to stand there. How far it is to the hall doesn't count: whoever lands where
 /// it's calm is still there when it gets hard. In real battles with the same army that reached the
-/// second village 8 of 8 times, and 2 of 8 before.
+/// second village 8 of 8 times, and 3 of 9 before.
 fn cost(places: &[Place], at: (f64, f64)) -> f64 {
     let hurt = |p: &Place| danger(&p.name) * (1.0 - p.distance(at) / RANGE).max(0.0);
     places.iter().map(hurt).sum()
