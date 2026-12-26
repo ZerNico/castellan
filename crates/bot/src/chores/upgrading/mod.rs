@@ -267,6 +267,9 @@ impl Screen {
         let start = Instant::now();
         while start.elapsed() < OPENS {
             let look = self.look().await?;
+            if upgrades::is_started(&look.frame, &self.known.lettering, offer) {
+                return Ok(true);
+            }
             // The game celebrates that until it's tapped.
             if list == List::Equipment
                 && upgrades::is_celebrated(&look.frame, &self.known.lettering, offer)

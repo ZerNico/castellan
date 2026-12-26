@@ -450,6 +450,18 @@ pub fn is_celebrated(frame: &Frame, lettering: &Lettering, offer: &Offer) -> boo
     titled(&Scene::new(frame, lettering), title, "", &text, " ")
 }
 
+/// Whether the window shows that this upgrade runs now. The laboratory's stays open for a while.
+pub fn is_started(frame: &Frame, lettering: &Lettering, offer: &Offer) -> bool {
+    let title = format!("Upgrading {}", offer.name);
+    titled(
+        &Scene::new(frame, lettering),
+        TITLE.off(4.0, 3.0),
+        "",
+        &title,
+        " to Level ",
+    )
+}
+
 /// Whether a goblin offers to do an upgrade for gems, because nobody else is free. The list counts
 /// it as free, too.
 pub fn wants_gems(frame: &Frame, lettering: &Lettering) -> bool {

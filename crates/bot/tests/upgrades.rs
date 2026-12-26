@@ -161,6 +161,20 @@ fn reads_offers_and_confirmations() {
     let window = open("confirm-equipment");
     assert!(!upgrades::is_celebrated(&window, &lettering, &worn));
 
+    // An upgrade that runs already isn't one that failed. The other button takes gems.
+    let mut spell = camp.clone();
+    spell.name = "Lightning Spell".into();
+    let frame = common::read(&screens.join("started-lightning.png"));
+    assert!(upgrades::is_started(&frame, &lettering, &spell));
+    assert!(upgrades::confirm(&frame, &lettering, &spell).is_none());
+    spell.name = "Healing Spell".into();
+    assert!(!upgrades::is_started(&frame, &lettering, &spell));
+    assert!(!upgrades::is_started(
+        &open("confirm-army-camp"),
+        &lettering,
+        camp
+    ));
+
     // Each thing about what's crafted has a button of its own, and only one is the right one.
     let craft = common::read(&screens.join("confirm-craft.png"));
     let mut part = camp.clone();

@@ -108,7 +108,9 @@ impl Screen {
     }
 
     async fn answer(&mut self, fight: &mut Fight<'_>, request: Request) -> Result<Answer, Error> {
-        if !fight.over && fight.looked.elapsed() > FRESH {
+        // Placing looks by itself, and every moment counts then.
+        let places = matches!(request, Request::Place { .. });
+        if !fight.over && !places && fight.looked.elapsed() > FRESH {
             self.watch_cards(fight).await?;
         }
         if fight.over {
@@ -211,20 +213,28 @@ impl Screen {
                 placed: Instant::now(),
                 used: None,
             };
-            for _ in 0..3 {
-                self.pause(0.2, 0.35).await;
+            for _ in 0..4 {
+                self.pause(0.15, 0.25).await;
                 // Once one of them landed, the others can, too.
                 if count > 1 && self.left_on(middle).await? < count {
                     self.place_rest(middle, (x, y)).await?;
                 }
-                self.watch_cards(fight).await?;
-                if fight.slots[card].state != State::Ready {
-                    fight.slots[card].camp = Some(camp);
+                if self.has_landed(middle).await? {
+                    let slot = &mut fight.slots[card];
+                    (slot.state, slot.camp) = (State::Fighting, Some(camp));
                     return Ok(true);
                 }
             }
         }
         Ok(false)
+    }
+
+    /// Whether nothing on a card can be placed any more.
+    async fn has_landed(&mut self, card: f64) -> Result<bool, Error> {
+        let cards = builder::cards(&self.device.frame().await?);
+        let near = 0.03 * self.height();
+        let own = cards.iter().find(|one| (one.at.0 - card).abs() < near);
+        Ok(own.is_some_and(|one| one.state != State::Ready))
     }
 
     /// Looks what the cards and the damage say, and whether it's over.
