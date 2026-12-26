@@ -12,12 +12,15 @@ concurrency:
 permissions:
   contents: read
 
+# A job after one that was skipped is skipped as well, unless its condition says otherwise.
 jobs:
   checks:
+    # They ran on the release's pull request, which only changes the version.
+    if: ${{ !startsWith(github.event.head_commit.message, 'chore(main): release ') }}
     uses: ./.github/workflows/ci.yml
   prepare:
     needs: checks
-    if: vars.CASTELLAN_RELEASES == 'true'
+    if: ${{ !cancelled() && !failure() && vars.CASTELLAN_RELEASES == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -32,17 +35,15 @@ jobs:
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5
         id: please
       # What a workflow opens or changes doesn't start other ones, except when asked to.
-      - name: Check and build its pull request
+      - name: Check its pull request
         if: steps.please.outputs.pr != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BRANCH: ${{ fromJSON(steps.please.outputs.pr || '{}').headBranchName }}
-        run: |
-          gh workflow run ci.yml --ref "$BRANCH" -R "$GITHUB_REPOSITORY"
-          gh workflow run builds.yml --ref "$BRANCH" -R "$GITHUB_REPOSITORY"
+        run: gh workflow run ci.yml --ref "$BRANCH" -R "$GITHUB_REPOSITORY"
   builds:
     needs: prepare
-    if: needs.prepare.outputs.tag != ''
+    if: ${{ !cancelled() && !failure() && needs.prepare.outputs.tag != '' }}
     permissions:
       contents: write
       packages: write
@@ -52,6 +53,7 @@ jobs:
       version: ${{ needs.prepare.outputs.version }}
   publish:
     needs: [prepare, builds]
+    if: ${{ !cancelled() && needs.builds.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

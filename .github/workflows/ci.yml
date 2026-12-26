@@ -15,6 +15,9 @@ jobs:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libayatana-appindicator3-dev
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          # Other branches can use the ones from main, but not the other way around.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm install --global pnpm@10.33.2
       - run: pnpm check:rust
   web:
@@ -28,6 +31,8 @@ jobs:
         with:
           node-version: 24
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm install --global pnpm@10.33.2
       - run: pnpm install --frozen-lockfile
       - run: pnpm check:web
@@ -40,4 +45,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo test -p coc-device
