@@ -169,6 +169,10 @@ fn play_builder(data: &GameData, r: &BuilderRecording, seed: u64) -> Result<Vec<
             })
             .collect();
         moves.sort_by_key(|m| m.0);
+        let last = moves.iter().rev().find_map(|m| match *m.2 {
+            Move::Deploy { x, y, .. } => Some((x, y)),
+            Move::Ability { .. } => None,
+        });
         let mut moves = moves.into_iter().peekable();
         while !battle.over() && battle.village().time() < end {
             while let Some((_, n, action)) = moves.next_if(|m| m.0 <= battle.village().time()) {
@@ -179,6 +183,14 @@ fn play_builder(data: &GameData, r: &BuilderRecording, seed: u64) -> Result<Vec<
                 }
                 if battle.act(&moved).is_err() {
                     let _ = battle.act(action);
+                }
+            }
+            // Others than in the recording can have survived the first village. They land, too.
+            if let (1.., None, Some((x, y))) = (village, moves.peek(), last) {
+                let cards = battle.cards();
+                let waits = (0..cards.len()).filter(|&card| cards[card].state == CardState::Ready);
+                for card in waits {
+                    let _ = battle.act(&Move::Deploy { card, x, y });
                 }
             }
             battle.step();
