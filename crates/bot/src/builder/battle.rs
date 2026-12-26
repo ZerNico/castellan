@@ -48,6 +48,9 @@ const PLACES: [f64; 5] = [0.56, 0.48, 0.64, 0.72, 0.4];
 /// How far down that is.
 const DOWN: f64 = 0.52;
 
+/// How far the same card can be from where it was, in parts of the screen's height.
+const SAME: f64 = 0.03;
+
 /// What's on a card since it was placed.
 #[derive(Clone, Copy)]
 pub(crate) struct Camp {
@@ -185,7 +188,9 @@ impl Screen {
                 return Ok(());
             }
             let ground = self.look_at_base().await?;
-            let new = std::mem::take(&mut fight.new);
+            // A script can go on until the second village shows.
+            let new = std::mem::take(&mut fight.new)
+                || fight.village == 1 && are_back(cards, &fight.camps, SAME * self.height());
             fight.village += u32::from(new);
             if let (Some(ground), true) = (&ground, new) {
                 let device = &self.device;
@@ -236,7 +241,7 @@ impl Screen {
         // A tap can do nothing.
         for _ in 0..TAPS {
             let left = self.left_on(card).await?;
-            let is_there = |one: &Card| (one.at.0 - card).abs() < 0.03 * self.height();
+            let is_there = |one: &Card| (one.at.0 - card).abs() < SAME * self.height();
             let cards = builder::cards(&self.device.frame().await?);
             let ready = cards.iter().find(|one| is_there(one));
             if ready.is_none_or(|one| one.state != State::Ready) {
@@ -269,7 +274,7 @@ impl Screen {
         fight: &mut Fight<'_>,
     ) -> Result<(), Error> {
         for card in cards {
-            let same = |camp: &&mut Camp| (camp.at - card.at.0).abs() < 0.03 * frame.height as f64;
+            let same = |camp: &&mut Camp| (camp.at - card.at.0).abs() < SAME * frame.height as f64;
             let Some(camp) = fight.camps.iter_mut().find(same) else {
                 continue;
             };
@@ -400,4 +405,43 @@ pub(crate) fn helps(
 
 fn count(cards: &[Card], state: State) -> usize {
     cards.iter().filter(|card| card.state == state).count()
+}
+
+/// Whether something that was placed can be placed again, which means that it's the next village.
+/// What was never placed can still be ready in the first one.
+fn are_back(cards: &[Card], camps: &[Camp], near: f64) -> bool {
+    let placed = |card: &Card| camps.iter().any(|camp| (camp.at - card.at.0).abs() < near);
+    let mut ready = cards.iter().filter(|card| card.state == State::Ready);
+    ready.any(placed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn placed_cards_that_are_ready_again_are_of_the_next_village() {
+        let card = |x: f64, state| Card {
+            state,
+            hero: false,
+            at: (x, 650.0),
+            health: 1.0,
+            usable: false,
+            charges: 0,
+        };
+        let camps = [129.0, 243.0].map(|at| Camp {
+            at,
+            placed: Instant::now(),
+            used: None,
+        });
+        // The third was never placed.
+        let first = [
+            card(129.5, State::Fighting),
+            card(243.0, State::Gone),
+            card(344.5, State::Ready),
+        ];
+        assert!(!are_back(&first, &camps, 21.6));
+        let second = [card(129.0, State::Gone), card(243.5, State::Ready)];
+        assert!(are_back(&second, &camps, 21.6));
+    }
 }
