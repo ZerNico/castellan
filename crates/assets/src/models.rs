@@ -13,7 +13,7 @@ use crate::{Progress, Result, err};
 
 /// A commit there, so a version of the bot always gets the models it was made for.
 const FROM: &str =
-    "https://huggingface.co/castellan-bot/vision/resolve/ad4f3d5984067a2f26b061469b997027fa2bcb26";
+    "https://huggingface.co/castellan-bot/vision/resolve/7e02bbaa84c64f28072eccd11622769b3510fd03";
 
 pub struct Model {
     name: &'static str,
