@@ -209,6 +209,28 @@ pub(crate) fn around(buildings: &[Standing]) -> Vec<(f64, f64)> {
         .collect()
 }
 
+/// Where the bot lands by itself in tiles, the best places first, like `Ground::spots` without a
+/// screen: each with its middle and both sides.
+pub(crate) fn landings(buildings: &[Standing]) -> Vec<Vec<(f64, f64)>> {
+    let place = |one: &Standing| Place {
+        at: one.at,
+        half: one.size / 2.0,
+        name: format!("{OURS}{}", one.name),
+    };
+    let places: Vec<Place> = buildings.iter().map(place).collect();
+    let center = middle(&places);
+    let hall = places.iter().find(|p| p.is_hall());
+    let hall = hall.map_or(center, |p| p.at);
+    let at = |angle: f64| outside(&places, center, (angle.cos(), angle.sin()), AWAY[0]);
+    let mut ways: Vec<(f64, f64)> = (0..AROUND)
+        .map(|i| i as f64 / AROUND as f64 * TAU)
+        .map(|angle| (cost(&places, hall, at(angle)), angle))
+        .collect();
+    ways.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let landing = |(_, angle): &(f64, f64)| [0.0, FAN, -FAN].map(|turn| at(angle + turn)).to_vec();
+    ways.iter().take(TRIES).map(landing).collect()
+}
+
 /// The middle of all buildings.
 fn middle(places: &[Place]) -> (f64, f64) {
     let n = places.len().max(1) as f64;

@@ -17,7 +17,7 @@ use super::{LONGEST, QUESTIONS, Said, percent, seen, spot};
 use crate::attack::playing::Playing;
 use crate::attack::scripted::place;
 use crate::builder::battle::helps;
-use crate::builder::landing::{Standing, around, further};
+use crate::builder::landing::{Standing, around, further, landings};
 use crate::builder::script::{FURTHER, building, named};
 use crate::config;
 use crate::known::Ability;
@@ -33,7 +33,10 @@ const OUTPOST: &str = "BB OTTOs Outpost";
 const PICKS: i32 = 300;
 /// The time between two taps for units of the same card.
 const QUICK: i32 = 100;
-const CHECKS: i32 = 700;
+const CHECKS: i32 = 1250;
+/// The same without a script, which needs fewer looks, and what it waits after the hero.
+const QUICKER: i32 = 900;
+const AFTER_HERO: i32 = 1100;
 /// How long a look at the cards takes, how old it may get, and the sleep between two.
 const LOOKS: i32 = 300;
 const FRESH: i32 = 600;
@@ -244,6 +247,8 @@ struct Fight<'a> {
     found: i32,
     /// The base before anything happened.
     whole: Vec<Standing>,
+    /// How long it takes to see that a camp landed.
+    checks: i32,
     /// When each card was placed or its ability was used.
     used: Vec<i32>,
     log: Vec<Said>,
@@ -263,6 +268,7 @@ impl<'a> Fight<'a> {
             standing: Vec::new(),
             found: 0,
             whole: Vec::new(),
+            checks: CHECKS,
             log: Vec::new(),
             asked: 0,
             battle,
@@ -287,6 +293,8 @@ impl<'a> Fight<'a> {
 
     /// What the bot does after a script: places what's left and uses abilities.
     fn rest(&mut self) {
+        self.checks = QUICKER;
+        self.place_all();
         while !self.battle.over() {
             self.look();
             for card in 0..self.cards.len() {
@@ -302,6 +310,29 @@ impl<'a> Fight<'a> {
                 }
             }
             self.pass(SLEEPS);
+        }
+    }
+
+    /// Places everyone who's ready, the hero first, on one of the bot's own landings.
+    fn place_all(&mut self) {
+        self.look();
+        let ready =
+            |(card, shown): (usize, &Card)| (shown.state == CardState::Ready).then_some(card);
+        let ready: Vec<usize> = self.cards.iter().enumerate().filter_map(ready).collect();
+        let Some((first, others)) = ready.split_first() else {
+            return;
+        };
+        for landing in landings(&self.whole) {
+            if !self.land(*first, landing[0]) {
+                continue;
+            }
+            if self.cards[*first].hero {
+                self.pass(AFTER_HERO);
+            }
+            for (i, card) in others.iter().enumerate() {
+                self.land(*card, landing[(i + 1) % landing.len()]);
+            }
+            return;
         }
     }
 
@@ -473,7 +504,7 @@ impl<'a> Fight<'a> {
                     }
                 }
             }
-            self.pass(CHECKS - LOOKS);
+            self.pass(self.checks - LOOKS);
             self.look();
             if landed {
                 return true;
