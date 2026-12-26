@@ -1,5 +1,5 @@
-// What attack scripts can use in both villages. What's only for one of them is in `home.d.ts` and
-// `builder.d.ts`.
+// What attack scripts can use, first what's the same in both villages. More for only one of them
+// comes after that.
 //
 // A script runs from top to bottom. Everything it gets, like `battle.buildings`, is how it was at
 // that moment and doesn't change later. If something can't be done in the battle, it says so with
