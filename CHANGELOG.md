@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.5.0](https://github.com/byzeni/castellan/compare/v0.4.0...v0.5.0) (2026-12-26)
+
+
+### Features
+
+* compare says how far two simulated runs are apart in percent ([db76b05](https://github.com/byzeni/castellan/commit/db76b056b3207b4296e38ac34cd88f525d0096d2))
+* the Builder Base's simulator is compared with 253 recordings, and heroes with two charges are seen ([5aab17c](https://github.com/byzeni/castellan/commit/5aab17cb1caba8a23a1c3b2df504b6358a591794))
+* the clan's troops are used, and brought by a siege machine if there is one ([49b6851](https://github.com/byzeni/castellan/commit/49b6851e7bf566b109ce6e4ede549264b116db9f))
+
+
+### Bug Fixes
+
+* a full elixir cart is emptied, and builders of the Builder Base can be reserved ([67d499f](https://github.com/byzeni/castellan/commit/67d499fe91e41c1dd2f35c3686bfe28294488309))
+* a hero with two charges is seen in the Builder Base ([7ddf375](https://github.com/byzeni/castellan/commit/7ddf375de5096c88ce334eb325fea0e86c6f5f06))
+* no gap between the buttons while a bot is stopped ([88fd851](https://github.com/byzeni/castellan/commit/88fd851db5f36b2bd71a9a976e2b900ea46e1d14))
+* recordings of the Builder Base are read more completely ([87b2801](https://github.com/byzeni/castellan/commit/87b28013ff8f119ed63978ff1da15bc4dfe6542f))
+* recordings of two battles aren't taken for one ([9f305a1](https://github.com/byzeni/castellan/commit/9f305a1303dcbea0951949c8ef0146a2d2be8243))
+* simulated Night Witches call bats every 4.8 s ([027ed0c](https://github.com/byzeni/castellan/commit/027ed0cf88d4613e7bb7f36317bbf6a7974a8b14))
+
 ## [0.4.0](https://github.com/byzeni/castellan/compare/v0.3.0...v0.4.0) (2026-12-26)
 
 
