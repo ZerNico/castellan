@@ -44,7 +44,7 @@ impl Battle<'_> {
                     (b.unit.clone(), b.count, self.now + unit.idle_ms, gap)
                 })
                 .collect(),
-            summon_at: self.now + unit.idle_ms,
+            summon_at: self.now + unit.idle_ms + unit.summon.as_ref().map_or(0, |s| s.first),
             summon_ready: 0,
             summoned: Vec::new(),
             evolves_at: if unit.evolve_ms > 0 {
