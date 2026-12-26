@@ -129,6 +129,12 @@ fn shake(run: u64, action: usize, part: u64) -> f32 {
     }
 }
 
+/// How far two runs are apart on average, so what chance alone does.
+fn apart(runs: &[f32]) -> f32 {
+    let pairs = runs.iter().enumerate();
+    mean(pairs.flat_map(|(n, a)| runs[n + 1..].iter().map(move |b| (a - b).abs())))
+}
+
 /// Watches when buildings fall.
 fn watch(battle: &Battle, fell: &mut [Option<f32>]) {
     let now = seconds(battle.time());
@@ -332,7 +338,11 @@ fn judge(
     };
     if !brief {
         println!("{name}   real | simulated, mean and range");
-        println!("  percent  {real_percent} | {}", span(&percent));
+        println!(
+            "  percent  {real_percent} | {}, two runs {:.1} apart",
+            span(&percent),
+            apart(&played.iter().map(percent).collect::<Vec<_>>())
+        );
         println!("  stars    {real_stars} | {}", span(&stars_of));
         println!("  gold     {gold} | {}", span(&|r| r.loot.gold));
         println!("  elixir   {elixir} | {}", span(&|r| r.loot.elixir));
