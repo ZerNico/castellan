@@ -24,7 +24,7 @@ const OPENS: Duration = Duration::from_millis(2500);
 const FURTHER: Place = middle(364.1, 352.0);
 const NEARER: Place = middle(-341.3, 352.0);
 /// How far to the right it looks in the shop, in screens.
-const PAGES: usize = 6;
+const PAGES: usize = 14;
 /// How many free gifts to take in one go. There's rarely more than one.
 const GIFTS: usize = 4;
 
