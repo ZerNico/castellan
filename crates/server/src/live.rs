@@ -13,6 +13,10 @@ use utoipa::ToSchema;
 
 use crate::mp4;
 
+/// After how long without a picture to record anew. Something always moves in the game, so the
+/// recorder is stuck.
+const STUCK: Duration = Duration::from_secs(5);
+
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
 /// What the video that follows is like.
@@ -56,9 +60,11 @@ pub async fn show(mut socket: WebSocket, device: Device) -> Result<(), Error> {
         let mut video = device.video().await?;
         // Pictures make no sense before the first key.
         let mut going = false;
+        let mut heard = recording;
         loop {
             tokio::select! {
-                unit = video.next() => match unit? {
+                () = tokio::time::sleep_until((heard + STUCK).into()) => break,
+                unit = video.next() => match unit.inspect(|_| heard = Instant::now())? {
                     None => break,
                     Some(Unit::Settings { sequence, picture }) => {
                         let new = Some((sequence, picture));

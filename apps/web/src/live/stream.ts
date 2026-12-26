@@ -7,6 +7,8 @@ const BEHIND = 0.06;
 /** It plays faster if it falls behind this much, and jumps ahead if it's more. */
 const SLOW = 0.14;
 const LATE = 0.5;
+/** After how long it's stuck if pictures arrive but none is shown, in ms. */
+const STUCK = 3000;
 /** How much of what was shown is kept. */
 const KEEP = 10;
 
@@ -22,7 +24,8 @@ export function watch(
   video: HTMLVideoElement,
   on: { onPicture: (picture: Picture) => void; onEnd: () => void },
 ) {
-  const source = new (window.ManagedMediaSource ?? MediaSource)();
+  // The other one drops pictures whenever it likes, so it's only for iPhones.
+  const source = new (window.MediaSource ?? window.ManagedMediaSource)();
   const url = URL.createObjectURL(source);
   video.src = url;
   const socket = new WebSocket(`/api/devices/${encodeURIComponent(serial)}/live`);
@@ -40,11 +43,23 @@ export function watch(
   };
   const close = () => {
     closed = true;
+    window.clearInterval(watching);
+    video.removeEventListener("error", end);
     socket.close();
     video.removeAttribute("src");
     video.load();
     URL.revokeObjectURL(url);
   };
+
+  // The decoder can stop without saying so.
+  let [arrived, shown, moved] = [0, 0, Date.now()];
+  const watching = window.setInterval(() => {
+    const now = video.getVideoPlaybackQuality().totalVideoFrames;
+    // Some phones don't let it play, and then it only jumps from picture to picture.
+    const goes = now !== shown || arrived < moved || video.paused;
+    if (goes) [shown, moved] = [now, Date.now()];
+    else if (Date.now() - moved > STUCK) end();
+  }, 500);
 
   const next = () => {
     if (closed || source.readyState !== "open" || buffer?.updating) return;
@@ -57,25 +72,32 @@ export function watch(
         buffer.changeType(picture.codec);
       } else {
         buffer = source.addSourceBuffer(picture.codec);
-        buffer.addEventListener("updateend", next);
+        buffer.addEventListener("updateend", goOn);
         buffer.addEventListener("error", end);
       }
       on.onPicture(picture);
-      next();
+      goOn();
     } else {
       buffer?.appendBuffer(part);
     }
   };
 
-  source.addEventListener("sourceopen", next);
-  socket.addEventListener("message", ({ data }: MessageEvent<ArrayBuffer | string>) => {
-    waiting.push(data);
+  const goOn = () => {
     try {
       next();
     } catch {
       // It can't play this.
       end();
     }
+  };
+
+  source.addEventListener("sourceopen", goOn);
+  source.addEventListener("sourceended", end);
+  video.addEventListener("error", end);
+  socket.addEventListener("message", ({ data }: MessageEvent<ArrayBuffer | string>) => {
+    waiting.push(data);
+    arrived = Date.now();
+    goOn();
   });
   socket.addEventListener("close", end);
 
