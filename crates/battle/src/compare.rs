@@ -129,6 +129,12 @@ fn shake(run: u64, action: usize, part: u64) -> f32 {
     }
 }
 
+/// How far two runs are apart on average, so what chance alone does.
+fn apart(runs: &[f32]) -> f32 {
+    let pairs = runs.iter().enumerate();
+    mean(pairs.flat_map(|(n, a)| runs[n + 1..].iter().map(move |b| (a - b).abs())))
+}
+
 /// Watches when buildings fall.
 fn watch(battle: &Battle, fell: &mut [Option<f32>]) {
     let now = seconds(battle.time());
@@ -163,6 +169,10 @@ fn play_builder(data: &GameData, r: &BuilderRecording, seed: u64) -> Result<Vec<
             })
             .collect();
         moves.sort_by_key(|m| m.0);
+        let last = moves.iter().rev().find_map(|m| match *m.2 {
+            Move::Deploy { x, y, .. } => Some((x, y)),
+            Move::Ability { .. } => None,
+        });
         let mut moves = moves.into_iter().peekable();
         while !battle.over() && battle.village().time() < end {
             while let Some((_, n, action)) = moves.next_if(|m| m.0 <= battle.village().time()) {
@@ -173,6 +183,14 @@ fn play_builder(data: &GameData, r: &BuilderRecording, seed: u64) -> Result<Vec<
                 }
                 if battle.act(&moved).is_err() {
                     let _ = battle.act(action);
+                }
+            }
+            // Others than in the recording can have survived the first village. They land, too.
+            if let (1.., None, Some((x, y))) = (village, moves.peek(), last) {
+                let cards = battle.cards();
+                let waits = (0..cards.len()).filter(|&card| cards[card].state == CardState::Ready);
+                for card in waits {
+                    let _ = battle.act(&Move::Deploy { card, x, y });
                 }
             }
             battle.step();
@@ -332,7 +350,11 @@ fn judge(
     };
     if !brief {
         println!("{name}   real | simulated, mean and range");
-        println!("  percent  {real_percent} | {}", span(&percent));
+        println!(
+            "  percent  {real_percent} | {}, two runs {:.1} apart",
+            span(&percent),
+            apart(&played.iter().map(percent).collect::<Vec<_>>())
+        );
         println!("  stars    {real_stars} | {}", span(&stars_of));
         println!("  gold     {gold} | {}", span(&|r| r.loot.gold));
         println!("  elixir   {elixir} | {}", span(&|r| r.loot.elixir));

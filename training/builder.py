@@ -3,11 +3,13 @@ battle simulator, together with what really happened, for `coc-battle compare`.
 
     python builder.py                  # everything in data/loop/builder that's new
     python builder.py RECORDING...     # these again, too. Writes sim.json and sim.png
+    python builder.py cards RECORDING  # where its cards are, for builder_watch
 
 `crates/vision/examples/builder_watch.rs` reads damage and cards from the video first, into
 `watch.jsonl` in the folder of the result. Everything is below CASTELLAN_SIM (data/loop/builder-sim),
 in a folder with the recording's time. `fix.json` there corrects the base: {"remove": [[a, b]],
-"add": [[type, level, a, b]]}, walls have the type "BB Wall". `heroes/*.png` are the heroes' cards.
+"add": [[type, level, a, b]]}, walls have the type "BB Wall". In a second village's it can also say
+which "reinforcements" came: [[name, level]]. `heroes/*.png` are the heroes' cards.
 
 A second village has a recording of its own right after the first one's. Both become one battle in the
 first one's folder.
@@ -47,6 +49,8 @@ PORTRAIT, SAME = (95, 600, 165, 672), 30
 # How long after the note a unit lands, and how much later its card may show that.
 LANDS, LATE = 270, 1300
 SCRIPTED = 870
+# A card's second unit is tapped this long after the first, and each further one after the last.
+FOLLOWS, EARLY = (780, 250), 1000
 # Hidden Teslas are looked for this often, and have to fit this well.
 # Once it's found, less will do to see it again.
 TESLA_EVERY, TESLA, AGAIN, SEEN = 600, 0.5, 300, 0.75
@@ -63,6 +67,19 @@ RUIN = 0.8
 # Buildings that hardly move, to see whether the grid is right, and those with two modes.
 STILL = ("BB Gold Storage", "BB Elixir Storage", "BB Gold Mine", "BB Elixir Collector", "BB Air Bombs", "BB Star Laboratory", "BB Barracks", "BB Mega Tesla")
 MODES = ("BB Archer Tower", "BB X-Bow")
+# How far the camera can have moved, in pixels and size, and how badly buildings fit then.
+MOVES, ZOOMS, SHIFTED = 70, (1, 0.985, 1.015, 0.97, 1.03), 0.4
+# A level that fits this badly isn't believed if it's this far from what the others have.
+POOR, FAR = 0.8, 2
+# So many pictures in a row have to show that a card still fights.
+SURE = 3
+# How well walls have to fit once their brightness is evened out, which may be this much, and how
+# far around the buildings to look.
+DIM, LIGHT, AROUND = 0.7, (0.35, 1.25), 14
+# How much the colors of a spot differ where it isn't just ground.
+UNEVEN = 32
+# Where the clock is, in pixels, and how many tiles of a wall it hides at most.
+CLOCK, BELOW = (550, 0, 755, 82), 8
 # Raised whenever `base_of` reads something in another way.
 READING = 2
 # The Healing Hut of the drill's account, from troops who had 8 to 10% more in the second village.
@@ -78,6 +95,39 @@ def grid_of(base: dict) -> zone.Grid:
     if grid is None:
         raise ValueError("no grid")
     return grid
+
+
+def moved(image: np.ndarray, grid, found: list) -> zone.Grid | None:
+    """The grid after the camera moved since the bot's note: where most of the buildings that stand still
+    really are. Nothing if fewer than three agree."""
+    image, most, out = image.astype(np.float32), 2, None
+    for size in ZOOMS:
+        middle = image.shape[1] / 2, image.shape[0] / 2
+        near = zone.Grid(middle[0] + (grid.x - middle[0]) * size, middle[1] + (grid.y - middle[1]) * size, grid.t * size)
+        votes = []
+        for kind, a, b in found:
+            if kind not in STILL:
+                continue
+            fits = []
+            for _, name, index in verify._looks(kind):
+                template = verify._template(name, index, round(near.t / TILE, 3)) if index == 0 else None
+                if template is None:
+                    continue
+                color, mask, (ox, oy), varied, solid = template
+                x, y = (round(v) for v in np.subtract(near.screen(a, b), (ox, oy)))
+                left, top = max(0, x - MOVES), max(0, y - MOVES)
+                part = image[top : max(0, y + MOVES + color.shape[0]), left : max(0, x + MOVES + color.shape[1])]
+                if (np.array(part.shape[:2]) > color.shape[:2]).all():
+                    least, _, at, _ = cv2.minMaxLoc(cv2.matchTemplate(part, color, cv2.TM_SQDIFF, mask=mask))
+                    fits.append((least / (3 * solid) / (varied + 150), left + at[0] - x, top + at[1] - y))
+            if fits and min(fits)[0] < 0.6:
+                votes.append(min(fits)[1:])
+        for one in votes:
+            same = [v for v in votes if max(abs(np.subtract(v, one))) < 4]
+            if len(same) > most:
+                x, y = np.median(same, 0)
+                most, out = len(same), zone.Grid(near.x + float(x), near.y + float(y), near.t)
+    return out
 
 
 def daylight(image: np.ndarray, grid, placed) -> np.ndarray:
@@ -131,6 +181,96 @@ def posts(images: list[np.ndarray], grid, walls: dict, used: set, matches) -> di
         out |= more
 
 
+def dim_walls(image: np.ndarray, grid, walls: dict, used: set) -> dict:
+    """Walls of other levels or away from the light, which `ring` misses. Here every piece may have a
+    brightness of its own. In 5 bases 0.3% of the tiles without a wall fit better than `DIM`, and half
+    of all walls do, so some in a row are surely walls."""
+    image, scale = image.astype(np.float32), round(grid.t / TILE, 3)
+    reach = lambda k: range(min(t[k] for t in used) - AROUND, max(t[k] for t in used) + AROUND + 1)
+    tiles = [(a, b) for a in reach(0) for b in reach(1) if (a, b) not in used and (a, b) not in walls]
+    corners, best = np.array([grid.screen(*t) for t in tiles]), {}
+    for level, name in verify._wall_sprites(WALL):
+        template = verify._template(name, 0, scale)
+        if template is None:
+            continue
+        color, mask, origin, varied, solid = template
+        # The best light makes the picture's sum with the sprite the sprite's with itself.
+        own = float((color * color * mask).sum())
+        both = cv2.matchTemplate(image, color * mask, cv2.TM_CCORR)
+        light = np.clip(both / own, *LIGHT)
+        rest = (cv2.matchTemplate(image * image, mask, cv2.TM_CCORR) / light**2 - 2 * both / light + own) / (3 * solid) / (varied + 150)
+        # A pixel to each side counts, too.
+        rest = cv2.erode(rest, cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3)))
+        for t, (x, y) in zip(tiles, np.round(corners - origin).astype(int)):
+            if 0 < y < rest.shape[0] - 1 and 0 < x < rest.shape[1] - 1 and rest[y, x] < best.get(t, (DIM, 0))[0]:
+                best[t] = (float(rest[y, x]), level)
+    out, left = {}, set(best)
+    while left:
+        group, todo = set(), [left.pop()]
+        while todo:
+            a, b = todo.pop()
+            group.add((a, b))
+            joined = {(a + i, b + j) for i, j in ((0, 1), (1, 0), (0, -1), (-1, 0))} & left
+            left -= joined
+            todo += joined
+        joins = any((a + i, b + j) in walls for a, b in group for i, j in ((0, 1), (1, 0), (0, -1), (-1, 0)))
+        if len(group) >= (2 if joins else 4):
+            out |= {t: (best[t][1], round(best[t][0], 2)) for t in group}
+    return out
+
+
+def holes(images: list[np.ndarray], grid, walls: dict, used: set) -> dict:
+    """Single tiles without a wall in a line or at a corner, where the pictures don't show plain ground.
+    Junctions look unlike all sprites and buildings hide some, but ground is always nearly even. In 65
+    of these, all below 29 were ground by eye and nearly all above 32 weren't."""
+    out = {}
+    for a, b in {(a + i, b + j) for a, b in walls for i, j in ((0, 1), (1, 0), (0, -1), (-1, 0))} - set(walls) - used:
+        has = lambda i, j: (a + i, b + j) in walls
+        line = has(-1, 0) and has(1, 0) or has(0, -1) and has(0, 1)
+        corner = any(has(i, 0) and has(2 * i, 0) and has(0, j) and has(0, 2 * j) and not has(i, j) for i in (1, -1) for j in (1, -1))
+        if not (line or corner):
+            continue
+        (x, y), t, looks = grid.screen(a + 0.5, b + 0.5), grid.t, []
+        for image in images:
+            part = image[max(0, int(y - 0.62 * t)) : int(y + 0.12 * t), max(0, int(x - 0.3 * t)) : int(x + 0.3 * t) + 1]
+            looks.append(cv2.GaussianBlur(part.astype(np.float32), (3, 3), 0).reshape(-1, 3).std(0).mean() if part.size > 30 else 0)
+        if np.median(looks) > UNEVEN:
+            levels = [walls[n][0] for n in ((a + 1, b), (a - 1, b), (a, b + 1), (a, b - 1)) if n in walls]
+            out[a, b] = (max(levels, key=levels.count), 9.0)
+    # Several side by side are a corridor between two rows.
+    alone = lambda a, b: not any(n in out for n in ((a + 1, b), (a - 1, b), (a, b + 1), (a, b - 1)))
+    return {t: v for t, v in out.items() if alone(*t)}
+
+
+def below_clock(grid, walls: dict, used: set) -> dict:
+    """Walls that the clock hides all the time. If two of them end there, they're joined on the
+    shortest way below it, the one with the fewest turns."""
+    left, top, right, bottom = CLOCK
+    sides = ((0, 1), (1, 0), (0, -1), (-1, 0))
+
+    def hidden(t) -> bool:
+        x, y = grid.screen(t[0] + 0.5, t[1] + 0.3)
+        return left < x < right and top < y < bottom and t not in used and t not in walls
+
+    ends = [t for t in walls if sum((t[0] + i, t[1] + j) in walls for i, j in sides) < 2 and any(hidden((t[0] + i, t[1] + j)) for i, j in sides)]
+    best = None
+    for end in ends:
+        # Who came from where: the turns so far and the way.
+        todo, seen = [(0, [end], None)], {}
+        while todo:
+            turns, way, last = todo.pop(0)
+            for side in sides:
+                t = way[-1][0] + side[0], way[-1][1] + side[1]
+                now = turns + (last not in (None, side))
+                if t in ends and t != end and len(way) > 1:
+                    best = min(best or (99, 99, []), (len(way), now, way[1:]))
+                elif hidden(t) and t not in way and len(way) <= BELOW and now <= seen.get((t, side), 9):
+                    seen[t, side] = now
+                    todo.append((now, [*way, t], side))
+    levels = [walls[t][0] for t in ends]
+    return {t: (max(levels, key=levels.count), 9.0) for t in best[2]} if best else {}
+
+
 def base_of(folder: Path, noted: dict, first: int, stamps: list[int], out: Path):
     """(grid, {(a, b): (type, level, leftover)}, {(a, b): (level, leftover)}, which are in their other
     mode, notes), kept in
@@ -152,9 +292,17 @@ def base_of(folder: Path, noted: dict, first: int, stamps: list[int], out: Path)
         found.append(("BB " + name, round(a - n / 2), round(b - n / 2)))
     grid = settled(early, grid, found, STILL)
     sizes = [(a, b, kinds[k].size) for k, a, b in found]
+
+    def fits(grid) -> tuple:
+        both = [verify.levels(image, grid, found) for image in (early, clear)]
+        matches = [min((m for m in two if m), key=lambda m: m.rest, default=None) for two in zip(*both)]
+        return float(np.median([m.rest if m else 9.0 for m in matches])), grid, matches
+
+    best = fits(grid)
+    if best[0] > SHIFTED and (other := moved(early, grid, found)):
+        best = min(best, fits(other), key=lambda one: one[0])
+    _, grid, matches = best
     state, origin, _ = zone.zone_map(early, grid, sizes)
-    both = [verify.levels(image, grid, found) for image in (early, clear)]
-    matches = [min((m for m in two if m), key=lambda m: m.rest, default=None) for two in zip(*both)]
     # The hall allows at least what stands there.
     needs = {(k, lv.level): lv.th for k in kinds if k.startswith("BB ") for lv in kinds[k].levels}
     hall = next((m.level for m in matches if m and m.type == "BB Builder Hall" and m.rest < 0.6), 10)
@@ -180,6 +328,19 @@ def base_of(folder: Path, noted: dict, first: int, stamps: list[int], out: Path)
     notes = [f"{t[0]},{t[1]} {why[t]}" for t in walls if t in why]
     keep.write_text(json.dumps([READING, [float(v) for v in (grid.x, grid.y, grid.t)], list(buildings.items()), list(walls.items()), alts, notes]))
     return grid, buildings, walls, alts, notes
+
+
+def usual_levels(buildings: dict) -> list[str]:
+    """Moving parts and troops in front spoil some levels. Those get the middle one of the base's
+    other buildings that have as many. Changes `buildings` and tells what it changed."""
+    most = {k: max(lv.level for lv in building_types()[k].levels) for k, *_ in buildings.values()}
+    told = []
+    for t, (kind, level, rest) in list(buildings.items()):
+        same = sorted(lv for k, lv, r in buildings.values() if r < 0.6 and lv and most[k] == most[kind])
+        if rest >= POOR and len(same) > 3 and abs((level or 0) - same[len(same) // 2]) > FAR:
+            buildings[t] = (kind, same[len(same) // 2], rest)
+            told.append(f"{kind[3:]} {t} level {level} taken as {buildings[t][1]}")
+    return told
 
 
 def teslas(folder: Path, grid, buildings: dict, walls: dict, stamps: list[int], span: tuple[int, int]) -> dict:
@@ -260,6 +421,23 @@ def card_series(watch: list[dict], stamps: list[int], cards: list[float]) -> lis
     return out
 
 
+def with_more(cards: list, taps: list[dict]) -> list:
+    """Reinforcements can be out of view when the cards are noted. The taps say where theirs are."""
+    out = [list(card) for card in cards]
+    for x in sorted(tap["is"]["card"] for tap in taps):
+        if all(abs(card[0] - x) > SAME for card in out):
+            out.append([x, False, None])
+    return out
+
+
+def card_places(folder: Path) -> list[float]:
+    lines = [json.loads(line) for line in (folder / "events.jsonl").read_text().splitlines() if line]
+    army = next(e["is"] for e in lines if e["what"] == "army")
+    # The first scripts went on to the second village in the same recording, with other cards.
+    taps = [e for e in lines if e["what"] == "place"] if army["village"] == 2 else []
+    return [card[0] for card in with_more(army["cards"], taps)]
+
+
 def late_notes(taps: list[dict], series: list, places: list[float]) -> None:
     """Scripts note a landing only after they looked at the card, which is `SCRIPTED` later than the
     bot's own notes. Moves those to when it was tapped. In 33 recordings cards change 0.3 s after
@@ -276,9 +454,25 @@ def late_notes(taps: list[dict], series: list, places: list[float]) -> None:
             tap["at"] -= SCRIPTED
 
 
+def every_tap(taps: list[dict], series: list, places: list[float]) -> list[dict]:
+    """One note stands for all units of a card since the bot places them at once. The cards of 30
+    battles show when the others land. If fewer are noted than the card had, one came before."""
+    out = []
+    for n, tap in enumerate(taps):
+        units = tap["is"].get("units", 1)
+        if units > 1:
+            seen = [c for t, _, c, *_ in series[min(range(len(places)), key=lambda i: abs(places[i] - tap["is"]["card"]))] if c and t < tap["at"] - 1500]
+            if seen and max(set(seen), key=seen.count) == units + 1 and n:
+                out.append({"at": tap["at"] - EARLY, "is": tap["is"] | {"at": taps[n - 1]["is"]["at"], "units": 2}})
+        out += [{"at": tap["at"] + (k and FOLLOWS[0] + FOLLOWS[1] * (k - 1)), "is": tap["is"]} for k in range(units)]
+    return out
+
+
 def landings(series: list, taps: list[dict], hero: bool) -> list[tuple[int, list[float]]]:
     """When and where the units of a card landed: the count or the card's look says when, the taps
     say where. A tap that placed nobody is left out."""
+    if any(tap["is"].get("units", 1) > 1 for tap in taps):
+        return [(tap["at"] + LANDS, tap["is"]["at"]) for tap in taps]
     counts = [(t, n) for t, _, n, _, _ in series if n is not None]
     start = [n for t, n in counts if t < taps[0]["at"]]
     if start and not hero:
@@ -292,6 +486,8 @@ def landings(series: list, taps: list[dict], hero: bool) -> list[tuple[int, list
         if hero:
             # Its card changes while it's selected, and there's only one tap.
             when = [taps[0]["at"] + LANDS]
+    if not when and not start:
+        when = [taps[0]["at"] + LANDS]
     out, left = [], list(taps)
     for t in when:
         # The last tap before that, or right after: notes are written after the tap.
@@ -339,8 +535,12 @@ def village(folder: Path) -> tuple[dict, str]:
         watch = [row for t, row in zip(stamps, watch) if t < over + 1500]
         stamps = stamps[: len(watch)]
     taps = [e for e in lines if e["what"] == "place"]
-    late_notes(taps, card_series(watch, stamps, [card[0] for card in army["cards"]]), [card[0] for card in army["cards"]])
+    army["cards"] = with_more(army["cards"], taps)
+    middles = [card[0] for card in army["cards"]]
+    late_notes(taps, card_series(watch, stamps, middles), middles)
+    taps = every_tap(taps, card_series(watch, stamps, middles), middles)
     grid, buildings, walls, alts, notes = base_of(folder, noted, taps[0]["at"], stamps, out)
+    notes = notes + usual_levels(buildings)
     for a, b in fix.get("remove", []):
         buildings.pop((a, b), None)
         walls.pop((a, b), None)
@@ -375,6 +575,10 @@ def village(folder: Path) -> tuple[dict, str]:
     solid = [(*t, kinds[v[0]].size) for t, v in buildings.items()]
     taken = {(a + i, b + j) for a, b, n in solid for i in range(n) for j in range(n)}
     ends = []
+    dim = dim_walls(pictures(folder, {CALM})[CALM], grid, walls, taken)
+    if dim:
+        walls |= dim
+        notes.append(f"{len(dim)} walls in another light")
     if walls:
         some = pictures(folder, {CALM, *(int(np.searchsorted(stamps, zero + t)) for t in SOME)}).values()
         some = [daylight(image, grid, solid) for image in some]
@@ -387,6 +591,14 @@ def village(folder: Path) -> tuple[dict, str]:
         walls |= posts(ends + some, grid, walls, taken, [])
         if seen_late:
             notes.append(f"{len(seen_late)} walls seen at the end")
+
+    if walls:
+        filled = holes(list(pictures(folder, {CALM, *(int(np.searchsorted(stamps, zero + t)) for t in SOME)}).values()), grid, walls, taken)
+        walls |= filled
+        filled |= below_clock(grid, walls, taken)
+        walls |= filled
+        if filled:
+            notes.append(f"{len(filled)} holes filled")
 
     # What fell when.
     before = 100 * (army["village"] - 1)
@@ -469,7 +681,7 @@ def village(folder: Path) -> tuple[dict, str]:
     # When all of a card's units were gone. With a count it can't be seen.
     gone = []
     for n in range(len(places)):
-        fights = [t for t, state, *_ in series[n] if state == "fighting"]
+        fights = [series[n][k][0] for k in range(SURE - 1, len(series[n])) if all(series[n][k - back][1] == "fighting" for back in range(SURE))]
         single = series[n] and all(c is None for _, _, c, *_ in series[n][:20])
         last = max(fights, default=None) if single else None
         gone.append(None if last is None or last > end - 400 else last - zero)
@@ -549,6 +761,19 @@ def save(villages: list[tuple[Path, dict]]) -> None:
     folder, first = villages[0]
     cards = first["cards"]
     has_hero = bool(cards and cards[0]["name"] in ("BB Battle Machine", "BB Battle Copter"))
+    if len(villages) > 1:
+        # The camps are the same ones in the same order, and the first pictures show them best. The
+        # hero can be the other one.
+        later = villages[1][1]["cards"]
+        later[has_hero : len(cards)] = cards[has_hero:]
+        for n in range(len(cards), len(later)):
+            if later[n]["name"] in ("BB Battle Machine", "BB Battle Copter"):
+                later[n] = cards[-1]
+        # A kind that's on no other card can't be told by its picture.
+        fix = OUT / villages[1][0].name.removeprefix("builder-") / "fix.json"
+        for n, (name, level) in enumerate(json.loads(fix.read_text()).get("reinforcements", []) if fix.exists() else []):
+            if len(cards) + n < len(later):
+                later[len(cards) + n] = {"name": name, "level": level}
     army = {"hero": cards[0] if has_hero else None, "camps": cards[has_hero:], "reinforcements": [], "healing_hut": HEALING_HUT}
     if len(villages) > 1:
         army["reinforcements"] = villages[1][1]["cards"][len(cards) :]
@@ -598,6 +823,9 @@ def tried(folder: Path, again: bool):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["cards"]:
+        print(*card_places(Path(sys.argv[2])))
+        sys.exit()
     named = [Path(a) for a in sys.argv[1:]]
     ready = lambda f: (OUT / f.name.removeprefix("builder-") / "watch.jsonl").exists()
     folders = [f for f in (ROOT / "loop/builder").glob("builder-*") if ready(f)]

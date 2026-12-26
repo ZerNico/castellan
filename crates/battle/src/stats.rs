@@ -141,6 +141,8 @@ pub(crate) struct Summon {
     pub limit: u32,
     pub cooldown: i32,
     pub time: i32,
+    /// From landing until it begins for the first time.
+    pub first: i32,
     /// Only while it attacks a building.
     pub at_target: bool,
 }
@@ -935,8 +937,10 @@ impl GameData {
                 unit: s.unit,
                 count: row.num("SummonTroopCount").max(1.0) as u32,
                 limit: row.num("SummonLimit").max(1.0) as u32,
-                cooldown: row.ms("SummonCooldown"),
+                // In the Builder Base it counts from the start of one summoning to the next.
+                cooldown: row.ms("SummonCooldown") - if builder { row.ms("SummonTime") } else { 0 },
                 time: row.ms("SummonTime"),
+                first: if builder { tuning::FIRST_SUMMON_MS } else { 0 },
                 at_target: builder && row.flag("SpawnOnAttack"),
             }),
         };

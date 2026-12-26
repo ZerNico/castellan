@@ -564,3 +564,28 @@ fn a_push_trap_throws_along_its_way() {
     }
     assert!((5.0..6.5).contains(&back), "{back}");
 }
+
+#[test]
+fn a_night_witch_calls_bats_every_4_8_seconds() {
+    let Some(data) = &*DATA else { return };
+    let base = one(vec![at("Builder Hall", 10, 24, 19)]);
+    let mut battle = BuilderBattle::new(data, &base, &camps(&[("Night Witch", 20)]), 1).unwrap();
+    battle.act(&land(0, 11.0, 21.0)).unwrap();
+    let bats = |battle: &BuilderBattle| {
+        let units = battle.village().state().units.into_iter();
+        units.filter(|u| u.name == "BB Bat").count()
+    };
+    let (mut before, mut came) = (0, Vec::new());
+    while battle.village().time() < 7000 {
+        battle.step();
+        let now = bats(&battle);
+        if now > before {
+            came.push(battle.village().time());
+        }
+        before = now;
+    }
+    // 0.6 s until she begins, 0.6 s to call them.
+    assert_eq!(came.len(), 2, "{came:?}");
+    assert!((1150..1350).contains(&came[0]), "{came:?}");
+    assert!((4700..4950).contains(&(came[1] - came[0])), "{came:?}");
+}

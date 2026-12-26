@@ -431,3 +431,31 @@ fn used_abilities_dont_hide_that_troops_fight() {
     assert_eq!(fighting(&used), [yes, no, no, no, yes, yes]);
     assert_eq!(usable(&used), [no; 6]);
 }
+
+#[test]
+fn full_charges_and_noise_dont_hide_cards() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let screens = data.join("screens/builder");
+    if !screens.join("noisy-rims.png").exists() {
+        return;
+    }
+    let read = |file: &str| common::read(&screens.join(format!("{file}.png")));
+    let gone = |cards: &[builder::Card]| -> Vec<usize> {
+        let all = cards.iter().enumerate();
+        all.filter(|(_, card)| card.state == State::Gone)
+            .map(|(i, _)| i)
+            .collect()
+    };
+    // There's no line between two full charges.
+    let cards = builder::cards(&read("two-charges"));
+    assert!(cards[0].hero && cards[0].state == State::Fighting);
+    assert_eq!(
+        (cards[0].charges, cards.len(), gone(&cards)),
+        (2, 7, vec![5])
+    );
+    // The video's noise tears the gray rims.
+    assert_eq!(builder::cards(&read("noisy-rims")).len(), 7);
+    let middles = [129.5, 243.0, 344.5, 445.5, 546.5, 648.0, 749.5];
+    let cards = builder::cards_at(&read("used-abilities"), &middles);
+    assert_eq!((cards.len(), gone(&cards)), (7, vec![1]));
+}

@@ -516,7 +516,8 @@ Sources besides T:
 | The Baby Dragon does more, and sneezes more, while no other flying unit is within 4 tiles | T, S. K says 4.5 | high, the distance is mid |
 | It sneezes a quarter circle towards its target | T | mid, where to is low |
 | What shoots needs `NewTargetAttackDelay` for the first shot at a new target. At home it's a head start. Only Cannon Cart and X-Bow have it | V: a Cart's first ball hits 0.6 to 0.75 s after landing in 4 cases, 0.25 s of that is its way, and the next 1.2 s later. As a head start it would be 1.2 s | high for the Cart, mid for the X-Bow |
-| Bats have it, too, and it stays a head start for them | none. The other way witches get too weak in the battles for tuning | low |
+| Bats have it, too, and it stays a head start for them | none | low |
+| A Night Witch begins to call bats 0.6 s after landing, and then every `SummonCooldown`, counted from the start of one call to the next | V: at level 18 two lone witches in `1798275892` begin 4.8 s apart, as do three in `1798242209`. The first call begins 0.5 to 0.7 s after landing | high |
 | A Cannon Cart can't move as a mortar, and only its shell's splash hurts. It takes 0.8 s to change | T, S, K. K also says that changing is instant since November 2025 | high, the time is mid |
 | An Electrofire Wizard changes at once, and can change again after 1.5 s | T | mid |
 | Neither can change for 0.8 and 1.5 s after landing | T | mid |
@@ -562,37 +563,79 @@ These only say that the tables are read right. They say nothing about whole batt
 
 ### Compared with battles
 
-44 villages, attacked by the bot against real opponents of Builder Hall 9 and 10 on 2026-12-25 and 26, with a Battle Machine at level 30 or a Battle Copter at 18 and troops at 11 to 18. `training/builder.py` reads them, see Recordings. In the order of time two battles are for tuning, two held out, and so on. `1798236401` and `1798238003` were held out until Cannon Carts looked wrong, so they count as tuning. The fresh ones were recorded after rules and reader were frozen, and compared once. Two recordings can't be used, because units landed before the first note.
+235 recordings from 2026-12-25 and 26, by the bot against real opponents, with a Battle Machine at level 30 or a Battle Copter at 18 and troops at 11 to 18. Split by a rule that was fixed before any of them was read: battles with the same troops in the order of time, the 1st for tuning, the 2nd held out, and so on. The 44 from before keep their place. A second village goes with its first one.
 
-Mean errors of first villages over 40 runs each. "Before" has the rules from before the recordings, but the same readings:
+A reading doesn't count if three or more buildings were never found, if the base goes on above the picture, or if the grid doesn't fit (median leftover over 0.6). That was also fixed before any error was looked at. It leaves 78 first villages for tuning and 68 held out.
 
-| | percent | stars | length | time of a destruction | by chance | wrong buildings | wrong order |
+Mean errors over 40 runs. "Off" is simulated minus real with its standard error, "by chance" is how far two simulated runs are apart:
+
+| First villages | battles | off | percent | by chance | stars | time of a destruction | by chance |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 19 for tuning, before | 8.7 | | 15.9 s | 4.6 s | | 4.6 | 10% |
-| 19 for tuning, now | 8.3 | 0.25 | 14.7 s | 3.5 s | 1.8 s | 3.6 | 8% |
-| 15 held out, before | 13.3 | | 15.6 s | 6.2 s | | 5.6 | 12% |
-| 15 held out, now | 12.6 | 0.45 | 13.8 s | 5.7 s | 4.0 s | 5.4 | 13% |
-| 5 fresh, before | 8.8 | | 9.3 s | 5.1 s | | 6.5 | 12% |
-| 5 fresh, now | 9.6 | 0.32 | 9.8 s | 5.2 s | 3.5 s | 6.3 | 12% |
+| Tuning | 78 | +4.2 ± 1.5 | 10.7 | 6.5 | 0.41 | 4.3 s | 2.8 s |
+| Held out | 68 | -0.4 ± 1.6 | 9.8 | 7.3 | 0.48 | 5.3 s | 3.5 s |
+| Fresh ones from before | 5 | -3.2 ± 5.3 | 10.5 | 7.5 | 0.42 | 4.9 s | 3.7 s |
+| Recorded after everything was frozen, 10 with 8 Power P.E.K.K.A.s | 11 | +1.7 ± 3.5 | 7.8 | 5.7 | 0.43 | 6.8 s | 3.9 s |
 
-Only the rule about landing one by one changes much, and only armies it goes for: Barbarians, Archers and Minions are 5.8 instead of 11.0 points and 1.3 instead of 6.5 s off in the 3 held-out battles with them, by chance 0.9 s. The other changes are proven by what single units do, but whole battles don't get better or worse with them.
+| Held out, by army | battles | off | percent, before | now |
+| --- | --- | --- | --- | --- |
+| Night Witches with others | 33 | +1.7 ± 1.8 | 8.1 | 7.4 |
+| Only Night Witches | 11 | -11.7 ± 4.1 | 14.3 | 13.7 |
+| Power P.E.K.K.A.s and Boxer Giants | 8 | +5.4 ± 5.6 | 10.9 | 10.9 |
+| Cannon Carts and Power P.E.K.K.A.s | 6 | +11.7 ± 4.4 | 13.4 | 13.4 |
+| Bombers, Barbarians, Archers and others | 5 | -8.2 ± 1.9 | 8.5 | 8.5 |
+| With air troops | 5 | -5.4 ± 8.2 | 12.4 | 12.4 |
+| All | 68 | -0.4 ± 1.6 | 10.3 | 9.8 |
 
-Second villages alone, with who landed there and how hurt they were: 4 of 5 are 1.1 to 2.6 s off per destruction, by chance 0.3 to 1.0 s, the fifth 3.4 by 2.8. `1798238702` ends after 43.1 s, simulated after 44. Together with the first village they're much worse, because the simulated army often doesn't get there.
+"Before" are the rules of 2026-12-25 on the same readings. So the one new rule hardly changes anything. What did was the reading. In the course of its fixes the usable battles for tuning went from 11.9 to 10.7 points, those with air troops from 12.1 to 8.8. The 12 usable ones of the 15 battles held out earlier are 12.2 points off, about as much as before (12.6).
 
-The game marks the first target of a unit with a crosshair. `builder_probes.py` compares it with what the simulator picks for the same unit. Of new crosshairs, 72 of 83 are the same in the battles for tuning, 45 of 50 in the held-out ones and 7 of 8 in the fresh ones. An old one can still be the unit's before. Most of the others are near ties. With walls counting less than 9 tiles more Barbarians choose wrong (81% right at 9 to 12, 77 at 5, 74 at 1), so the 12 from home hold here, too.
+Second villages alone, with who landed there and how hurt they were: 7.6 points off in 15 for tuning, by chance 4.1, and 10.6 in 23 held out, by chance 6.8. The held-out ones were compared twice, because reinforcements were missing in the readings the first time (20.1). No rule changed in between.
 
-The health on the cards follows the simulated one closely as long as the same buildings stand: a Copter in `1798236529` has 88, 67, 49 and 40% after 3, 7, 11 and 13 s, simulated 91, 73, 53 and 42. So range and damage of the defenses are right. Guards leave their post like simulated ones.
+Second villages after the simulated first one are 32.4 points off in the 24 held-out battles, 28 too low. Only battles where the real army got there are in it, and a simulated one that ends at 97% counts as 0. When it gets there, it arrives like the real one: in 16 battles for tuning 3.9 units with 206% health together before healing, really 4.1 with 238 after it. So look at whole armies instead.
 
-What decides most is again the reading. A missing corner wall, a Hidden Tesla or landings 0.9 s late each were worth more than any rule: `1798238003` went from 25 points and 7.7 s to 6 and 1.9 with one wall, `1798238340` from 29 points to 4 with two Teslas.
+### Which army is better
+
+That's what the simulator is for. 32 armies and scripts with at least two real battles play all usable held-out bases (`builder_tune`), and every pair is compared with what really happened, in percent of both villages:
+
+| Pairs | in the right order | 90% of the draws |
+| --- | --- | --- |
+| all 493 | 75% | 67 to 83% |
+| 221 whose real difference is over one standard error | 86% | 76 to 95% |
+| 71 over two | 97% | 92 to 100% |
+
+The rank correlation is 0.68. With the rules from before it's the same within 2%. One real battle varies by 48 points, so two say little about an army, and part of the wrong pairs is the real battles' chance. The armies were drawn again and again for the last column, because each is in many pairs.
+
+- The best army, 5 Night Witches, 2 Power P.E.K.K.A.s and a Boxer Giant, gets 139% simulated and 140 ± 8 in 39 battles.
+- Armies that are about as good can't be told apart. Among the 8 plans with at least 4 battles that aren't dragons, 10 of 27 pairs are right, no better than a guess.
+- It doesn't see that scripts did worse than the bot alone: 109 ± 11 instead of 140 really, both about 140 simulated. The scripts were played at other times and by other versions of the bot, so that may not be the scripts.
+- One prediction was tested. 8 Power P.E.K.K.A.s got 138% simulated, as much as the best army, but 68% in the only 2 real battles. 10 more, played after the rules were frozen, gave 136 ± 17% and reached the second village in 6. So the simulator was right, and 2 battles say very little.
+
+### What single units say
+
+From the battles for tuning, with the network that finds units ([units.md](units.md)):
+
+| | real | simulated |
+| --- | --- | --- |
+| First target, 290 new crosshairs | | 264 the same, Boxer Giants 30 of 34 |
+| Health lost in the first 20 s, 473 units | 35.5% | 36.0% |
+| Lost to a Double Cannon, 19 units that only it hits | 40% | 43% |
+| When the 3rd, 7th and 10th building falls | | 0.1, 0.4 and 0.8 s too early |
+| Speed while walking, Night Witch and Power P.E.K.K.A. | 1.08 and 1.34 | 1.04 and 1.39 |
+| Distance to a building while standing, Battle Machine, Power P.E.K.K.A., Boxer Giant, Night Witch | 1.13, 0.84, 1.06, 4.05 | 1.24, 0.79, 1.01, 3.86 |
+
+So range, speed, damage in both directions and first targets are right, and the first ten buildings fall on time. Battles part later.
+
+The health on the cards has sudden drops as often as simulated ones, if both are looked at equally often. Drops of 25 to 34% are a bit more common for a Power P.E.K.K.A. (0.18 per 100 s instead of 0.05), which can be traps. They're too rare to explain much.
 
 Open:
 
-- Traps. They aren't in the recordings, but show in the health: in `1798238003` a Cart loses 49% in one blow, in `1798238340` a dragon 50%.
-- Armies of Night Witches are often too weak in the simulation, on average by 13 points in the 7 first villages with only them that weren't used for tuning. In the 4 for tuning they're 4 too strong. In some a real witch lives on alone for a minute. How fast bats bite and what they draw away from the witches wasn't measured.
-- Cannon Carts with P.E.K.K.A.s get 9 points too much on average in the 8 battles that weren't for tuning, 30 at most (`1798238104`), and 1 in the 3 for tuning. Not looked into, because they're held out.
-- Bombers, Hog Gliders and Electrofire Wizards are in no recording yet. Nor are a Cart's or a Wizard's other mode, or a lone Baby Dragon.
+- Walls after the first target. Melee units that stop for at least 2.5 s after a building fell stand at a wall in 39 of 157 cases, and in 28 of those the simulated one goes to a building. The other way round it's 3 of 118. A wall that counts 6 or 3 instead of 12 tiles gets 6 or 7 of them right but loses 8 or 11 others, and cheaper walls on the path do no better. In many of them the real unit breaks through to the same building. Some only seem to stand at a wall.
+- Power P.E.K.K.A.s with Boxer Giants are 9.6 ± 4.9 points too strong in the 9 battles for tuning, and Cannon Carts with Power P.E.K.K.A.s 11.7 ± 4.4 in the 6 held out. Walls may be why.
+- Only Night Witches are 11.7 ± 4.1 too weak in the 11 held-out battles and 2.8 ± 7.2 in the 8 for tuning. Not looked into, because they're held out.
+- How fast bats bite. They're found too rarely to say.
+- Traps can't be read.
 - What Boxer Giants do after a block that saved them, if nothing hits them.
 - Why charging takes 13.4 s and not 14, though a block takes exactly what the tables say.
+- Electrofire Wizards were only among reinforcements so far. The other mode of a Cart or a Wizard and a lone Baby Dragon weren't looked at.
 
 ### Not simulated
 
@@ -608,24 +651,27 @@ Times are ms since the first landing in that village. `destroyed` has when each 
 
 `training/builder.py` makes them from what the bot records with `CASTELLAN_RECORD`. A program of `coc-vision` reads damage and cards from the video first, with the bot's own eyes:
 
-    ffmpeg -i battle.h264 -fps_mode passthrough -f rawvideo -pix_fmt rgb24 - | target/release/examples/builder_watch data/assets/font 1280 720 > watch.jsonl
-    cd training && python builder.py        # everything that's new
+    cd training && python builder.py cards RECORDING     # where its cards are, for the next line
+    ffmpeg -i battle.h264 -fps_mode passthrough -f rawvideo -pix_fmt rgb24 - | target/release/examples/builder_watch data/assets/font 1280 720 CARDS > watch.jsonl
+    python builder.py                       # everything that's new
     python builder_probes.py tuning -v      # first targets
 
 How it reads, and how dependable that is:
 
 - Levels, by the game's own sprites as at home. The best one fits with a third of the error of plain ground. No level was checked in the game.
-- Walls, on a picture with the night's shadow taken away, corners and holes on several. All bases that were looked at are closed where they should be, after two rounds of fixes. One hole opens a base, so look at `sim.png`.
-- Hidden Teslas once they show. In 16 of 44 villages 1 to 3 buildings stay unknown, most likely Teslas nobody came near. `fix.json` can add what the search misses, once so far.
+- Walls, on a picture with the night's shadow taken away, corners and holes on several. Rows in the dark are found with a brightness of their own. A single hole is closed if the spot isn't plain ground, and so is a gap below the clock, which nobody can see. Not all walls are found, above all rows of low levels far from any building. One hole opens a base, so look at `sim.png`.
+- Hidden Teslas once they show. In 16 of the first 44 villages 1 to 3 buildings stay unknown, most likely Teslas nobody came near. `fix.json` can add what the search misses, once so far.
 - Which building fell when: the damage says when, how the building looks says which. In three battles that weren't used to fix the reader, all 56 are right by eye, and none of the 29 that stand is wrong. In five others that were, 4 of 90 weren't right at first, and two still aren't.
-- Landings, from the bot's notes. The cards show that they're right to 0.05 s, 0.3 s after the bot's own notes and 0.6 s before a script's. Places are right to about half a tile.
+- The grid, from the bot's note. If the camera moved since then, by up to 38 pixels so far, the buildings that stand still show where to.
+- Cards, where they're known to be. A hero's death and health were wrong before in most battles, because from two charges on its card looked as if it wasn't placed.
+- Landings, from the bot's notes. The cards show that they're right to 0.05 s, 0.3 s after the bot's own notes and 0.6 s before a script's. Places are right to about half a tile. One note can stand for up to four units: the first lands after 0.28 s, the others after 1.05, 1.3 and 1.55 s. Reinforcements whose cards weren't in view are taken from the taps.
 
 What would help most next, as armies for `builder_drill`:
 
-1. 8 Hog Gliders with a Battle Machine, 8 Electrofire Wizards, and 8 Bombers. Nothing is known about them in battle. The drill's one try with Bombers came out with Barbarians, so check the cards.
-2. 8 Night Witches with a Battle Machine, with and without `witches.ts`. They reach the second village most, in 7 of 11 tries, 3 Power P.E.K.K.A.s and 5 Night Witches in 1 of 5. Healing, reinforcements and abilities there have few cases so far. Other reinforcements, like 6 Night Witches and 2 Hog Gliders, show those troops there, too.
-3. One Night Witch, landed 10 s before all others, next to a storage out of reach of all defenses. Shows how fast bats bite, and settles `NewTargetAttackDelay` for them.
-4. 8 Cannon Carts, each switched 3 s after landing and back 10 s later. Settles how long that takes, and whether a Cart as a mortar can move.
-5. 6 Baby Dragons, 10 s apart and on different sides, the ability at 5 s. Shows the rage of a lone one and where it sneezes.
-6. 8 Boxer Giants and a Battle Machine, no ability used at all. Every block then comes at the end, and shows whether a Giant lives on after it.
-7. The same with the hero's ability at one, two and three charges in turn.
+1. More battles of armies that seem about as good, at least 10 each and in turn. One battle varies by 48 points, so two armies that differ by 30 need about 20 each to tell. Without that nobody can say whether the simulator gets them right.
+2. The same army with and without a script, in turn and with the same version of the bot. Shows whether scripts really do worse, which the simulator doesn't see.
+3. 6 Power P.E.K.K.A.s or Boxer Giants, 10 s apart, on bases with closed rings. Shows whether they break walls more often once their first building fell.
+4. One Night Witch, landed 10 s before all others, next to a storage out of reach of all defenses. Shows how fast bats bite, and settles `NewTargetAttackDelay` for them.
+5. 8 Cannon Carts, each switched 3 s after landing and back 10 s later. Settles how long that takes, and whether a Cart as a mortar can move.
+6. 8 Electrofire Wizards. The drill asked for them, but the game kept another army, so check the cards.
+7. 8 Boxer Giants and a Battle Machine, no ability used at all. Every block then comes at the end, and shows whether a Giant lives on after it.

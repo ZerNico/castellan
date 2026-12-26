@@ -97,3 +97,5 @@ pub const GUARD_RADIUS: f32 = 10.0;
 pub const CHARGE_SHARE: f32 = 0.96;
 /// How far Zappies land from O.T.T.O's Outpost.
 pub const OUTPOST_SPREAD: f32 = 2.0;
+/// From landing until a Night Witch begins to call her first bats, in recordings.
+pub const FIRST_SUMMON_MS: i32 = 600;
