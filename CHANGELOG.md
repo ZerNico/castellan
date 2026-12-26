@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0](https://github.com/byzeni/castellan/compare/v0.5.1...v0.6.0) (2026-12-26)
+
+
+### Features
+
+* the desktop app updates itself ([cdfd8be](https://github.com/byzeni/castellan/commit/cdfd8be5145a419d8f0e08aa79ff9369d911de38))
+
+
+### Bug Fixes
+
+* links to other pages open in the browser from the desktop app ([cdfd8be](https://github.com/byzeni/castellan/commit/cdfd8be5145a419d8f0e08aa79ff9369d911de38))
+
 ## [0.5.1](https://github.com/byzeni/castellan/compare/v0.5.0...v0.5.1) (2026-12-26)
 
 
