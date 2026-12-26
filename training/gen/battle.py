@@ -45,6 +45,10 @@ COMMON = ["Barbarian", "Archer", "Giant", "Goblin", "Wall Breaker", "Balloon", "
 LANDING = [((255, 60, 220), 0.55), ((35, 45, 90), 0.65), ((255, 255, 255), 0.4)]
 # Compared to the sprites, real units are a little darker (see fit.py).
 LIGHT = (0.9, 1.02)
+# In the Builder Base some glow by themselves: the color, how much, and how many of them do.
+GLOWS = {"BB Raged Barbarian": ((250, 85, 215), (0.35, 0.7), 0.6), "BB Baby Dragon": ((245, 80, 225), (0, 0.8), 0.5), "BB Bat": ((225, 50, 200), (0.3, 0.8), 0.3),
+         "BB Beta Minion": ((60, 235, 95), (0.1, 0.45), 0.5), "BB Boxer Giant": ((255, 252, 190), (0.4, 0.9), 0.15), "BB Battle Machine": ((255, 255, 245), (0.2, 0.7), 0.06),
+         "BB Bomber": ((255, 150, 60), (0.1, 0.4), 0.2)}
 SPELLS = {"rage": (150, 40, 200), "heal": (255, 225, 90), "haste": (255, 90, 170), "healing": (255, 225, 90), "invisibility": (200, 200, 220), "earthquake": (120, 85, 50), "poison": (240, 110, 30), "jump": (90, 230, 90),
           "freeze": (130, 215, 255), "invisible": (200, 200, 220), "earth": (120, 85, 50), "recall": (90, 120, 255), "overgrowth": (60, 160, 50)}
 
@@ -124,6 +128,8 @@ class Scene:
             im = tinted(im, *rng.choice(LANDING))
         elif tint:
             im = tinted(im, *tint)
+        elif name in GLOWS and mine and own.random() < GLOWS[name][2]:
+            im = tinted(im, GLOWS[name][0], rng.uniform(*GLOWS[name][1]))
         if name in units.HEROES and not mine and own.random() < 0.6:
             # Defending heroes are faint until someone comes near.
             im = im.copy()
