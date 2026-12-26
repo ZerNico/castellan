@@ -211,6 +211,22 @@ fn reads_what_fighting_cards_say() {
 }
 
 #[test]
+fn troops_live_on_without_their_ability() {
+    use State::{Fighting, Gone};
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let file = data.join("screens/builder/used-up.png");
+    if !file.exists() {
+        return;
+    }
+    let cards = builder::cards(&common::read(&file));
+    let states: Vec<State> = cards[1..].iter().map(|card| card.state).collect();
+    let lives = [
+        Gone, Fighting, Fighting, Fighting, Fighting, Fighting, Gone, Fighting,
+    ];
+    assert_eq!(states, lives);
+}
+
+#[test]
 fn knows_which_abilities_take_a_tap() {
     let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/assets");
     if !assets.exists() {
