@@ -13,6 +13,7 @@ use tracing::info;
 use super::OPENS;
 use super::wish::Wish;
 use crate::known::Known;
+use crate::record;
 use crate::screen::Screen;
 
 /// How many are upgraded in one go. More can follow.
@@ -51,6 +52,7 @@ impl Screen {
             _ => Some(1),
         };
         let Some(count) = count.filter(|count| (1..=enough).contains(count)) else {
+            record::keep("walls", &self.device.frame().await?);
             return Ok(None);
         };
         let price = count * offer.price;
@@ -59,12 +61,14 @@ impl Screen {
         let button = upgrades::button(&frame, &self.known.lettering, resource);
         let costs = |button: &_| walls::costs(&frame, &self.known.lettering, *button, price);
         let Some((x, y)) = button.filter(costs) else {
+            record::keep("walls", &frame);
             return Ok(None);
         };
         self.pause(0.3, 0.8).await;
         self.tap(x, y, 0.05, 0.05).await?;
-        let done = if count > 1 {
-            info!("Upgrading {count} walls together for {price}");
+        // The Builder Base asks the same for a single one.
+        let done = if count > 1 || wish.wanted.list.is_builder() {
+            info!("Upgrading {count} walls for {price}");
             self.use_window(&UPGRADE_WALLS).await?
         } else {
             self.confirm(&offer, wish.wanted.list).await?

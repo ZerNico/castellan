@@ -19,7 +19,7 @@ const PLUS: f64 = 18.25;
 /// From a button's middle to where the price ends, and its sizes, because long ones are
 /// smaller.
 const PRICE: (f64, f64) = (27.5, -29.2);
-const PRICES: [f64; 6] = [11.25, 11.0, 10.5, 10.0, 9.75, 9.5];
+const PRICES: [f64; 10] = [11.25, 11.0, 10.5, 10.0, 9.75, 9.5, 9.0, 8.5, 8.0, 7.5];
 /// Around a new wall, in parts of the distance between the two buttons it's placed with: how
 /// far below them it stands, half a tile, and an arrow's size. It's this many tiles away.
 const BELOW: f64 = 0.8;

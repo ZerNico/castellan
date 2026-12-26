@@ -5,6 +5,7 @@ mod common;
 
 use coc_vision::screens::upgrades;
 use coc_vision::screens::walls::{self, More};
+use coc_vision::screens::windows::UPGRADE_WALLS;
 use coc_vision::{Lettering, Resource};
 
 #[test]
@@ -40,6 +41,41 @@ fn reads_how_many_and_what_they_cost() {
     let one = |file| walls::more(&common::read(&screens.join(file)), &lettering, More::One);
     assert!(one("walls-three-of-four.png").is_some());
     assert_eq!(one("walls-four-no-more.png"), None);
+}
+
+#[test]
+fn reads_them_in_the_builder_base() {
+    let screens = common::root().join("data/screens/upgrades");
+    if !screens.join("builder-walls-12.png").exists() {
+        return;
+    }
+    let font = common::root().join("data/assets/font/Supercell-Magic.ttf");
+    let lettering = Lettering::new(std::fs::read(font).unwrap()).unwrap();
+    let mut wrong = Vec::new();
+    for (count, level, price, resource) in [
+        (12, 5, 240_000, Resource::Gold),
+        (11, 6, 400_000, Resource::Elixir),
+        (7, 7, 600_000, Resource::Elixir),
+        (3, 8, 800_000, Resource::Gold),
+        (3, 8, 800_000, Resource::Elixir),
+    ] {
+        let frame = common::read(&screens.join(format!("builder-walls-{count}.png")));
+        let read = walls::count(&frame, &lettering, level);
+        let button = upgrades::button(&frame, &lettering, resource);
+        let costs =
+            |count| button.is_some_and(|at| walls::costs(&frame, &lettering, at, count * price));
+        if read != Some(count) || !costs(count) || costs(count + 1) {
+            wrong.push((count, read, button, costs(count), costs(count + 1)));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+
+    // It asks for a single one, too.
+    for number in [1, 2] {
+        let frame = common::read(&screens.join(format!("builder-confirm-wall-{number}.png")));
+        let okay = UPGRADE_WALLS.button(&frame, &lettering);
+        assert!(okay.is_some(), "window {number}");
+    }
 }
 
 #[test]
