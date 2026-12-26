@@ -68,6 +68,7 @@ impl Screen {
             return Err(missing("the raid"));
         };
         if state == Raid::Open(0) {
+            debug!("No attacks left in this raid");
             return Ok(LATER);
         }
         self.tap(x, y, 0.04, 0.04).await?;
