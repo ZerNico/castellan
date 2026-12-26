@@ -183,7 +183,7 @@ impl Screen {
     }
 
     /// Finds what to upgrade next in the open list, and leaves it in view. `page` is where the
-    /// list is.
+    /// list is. `None` if there's nothing, or if something is over the list.
     pub(super) async fn choose(
         &mut self,
         wish: &mut Wish<'_>,
@@ -195,6 +195,9 @@ impl Screen {
             let mut last = Vec::new();
             loop {
                 let offers = self.offers(list).await?;
+                if offers.is_empty() && self.free(list).await?.is_none() {
+                    return Ok(None);
+                }
                 add(&mut rows, *page, &offers);
                 let best = self.notes.upgrades.best(&rows, wish);
                 if let Some((rank, row)) = best
@@ -224,7 +227,7 @@ impl Screen {
                 break;
             };
             let found = self.find(&row, wish, page).await?;
-            if found.is_some() {
+            if found.is_some() || self.free(list).await?.is_none() {
                 return Ok(found);
             }
             if let Some(rows) = self.notes.upgrades.list(list) {

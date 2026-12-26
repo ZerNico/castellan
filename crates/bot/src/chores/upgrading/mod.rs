@@ -67,7 +67,13 @@ impl Screen {
             };
             wish.resting = self.notes.upgrades.resting;
             let Some(offer) = self.choose(&mut wish, &mut page).await? else {
-                break;
+                if self.free(list).await?.is_some() {
+                    break;
+                }
+                // If the game hangs for a moment, it takes a drag for a tap and opens something.
+                info!("Something is over the list, opening it again");
+                self.village(list).await?;
+                continue;
             };
             let what = if offer.new { "Building" } else { "Upgrading" };
             let Offer {
