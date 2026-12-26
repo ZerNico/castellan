@@ -194,7 +194,7 @@ impl Human {
     /// How long a finger rests before a stroke of that length, and how long it then moves.
     fn time(&mut self, length: f64, k: f64) -> (f64, f64) {
         let d = &self.profile.drag;
-        let (dwell, dl) = (d.dwell, d.duration.clone());
+        let (dwell, dl) = (d.dwell, d.duration);
         let length = (length / self.h).max(1e-3);
         let noise = self.rng.gauss(0.0, dl.noise);
         let duration =
