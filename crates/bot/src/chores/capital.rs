@@ -94,7 +94,7 @@ impl Screen {
         place: fn(&Frame) -> Option<(f64, f64)>,
     ) -> Result<Option<(f64, f64)>, Error> {
         self.home().await?;
-        self.zoom_out().await?;
+        self.see_all().await?;
         for by in [(0.0, 0.0), (0.2, -0.45), (0.0, -0.3), (0.2, 0.15)] {
             if by != (0.0, 0.0) {
                 self.drag_map(by).await?;

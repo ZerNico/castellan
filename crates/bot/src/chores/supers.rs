@@ -74,7 +74,7 @@ impl Screen {
     /// Goes to a troop's page and taps its button. `false` if there's none, because it's
     /// already active or the troop's level is too low.
     async fn activate(&mut self, name: &str, price: u32) -> Result<bool, Error> {
-        self.zoom_out().await?;
+        self.see_all().await?;
         let frame = self.device.frame().await?;
         let sign = supers::sign(&frame, &self.known.signs);
         let (x, y) = sign.unwrap_or_else(|| supers::usual(&frame));

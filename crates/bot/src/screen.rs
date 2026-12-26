@@ -57,6 +57,10 @@ pub struct Screen {
     pub awake: Option<Awake>,
     /// About the village that's open.
     pub notes: Notes,
+    /// How many taps there were, to tell whether something was touched.
+    pub taps: u64,
+    /// Whether the village is zoomed out, and nothing else was shown since.
+    zoomed_out: bool,
     /// What it saw last.
     seen: Option<View>,
     /// When the last picture was reported.
@@ -98,6 +102,8 @@ impl Screen {
             loot_moved: (0, 0),
             window_moved: (0, 0),
             notes: Notes::default(),
+            taps: 0,
+            zoomed_out: false,
             seen: None,
             shown: None,
             awake: None,
@@ -143,6 +149,8 @@ impl Screen {
     /// that's the error.
     pub async fn look(&mut self) -> Result<Look, Error> {
         let look = self.steady().await?;
+        let at_home = [View::Home, View::BuilderHome, View::Popup, View::Unknown];
+        self.zoomed_out &= at_home.contains(&look.view);
         if self.seen != Some(look.view) {
             debug!("Seeing {:?}", look.view);
             self.seen = Some(look.view);
@@ -253,6 +261,7 @@ impl Screen {
     /// Taps somewhere in an area around a place, in parts of the screen's height.
     pub async fn tap(&mut self, x: f64, y: f64, w: f64, h: f64) -> Result<(), Error> {
         debug!("Tapping {x:.0}, {y:.0}");
+        self.taps += 1;
         let (w, h) = (w * self.height(), h * self.height());
         let area = Rect {
             x: x - w / 2.0,
@@ -305,8 +314,24 @@ impl Screen {
         self.pull(point(from), point(to)).await
     }
 
+    /// After something that can have changed it.
+    pub fn forget_zoom(&mut self) {
+        self.zoomed_out = false;
+    }
+
+    /// Zooms out as far as the game goes, unless the village still is.
+    pub async fn see_all(&mut self) -> Result<(), Error> {
+        if self.zoomed_out {
+            return Ok(());
+        }
+        self.zoom_out().await?;
+        self.zoomed_out = true;
+        Ok(())
+    }
+
     /// Zooms out as far as the game goes.
     pub async fn zoom_out(&mut self) -> Result<(), Error> {
+        debug!("Zooming out");
         let center = Point::new(self.size.0 as f64 / 2.0, self.height() * 0.45);
         let gesture = self.human.pinch(center, 0.4);
         self.device.play(&gesture).await?;

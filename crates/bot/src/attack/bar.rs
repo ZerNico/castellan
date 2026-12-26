@@ -13,6 +13,9 @@ use tracing::warn;
 use crate::record;
 use crate::screen::Screen;
 
+/// How often to look whether a card is selected before it's tapped again.
+const SHOWS: usize = 4;
+
 /// A unit on the bar.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Slot {
@@ -170,19 +173,31 @@ impl Bar {
         Ok(true)
     }
 
+    fn is_picked(&self, slot: &Slot) -> bool {
+        let left = usize::try_from(slot.left - self.pushed);
+        left.is_ok_and(|left| cards::selected(&self.frame, left))
+    }
+
     /// Selects a unit, after dragging it into view. `false` if that isn't
     /// possible, like when it's used up.
     pub async fn pick(&mut self, screen: &mut Screen, slot: &Slot) -> Result<bool, Error> {
         let start = Instant::now();
+        // It can still be from the last time.
+        self.follow(screen).await?;
         while start.elapsed() < Duration::from_secs(8) {
+            if self.is_picked(slot) {
+                return Ok(true);
+            }
             if !self.tap(screen, slot).await? {
                 continue;
             }
-            screen.pause(0.2, 0.4).await;
-            self.follow(screen).await?;
-            let left = usize::try_from(slot.left - self.pushed);
-            if left.is_ok_and(|left| cards::selected(&self.frame, left)) {
-                return Ok(true);
+            // Until it shows it takes a moment, and another tap wouldn't help.
+            for _ in 0..SHOWS {
+                screen.pause(0.15, 0.3).await;
+                self.follow(screen).await?;
+                if self.is_picked(slot) {
+                    return Ok(true);
+                }
             }
         }
         screen.still_open().await?;

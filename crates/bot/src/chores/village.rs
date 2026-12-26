@@ -65,7 +65,7 @@ impl Screen {
     pub(super) async fn collect(&mut self) -> Result<(), Error> {
         self.doing(Doing::Collecting);
         self.home().await?;
-        self.zoom_out().await?;
+        self.see_all().await?;
         let frame = self.device.frame().await?;
         let mut left = self.known.bubbles.find(&frame);
         left.retain(|bubble| !bubble.full);
@@ -154,7 +154,7 @@ impl Screen {
     pub(super) async fn clear_obstacles(&mut self, reserved: u32) -> Result<(), Error> {
         self.doing(Doing::Clearing);
         self.home().await?;
-        self.zoom_out().await?;
+        self.see_all().await?;
         let mut things = obstacles::things(&self.device.frame().await?);
         let mut tapped = 0;
         while tapped < THINGS && !things.is_empty() {

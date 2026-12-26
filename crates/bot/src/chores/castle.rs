@@ -55,7 +55,7 @@ impl Screen {
         if self.is_selected(CASTLE).await? {
             self.let_go().await?;
         }
-        self.zoom_out().await?;
+        self.see_all().await?;
         if !signs::shown(&self.device.frame().await?, &self.known.signs, "Request") {
             return Ok(ROOM);
         }

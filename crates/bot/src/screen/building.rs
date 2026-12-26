@@ -49,7 +49,7 @@ impl Screen {
         if self.is_selected(name).await? {
             return Ok(true);
         }
-        self.zoom_out().await?;
+        self.see_all().await?;
         let (w, h) = (self.width(), self.height());
         // The game's buttons can be over it, and at the upper edge taps go past it.
         let buttons = Covered::by(HOME, self.layout());
@@ -91,10 +91,12 @@ impl Screen {
         Ok(())
     }
 
-    /// Taps where nothing happens, if the village is in view.
+    /// Moves the village a bit, if it's in view.
     pub async fn stir(&mut self) -> Result<(), Error> {
         if self.look().await?.view == View::Home {
-            self.let_go().await?;
+            let by = |screen: &mut Self| screen.random(60) as f64 / 100.0 - 0.3;
+            let way = (by(self), by(self));
+            self.drag_map(way).await?;
         }
         Ok(())
     }

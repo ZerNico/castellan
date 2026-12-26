@@ -8,6 +8,7 @@ mod works;
 use std::time::{Duration, Instant};
 
 use coc_device::Error;
+use coc_vision::scene::{Place, middle};
 use coc_vision::screens::rewards::Rewards;
 use coc_vision::screens::upgrades::{self, List, Offer, Running};
 use coc_vision::screens::{battle, builder, shop};
@@ -28,6 +29,8 @@ pub use wish::{WALL, Wanted};
 /// How many upgrades to start in one go. More than there are builders, because new
 /// walls come one by one and need none for long.
 const STARTS: usize = 12;
+/// Where to tap to go on after a celebration.
+const ANYWHERE: Place = middle(-100.0, 330.0);
 /// How long a window may take to open.
 const OPENS: Duration = Duration::from_secs(5);
 
@@ -76,6 +79,8 @@ impl Screen {
             } = &offer;
             let news = format!("{what} {name} for {price} {resource}");
             debug!("Tapping {name} in the list");
+            // The game goes there and closer.
+            self.forget_zoom();
             self.tap(offer.at.0, offer.at.1, 0.1, 0.03).await?;
             let price = (*resource, *price);
             let paid = if offer.new {
@@ -104,6 +109,9 @@ impl Screen {
                 wish.resting += 1;
             }
             started.push(offer);
+            if list == List::Equipment {
+                self.end_celebration().await?;
+            }
             // It stays open, except after placing something.
             wish.free = self.free(list).await?;
             match wish.free {
@@ -201,6 +209,23 @@ impl Screen {
         } else {
             self.home().await
         }
+    }
+
+    /// Taps away what's over the list after equipment was upgraded.
+    async fn end_celebration(&mut self) -> Result<(), Error> {
+        for _ in 0..4 {
+            self.pause(0.5, 1.0).await;
+            let look = self.look().await?;
+            if upgrades::is_open(&look.frame, &self.known.lettering, List::Buildings) {
+                break;
+            }
+            match look.view {
+                View::Popup => self.clear(&look).await?,
+                View::Unknown => self.tap_place(ANYWHERE, 0.2, 0.2).await?,
+                _ => break,
+            }
+        }
+        Ok(())
     }
 
     /// Confirms an upgrade, once the window asks for just this one.

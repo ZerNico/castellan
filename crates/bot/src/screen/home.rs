@@ -160,6 +160,7 @@ impl Screen {
 
     /// Starts the game again.
     async fn restart(&mut self) -> Result<(), Error> {
+        self.zoomed_out = false;
         warn!("Restarting the game");
         record::keep("unknown", &self.device.frame().await?);
         self.device.stop(GAME).await?;

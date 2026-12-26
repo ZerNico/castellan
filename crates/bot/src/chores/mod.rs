@@ -244,6 +244,8 @@ impl Player {
     pub async fn chores(&mut self, live: &Live, visit: bool) -> Result<(), Error> {
         let screen = self.screen();
         screen.wake().await?;
+        // The user can have been there in the meantime.
+        screen.forget_zoom();
         screen.home().await?;
         screen.stored().await?;
         for chore in Chore::ALL {
@@ -256,10 +258,11 @@ impl Player {
                 continue;
             }
             let still = || live.is_still(&config);
+            let before = self.screen().taps;
             let span = info_span!("chore", %chore);
             self.run(chore, &config, &still).instrument(span).await?;
             // Its buttons would be in front of whatever is tapped next.
-            if chore.selects() {
+            if chore.selects() && self.screen().taps != before {
                 self.screen().let_go().await?;
             }
         }

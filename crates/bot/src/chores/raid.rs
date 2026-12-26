@@ -297,6 +297,7 @@ impl Screen {
             };
             self.tap(x, y, 0.02, 0.02).await?;
             if self.arrived_at(capital::Shown::Map).await? {
+                self.forget_zoom();
                 self.pause(0.8, 1.5).await;
                 return Ok(true);
             }

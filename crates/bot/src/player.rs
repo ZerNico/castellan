@@ -25,8 +25,8 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 
 /// How many bases to look at before going home for the chores again.
 const BASES: usize = 15;
-/// How often to do the chores without attacking.
-const IDLE: Duration = Duration::from_secs(5 * 60);
+/// How often to do the chores without attacking, in seconds: from, to.
+const IDLE: (f64, f64) = (240.0, 420.0);
 
 pub struct Player {
     pub(crate) farm: Farm,
@@ -205,11 +205,12 @@ impl Player {
             return;
         }
         self.farm.screen.doing(Doing::Resting);
-        tokio::time::sleep(IDLE / 2).await;
+        let half = self.farm.rng.range(IDLE.0, IDLE.1) / 2.0;
+        tokio::time::sleep(Duration::from_secs_f64(half)).await;
         // The game disconnects who does nothing for some minutes. It's fine if that didn't work,
         // the next round comes home from anywhere.
         let _ = self.farm.screen.stir().await;
-        tokio::time::sleep(IDLE / 2).await;
+        tokio::time::sleep(Duration::from_secs_f64(half)).await;
     }
 
     /// Whether a challenge wants battles in the Builder Base, whatever else there is.

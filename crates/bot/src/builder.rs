@@ -270,6 +270,7 @@ impl Screen {
             Village::Builder
         };
         self.report(Event::Arrived(village));
+        self.forget_zoom();
         self.stored().await?;
         Ok(())
     }

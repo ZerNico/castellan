@@ -43,7 +43,7 @@ impl Screen {
                 return Ok(());
             };
             self.doing(Doing::Upgrading);
-            self.zoom_out().await?;
+            self.see_all().await?;
             self.tap(x, y, 0.06, 0.06).await?;
             if !self.place_item().await? {
                 return Err(missing("a place for an item"));
