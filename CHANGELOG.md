@@ -1,5 +1,63 @@
 # Changelog
 
+## [0.4.0](https://github.com/byzeni/castellan/compare/v0.3.0...v0.4.0) (2026-12-26)
+
+
+### Features
+
+* a rule can attack if any of its conditions match, and empty pages that help to start ([d215e05](https://github.com/byzeni/castellan/commit/d215e0594b9ad30721f716874ce5948d3aecb3e3))
+* a Test card for scripts of the Builder Base ([22bb722](https://github.com/byzeni/castellan/commit/22bb722d47e6476c5f855c552617f24226d330aa))
+* an army for the Builder Base ([712f085](https://github.com/byzeni/castellan/commit/712f08573c0846c0aa615440b8fcfb0bf802ba6a))
+* compare recorded battles of the Builder Base with simulated ones ([e6dc476](https://github.com/byzeni/castellan/commit/e6dc476508841fab5880f64e19a1646824c98f1c))
+* compare tells how far stars are off ([4532c6c](https://github.com/byzeni/castellan/commit/4532c6cb5a6c94ade3a82d7b29e56e521c496749))
+* compare tells when cards die and how far their health is off ([527d30f](https://github.com/byzeni/castellan/commit/527d30f935aa22efbaa4d6684d3d60fa497e10a7))
+* each hero has an own health and time for the ability, and a script that's easier to read ([7a7b9bc](https://github.com/byzeni/castellan/commit/7a7b9bc5b13ff3def3327ff1b3a2e7ffbabfaf67))
+* how many heroes are upgraded at once can be limited ([887c253](https://github.com/byzeni/castellan/commit/887c253dea6e4f39e03c582fbfdc4dfc693d5f3d))
+* pause, settings that count at once, Builder Base upgrades with the others ([759ace5](https://github.com/byzeni/castellan/commit/759ace5fb2472e9982537b7e5dd54ff34963d85d))
+* ready attacks for the Builder Base ([998fcea](https://github.com/byzeni/castellan/commit/998fcea42fc1143976221e65eae0132e8f380af8))
+* recordings are read with their Teslas, corners and health, and first targets are compared ([973a89d](https://github.com/byzeni/castellan/commit/973a89d22d44b178de7ad3ea6d594409d6804290))
+* recordings of the Builder Base can be read for the simulator ([db0ffc1](https://github.com/byzeni/castellan/commit/db0ffc1bfcf62a159769657c6b98ca68f6991d33))
+* scripts for the Builder Base know where units are ([e7a3c96](https://github.com/byzeni/castellan/commit/e7a3c969a42e8c1bee2292d5f41303a3721af51b))
+* scripts of the Builder Base know where units are ([d6822d1](https://github.com/byzeni/castellan/commit/d6822d197e4640a027f2b4b490791111d5a0bf81))
+* scripts react while they place units, and go on if something isn't possible ([7f5f612](https://github.com/byzeni/castellan/commit/7f5f6122963038ea5eb3258884c0b5239674a506))
+* the attacks for the Builder Base are tuned on recorded bases ([565dd05](https://github.com/byzeni/castellan/commit/565dd05cbe3d1b647408eae6ec0c21e70c76df3e))
+* the bot attacks better in the Builder Base ([75fa65b](https://github.com/byzeni/castellan/commit/75fa65b175e59791e85ea2fc2e84991bbea96faa))
+* the bot's buttons stay in view, Builder Base upgrades come before its battles ([28c11f0](https://github.com/byzeni/castellan/commit/28c11f035c0250bc69a9ddc8b9f12d758b2d0d84))
+* the game is started again after two failures in a row ([178a08e](https://github.com/byzeni/castellan/commit/178a08e8c2f0f5fc6c8a610962cea3cea177ad44))
+* the other hero takes over in the second village ([ab90d47](https://github.com/byzeni/castellan/commit/ab90d47ee824331c7cc43f58d63ace04d8ff6381))
+* the simulator fights in the Builder Base ([43d230d](https://github.com/byzeni/castellan/commit/43d230d6f16622730a797e9c33fb320259c34a86))
+* **training:** fallen heroes, and every frame of 3D movements ([c5b75d4](https://github.com/byzeni/castellan/commit/c5b75d498613acc94442596bd8288fd464692c3c))
+* **training:** pictures of Builder Base battles, simulated and made up ([360027c](https://github.com/byzeni/castellan/commit/360027c5d113784ccd71511855fe876e998ba790))
+* **training:** sprites of all Builder Base units and heroes ([0ee9a7c](https://github.com/byzeni/castellan/commit/0ee9a7c66e552a1f28440957a09fc94afe1e59d9))
+* **training:** units that glow in the Builder Base ([6d257ed](https://github.com/byzeni/castellan/commit/6d257ed95a53bf0b1587c231572c5239463f5223))
+* try scripts for the Builder Base without the game ([88e87e8](https://github.com/byzeni/castellan/commit/88e87e8472cbaad1e77a00f79a65ef025d02031c))
+
+
+### Bug Fixes
+
+* a battle's result with Claim Reward is closed ([14e0058](https://github.com/byzeni/castellan/commit/14e0058cbbdb33d64c90a635fb35ca420282ffbb))
+* a Cannon Cart shoots 0.4 s after it finds a target ([4299f06](https://github.com/byzeni/castellan/commit/4299f064d9b70e12e360c170e1f211695c4d1658))
+* a script of the Builder Base also plays the second village ([45adbee](https://github.com/byzeni/castellan/commit/45adbeec5e7585815d17fea55af076ae4a4f29e6))
+* a started research counts as started, and scripts place faster in the Builder Base ([d45e1ef](https://github.com/byzeni/castellan/commit/d45e1efb10ed6a479626daeb33d682b0c147b4b0))
+* a troop that just fell doesn't end a script in the Builder Base ([2b0b5ef](https://github.com/byzeni/castellan/commit/2b0b5efbd1685618954c923a3f6c68ad28d2988d))
+* all units of a card land at once in the Builder Base ([8bedbc1](https://github.com/byzeni/castellan/commit/8bedbc1b6d75d708196ddaf684e6201d3d25897b))
+* bats of the Builder Base keep their head start ([dd3d44e](https://github.com/byzeni/castellan/commit/dd3d44e0ab717cfba56e5eb4e3c13fdc82484d85))
+* both fingers of a pinch move together, so the village is really zoomed out ([db0ec00](https://github.com/byzeni/castellan/commit/db0ec00bfb0c31f231d66e41537bd1d5c5bbd2a4))
+* Builder Base battles place one unit per tap, blocks save Giants, heroes charge in 13.4 s ([e84941f](https://github.com/byzeni/castellan/commit/e84941f766105fd9cc8d98acda5ba9bc2e0200ea))
+* buildings behind the game's buttons are found ([759c0b6](https://github.com/byzeni/castellan/commit/759c0b69f6cba00a56ac3d2749f2939bc4152c4c))
+* every troop can be chosen for the army, also while the pictures fade in ([e8a94c6](https://github.com/byzeni/castellan/commit/e8a94c66dcfd04e4eaba2f76d9d3035d924875ac))
+* fewer needless touches ([a5bc88d](https://github.com/byzeni/castellan/commit/a5bc88d46344ada7b98d964d8e9f9ee62419ac4c))
+* free gifts behind many offers are found ([83dfd3a](https://github.com/byzeni/castellan/commit/83dfd3a0329e7d795569f352f2cb6e1aa6292b0a))
+* new buildings are dragged to free ground if the game puts them on top of others ([899f676](https://github.com/byzeni/castellan/commit/899f676ccdae52d2b7c928183383a97a5830e66b))
+* nothing stays selected after a chore, so its buttons aren't in the way ([ec806ad](https://github.com/byzeni/castellan/commit/ec806ad7581003213cc8e3ab7ea7c0e06207d52d))
+* random choices are even ([28e8855](https://github.com/byzeni/castellan/commit/28e88550ae664770ef3e5d1e9cbe9ac44e489944))
+* the boat isn't tapped where a button is in front, and drags vary ([d4eb8ef](https://github.com/byzeni/castellan/commit/d4eb8efa3d8b64216fd3224a46821f8d52171fa3))
+* the replay of a Builder Base battle shows the base large ([e386482](https://github.com/byzeni/castellan/commit/e386482ca167e41552e338c22f9b0baa5db92df6))
+* tried scripts are compared with the bot's real landing and pace ([99a3637](https://github.com/byzeni/castellan/commit/99a3637657da85fe61985b23abd900ae98366136))
+* troops in the Builder Base count as fighting after their ability is used up ([d8c0384](https://github.com/byzeni/castellan/commit/d8c03847f376875f885604c2681f93e604837bd2))
+* what a player notices, from two reviews ([5fa93c1](https://github.com/byzeni/castellan/commit/5fa93c1e159cc47ef443b63a65cff4b73729c42b))
+* what two code reviews found ([b5c9a98](https://github.com/byzeni/castellan/commit/b5c9a98786d1bef3a3b6b4869b2193cc73795a2e))
+
 ## [0.3.0](https://github.com/byzeni/castellan/compare/v0.2.1...v0.3.0) (2026-12-25)
 
 
