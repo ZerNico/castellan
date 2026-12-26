@@ -394,6 +394,9 @@ pub struct UnitState {
     /// The building it goes for or attacks, and the wall it breaks on the way.
     pub target: Option<usize>,
     pub wall: Option<usize>,
+    /// The card of the Builder Base it was placed from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<usize>,
 }
 
 impl<'a> Battle<'a> {
@@ -1058,6 +1061,7 @@ impl<'a> Battle<'a> {
                     _ => None,
                 },
                 wall: b.wall,
+                card: b.crew,
             }
         });
         State {

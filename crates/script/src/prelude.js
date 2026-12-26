@@ -159,8 +159,10 @@
     ability: (camp) => void call("tap", { card: camp.card }),
     ready: (unit) => camps("ready", unit),
     fighting: (unit) => camps("fighting", unit),
+    units: (of) =>
+      call("fighting").filter(({ name, card }) => of === undefined || (typeof of === "object" ? card === of.card : name === of)),
   };
-  const asked = ["army", "buildings", "time", "damage", ...(builder ? ["village"] : ["groups", "heroes", "loot"])];
+  const asked = ["army", "buildings", "time", "damage", "groups", ...(builder ? ["village"] : ["heroes", "loot"])];
   const made = {
     defenses: () => battle.buildings.filter(({ kind }) => kind === "defense"),
     sides,
@@ -185,7 +187,8 @@
 
   // Rules go on as long as someone fights.
   const finish = () => {
-    while (rules.length && battle.fighting().length) battle.wait(1);
+    const fights = () => battle.fighting().length || (builder && battle.units().length);
+    while (rules.length && fights()) battle.wait(1);
   };
   // oxlint-disable-next-line no-unused-expressions
   finish;

@@ -554,6 +554,7 @@ impl Fight<'_> {
                 ours: true,
                 place: seen([u.x, u.y]),
                 sure: 1.0,
+                card: None,
             })
             .collect()
     }

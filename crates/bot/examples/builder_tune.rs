@@ -77,6 +77,7 @@ fn main() -> Result<(), Failure> {
     let assets = data.join("assets");
     let game = GameData::load(&assets.join("tables/logic"))?;
     let (facts, abilities) = (known::building_facts(&assets)?, known::abilities(&assets)?);
+    let walks = known::walks(&assets)?;
     let [first, second] = bases(Path::new(folder))?;
     println!("{} first and {} second villages", first.len(), second.len());
     for plan in &plans {
@@ -105,6 +106,7 @@ fn main() -> Result<(), Failure> {
                         let base = BuilderBase { villages };
                         let tables = Tables {
                             facts: &facts,
+                            walks: &walks,
                             abilities: &abilities,
                         };
                         let trial = play(&game, tables, &script, &base, &army, i as u64 + 1);

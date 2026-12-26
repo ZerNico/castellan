@@ -14,11 +14,12 @@ use serde_json::{Value, json};
 use utoipa::ToSchema;
 
 use super::{LONGEST, QUESTIONS, Said, percent, seen, spot};
+use crate::attack::follow::{Unit, Walk, groups};
 use crate::attack::playing::Playing;
 use crate::attack::scripted::place;
 use crate::builder::battle::helps;
 use crate::builder::landing::{Standing, around, further, landings};
-use crate::builder::script::{FURTHER, building, named};
+use crate::builder::script::{FURTHER, building, group_there, named, unit_there};
 use crate::config;
 use crate::known::Ability;
 use crate::known::facts::AllFacts;
@@ -110,6 +111,7 @@ fn camps(data: &GameData, builder_hall: u32) -> [u32; 2] {
 #[derive(Clone, Copy)]
 pub struct Tables<'a> {
     pub facts: &'a AllFacts,
+    pub walks: &'a HashMap<String, Walk>,
     pub abilities: &'a HashMap<String, Ability>,
 }
 
@@ -242,6 +244,7 @@ struct Fight<'a> {
     /// What the last look showed, and when it was.
     cards: Vec<Card>,
     looked: i32,
+    units: Vec<Unit>,
     damage: u32,
     standing: Vec<Standing>,
     found: i32,
@@ -264,6 +267,7 @@ impl<'a> Fight<'a> {
             used: vec![0; cards.len()],
             cards,
             looked: 0,
+            units: Vec::new(),
             damage: battle.percent(),
             standing: Vec::new(),
             found: 0,
@@ -376,6 +380,15 @@ impl<'a> Fight<'a> {
         self.cards = self.battle.cards();
         self.damage = self.battle.percent();
         self.looked = self.time();
+        let units = self.battle.village().state().units.into_iter();
+        let ours = units.filter(|u| !u.defends).map(|u| Unit {
+            place: seen([u.x, u.y]),
+            name: u.name,
+            ours: true,
+            sure: 1.0,
+            card: u.card,
+        });
+        self.units = ours.collect();
     }
 
     fn find(&mut self) {
@@ -422,6 +435,14 @@ impl<'a> Fight<'a> {
                 let standing = self.standing.iter();
                 Answer::Is(standing.map(|b| building(b, self.tables.facts)).collect())
             }
+            Request::Groups => {
+                let weight =
+                    |name: &str| self.tables.walks.get(name).map_or(5.0, |walk| walk.weight);
+                let placed = self.units.iter().filter(|unit| unit.card.is_some());
+                let placed: Vec<Unit> = placed.cloned().collect();
+                Answer::Is(groups(&placed, &weight).iter().map(group_there).collect())
+            }
+            Request::Fighting => Answer::Is(self.units.iter().map(unit_there).collect()),
             Request::Edge => {
                 let edge = self.edge().into_iter();
                 Answer::Is(edge.map(|(x, y)| place(x, y)).collect())
@@ -553,6 +574,7 @@ mod tests {
     struct Game {
         data: GameData,
         facts: AllFacts,
+        walks: HashMap<String, Walk>,
         abilities: HashMap<String, Ability>,
     }
 
@@ -563,6 +585,7 @@ mod tests {
             Some(Self {
                 data: GameData::load(&assets.join("tables/logic")).ok()?,
                 facts: crate::known::building_facts(assets).ok()?,
+                walks: crate::known::walks(assets).ok()?,
                 abilities: crate::known::abilities(assets).ok()?,
             })
         }
@@ -575,6 +598,7 @@ mod tests {
         ) -> Result<BuilderTrial, Error> {
             let tables = Tables {
                 facts: &self.facts,
+                walks: &self.walks,
                 abilities: &self.abilities,
             };
             run(&self.data, tables, script, hall, army).await
@@ -602,6 +626,33 @@ mod tests {
                 assert_eq!(outcome.warnings, Vec::<String>::new());
             }
         }
+    }
+
+    #[tokio::test]
+    async fn scripts_know_where_units_are() {
+        let Some(game) = Game::load() else {
+            return;
+        };
+        let script = r#"
+            const [hero, witch] = battle.ready();
+            const [at] = battle.edge;
+            battle.deploy(witch, at);
+            const [one] = battle.units(witch);
+            log(one.name, one.card === witch.card, distance(one, at) < 1);
+            log(battle.units("Battle Machine").length, battle.groups[0].counts["Night Witch"]);
+            battle.deploy(hero, at);
+            log(battle.units(hero)[0].name, distance(battle.units(hero)[0], at) < 5);
+        "#;
+        let army = config::BuilderArmy {
+            hero: "BB Battle Machine".into(),
+            troops: vec!["BB Night Witch".into()],
+        };
+        let hall = targets(&game.data)[0].builder_hall;
+        let trial = game.run(script, hall, &army).await.unwrap();
+        assert_eq!(trial.problem, None);
+        let log: Vec<_> = trial.villages[0].log.iter().map(|s| &*s.text).collect();
+        let expected = ["Night Witch true true", "0 1", "Battle Machine true"];
+        assert_eq!(log, expected);
     }
 
     #[tokio::test]

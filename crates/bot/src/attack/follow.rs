@@ -68,6 +68,13 @@ const MOVING: f64 = 8.0;
 /// Others this close hide a unit, in tiles.
 const CROWD: f64 = 0.8;
 
+/// What comes out of other units in the Builder Base. Nobody places them, so they're only what a
+/// look shows, if the model is this sure that there's a unit and that it's ours.
+const SUMMONED: [&str; 3] = ["BB Bat", "BB Drop Ship Skeleton", "BB Hog Rider"];
+const OURS: (f32, f32) = (0.45, 0.5);
+/// How sure the model has to be which of two heroes it is.
+const TOLD: f64 = 0.2;
+
 /// The bar over a hero is this many tiles above the middle of its body.
 const TAG: f64 = 1.25;
 /// Tiles a second a hero can gain from Rage, Haste or a jump over walls. A level is
@@ -102,6 +109,8 @@ pub struct Unit {
     pub place: Place,
     /// How likely it's there and alive.
     pub sure: f64,
+    /// Which card of the Builder Base it came from.
+    pub card: Option<usize>,
 }
 
 /// Our units that are close to each other.
@@ -123,10 +132,17 @@ pub struct Field {
 #[derive(Clone, Debug)]
 struct Track {
     name: String,
+    card: Option<usize>,
+    /// Whether it's the only one of its card.
+    alone: bool,
+    /// What else it can be, until a look tells.
+    or: Option<String>,
     place: Place,
     seen: Duration,
     alive: f64,
     dead: bool,
+    /// Whether its card says that it's dead, which is surer than what's seen.
+    told: bool,
     /// Whether the tag above it just told where it is.
     tagged: bool,
     /// Where it was seen the last times, the newest last.
@@ -164,6 +180,16 @@ impl Picture {
     }
 }
 
+/// A unit that lands.
+struct Landing {
+    at: Duration,
+    name: String,
+    place: Place,
+    card: Option<usize>,
+    alone: bool,
+    or: Option<String>,
+}
+
 pub struct Follow {
     grid: Grid,
     /// The model's units.
@@ -171,7 +197,7 @@ pub struct Follow {
     walks: HashMap<String, Walk>,
     before: Picture,
     recent: VecDeque<(Duration, Picture)>,
-    waiting: Vec<(Duration, String, Place)>,
+    waiting: Vec<Landing>,
     tracks: Vec<Track>,
 }
 
@@ -191,14 +217,58 @@ impl Follow {
 
     /// A unit was put on a tile. Times count from any moment, but always the same one.
     pub fn placed(&mut self, name: &str, place: Place, now: Duration) {
-        self.waiting.push((now + LANDS, name.into(), place));
+        self.waiting.push(Landing {
+            at: now + LANDS,
+            name: name.into(),
+            place,
+            card: None,
+            alone: false,
+            or: None,
+        });
+    }
+
+    /// All units of a card of the Builder Base were put on a tile. The card of a hero doesn't
+    /// tell which one it is, so there can be two `names`.
+    pub fn placed_card(
+        &mut self,
+        card: usize,
+        names: &[&str],
+        count: u32,
+        place: Place,
+        now: Duration,
+    ) {
+        let Some((name, other)) = names.split_first() else {
+            return;
+        };
+        for _ in 0..count {
+            self.waiting.push(Landing {
+                at: now + LANDS,
+                name: (*name).into(),
+                place,
+                card: Some(card),
+                alone: count == 1,
+                or: other.first().map(|name| (*name).into()),
+            });
+        }
+    }
+
+    /// What a card of the Builder Base says: whether its unit lives. One with several is gray as
+    /// soon as they're placed, so it says nothing.
+    pub fn card(&mut self, card: usize, lives: bool) {
+        let own = |t: &&mut Track| t.card == Some(card) && t.alone;
+        for track in self.tracks.iter_mut().filter(own) {
+            // A card can be misread for a moment, so it's never gone for good.
+            track.alive = if lives { SURE } else { 0.0 };
+            track.dead = !lives;
+            track.told = !lives;
+        }
     }
 
     /// Its card says that only `most` of a unit were placed so far, because taps can
     /// miss. The ones that were never seen are the first to go.
     pub fn at_most(&mut self, name: &str, most: usize) {
         let known = self.tracks.iter().filter(|t| t.name == name).count();
-        let waiting = self.waiting.iter().filter(|w| w.1 == name).count();
+        let waiting = self.waiting.iter().filter(|w| w.name == name).count();
         for _ in most..known + waiting {
             let of = self
                 .tracks
@@ -213,7 +283,7 @@ impl Follow {
             });
             if let Some(i) = least.map(|(i, _)| i) {
                 self.tracks.remove(i);
-            } else if let Some(i) = self.waiting.iter().rposition(|w| w.1 == name) {
+            } else if let Some(i) = self.waiting.iter().rposition(|w| w.name == name) {
                 self.waiting.remove(i);
             }
         }
@@ -314,8 +384,13 @@ impl Follow {
         let foes = found.iter().zip(&explained).filter(|(f, explained)| {
             !**explained && f.score > FOE.0 && f.ours < FOE.1 && since.at(f.x, f.y) > CHANGED
         });
-        let foes: Vec<Unit> = foes.filter_map(|(f, _)| self.foe(f)).collect();
-        Ok(self.field(foes))
+        let foes = foes.filter_map(|(f, _)| self.other(f, false));
+        let summoned = found.iter().zip(&explained).filter(|(f, explained)| {
+            !**explained && f.score > OURS.0 && f.ours > OURS.1 && since.at(f.x, f.y) > CHANGED
+        });
+        let summoned = summoned.filter_map(|(f, _)| self.other(f, true));
+        let summoned = summoned.filter(|unit| SUMMONED.contains(&&*unit.name));
+        Ok(self.field(foes.chain(summoned).collect()))
     }
 
     fn kind(&self, name: &str) -> Option<usize> {
@@ -369,15 +444,20 @@ impl Follow {
     fn land(&mut self, now: Duration) {
         let (landed, waiting) = std::mem::take(&mut self.waiting)
             .into_iter()
-            .partition(|w| w.0 <= now);
+            .partition(|w| w.at <= now);
         self.waiting = waiting;
-        for (seen, name, place) in landed {
+        for landing in landed {
+            let place = landing.place;
             self.tracks.push(Track {
-                name,
+                name: landing.name,
+                card: landing.card,
+                alone: landing.alone,
+                or: landing.or,
                 place,
-                seen,
+                seen: landing.at,
                 alive: 1.0,
                 dead: false,
+                told: false,
                 tagged: false,
                 way: VecDeque::from([place]),
             });
@@ -394,6 +474,7 @@ impl Follow {
         looks: &dyn Fn(f64, f64) -> (f64, f64),
     ) -> Vec<bool> {
         self.land(now);
+        self.tell_heroes(found, now);
         let living: Vec<usize> = (0..self.tracks.len())
             .filter(|i| !self.tracks[*i].dead)
             .collect();
@@ -471,6 +552,30 @@ impl Follow {
         explained
     }
 
+    /// Decides which hero landed, by what the model takes it for.
+    fn tell_heroes(&mut self, found: &[Fighter], now: Duration) {
+        for i in 0..self.tracks.len() {
+            let track = &self.tracks[i];
+            let Some(or) = &track.or else { continue };
+            let reach = self.reach(track, now);
+            let looks_like = |name: &str| {
+                let near = found
+                    .iter()
+                    .filter(|f| apart(self.ground(f, name), track.place) < reach);
+                near.map(|f| f64::from(f.score) * self.likely(f, name))
+                    .fold(0.0, f64::max)
+            };
+            let (first, second) = (looks_like(&track.name), looks_like(or));
+            if first.max(second) < TOLD {
+                continue;
+            }
+            let track = &mut self.tracks[i];
+            if let Some(or) = track.or.take().filter(|_| second > first) {
+                track.name = or;
+            }
+        }
+    }
+
     /// Units taken for dead that show up after all.
     fn bring_back(
         &mut self,
@@ -483,7 +588,7 @@ impl Follow {
             let track = &self.tracks[i];
             let digs = self.walk(&track.name).digs;
             let gone = now.saturating_sub(track.seen);
-            if !track.dead || gone >= if digs { DUG } else { BACK } {
+            if !track.dead || track.told || gone >= if digs { DUG } else { BACK } {
                 continue;
             }
             let reach = self.reach(track, now);
@@ -504,30 +609,32 @@ impl Follow {
         }
     }
 
-    /// A unit that isn't ours, of any kind.
-    fn foe(&self, found: &Fighter) -> Option<Unit> {
+    /// A unit that nobody placed, of any kind.
+    fn other(&self, found: &Fighter, ours: bool) -> Option<Unit> {
         let kinds = found.kinds.iter().enumerate();
         let (kind, _) = kinds.max_by(|a, b| a.1.total_cmp(b.1))?;
         let name = self.kinds[kind].name.clone();
         Some(Unit {
             place: self.ground(found, &name),
             name,
-            ours: false,
-            sure: f64::from(found.score * (1.0 - found.ours)),
+            ours,
+            sure: f64::from(found.score * if ours { found.ours } else { 1.0 - found.ours }),
+            card: None,
         })
     }
 
-    fn field(&self, foes: Vec<Unit>) -> Field {
+    fn field(&self, others: Vec<Unit>) -> Field {
         let living = self.tracks.iter().filter(|t| !t.dead);
         let ours = living.map(|t| Unit {
             name: t.name.clone(),
             ours: true,
             place: t.place,
             sure: t.alive,
+            card: t.card,
         });
         let mut units: Vec<Unit> = ours.collect();
         let groups = groups(&units, &|name| self.walk(name).weight);
-        units.extend(foes);
+        units.extend(others);
         Field { units, groups }
     }
 }
@@ -791,6 +898,40 @@ mod tests {
         f.at_most("Archer", 2);
         let places: Vec<_> = f.tracks.iter().map(|t| t.place.0.round()).collect();
         assert_eq!(places, [0.0, 9.0]);
+    }
+
+    #[test]
+    fn a_card_tells_which_hero_landed_and_how_long_it_lives() {
+        let mut f = follow();
+        f.placed_card(0, &["Archer", "Giant"], 1, (0.0, 0.0), seconds(0.0));
+        let there = [seen(&f, "Giant", (0.5, 0.0))];
+        watch(&mut f, 0.5, 3.0, &there, BUSY);
+        let units = f.field(Vec::new()).units;
+        assert_eq!((units[0].name.as_str(), units[0].card), ("Giant", Some(0)));
+        for i in 0..8 {
+            f.card(0, true);
+            let now = 3.5 + f64::from(i) / 2.0;
+            watch(&mut f, now, now, &[], (0.0, 0.0));
+        }
+        assert_eq!(alive(&f), 1);
+        f.card(0, false);
+        watch(&mut f, 7.5, 8.0, &there, BUSY);
+        assert_eq!(alive(&f), 0);
+        f.card(0, true);
+        watch(&mut f, 8.5, 8.5, &there, BUSY);
+        assert_eq!(alive(&f), 1);
+    }
+
+    #[test]
+    fn a_card_with_several_says_nothing() {
+        let mut f = follow();
+        f.placed_card(3, &["Archer"], 3, (0.0, 0.0), seconds(0.0));
+        let start = [0.0, 1.5, 3.0].map(|a| seen(&f, "Archer", (a, 0.0)));
+        watch(&mut f, 0.5, 5.0, &start, BUSY);
+        f.card(3, false);
+        assert_eq!(alive(&f), 3);
+        watch(&mut f, 5.5, 7.5, &start[..1], (0.0, 0.0));
+        assert_eq!(alive(&f), 1);
     }
 
     #[test]

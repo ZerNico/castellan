@@ -4,7 +4,8 @@
 //!
 //!     follow MODEL CORES ASSETS RECORDING [EVERY [PICTURE...]]
 //!
-//! The recording is a folder with `events.jsonl`, `pictures.txt` and `battle.h264`,
+//! It can also be a recording of the Builder Base, with the model for that. The recording is a
+//! folder with `events.jsonl`, `pictures.txt` and `battle.h264`,
 //! which needs `ffmpeg`.
 
 use std::collections::HashMap;
@@ -18,12 +19,63 @@ use coc_bot::attack::follow::Follow;
 use coc_bot::known;
 use coc_game::{Frame, Grid};
 use coc_vision::models::fighters::Finds;
+use coc_vision::screens::builder::{self, State};
 use coc_vision::screens::cards;
 use coc_vision::{Fighters, Lettering, gray};
 use serde_json::{Value, json};
 
 /// Taps of one group follow each other after about this long.
 const TAPS: f64 = 200.0;
+/// The same card is at most this many pixels from where it was.
+const SAME: f64 = 30.0;
+
+fn number(v: &Value) -> f64 {
+    v.as_f64().unwrap_or_default()
+}
+
+/// What was placed from a card of the Builder Base.
+struct Camp {
+    at: f64,
+    card: usize,
+    middle: f64,
+    names: Vec<String>,
+    count: u32,
+    on: (f64, f64),
+}
+
+fn camps(events: &[Value]) -> Vec<Camp> {
+    let army = events.iter().find(|e| e["what"] == "army");
+    let cards = army.and_then(|e| e["is"]["cards"].as_array());
+    let cards = cards.cloned().unwrap_or_default();
+    let placed = events.iter().filter(|e| e["what"] == "place");
+    let camp = |event: &Value| {
+        let is = &event["is"];
+        let far = |card: &Value| (number(&card[0]) - number(&is["card"])).abs();
+        let own = cards.iter().enumerate();
+        let (mut card, own) = own.min_by(|a, b| far(a.1).total_cmp(&far(b.1)))?;
+        let (mut own, middle) = (own.clone(), number(&is["card"]));
+        if far(&own) > SAME {
+            // Reinforcements that weren't in view yet when it was noted.
+            (card, own) = (middle as usize, Value::Null);
+        }
+        let names = match own[2].as_str() {
+            Some(name) => vec![name.to_string()],
+            None if own[1] == true => ["Battle Machine", "Battle Copter"]
+                .map(|name| format!("BB {name}"))
+                .to_vec(),
+            None => Vec::new(),
+        };
+        Some(Camp {
+            at: number(&event["at"]),
+            card,
+            middle,
+            names,
+            count: is["units"].as_u64().unwrap_or(1) as u32,
+            on: (number(&is["at"][0]), number(&is["at"][1])),
+        })
+    };
+    placed.filter_map(camp).collect()
+}
 
 fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -36,16 +88,20 @@ fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
         .map(serde_json::from_str)
         .collect::<Result<_, _>>()?;
     let base = &events[0]["is"];
-    let number = |v: &Value| v.as_f64().unwrap_or_default();
-    let grid = Grid {
-        x: number(&base["grid"][0]),
-        y: number(&base["grid"][1]),
-        tile: number(&base["grid"][2]),
+    // Only the Builder Base's say where the middle is.
+    let away = base["middle"].is_array();
+    let [x, y, tile] = if away {
+        [&base["middle"][0], &base["middle"][1], &base["tile"]].map(number)
+    } else {
+        [0, 1, 2].map(|i| number(&base["grid"][i]))
     };
+    let grid = Grid { x, y, tile };
+    let mut camps = if away { camps(&events) } else { Vec::new() };
+    camps.reverse();
     let (w, h) = (number(&base["screen"][0]), number(&base["screen"][1]));
     let (w, h) = (w as usize, h as usize);
     let mut placed = Vec::new();
-    for event in events.iter().filter(|e| e["what"] == "place") {
+    for event in events.iter().filter(|e| e["what"] == "place" && !away) {
         let on = event["is"]["on"].as_array().ok_or("no places")?;
         for (i, at) in on.iter().enumerate() {
             let when = number(&event["at"]) - TAPS * (on.len() - 1 - i) as f64;
@@ -55,7 +111,7 @@ fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     }
     let first = events.iter().find(|e| e["what"] == "place");
     let first = first.ok_or("nothing was placed")?;
-    let taps = first["is"]["on"].as_array().map_or(0, Vec::len);
+    let taps = first["is"]["on"].as_array().map_or(1, Vec::len);
     let first = number(&first["at"]) - 250.0 * taps as f64;
     let times = std::fs::read_to_string(folder.join("pictures.txt"))?;
     let times: Vec<f64> = times
@@ -78,6 +134,7 @@ fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     let signs = Lettering::new(font("CCBackBeat-Light.ttf")?)?;
     let units = known::units(args[2].as_ref())?;
     let mut heroes = HashMap::new();
+    let mut cards_at = HashMap::new();
     let mut follow = None;
     let known: Vec<f64> = args
         .iter()
@@ -117,6 +174,11 @@ fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
         let Some(follow) = &mut follow else {
             continue;
         };
+        // Those that weren't read when it was recorded.
+        for camp in camps.iter_mut().filter(|camp| camp.names.is_empty()) {
+            let name = units.builder_name(&frame, camp.middle);
+            camp.names.extend(name.map(String::from));
+        }
         let at = |ms: f64| Duration::from_secs_f64(ms.max(0.0) / 1000.0);
         if i == calm || *time < due {
             if (due - 560.0..due - 440.0).contains(time) || *time >= due - 260.0 {
@@ -129,13 +191,30 @@ fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
             follow.placed(name, *place, at(*when));
             next += 1;
         }
+        while let Some(camp) = camps.pop_if(|camp| camp.at <= *time) {
+            let place = grid.tile(camp.on.0, camp.on.1);
+            let names: Vec<&str> = camp.names.iter().map(String::as_str).collect();
+            follow.placed_card(camp.card, &names, camp.count, place, at(camp.at));
+            cards_at.insert(camp.card, camp.middle);
+        }
+        let shown = if away {
+            builder::cards(&frame)
+        } else {
+            Vec::new()
+        };
+        for card in shown {
+            let near = |(_, x): &(&usize, &f64)| (**x - card.at.0).abs() < 0.03 * h as f64;
+            if let Some((own, _)) = cards_at.iter().find(near) {
+                follow.card(*own, card.state != State::Gone);
+            }
+        }
         let start = Instant::now();
         follow.find_tags(&signs, &frame, &heroes, at(*time));
         let field = follow.look(&mut fighters, &frame, at(*time))?;
         let took = start.elapsed().as_secs_f64() * 1000.0;
         let units = field.units.iter();
         let units: Vec<Value> = units
-            .map(|u| json!([u.name, u.ours, u.place.0, u.place.1, u.sure]))
+            .map(|u| json!([u.name, u.ours, u.place.0, u.place.1, u.sure, u.card]))
             .collect();
         let groups = field.groups.iter();
         let groups: Vec<Value> = groups

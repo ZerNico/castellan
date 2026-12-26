@@ -40,6 +40,10 @@ interface Camp {
   /** As in the game's tables, like "Night Witch". */
   readonly unit: string;
   readonly hero: boolean;
+  /**
+   * A card with several troops, like Raged Barbarians, is "gone" as soon as all of them are placed.
+   * `battle.units(camp)` still knows where they are.
+   */
   readonly state: "ready" | "fighting" | "gone";
   /** In percent, while it's fighting. */
   readonly health: number;
@@ -55,6 +59,22 @@ interface Camp {
   readonly ability: "once" | "again" | "switch" | null;
 }
 
+/** One of your units on the map. */
+interface Fighter extends Place {
+  /** As in the game's tables, also of what others summon, like "Bat". */
+  name: string;
+  /** How likely it's there and alive, up to 1. Under smoke or in a crowd it can't be seen. */
+  sure: number;
+  /** The card it came from. `null` for what others summon. */
+  card: number | null;
+}
+
+/** Some of your units close together. */
+interface Group extends Place {
+  /** About how many of each unit, like `group.counts["Night Witch"]`, without what others summon. */
+  counts: Partial<Record<string, number>>;
+}
+
 interface Battle {
   /** 1 for the first village, 2 for the second. */
   readonly village: 1 | 2;
@@ -63,6 +83,8 @@ interface Battle {
   readonly buildings: Building[];
   /** The standing buildings that shoot. */
   readonly defenses: Building[];
+  /** Where your units are, the one with the most housing space first. It's about a second old. */
+  readonly groups: Group[];
   /** The sides of the base, the one with the least danger first. */
   readonly sides: Side[];
   /** Places close to the base, all around it, where units can land. */
@@ -84,6 +106,8 @@ interface Battle {
   ready(unit?: UnitName): Camp[];
   /** The camps that are fighting, of one unit or all. */
   fighting(unit?: UnitName): Camp[];
+  /** Your units on the map, those of one camp or with one name, or all. They're about a second old. */
+  units(of?: Camp | UnitName): Fighter[];
   /**
    * Does something once, as soon as something is true. It's looked at while the script
    * waits, and after its end for as long as someone fights.

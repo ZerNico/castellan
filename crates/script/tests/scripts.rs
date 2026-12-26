@@ -284,6 +284,14 @@ impl Battlefield for Camps {
                 Answer::Is(json!(edge))
             }
             Request::Village => Answer::Is(json!(1)),
+            Request::Groups => Answer::Is(json!([
+                { "x": 4, "y": 5, "counts": { "Night Witch": 1.8 } },
+            ])),
+            Request::Fighting => Answer::Is(json!([
+                { "name": "Night Witch", "x": 4, "y": 5, "sure": 0.9, "card": 1 },
+                { "name": "Night Witch", "x": 8, "y": 5, "sure": 0.9, "card": 2 },
+                { "name": "Bat", "x": 9, "y": 5, "sure": 0.4, "card": null },
+            ])),
             Request::Time => Answer::Is(json!(self.time)),
             Request::Damage => Answer::Is(json!(0)),
             Request::Place { card, at } => {
@@ -330,6 +338,19 @@ fn plays_in_the_builder_base() {
     let script = "log(battle.village, battle.ready('Night Witch').length, typeof battle.cast)";
     assert_eq!(run(script, Village::Builder, camps.clone()), Ok(()));
     assert_eq!(*camps.done.lock().unwrap(), ["1 5 undefined"]);
+}
+
+#[test]
+fn knows_where_units_are_in_the_builder_base() {
+    let camps = Camps::default();
+    let script = r#"
+        const [, first, second] = battle.army;
+        log(battle.units().length, battle.units("Bat").length, battle.units(second)[0].x);
+        log(distance(battle.units(first)[0], battle.units(second)[0]));
+        log(battle.groups[0].counts["Night Witch"]);
+        "#;
+    assert_eq!(run(script, Village::Builder, camps.clone()), Ok(()));
+    assert_eq!(*camps.done.lock().unwrap(), ["3 1 8", "4", "1.8"]);
 }
 
 #[test]

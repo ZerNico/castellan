@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 use std::f64::consts::TAU;
 
-use coc_game::Layout;
+use coc_game::{Grid, Layout};
 use coc_vision::screens::buttons::{BUILDER_BATTLE, Covered};
 use coc_vision::{Found, Kind};
 
@@ -158,6 +158,15 @@ impl Ground {
     /// Where a place is on the screen, in pixels.
     pub fn on_screen(&self, at: (f64, f64)) -> (f64, f64) {
         self.map.screen(at)
+    }
+
+    /// The same map, for what follows units.
+    pub fn grid(&self) -> Grid {
+        Grid {
+            x: self.map.middle.0,
+            y: self.map.middle.1,
+            tile: self.map.tile,
+        }
     }
 
     pub fn buildings(&self) -> Vec<Standing> {
