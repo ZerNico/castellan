@@ -288,6 +288,9 @@ fn finds_the_buttons_over_a_new_building() {
         assert!((yes - x).abs() < 4.0 && (line - y).abs() < 4.0, "{file}");
         assert!((yes - no - apart).abs() < 6.0, "{file}");
     }
+    // On top of others, where it can't stay.
+    let taken = common::read(&screens.join("upgrades/place-taken.png"));
+    assert!(upgrades::place(&taken).is_none() && upgrades::misplaced(&taken).is_some());
     for file in [
         "bubbles/th13",
         "bubbles/th3",

@@ -322,6 +322,12 @@ impl Screen {
             }
             last = found;
         }
+        // In a full village it's put on top of something else. Then it's dragged to open ground,
+        // which is only in view from far away.
+        self.zoom_out().await?;
+        if self.place_item().await? {
+            return Ok(true);
+        }
         record::keep("unplaced", &self.device.frame().await?);
         Ok(false)
     }

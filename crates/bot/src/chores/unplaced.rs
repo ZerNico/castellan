@@ -54,8 +54,8 @@ impl Screen {
         Ok(())
     }
 
-    /// Places what was just taken out where the game suggests, or drags it to open ground.
-    async fn place_item(&mut self) -> Result<bool, Error> {
+    /// Places what was just taken out or bought where the game suggests, or drags it to open ground.
+    pub(super) async fn place_item(&mut self) -> Result<bool, Error> {
         let covered = Covered::by(HOME, self.layout());
         let open = OPEN.map(|place| place.within(self.layout()));
         let mut open = open.into_iter().filter(|at| !covered.has(*at));
