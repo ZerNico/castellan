@@ -61,7 +61,10 @@ interface Camp {
 
 /** One of your units on the map. */
 interface Fighter extends Place {
-  /** As in the game's tables, also of what others summon, like "Bat". */
+  /**
+   * As in the game's tables, also of what others summon, like "Bat". Only about half of those are
+   * found, so don't count them.
+   */
   name: string;
   /** How likely it's there and alive, up to 1. Under smoke or in a crowd it can't be seen. */
   sure: number;
