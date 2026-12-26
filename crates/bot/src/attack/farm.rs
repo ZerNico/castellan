@@ -136,6 +136,7 @@ impl Farm {
                         return Ok(None);
                     };
                     config = now;
+                    self.scripts = live.scripts();
                     let settings = &config.farming;
                     let full = if settings.only_what_fits {
                         fills
@@ -199,6 +200,7 @@ impl Farm {
                         warn!("The battle began while looking at the base");
                         let attack = self.attack_in_view(settings, &rule, loot).await?;
                         if attack.is_some() {
+                            self.screen.notes.skipped = 0;
                             return Ok(attack);
                         }
                     }
@@ -286,9 +288,8 @@ impl Farm {
         since: Instant,
     ) -> Result<Option<Base>, Error> {
         let bottom = base.buildings.iter().map(|building| {
-            let half = f64::from(building.size) / 2.0;
-            let middle = (f64::from(building.a) + half, f64::from(building.b) + half);
-            base.grid.screen(middle.0, middle.1).1
+            let (a, b) = building.middle();
+            base.grid.screen(a, b).1
         });
         let bottom = bottom.fold(0.0, f64::max);
         // A script counts on the usual view.

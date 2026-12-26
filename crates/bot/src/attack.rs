@@ -100,7 +100,7 @@ impl Farm {
             .is_some_and(|ability| ability.protect);
         let warden = protects && units.iter().any(battle::is_warden);
         if !order.is_empty() || warden {
-            let calm = self.frames(5).await?;
+            let calm = self.screen.frames(5).await?;
             let known = &self.screen.known;
             self.sight = Some(Sight::new(known, base, calm, settings.find_units));
         }
@@ -114,17 +114,11 @@ impl Farm {
         self.screen.pause(0.6, 1.8).await;
         self.place_left(base, &mut bar, &waves).await?;
         let support = Support {
-            since: Instant::now(),
-            bar,
-            busy: Vec::new(),
-            frozen: Vec::new(),
             order: order.into(),
             next: FIRST_SPELL,
             spells,
             heroes,
-            goal,
-            hurry: None,
-            anyone: false,
+            ..Support::none(bar, goal)
         };
         let seen = Seen {
             damage: 0,

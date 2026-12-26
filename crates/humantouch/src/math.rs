@@ -37,12 +37,6 @@ impl Rng {
         (self.next_u64() % n as u64) as usize
     }
 
-    pub fn shuffle<T>(&mut self, all: &mut [T]) {
-        for i in (1..all.len()).rev() {
-            all.swap(i, self.below(i + 1));
-        }
-    }
-
     /// Standard normal (Box-Muller).
     pub fn normal(&mut self) -> f64 {
         if let Some(z) = self.spare.take() {

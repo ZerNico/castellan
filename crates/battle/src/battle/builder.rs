@@ -64,6 +64,7 @@ impl Battle<'_> {
             return Err(Error(format!("card {card} is already placed")));
         }
         let Waiting { unit, hp, spent } = crew.waiting.remove(0);
+        self.began.get_or_insert(now);
         self.housing_used += unit.housing;
         let id = self.spawn(&unit, Team::Attack, at);
         let body = &mut self.bodies[id];

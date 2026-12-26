@@ -283,14 +283,12 @@ impl Game {
         // Not before someone plays: opening the game ends it on the user's other devices.
         let mut open = None;
         loop {
-            self.pause(open.as_mut()).await;
+            self.pause(open.as_mut(), memory).await;
             let settings = self.store.settings();
             if let Some(id) = self.shared.bot(&self.serial).next {
                 self.shared
                     .change(&self.serial, |entry| entry.bot.next = None);
-                let account = settings.accounts().find(|account| account.id == id);
-                let config = account.and_then(|account| settings.config(&account.config));
-                if config.is_some_and(|config| config.starts_in(second_of_week()) == 0) {
+                if settings.plays_now(&id) {
                     memory.play(id);
                 } else {
                     info!("This account can't play at this time");
@@ -322,9 +320,6 @@ impl Game {
                 closed => closed.insert(self.open().await?),
             };
             memory.opened = true;
-            let scripts = settings.scripts.iter();
-            let scripts = scripts.map(|s| (s.id.clone(), s.text.clone())).collect();
-            open.player.set_scripts(scripts);
             if memory.needs_break(&setup.options, &mut open.player) {
                 continue;
             }
@@ -380,16 +375,21 @@ impl Game {
             // The message stays until it's opened again.
             open.close().await?;
             match recovery::after(dialog) {
-                Recovery::Reload => self.wait("Opening the game again".into(), RETRY).await,
+                Recovery::Reload => {
+                    let why = "Opening the game again";
+                    self.wait(why, RETRY, self.asked()).await;
+                }
+                // Opening the game shows the village that was open last, whoever plays next. So
+                // nobody can play in the next two cases.
                 Recovery::Elsewhere => {
                     // Whoever it is can change anything there.
                     memory.notes.clear();
                     let minutes = u64::from(config.recovery.elsewhere);
                     let time = Duration::from_secs(minutes * 60);
                     let why = "Played on another device";
-                    self.leave(memory, others, why, time).await;
+                    self.wait(why, time, self.asked()).await;
                 }
-                Recovery::Break(time) => self.leave(memory, others, &dialog.title, time).await,
+                Recovery::Break(time) => self.wait(&dialog.title, time, self.asked()).await,
                 // The others go on. If it's still shown with them, nobody can be played.
                 Recovery::Banned(problem) => {
                     let whose = memory.whose.clone();
@@ -423,7 +423,10 @@ impl Game {
         if !std::mem::replace(&mut memory.outdated, true) {
             self.shared.trouble(&self.serial, why);
         }
-        self.wait("The game needs an update".into(), OUTDATED).await;
+        // They may allow it meanwhile.
+        let settings = self.store.settings();
+        let why = "The game needs an update";
+        self.wait(why, OUTDATED, self.news(&settings)).await;
     }
 
     /// Opens an account's village, or says why that's not possible.
@@ -527,7 +530,7 @@ impl Game {
     fn live(&self, account: &Account) -> Live {
         let (store, shared) = (self.store.clone(), self.shared.clone());
         let (serial, id) = (self.serial.clone(), account.id.clone());
-        Live::new(move || {
+        let now = move || {
             if shared.bot(&serial).pausing {
                 return None;
             }
@@ -535,11 +538,17 @@ impl Game {
             let mut accounts = settings.accounts();
             let account = accounts.find(|account| account.id == id && account.on)?;
             settings.config(&account.config).cloned()
-        })
+        };
+        let store = self.store.clone();
+        let scripts = move || {
+            let scripts = store.settings().scripts.into_iter();
+            scripts.map(|script| (script.id, script.text)).collect()
+        };
+        Live::new(now, scripts)
     }
 
     /// Waits for as long as the user wants it to. They may play in the meantime.
-    async fn pause(&self, open: Option<&mut Open>) {
+    async fn pause(&self, open: Option<&mut Open>, memory: &mut Memory) {
         if !self.shared.bot(&self.serial).pausing {
             return;
         }
@@ -560,24 +569,32 @@ impl Game {
             // Another village may be open by now.
             open.account = None;
         }
-    }
-
-    /// Waits until the user pauses it.
-    async fn paused(&self) {
-        while !self.shared.bot(&self.serial).pausing {
-            tokio::time::sleep(PAUSED).await;
+        for notes in memory.notes.values_mut() {
+            notes.forget_village();
         }
     }
 
-    /// Waits until the user changes something, or wants another account to play or a pause.
-    async fn news(&self, settings: &Settings) {
+    /// Waits until the user wants another account to play or a pause.
+    async fn asked(&self) {
         loop {
-            tokio::time::sleep(GLANCES).await;
+            tokio::time::sleep(PAUSED).await;
             let bot = self.shared.bot(&self.serial);
-            let wants = bot.next.is_some() || bot.pausing;
-            if wants || self.store.settings() != *settings {
+            if bot.next.is_some() || bot.pausing {
                 return;
             }
+        }
+    }
+
+    /// The same, or until they change something.
+    async fn news(&self, settings: &Settings) {
+        let changed = async {
+            while self.store.settings() == *settings {
+                tokio::time::sleep(GLANCES).await;
+            }
+        };
+        tokio::select! {
+            () = self.asked() => {}
+            () = changed => {}
         }
     }
 
@@ -723,10 +740,11 @@ impl Game {
                 if !config.attacks() {
                     return Ok(Round::Nothing("attacks are off".into()));
                 }
-                player.attack(&live).await?;
-                tokio::select! {
-                    () = player.rest(config.farming.rest) => {}
-                    () = self.paused() => {}
+                if player.attack(&live).await? {
+                    tokio::select! {
+                        () = player.rest(config.farming.rest) => {}
+                        () = self.asked() => {}
+                    }
                 }
             }
             return Ok(Round::Played);
@@ -755,23 +773,12 @@ impl Game {
         Ok(Round::Played)
     }
 
-    /// One village can't be played for some time. The others on the device go on.
-    async fn leave(&self, memory: &mut Memory, others: bool, why: &str, time: Duration) {
-        match memory.whose.clone().filter(|_| others) {
-            Some(id) => {
-                info!("{why}, playing the others until {}", clock(time));
-                memory.away.skip(&id, why, Some(time));
-            }
-            None => self.wait(why.into(), time).await,
-        }
-    }
-
-    /// Waits before going on, and tells why and until when.
-    async fn wait(&self, why: String, time: Duration) {
+    /// Waits before going on, for some time or until something else, and tells why and until when.
+    async fn wait(&self, why: &str, time: Duration, until: impl Future<Output = ()>) {
         let problem = if time > Duration::from_secs(60) {
             format!("{why}, waiting until {}", clock(time))
         } else {
-            why
+            why.to_string()
         };
         info!("{problem}");
         self.shared.change(&self.serial, |entry| {
@@ -779,10 +786,9 @@ impl Game {
             entry.bot.doing = None;
             entry.bot.problem = Some(problem);
         });
-        let settings = self.store.settings();
         tokio::select! {
             () = tokio::time::sleep(time) => {}
-            () = self.news(&settings) => {}
+            () = until => {}
         }
     }
 

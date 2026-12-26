@@ -37,35 +37,33 @@ export function AccountsPage() {
     void navigate({ to: "/accounts", search: next ? { add: true } : {} });
   if (!settings || loading) return <Waiting error={error ?? missing} />;
   const shown = devices.find(({ serial }) => serial === open);
-  const wizard = add && <Wizard emulator={emulator} onClose={() => setAdd(false)} />;
-  if (!devices.length && !missing) {
-    return (
-      <>
-        <Welcome />
-        {wizard}
-      </>
-    );
-  }
   return (
-    <div className="grid max-w-4xl grid-cols-[minmax(0,1fr)] gap-3">
-      <Problem error={missing} />
-      {devices.map((device) => (
-        <DeviceCard
-          key={device.serial}
-          device={device}
-          accounts={setupOf(device.serial).accounts}
-          onOpen={() => setOpen(device.serial)}
-        />
-      ))}
-      <div>
-        <Button variant="primary" onClick={() => setAdd(true)}>
-          Add a device
-        </Button>
-      </div>
-      <Unused settings={settings} />
-      {shown && <DeviceWindow device={shown} onClose={() => setOpen(null)} />}
-      {wizard}
-    </div>
+    <>
+      {!devices.length && !missing ? (
+        <Welcome />
+      ) : (
+        <div className="grid max-w-4xl grid-cols-[minmax(0,1fr)] gap-3">
+          <Problem error={missing} />
+          {devices.map((device) => (
+            <DeviceCard
+              key={device.serial}
+              device={device}
+              accounts={setupOf(device.serial).accounts}
+              onOpen={() => setOpen(device.serial)}
+            />
+          ))}
+          <div>
+            <Button variant="primary" onClick={() => setAdd(true)}>
+              Add a device
+            </Button>
+          </div>
+          <Unused settings={settings} />
+          {shown && <DeviceWindow device={shown} onClose={() => setOpen(null)} />}
+        </div>
+      )}
+      {/* Beside both, so it stays while the first device appears behind it. */}
+      {add && <Wizard emulator={emulator} onClose={() => setAdd(false)} />}
+    </>
   );
 }
 

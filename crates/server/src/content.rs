@@ -10,11 +10,9 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use coc_assets::playing;
-use coc_bot::attack::follow::Walk;
-use coc_bot::known::Ability;
-use coc_bot::known::facts::AllFacts;
 use coc_bot::known::{self, Choices, Folders, Known, Names};
 use coc_bot::screen::home::GAME;
+use coc_bot::trial::Tables;
 use coc_device::Device;
 use coc_script::Village;
 use tokio::sync::broadcast;
@@ -31,16 +29,8 @@ pub struct Content {
     pub choices: Choices,
     /// What scripts can name, at home and in the Builder Base.
     pub names: [Names; 2],
-    /// Where the game's tables are.
-    pub tables: PathBuf,
-    /// What scripts get to know about buildings.
-    pub facts: AllFacts,
-    /// How units get around, and how much they matter.
-    pub walks: HashMap<String, Walk>,
-    /// How many tiles every spell reaches around its middle.
-    pub spells: HashMap<String, f64>,
-    /// What tapping the troops of the Builder Base does.
-    pub abilities: HashMap<String, Ability>,
+    /// What the simulator and scripts need.
+    pub tables: Tables,
     /// Pictures of units, buildings and resources by their names.
     pub icons: HashMap<String, PathBuf>,
 }
@@ -54,11 +44,7 @@ impl Content {
                 known::names(assets, Village::Builder)?,
             ],
             icons: known::icons(assets)?,
-            tables: assets.join("tables/logic"),
-            facts: known::building_facts(assets)?,
-            walks: known::walks(assets)?,
-            spells: known::spells(assets)?,
-            abilities: known::abilities(assets)?,
+            tables: Tables::load(assets)?,
         })
     }
 }

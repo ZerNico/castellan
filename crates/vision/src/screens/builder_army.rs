@@ -1,7 +1,7 @@
 //! The window to choose the army of the Builder Base: places for a hero and up to eight troops
 //! at the top, and everyone who can go there below.
 
-use coc_game::Frame;
+use coc_game::{BUILDER_HEROES, Frame};
 
 use crate::scene::{Place, Scene, Text, color, middle, share};
 use crate::screens::units::Units;
@@ -23,7 +23,6 @@ const COLUMNS: usize = 11;
 /// How large they are compared to cards at home.
 const SCALE: f64 = 1.02;
 /// The first column has the heroes, whose pictures are different.
-const HEROES: [&str; 2] = ["BB Battle Machine", "BB Battle Copter"];
 /// Who can't be chosen is gray. How much of a picture has a color otherwise.
 const COLORED: f64 = 0.04;
 /// Where to tap, below a picture's middle.
@@ -55,7 +54,7 @@ pub fn cards(frame: &Frame, units: &Units) -> Vec<Card> {
             .is_some_and(|(most, least)| most - least > 40)
     };
     let mut out = Vec::new();
-    for (row, hero) in HEROES.into_iter().enumerate() {
+    for (row, hero) in BUILDER_HEROES.into_iter().enumerate() {
         for column in 0..COLUMNS {
             let (x, y) = (
                 FIRST.0 + NEXT.0 * column as f64,

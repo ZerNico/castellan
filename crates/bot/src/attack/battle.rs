@@ -45,9 +45,6 @@ const HURT: f64 = 0.6;
 const LAST: Duration = Duration::from_secs(165);
 /// How long what's left has to change something, before a battle that's stuck is ended.
 const GRACE: Duration = Duration::from_secs(12);
-/// His ability protects everyone around him.
-/// Time between two pictures to see what moves.
-const APART: Duration = Duration::from_millis(250);
 
 /// What's still to do after all troops are placed.
 pub(crate) struct Support {
@@ -420,17 +417,6 @@ impl Farm {
             recording.note("ability", json!({"unit": WARDEN}));
         }
         Ok(())
-    }
-
-    /// Some pictures, far enough apart to see what moves.
-    pub(crate) async fn frames(&mut self, count: usize) -> Result<Vec<Frame>, Error> {
-        let mut out = Vec::new();
-        while out.len() < count {
-            let start = Instant::now();
-            out.push(self.screen.device.frame().await?);
-            tokio::time::sleep(APART.saturating_sub(start.elapsed())).await;
-        }
-        Ok(out)
     }
 
     /// The result, once its numbers stopped counting up. They start at 0, but there was at least

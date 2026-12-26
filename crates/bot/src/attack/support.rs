@@ -58,16 +58,11 @@ pub struct Moment<'a> {
     pub frozen: &'a [(f64, f64)],
 }
 
-fn center(b: &Building) -> (f64, f64) {
-    let half = f64::from(b.size) / 2.0;
-    (f64::from(b.a) + half, f64::from(b.b) + half)
-}
-
 /// The defenses that aren't frozen.
 pub fn defenses(standing: &[&Building], frozen: &[(f64, f64)]) -> Vec<Square> {
     let defenses = standing.iter().filter(|b| plan::danger(&b.name) > 0.0);
     let squares = defenses.map(|b| {
-        let (x, y) = center(b);
+        let (x, y) = b.middle();
         Square {
             x,
             y,
@@ -85,7 +80,7 @@ fn apart(a: (f64, f64), b: (f64, f64)) -> f64 {
 
 /// How dangerous it is for units at a place, by the defenses that can hit them there.
 pub fn threat(place: (f64, f64), standing: &[&Building]) -> f64 {
-    let near = standing.iter().filter(|b| apart(place, center(b)) < NEAR);
+    let near = standing.iter().filter(|b| apart(place, b.middle()) < NEAR);
     near.map(|b| plan::danger(&b.name)).sum()
 }
 
@@ -104,7 +99,7 @@ fn needs(spell: &str, place: (f64, f64), standing: &[&Building], moment: Moment<
         _ => {
             let near = standing
                 .iter()
-                .filter(|b| apart(place, center(b)) < 1.5 * GROUP);
+                .filter(|b| apart(place, b.middle()) < 1.5 * GROUP);
             threat >= PUSHES || near.count() >= CORE
         }
     }
@@ -143,7 +138,7 @@ pub fn place(
     if goal == Goal::DarkElixir && spell == "Lightning" {
         let drill = |b: &&&Building| b.name == "Dark Elixir Drill";
         if let Some(drill) = standing.iter().find(drill) {
-            return Some(center(drill));
+            return Some(drill.middle());
         }
     }
     match aim(spell)? {
@@ -152,7 +147,7 @@ pub fn place(
             if !moment.late && !needs(spell, group, standing, moment) {
                 return None;
             }
-            let mut next: Vec<(f64, f64)> = standing.iter().map(|b| center(b)).collect();
+            let mut next: Vec<(f64, f64)> = standing.iter().map(|b| b.middle()).collect();
             next.sort_by(|a, b| apart(*a, group).total_cmp(&apart(*b, group)));
             next.truncate(NEXT);
             // Without buildings the battle is over.
@@ -173,16 +168,16 @@ pub fn place(
                 let waits = spell == "Freeze" && !moment.late;
                 let worth = !waits || danger >= FREEZES || b.name == "Eagle Artillery";
                 // It does nothing for a while.
-                let frozen = spell == "Freeze" && moment.frozen.contains(&center(b));
+                let frozen = spell == "Freeze" && moment.frozen.contains(&b.middle());
                 danger > 0.0
                     && worth
                     && !frozen
-                    && groups.iter().any(|group| apart(*group, center(b)) < NEAR)
+                    && groups.iter().any(|group| apart(*group, b.middle()) < NEAR)
             };
             let danger = |b: &&&Building| plan::danger(&b.name);
             let all = standing.iter().filter(near);
             let worst = all.max_by(|a, b| danger(a).total_cmp(&danger(b)))?;
-            Some(center(worst))
+            Some(worst.middle())
         }
     }
 }

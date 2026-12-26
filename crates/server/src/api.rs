@@ -13,18 +13,18 @@ use axum::extract::{DefaultBodyLimit, Path, State as Shared, WebSocketUpgrade};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::sse::{Event as Message, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
-use coc_battle::GameData;
 use coc_bot::check::Checked;
 use coc_bot::config::{BuilderArmy, Config};
 use coc_bot::known::Choices;
 use coc_bot::report::{Doing, Spot};
 use coc_bot::screen::home::{GAME, SIGNER};
-use coc_bot::trial;
 use coc_bot::trial::builder::{BuilderTrial, BuilderTrialBase};
+use coc_bot::trial::{self, Tables};
 use coc_device::{Device as Android, Emulator};
 use coc_vision::screens::accounts;
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
+use tokio::runtime::Handle;
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream, StreamExt};
 use tracing::warn;
@@ -33,6 +33,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::alerts::{self, Change, Shown, Target, When};
+use crate::fleet::BUSY;
 use crate::history::{Attack, Day, Loot};
 use crate::log::Level;
 use crate::older;
@@ -305,11 +306,6 @@ async fn start(
     if !app.store.settings().devices.contains_key(&serial) {
         return Err(Refused::Wrong("Add this device first".into()).into());
     }
-    // Whoever starts it means the village that's open now.
-    let accounts = app.store.settings().setup(&serial).accounts;
-    for account in accounts.iter().filter(|account| account.open) {
-        app.store.forget_name(&account.id).map_err(Refused::from)?;
-    }
     if !app.fleet.start(&serial) {
         return Err(busy());
     }
@@ -317,8 +313,7 @@ async fn start(
 }
 
 fn busy() -> Failure {
-    let why = "The device is busy, try again in a moment";
-    Failure(StatusCode::CONFLICT, why.into())
+    Failure(StatusCode::CONFLICT, BUSY.into())
 }
 
 async fn known(app: &App, serial: &str) -> Result<(), Failure> {
@@ -575,7 +570,7 @@ async fn check(
     Path(serial): Path<String>,
 ) -> Result<Json<Vec<Checked>>, Failure> {
     // On a thread of its own, because it calculates a lot in between.
-    let runtime = tokio::runtime::Handle::current();
+    let runtime = Handle::current();
     known(&app, &serial).await?;
     let look = move || runtime.block_on(app.fleet.check(&serial));
     let checked = tokio::task::spawn_blocking(look).await;
@@ -667,7 +662,7 @@ async fn find_accounts(
     Path(serial): Path<String>,
 ) -> Result<Json<Setup>, Failure> {
     // On a thread of its own, because it calculates a lot in between.
-    let runtime = tokio::runtime::Handle::current();
+    let runtime = Handle::current();
     let (own, device) = (app.clone(), serial.clone());
     let look = move || runtime.block_on(own.fleet.find_accounts(&device));
     let found = tokio::task::spawn_blocking(look).await;
@@ -822,16 +817,12 @@ async fn play_now(
     let settings = app.store.settings();
     let one = settings.devices.iter().find_map(|(serial, setup)| {
         let account = setup.accounts.iter().find(|account| account.id == id)?;
-        Some((serial, account.on))
+        Some((serial, account))
     });
     found(one.is_some())?;
-    if let Some((serial, on)) = one {
-        if !on {
-            return Err(Refused::Wrong("Switch this account on first".into()).into());
-        }
-        if !app.fleet.play_next(serial, id) {
-            return Err(busy());
-        }
+    if let Some((serial, account)) = one {
+        let plays = app.fleet.play_next(serial, account);
+        plays.map_err(|why| Failure(StatusCode::CONFLICT, why.into()))?;
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -1171,44 +1162,35 @@ async fn try_script(
     Shared(app): Shared<Arc<App>>,
     Json(attempt): Json<Attempt>,
 ) -> Result<Json<trial::Trial>, Failure> {
-    let wrong = |e: String| Failure(StatusCode::UNPROCESSABLE_ENTITY, e);
-    let runtime = tokio::runtime::Handle::current();
-    let content = app.library.content();
-    // On a thread of its own, because it calculates a lot.
-    let play = move || {
-        let data = GameData::load(&content.tables).map_err(|e| e.to_string())?;
+    let play = move |tables: &Tables, runtime: &Handle| {
         let Attempt {
             text,
             town_hall,
             army,
-        } = attempt;
-        let trial = runtime.block_on(trial::run(
-            &data,
-            trial::Tables {
-                facts: &content.facts,
-                walks: &content.walks,
-                spells: &content.spells,
-            },
-            &text,
-            town_hall,
-            &army,
-        ));
-        trial.map_err(|e| e.to_string())
+        } = &attempt;
+        runtime.block_on(trial::run(tables, text, *town_hall, army))
     };
-    let trial = tokio::task::spawn_blocking(play).await;
-    let trial = trial.map_err(|e| Failure(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-    Ok(Json(trial.map_err(wrong)?))
+    simulate(&app, play).await
+}
+
+/// Runs a trial on a thread of its own, because it calculates a lot. An error is what's wrong with
+/// the question.
+async fn simulate<T: Send + 'static>(
+    app: &App,
+    play: impl FnOnce(&Tables, &Handle) -> Result<T, coc_battle::Error> + Send + 'static,
+) -> Result<Json<T>, Failure> {
+    let (content, runtime) = (app.library.content(), Handle::current());
+    let trial = tokio::task::spawn_blocking(move || play(&content.tables, &runtime)).await;
+    let trial = trial.map_err(|e| broken(&e))?;
+    let trial = trial.map_err(|e| Failure(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
+    Ok(Json(trial))
 }
 
 /// The same for scripts of the Builder Base.
 #[utoipa::path(get, path = "/api/scripts/trials/builder", responses(
-    (status = 200, body = Vec<BuilderTrialBase>), (status = 500, body = Problem)))]
-async fn builder_trials(
-    Shared(app): Shared<Arc<App>>,
-) -> Result<Json<Vec<BuilderTrialBase>>, Failure> {
-    let data = GameData::load(&app.library.content().tables);
-    let data = data.map_err(|e| Failure(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-    Ok(Json(trial::builder::targets(&data)))
+    (status = 200, body = Vec<BuilderTrialBase>)))]
+async fn builder_trials(Shared(app): Shared<Arc<App>>) -> Json<Vec<BuilderTrialBase>> {
+    Json(trial::builder::targets(&app.library.content().tables.data))
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, ToSchema)]
@@ -1226,27 +1208,15 @@ async fn try_builder_script(
     Shared(app): Shared<Arc<App>>,
     Json(attempt): Json<BuilderAttempt>,
 ) -> Result<Json<BuilderTrial>, Failure> {
-    let runtime = tokio::runtime::Handle::current();
-    let content = app.library.content();
-    let play = move || {
-        let data = GameData::load(&content.tables)?;
-        let tables = trial::builder::Tables {
-            facts: &content.facts,
-            walks: &content.walks,
-            abilities: &content.abilities,
-        };
+    let play = move |tables: &Tables, runtime: &Handle| {
         let BuilderAttempt {
             text,
             builder_hall,
             army,
-        } = attempt;
-        let trial = trial::builder::run(&data, tables, &text, builder_hall, &army);
-        runtime.block_on(trial)
+        } = &attempt;
+        runtime.block_on(trial::builder::run(tables, text, *builder_hall, army))
     };
-    let trial = tokio::task::spawn_blocking(play).await;
-    let trial = trial.map_err(|e| Failure(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-    let trial = trial.map_err(|e| Failure(StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
-    Ok(Json(trial))
+    simulate(&app, play).await
 }
 
 /// What configs can name.

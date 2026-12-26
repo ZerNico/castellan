@@ -339,7 +339,7 @@ The same attack twice (`1798107920` and `1798108283`, spots 0.8 tiles apart) gav
 
 ### Experiments
 
-7 attacks played by `training/probe.ts`, an attack script for the bot: 15 Goblins on one spot, then 6 Giants and Barbarians one by one all around the base, everything at level 2. `1798060531`, `1798060963` and `1798061418` were held out. They need `CASTELLAN_RECORD`, no rule that ends the battle, and `pause_when_full` off.
+7 attacks played by `training/probe.ts`, an attack script for the bot: 15 Goblins on one spot, then 6 Giants and Barbarians one by one all around the base, everything at level 2. `1798060531`, `1798060963` and `1798061418` were held out. They need `CASTELLAN_RECORD`, no rule that ends the battle, and no limit for full storages.
 
 Single troops do what the simulated ones do, also in the held-out ones. Real and simulated times of some buildings: 66.3 and 65.5 s, 94.1 and 101.4, 104.4 and 107.6, 123.1 and 123.2, 133.9 and 133.9 (`1798060531`), 103.6 and 103.2 (`1798060314`), 116.1 and 115.3, 126.0 and 126.1 (`1798060749`), 105.6 and 107.0 (`1798061187`, 115.7 before the rule about new ways). Giants pick the same walls to break.
 

@@ -507,7 +507,7 @@ impl Config {
                 "Walls cost gold or elixir",
             ),
             (
-                self.upgrades.reserved <= 6,
+                self.upgrades.reserved.max(builder.upgrades.reserved) <= 6,
                 "Up to 6 builders can be reserved",
             ),
             (

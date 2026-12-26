@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use coc_bot::known::Folders;
-use coc_bot::live::Live;
+use coc_bot::live::{Live, Scripts};
 use coc_bot::player::Player;
 use coc_device::Server;
 
@@ -27,7 +27,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .init();
     let report = Box::new(|_| {});
     let mut player = Player::open(Server::new(None), serial, &folders, report).await?;
-    player.chores(&Live::always(config), false).await?;
+    player
+        .chores(&Live::always(config, Scripts::new()), false)
+        .await?;
     println!("{:5.1} done", start.elapsed().as_secs_f64());
     Ok(())
 }

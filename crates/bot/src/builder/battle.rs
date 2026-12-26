@@ -49,7 +49,7 @@ const PLACES: [f64; 5] = [0.56, 0.48, 0.64, 0.72, 0.4];
 const DOWN: f64 = 0.52;
 
 /// How far the same card can be from where it was, in parts of the screen's height.
-const SAME: f64 = 0.03;
+pub(crate) const SAME: f64 = 0.03;
 
 /// What's on a card since it was placed.
 #[derive(Clone, Copy)]
@@ -195,6 +195,7 @@ impl Screen {
             let new = std::mem::take(&mut fight.new)
                 || fight.village == 1 && are_back(cards, &fight.camps, SAME * self.height());
             fight.village += u32::from(new);
+            let own = *fight.own.get_or_insert(cards.len());
             if let (Some(ground), true) = (&ground, new) {
                 let device = &self.device;
                 fight.recording = Recording::of("builder", device, ground.told()).await;
@@ -202,7 +203,6 @@ impl Screen {
             }
             if let (Some(script), Some(ground), true) = (fight.script, &ground, new) {
                 info!("Attacking with a script");
-                let own = *fight.own.get_or_insert(cards.len());
                 let recording = &mut fight.recording;
                 let placed = self
                     .play_builder(script, ground, (fight.village, own), recording)
@@ -222,12 +222,19 @@ impl Screen {
             return Ok(());
         };
         if self.place_camps(cards, &spot, &mut fight.recording).await? {
-            let camp = |card: &Card| Camp {
+            // What a script placed before is fighting already.
+            let near = SAME * self.height();
+            let ready = |at: f64| {
+                let mut ready = cards.iter().filter(|card| card.state == State::Ready);
+                ready.any(|card| (card.at.0 - at).abs() < near)
+            };
+            fight.camps.retain(|camp| !ready(camp.at));
+            let ready = cards.iter().filter(|card| card.state == State::Ready);
+            fight.camps.extend(ready.map(|card| Camp {
                 at: card.at.0,
                 placed: Instant::now(),
                 used: None,
-            };
-            fight.camps = cards.iter().map(camp).collect();
+            }));
         } else {
             fight.spots.pop();
         }

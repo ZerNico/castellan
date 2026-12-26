@@ -70,7 +70,7 @@ const CROWD: f64 = 0.8;
 
 /// What comes out of other units in the Builder Base. Nobody places them, so they're only what a
 /// look shows, if the model is this sure that there's a unit and that it's ours.
-const SUMMONED: [&str; 3] = ["BB Bat", "BB Drop Ship Skeleton", "BB Hog Rider"];
+pub(crate) const SUMMONED: [&str; 3] = ["BB Bat", "BB Drop Ship Skeleton", "BB Hog Rider"];
 const OURS: (f32, f32) = (0.45, 0.5);
 /// How sure the model has to be which of two heroes it is.
 const TOLD: f64 = 0.2;
@@ -199,6 +199,16 @@ pub struct Follow {
     recent: VecDeque<(Duration, Picture)>,
     waiting: Vec<Landing>,
     tracks: Vec<Track>,
+}
+
+/// How a unit gets around, or what's usual if the tables don't say.
+pub(crate) fn walk(walks: &HashMap<String, Walk>, name: &str) -> Walk {
+    walks.get(name).copied().unwrap_or(Walk {
+        speed: 2.0,
+        digs: false,
+        flies: false,
+        weight: 5.0,
+    })
 }
 
 impl Follow {
@@ -402,13 +412,7 @@ impl Follow {
     }
 
     fn walk(&self, name: &str) -> Walk {
-        let usual = Walk {
-            speed: 2.0,
-            digs: false,
-            flies: false,
-            weight: 5.0,
-        };
-        self.walks.get(name).copied().unwrap_or(usual)
+        walk(&self.walks, name)
     }
 
     /// Where the body of a unit at a place is on screen.

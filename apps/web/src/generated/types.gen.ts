@@ -2317,12 +2317,6 @@ export type BuilderTrialsData = {
     url: '/api/scripts/trials/builder';
 };
 
-export type BuilderTrialsErrors = {
-    500: Problem;
-};
-
-export type BuilderTrialsError = BuilderTrialsErrors[keyof BuilderTrialsErrors];
-
 export type BuilderTrialsResponses = {
     200: Array<BuilderTrialBase>;
 };

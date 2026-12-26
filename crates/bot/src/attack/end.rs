@@ -38,11 +38,11 @@ impl Watch {
         follow(&mut self.loot, look.loot, look.time);
         follow(&mut self.damage, look.damage, look.time);
         let (done, _) = self.damage?;
-        if end.damage.is_some_and(|enough| done >= enough) {
-            return Some("enough damage");
-        }
         if end.not_before.is_some_and(|least| done < least) {
             return None;
+        }
+        if end.damage.is_some_and(|enough| done >= enough) {
+            return Some("enough damage");
         }
         let seconds = |limit: Option<u32>| limit.map(|limit| Duration::from_secs(limit.into()));
         let since = |last: Option<Duration>, limit: Option<u32>| {

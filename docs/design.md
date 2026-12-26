@@ -88,7 +88,7 @@ A rule can name a script, and then it plays the attack instead of the bot. It's 
 
 ## Chores
 
-Every chore is in `chores/mod.rs`: whether it's wanted, in which order they're done, and how long each can wait after that. Collecting waits a few minutes, others hours, so there's little time between two attacks. One that fails is logged and put off for an hour, and the bot goes on. Once the user changes something, all are due again.
+Every chore is in `chores/mod.rs`: whether it's wanted, in which order they're done, and how long each can wait after that. Collecting waits a few minutes, others hours, so there's little time between two attacks. One that fails is logged and put off for an hour, and the bot goes on. Once the user changes something, those it's about are due again.
 
 What the bot knows about a village, like when a chore is due or what the game refused, are its notes (`notes.rs`). They outlive errors and other accounts' turns.
 
@@ -142,9 +142,9 @@ A tap on a fighting card uses the ability. The game's tables say what each one d
 
 Scripts can play these battles, too, with commands of their own for cards and abilities (`builder.d.ts`). The base, units, time and rules are the same as at home (`shared.d.ts`). A script runs once for each village and starts anew: the second base is another one, so places and targets from the first are worth nothing. What matters from it is on the cards: who's hurt, who used the ability and who's new. It can be tried on made-up bases like those for home (`trial/builder.rs`). It sees every camp's health and charges from the cards, and which buildings still stand from the detector, which looks again every few seconds. What a script leaves, the bot does.
 
-The units all start in one spot. The detector finds the opponent's buildings, and `landing.rs` looks around the base for the place with the fewest defenses in range and a short way to the hall. If that's too close, it tries further out. A base it can't read is attacked from fixed places.
+The units start in three places next to each other. The detector finds the opponent's buildings, and `landing.rs` looks around the base for where the weakest defenses are in range. How far it is to the hall doesn't count: whoever starts where it's calm lives longer. If that's too close, it tries further out. A base it can't read is attacked from fixed places.
 
-A visit also starts the clock tower's free boost and, last, upgrades. The lists are the home village's, the windows that confirm are others: they don't always say what is upgraded, so the title, the price and its resource have to fit.
+A visit also starts the clock tower's free boost, and upgrades before the battles and again after them. The lists are the home village's, the windows that confirm are others: they don't always say what is upgraded, so the title, the price and its resource have to fit.
 
 ## Devices and accounts
 

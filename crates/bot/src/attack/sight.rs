@@ -142,7 +142,7 @@ impl Farm {
                 .sight
                 .as_ref()
                 .map_or(now, |sight| sight.since.elapsed());
-            frames.extend(self.frames(1).await?);
+            frames.extend(self.screen.frames(1).await?);
         }
         if let (Some(sight), Some(frame)) = (&mut self.sight, frames.last())
             && sight.finds_units()

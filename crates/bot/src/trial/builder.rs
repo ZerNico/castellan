@@ -1,32 +1,31 @@
 //! Tries a script on a made-up base of the Builder Base. The script runs once for each
 //! village, and the bot does what it leaves, like in the game.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use coc_battle::{
-    BUILDER, Base, BuilderArmy, BuilderBase, BuilderBattle, Camp, Card, CardState, Error, GameData,
-    Move, Placed, Replay,
+    Base, BuilderArmy, BuilderBase, BuilderBattle, Camp, Card, CardState, Error, GameData, Move,
+    Placed, Replay,
 };
+use coc_game::{BUILDER, BUILDER_HEROES};
 use coc_script::{Answer, Request, Village};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use utoipa::ToSchema;
 
-use super::{LONGEST, QUESTIONS, Said, SaidKind, mistake, percent, seen, spot};
-use crate::attack::follow::{Unit, Walk, groups};
+use super::{LONGEST, QUESTIONS, Said, SaidKind, Tables, mistake, percent, seen, spot};
+use crate::attack::follow::{SUMMONED, Unit, groups, walk};
 use crate::attack::playing::Playing;
 use crate::attack::scripted::place;
 use crate::builder::battle::helps;
 use crate::builder::landing::{Standing, around, further, landings};
-use crate::builder::script::{FURTHER, building, group_there, named, unit_there};
+use crate::builder::script::{FURTHER, Shown, building, group_there, named, unit_there};
 use crate::config;
 use crate::known::Ability;
-use crate::known::facts::AllFacts;
 
 const BASES: &str = include_str!("builder.json");
 
-const HEROES: [&str; 2] = ["BB Battle Machine", "BB Battle Copter"];
 const HALL: &str = "BB Builder Hall";
 const OUTPOST: &str = "BB OTTOs Outpost";
 /// How long the bot takes for a tap on a card, and from there until it sees that a camp
@@ -37,8 +36,6 @@ const QUICK: i32 = 100;
 const CHECKS: i32 = 1250;
 /// The same without a script, which needs fewer looks, and what it waits after the hero.
 const QUICKER: i32 = 900;
-/// How long a battle lasts in each village, in ms.
-const LENGTH: i32 = 120_000;
 const AFTER_HERO: i32 = 1100;
 /// How long a look at the cards takes, how old it may get, and the sleep between two.
 const LOOKS: i32 = 300;
@@ -109,19 +106,10 @@ fn camps(data: &GameData, builder_hall: u32) -> [u32; 2] {
     ["BB Army Camp", "BB Reinforcement Camp"].map(|name| data.builder_count(name, builder_hall))
 }
 
-/// What the game's tables say.
-#[derive(Clone, Copy)]
-pub struct Tables<'a> {
-    pub facts: &'a AllFacts,
-    pub walks: &'a HashMap<String, Walk>,
-    pub abilities: &'a HashMap<String, Ability>,
-}
-
 /// Plays a script against the base of a Builder Hall, with an army of the same one. An
 /// error is what's wrong with the question, not with the script.
 pub async fn run(
-    data: &GameData,
-    tables: Tables<'_>,
+    tables: &Tables,
     script: &str,
     builder_hall: u32,
     army: &config::BuilderArmy,
@@ -129,21 +117,20 @@ pub async fn run(
     let made = bases().into_iter().find(|b| b.builder_hall == builder_hall);
     let made =
         made.ok_or_else(|| Error(format!("There's no base for Builder Hall {builder_hall}")))?;
-    let army = bring(data, builder_hall, army)?;
+    let army = bring(&tables.data, builder_hall, army)?;
     // The same script and army always play the same battle.
-    play(data, tables, script, &base(made), &army, 1).await
+    play(tables, script, &base(made), &army, 1).await
 }
 
 /// The same against any base, and with an army of any levels.
 pub async fn play(
-    data: &GameData,
-    tables: Tables<'_>,
+    tables: &Tables,
     script: &str,
     base: &BuilderBase,
     army: &BuilderArmy,
     seed: u64,
 ) -> Result<BuilderTrial, Error> {
-    let mut battle = BuilderBattle::filmed(data, base, army, seed)?;
+    let mut battle = BuilderBattle::filmed(&tables.data, base, army, seed)?;
     let start = Instant::now();
     let (mut problem, mut logs) = (None, Vec::new());
     let own = battle.cards().len();
@@ -228,7 +215,7 @@ fn bring(
         0 => 0,
         _ => data.builder_level(hut, builder_hall)?,
     };
-    let mut others = HEROES.iter().filter(|name| **name != army.hero);
+    let mut others = BUILDER_HEROES.iter().filter(|name| **name != army.hero);
     let other = others.find(|name| data.builder_has(name, builder_hall));
     Ok(BuilderArmy {
         hero: Some(camp(&army.hero, "heroes")?),
@@ -244,7 +231,7 @@ fn bring(
 
 struct Fight<'a> {
     battle: BuilderBattle<'a>,
-    tables: Tables<'a>,
+    tables: &'a Tables,
     /// What the last look showed, and when it was.
     cards: Vec<Card>,
     looked: i32,
@@ -268,7 +255,7 @@ struct Fight<'a> {
 }
 
 impl<'a> Fight<'a> {
-    fn new(battle: BuilderBattle<'a>, tables: Tables<'a>, own: usize) -> Self {
+    fn new(battle: BuilderBattle<'a>, tables: &'a Tables, own: usize) -> Self {
         let cards = battle.cards();
         let mut fight = Self {
             tables,
@@ -391,12 +378,15 @@ impl<'a> Fight<'a> {
         self.damage = self.battle.percent();
         self.looked = self.time();
         let units = self.battle.village().state().units.into_iter();
-        let ours = units.filter(|u| !u.defends).map(|u| Unit {
+        let ours = units
+            .filter(|u| !u.defends)
+            .map(|u| (SUMMONED.contains(&&*u.name), u));
+        let ours = ours.map(|(summoned, u)| Unit {
             place: seen([u.x, u.y]),
             name: u.name,
             ours: true,
             sure: 1.0,
-            card: u.card,
+            card: u.card.filter(|_| !summoned),
         });
         self.units = ours.collect();
     }
@@ -443,11 +433,10 @@ impl<'a> Fight<'a> {
                     self.find();
                 }
                 let standing = self.standing.iter();
-                Answer::Is(standing.map(|b| building(b, self.tables.facts)).collect())
+                Answer::Is(standing.map(|b| building(b, &self.tables.facts)).collect())
             }
             Request::Groups => {
-                let weight =
-                    |name: &str| self.tables.walks.get(name).map_or(5.0, |walk| walk.weight);
+                let weight = |name: &str| walk(&self.tables.walks, name).weight;
                 let placed = self.units.iter().filter(|unit| unit.card.is_some());
                 let placed: Vec<Unit> = placed.cloned().collect();
                 Answer::Is(groups(&placed, &weight).iter().map(group_there).collect())
@@ -459,7 +448,7 @@ impl<'a> Fight<'a> {
             }
             Request::Village => Answer::Is(json!(self.battle.number())),
             Request::Time => Answer::Is(json!(f64::from(self.time()) / 1000.0)),
-            Request::TimeLeft => Answer::Is(json!((LENGTH - self.time()).max(0) / 1000)),
+            Request::TimeLeft => Answer::Is(json!(self.battle.village().time_left() / 1000)),
             Request::Damage => Answer::Is(json!(self.damage)),
             Request::Place { card, at } => {
                 let refuses = self.refuses(card);
@@ -500,7 +489,7 @@ impl<'a> Fight<'a> {
                 self.say(SaidKind::Log, text);
                 done
             }
-            Request::Problem { text } => {
+            Request::Problem { text, .. } => {
                 self.say(SaidKind::Problem, text);
                 done
             }
@@ -532,13 +521,8 @@ impl<'a> Fight<'a> {
 
     /// Places a camp, a bit further out if it can't land there.
     fn land(&mut self, card: usize, at: (f64, f64)) -> bool {
-        let count = self.whole.len().max(1) as f64;
-        let sum = self.whole.iter().fold((0.0, 0.0), |sum: (f64, f64), one| {
-            (sum.0 + one.at.0, sum.1 + one.at.1)
-        });
-        let middle = (sum.0 / count, sum.1 / count);
         for tiles in FURTHER {
-            let (x, y) = further(middle, at, tiles);
+            let (x, y) = further(&self.whole, at, tiles);
             self.pass(PICKS);
             let [x, y] = spot(coc_script::Place { x, y });
             let landed = self.battle.act(&Move::Deploy { card, x, y }).is_ok();
@@ -582,17 +566,21 @@ impl<'a> Fight<'a> {
     fn army(&self) -> Value {
         let cards = self.cards.iter().enumerate().map(|(n, card)| {
             let ability = self.tables.abilities.get(&card.unit);
-            json!({
-                "card": n,
-                "unit": self.name(n),
-                "hero": card.hero,
-                "state": self.state(n),
-                "health": percent(card.health),
-                "fresh": self.battle.number() > 1 && n >= self.own,
-                "usable": card.usable && !self.many[n],
-                "spent": card.spent && ability == Some(&Ability::Once),
-                "charges": card.charges,
-                "ability": ability.map(|ability| named(*ability)),
+            json!(Shown {
+                card: n,
+                unit: self.name(n),
+                hero: card.hero,
+                state: match self.state(n) {
+                    Some(CardState::Ready) => "ready",
+                    Some(CardState::Fighting) => "fighting",
+                    Some(CardState::Gone) | None => "gone",
+                },
+                health: percent(card.health).into(),
+                fresh: self.battle.number() > 1 && n >= self.own,
+                usable: card.usable && !self.many[n],
+                spent: card.spent && ability == Some(&Ability::Once),
+                charges: card.charges as usize,
+                ability: ability.map(|ability| named(*ability)),
             })
         });
         cards.collect()
@@ -605,50 +593,15 @@ mod tests {
 
     use super::*;
 
-    /// The game's tables, so tests are skipped without `data/`.
-    struct Game {
-        data: GameData,
-        facts: AllFacts,
-        walks: HashMap<String, Walk>,
-        abilities: HashMap<String, Ability>,
-    }
-
-    impl Game {
-        fn load() -> Option<Self> {
-            let assets = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/assets");
-            let assets = std::path::Path::new(assets);
-            Some(Self {
-                data: GameData::load(&assets.join("tables/logic")).ok()?,
-                facts: crate::known::building_facts(assets).ok()?,
-                walks: crate::known::walks(assets).ok()?,
-                abilities: crate::known::abilities(assets).ok()?,
-            })
-        }
-
-        async fn run(
-            &self,
-            script: &str,
-            hall: u32,
-            army: &config::BuilderArmy,
-        ) -> Result<BuilderTrial, Error> {
-            let tables = Tables {
-                facts: &self.facts,
-                walks: &self.walks,
-                abilities: &self.abilities,
-            };
-            run(&self.data, tables, script, hall, army).await
-        }
-    }
-
     #[tokio::test]
     async fn the_example_plays_everywhere() {
-        let Some(game) = Game::load() else {
+        let Some(game) = Tables::for_tests() else {
             return;
         };
         for target in targets(&game.data) {
             let hall = target.builder_hall;
             let script = Template::Example.text(Village::Builder);
-            let trial = game.run(script, hall, &target.army).await.unwrap();
+            let trial = run(&game, script, hall, &target.army).await.unwrap();
             assert_eq!(trial.problem, None, "Builder Hall {hall}");
             eprintln!(
                 "Builder Hall {hall}: {}%, {} stars",
@@ -671,7 +624,7 @@ mod tests {
 
     #[tokio::test]
     async fn scripts_know_where_units_are() {
-        let Some(game) = Game::load() else {
+        let Some(game) = Tables::for_tests() else {
             return;
         };
         let script = r#"
@@ -688,8 +641,7 @@ mod tests {
             hero: "BB Battle Machine".into(),
             troops: vec!["BB Night Witch".into()],
         };
-        let hall = targets(&game.data)[0].builder_hall;
-        let trial = game.run(script, hall, &army).await.unwrap();
+        let trial = run(&game, script, 8, &army).await.unwrap();
         assert_eq!(trial.problem, None);
         let log = logged(&trial, 0);
         let expected = ["Night Witch true true", "0 1", "Battle Machine true"];
@@ -698,7 +650,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_card_with_several_is_gone_once_they_are_placed() {
-        let Some(game) = Game::load() else {
+        let Some(game) = Tables::for_tests() else {
             return;
         };
         let script = r#"
@@ -710,13 +662,13 @@ mod tests {
             hero: "BB Battle Machine".into(),
             troops: vec!["BB Raged Barbarian".into()],
         };
-        let trial = game.run(script, 8, &army).await.unwrap();
+        let trial = run(&game, script, 8, &army).await.unwrap();
         assert_eq!(logged(&trial, 0), ["Hero gone true"]);
     }
 
     #[tokio::test]
     async fn cards_tell_who_is_new_in_the_second_village() {
-        let Some(game) = Game::load() else {
+        let Some(game) = Tables::for_tests() else {
             return;
         };
         let bot = Template::Bot.text(Village::Builder);
@@ -726,7 +678,7 @@ mod tests {
         let mut seconds = 0;
         for target in targets(&game.data) {
             let hall = target.builder_hall;
-            let trial = game.run(&script, hall, &target.army).await.unwrap();
+            let trial = run(&game, &script, hall, &target.army).await.unwrap();
             let read = |village: usize| -> Vec<[bool; 3]> {
                 serde_json::from_str(logged(&trial, village)[0]).unwrap()
             };
@@ -746,7 +698,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_ready_attacks_play_everywhere() {
-        let Some(game) = Game::load() else {
+        let Some(game) = Tables::for_tests() else {
             return;
         };
         let (witch, pekka) = ("BB Night Witch", "BB Power PEKKA");
@@ -761,15 +713,18 @@ mod tests {
             };
             for target in targets(&game.data) {
                 let (script, hall) = (template.text(Village::Builder), target.builder_hall);
-                let trial = game.run(script, hall, &army).await.unwrap();
-                assert_eq!(trial.problem, None, "{template:?}, Builder Hall {hall}");
+                match run(&game, script, hall, &army).await {
+                    Ok(trial) => assert_eq!(trial.problem, None, "Builder Hall {hall}"),
+                    // It doesn't have them all yet.
+                    Err(_) => assert!(hall < 10, "Builder Hall {hall}"),
+                }
             }
         }
     }
 
     #[tokio::test]
     async fn a_script_sees_and_does_what_it_does_in_the_game() {
-        let Some(game) = Game::load() else {
+        let Some(game) = Tables::for_tests() else {
             return;
         };
         let army = config::BuilderArmy {
@@ -788,7 +743,7 @@ mod tests {
             log(battle.deploy(battle.army[1], { x, y }), battle.timeLeft > 100);
             nothing();
         "#;
-        let trial = game.run(script, 10, &army).await.unwrap();
+        let trial = run(&game, script, 10, &army).await.unwrap();
         assert_eq!(
             logged(&trial, 0),
             [
@@ -810,10 +765,9 @@ mod tests {
             hero: "Barbarian King".into(),
             ..army.clone()
         };
-        assert!(game.run(script, 10, &odd).await.is_err());
-        assert!(game.run(script, 4, &army).await.is_err());
-        let endless = game
-            .run("while (true) battle.time;", 5, &army)
+        assert!(run(&game, script, 10, &odd).await.is_err());
+        assert!(run(&game, script, 4, &army).await.is_err());
+        let endless = run(&game, "while (true) battle.time;", 10, &army)
             .await
             .unwrap();
         assert!(endless.villages[0].replay.outcome().is_some());
@@ -821,7 +775,7 @@ mod tests {
 
     #[test]
     fn the_bases_fit_their_builder_halls() {
-        let Some(game) = Game::load() else {
+        let Some(game) = Tables::for_tests() else {
             return;
         };
         for made in bases() {

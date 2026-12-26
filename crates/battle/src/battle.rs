@@ -329,6 +329,8 @@ pub struct Battle<'a> {
     data: &'a GameData,
     now: i32,
     length: i32,
+    /// When the first unit or spell came. The time only counts from then on.
+    began: Option<i32>,
     rng: u64,
     map: Map,
     sites: Vec<Site>,
@@ -418,6 +420,7 @@ impl<'a> Battle<'a> {
             data,
             now: 0,
             length: length as i32 * 1000,
+            began: None,
             rng: seed ^ 0x9e37_79b9_7f4a_7c15,
             map: Map::new(),
             sites: Vec::new(),
@@ -768,7 +771,9 @@ impl<'a> Battle<'a> {
 
     /// Time is up, everything is destroyed, or the attacker has nothing left.
     pub fn over(&self) -> bool {
-        if self.now >= self.length || (self.count > 0 && self.percent() == 100) {
+        // Nobody waits forever to begin.
+        let late = self.began.is_none() && self.now >= self.length;
+        if late || self.time_left() == 0 || (self.count > 0 && self.percent() == 100) {
             return true;
         }
         let stock = self.troops.iter().chain(&self.siege).any(|s| s.left > 0)
@@ -849,6 +854,7 @@ impl<'a> Battle<'a> {
                 }
             }
         }
+        self.began.get_or_insert(self.now);
         Ok(())
     }
 
@@ -1011,6 +1017,23 @@ impl<'a> Battle<'a> {
 
     pub fn time(&self) -> i32 {
         self.now
+    }
+
+    /// Until the battle ends, in ms.
+    pub fn time_left(&self) -> i32 {
+        let fought = self.began.map_or(0, |began| self.now - began);
+        (self.length - fought).max(0)
+    }
+
+    /// Whether a hero that's fighting still has an ability to tap.
+    pub fn has_ability(&self, hero: &str) -> bool {
+        let of = |h: &&HeroSlot| h.unit.name == hero;
+        let body = self.heroes.iter().find(of).and_then(|h| h.body);
+        body.is_some_and(|id| {
+            let body = &self.bodies[id];
+            let left = |a: &AbilityState| a.ability.trigger == Trigger::Player && a.uses > 0;
+            body.alive && body.abilities.iter().any(left)
+        })
     }
 
     /// Destroyed buildings in percent, rounded up like the game does.

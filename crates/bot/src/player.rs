@@ -30,8 +30,7 @@ const IDLE: (f64, f64) = (240.0, 420.0);
 
 pub struct Player {
     pub(crate) farm: Farm,
-    /// Chores that failed in a row, and when the game was started again for that.
-    pub(crate) failing: Vec<Chore>,
+    /// When the game was started again because several chores failed.
     pub(crate) restarted: Option<Instant>,
     /// While the screen is shown wider than it is.
     _wide: Option<Wide>,
@@ -87,7 +86,6 @@ impl Player {
                 sight: None,
                 scripts: HashMap::new(),
             },
-            failing: Vec::new(),
             restarted: None,
             _wide: wide,
         })
@@ -223,10 +221,9 @@ impl Player {
         self.farm.screen.notes.stays_in_builder_base()
     }
 
-    /// One search and its attack.
-    pub async fn attack(&mut self, live: &Live) -> Result<(), Error> {
-        self.farm.once(live, BASES).await?;
-        Ok(())
+    /// One search and its attack. `false` if there was none.
+    pub async fn attack(&mut self, live: &Live) -> Result<bool, Error> {
+        Ok(self.farm.once(live, BASES).await?.is_some())
     }
 
     /// Waits after an attack, some seconds.

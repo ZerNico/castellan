@@ -3,7 +3,6 @@
 use std::time::{Duration, Instant, SystemTime};
 
 use coc_device::Error;
-use coc_game::Frame;
 use coc_vision::Word;
 use coc_vision::pixels::motion::Before;
 use coc_vision::screens::cards::Kind;
@@ -32,8 +31,7 @@ const COUNTS: (f64, f64) = (3.5, 5.0);
 /// When the first spell follows the troops, and each other one that.
 const SPELLS: Duration = Duration::from_secs(10);
 const EACH_SPELL: (f64, f64) = (4.0, 6.0);
-/// Movement shows between frames so far apart, and so many tell what moves before the battle.
-const APART: Duration = Duration::from_millis(250);
+/// So many pictures tell what moves before the battle.
 const CALM: usize = 6;
 /// How often to look whether there are attacks again.
 const LATER: Duration = Duration::from_secs(3 * 60 * 60);
@@ -184,7 +182,7 @@ impl Screen {
             .filter(|s| s.kind != Kind::Spell)
             .cloned()
             .collect();
-        let calm = self.moments(CALM).await?;
+        let calm = self.frames(CALM).await?;
         let hud = raid::hud(&calm[0]);
         let before = Before::new(calm, &hud);
         // The first one only starts the countdown.
@@ -245,7 +243,7 @@ impl Screen {
                 if !bar.pick(self, slot).await? {
                     break;
                 }
-                let frames = self.moments(3).await?;
+                let frames = self.frames(3).await?;
                 let fight = before.and_then(|before| {
                     raid::fight(before, [&frames[0], &frames[1], &frames[2]], &cast)
                 });
@@ -256,15 +254,6 @@ impl Screen {
             }
         }
         Ok(())
-    }
-
-    async fn moments(&mut self, count: usize) -> Result<Vec<Frame>, Error> {
-        let mut frames = Vec::new();
-        for _ in 0..count {
-            frames.push(self.device.frame().await?);
-            tokio::time::sleep(APART).await;
-        }
-        Ok(frames)
     }
 
     /// Where to land, once the battle shows up. The game moves the view there.

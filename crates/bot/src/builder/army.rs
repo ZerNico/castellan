@@ -93,7 +93,10 @@ fn choose<'a>(there: &'a [Card], wanted: &[String]) -> Vec<&'a Card> {
     let find = |name: &String| {
         let card = there.iter().find(|card| card.name == *name);
         if card.is_none() {
-            warn!("{} isn't available", name.trim_start_matches("BB "));
+            warn!(
+                "{} isn't available",
+                name.trim_start_matches(coc_game::BUILDER)
+            );
         }
         card
     };

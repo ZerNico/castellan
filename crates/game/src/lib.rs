@@ -10,6 +10,11 @@ pub use base::Building;
 pub use grid::Grid;
 pub use layout::Layout;
 
+/// What the game's tables put before the names of everything in the Builder Base.
+pub const BUILDER: &str = "BB ";
+/// The heroes there. Only one of them fights at a time.
+pub const BUILDER_HEROES: [&str; 2] = ["BB Battle Machine", "BB Battle Copter"];
+
 /// A picture of the screen, 3 bytes per pixel: red, green, blue.
 #[derive(Clone)]
 pub struct Frame {

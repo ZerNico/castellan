@@ -4,18 +4,14 @@
 use serde_json::{Value, json};
 use std::f64::consts::TAU;
 
-use coc_game::{Grid, Layout};
+use coc_game::{BUILDER, Grid, Layout};
 use coc_vision::screens::buttons::{BUILDER_BATTLE, Covered};
 use coc_vision::{Found, Kind};
 
-/// How this village's buildings are called in the game's tables.
-const OURS: &str = "BB ";
 /// How sure the detector has to be.
 const SURE: f32 = 0.5;
 /// With fewer buildings than this it isn't a base, or not in view yet.
 const FEWEST: usize = 5;
-/// A tile is this high compared to its width.
-const FLAT: f64 = 0.75;
 /// Nothing lands closer to the edge of the screen than this, in parts of its height.
 const RIM: f64 = 0.02;
 /// Directions to look at.
@@ -34,14 +30,6 @@ const MIDDLE: f64 = 0.43;
 /// Defenses this many tiles away don't matter.
 const RANGE: f64 = 10.0;
 
-/// A building on a flat map, in tiles from the middle of the screen.
-#[derive(Clone, Debug)]
-struct Place {
-    at: (f64, f64),
-    half: f64,
-    name: String,
-}
-
 /// Places to tap for one landing: its middle, and one on each side.
 pub type Landing = Vec<(f64, f64)>;
 
@@ -50,10 +38,9 @@ pub struct Ground {
     covered: Covered,
     /// Of the screen.
     size: (f64, f64),
-    map: Map,
-    places: Vec<Place>,
-    /// The middle of all buildings.
-    center: (f64, f64),
+    /// Its tiles count from the middle of the screen.
+    grid: Grid,
+    buildings: Vec<Standing>,
 }
 
 /// A building of a base.
@@ -78,61 +65,55 @@ impl Ground {
             .map(|(kind, [x0, _, x1, _])| (x1 - x0) / f64::from(kind.size))
             .collect();
         tiles.sort_by(f64::total_cmp);
-        let map = Map {
+        let size = (screen.width as f64, screen.height as f64);
+        let grid = Grid {
+            x: size.0 / 2.0,
+            y: size.1 / 2.0,
             tile: tiles[tiles.len() / 2],
-            middle: (screen.width as f64 / 2.0, screen.height as f64 / 2.0),
         };
-        let places = map.places(&seen);
         Some(Self {
             covered: Covered::by(BUILDER_BATTLE, screen),
-            size: (screen.width as f64, screen.height as f64),
-            map,
-            center: middle(&places),
-            places,
+            size,
+            buildings: standing(&seen, &grid),
+            grid,
         })
     }
 
     /// Where to land, the best place first.
     pub fn spots(&self) -> Vec<Landing> {
-        let mut ways: Vec<(f64, Vec<Landing>)> = (0..AROUND)
-            .filter_map(|i| {
-                let angle = i as f64 / AROUND as f64 * TAU;
-                let landing = |away: &f64| -> Option<Landing> {
-                    let spots =
-                        [0.0, FAN, -FAN].map(|turn| self.on_screen(self.at(angle + turn, *away)));
-                    let mut free = spots.into_iter().filter(|at| self.is_free(*at));
-                    // The middle has to be free, the sides are a bonus.
-                    let middle = free.next().filter(|at| *at == spots[0])?;
-                    Some([middle].into_iter().chain(free).collect())
-                };
-                let free: Vec<Landing> = AWAY.iter().filter_map(landing).collect();
-                let cost = cost(&self.places, self.at(angle, AWAY[0]));
-                (!free.is_empty()).then_some((cost, free))
-            })
-            .collect();
-        ways.sort_by(|a, b| a.0.total_cmp(&b.0));
-        ways.truncate(TRIES);
-        ways.into_iter()
-            .flat_map(|(_, landings)| landings)
-            .collect()
+        let landings = |angle: f64| -> Vec<Landing> {
+            let landing = |away: &f64| {
+                let sides = sides(&self.buildings, angle, *away);
+                let spots = sides.map(|at| self.on_screen(at));
+                let mut free = spots.into_iter().filter(|at| self.is_free(*at));
+                // The middle has to be free, the sides are a bonus.
+                let middle = free.next().filter(|at| *at == spots[0])?;
+                Some([middle].into_iter().chain(free).collect())
+            };
+            AWAY.iter().filter_map(landing).collect()
+        };
+        let ways = ways(&self.buildings).into_iter().map(landings);
+        let free = ways.filter(|landings| !landings.is_empty());
+        free.take(TRIES).flatten().collect()
     }
 
     /// Places all around the base where units can land, in tiles.
     pub fn edge(&self) -> Vec<(f64, f64)> {
-        let around = (0..EDGE).map(|i| self.at(i as f64 / EDGE as f64 * TAU, AWAY[0]));
-        around.filter(|at| self.is_reachable(*at)).collect()
+        let mut edge = around(&self.buildings);
+        edge.retain(|at| self.is_reachable(*at));
+        edge
     }
 
     /// All of it, for a recording: buildings by their middles and sizes in tiles, how wide a tile
     /// is and where the map's middle is on the screen.
     pub fn told(&self) -> Value {
-        let buildings = self.buildings().into_iter();
+        let buildings = self.buildings.iter();
         let buildings: Vec<Value> = buildings
             .map(|b| json!([b.name, b.at.0, b.at.1, b.size]))
             .collect();
         json!({
-            "tile": self.map.tile,
-            "middle": [self.map.middle.0, self.map.middle.1],
+            "tile": self.grid.tile,
+            "middle": [self.grid.x, self.grid.y],
             "screen": [self.size.0, self.size.1],
             "buildings": buildings,
         })
@@ -152,95 +133,75 @@ impl Ground {
 
     /// The same place, but some tiles further away from the base.
     pub fn further(&self, at: (f64, f64), tiles: f64) -> (f64, f64) {
-        further(self.center, at, tiles)
+        further(&self.buildings, at, tiles)
     }
 
     /// Where a place is on the screen, in pixels.
-    pub fn on_screen(&self, at: (f64, f64)) -> (f64, f64) {
-        self.map.screen(at)
+    pub fn on_screen(&self, (a, b): (f64, f64)) -> (f64, f64) {
+        self.grid.screen(a, b)
     }
 
-    /// The same map, for what follows units.
     pub fn grid(&self) -> Grid {
-        Grid {
-            x: self.map.middle.0,
-            y: self.map.middle.1,
-            tile: self.map.tile,
-        }
+        self.grid
     }
 
-    pub fn buildings(&self) -> Vec<Standing> {
-        let standing = |p: &Place| Standing {
-            name: p.name.trim_start_matches(OURS).into(),
-            at: p.at,
-            size: 2.0 * p.half,
-        };
-        self.places.iter().map(standing).collect()
+    pub fn buildings(&self) -> &[Standing] {
+        &self.buildings
     }
 
     /// Those of its buildings that are seen again on a later picture.
     pub fn still(&self, found: &[Found], kinds: &[Kind]) -> Vec<Standing> {
-        let now = self.map.places(&seen(found, kinds));
-        let mut standing = self.buildings();
-        standing.retain(|one| {
-            let same = |p: &Place| (p.at.0 - one.at.0).hypot(p.at.1 - one.at.1) < one.size / 2.0;
-            now.iter().any(same)
-        });
-        standing
-    }
-
-    /// The closest place to the base in a direction, `away` from its buildings.
-    fn at(&self, angle: f64, away: f64) -> (f64, f64) {
-        let (sin, cos) = angle.sin_cos();
-        outside(&self.places, self.center, (cos, sin), away)
+        let now = standing(&seen(found, kinds), &self.grid);
+        let same = |one: &Standing, new: &Standing| {
+            (new.at.0 - one.at.0).hypot(new.at.1 - one.at.1) < one.size / 2.0
+        };
+        let mut still = self.buildings.clone();
+        still.retain(|one| now.iter().any(|new| same(one, new)));
+        still
     }
 }
 
 /// Places all around some buildings where units can land, in tiles.
 pub(crate) fn around(buildings: &[Standing]) -> Vec<(f64, f64)> {
-    let place = |one: &Standing| Place {
-        at: one.at,
-        half: one.size / 2.0,
-        name: String::new(),
-    };
-    let places: Vec<Place> = buildings.iter().map(place).collect();
-    let center = middle(&places);
-    let ways = (0..EDGE).map(|i| (i as f64 / EDGE as f64 * TAU).sin_cos());
-    ways.map(|(sin, cos)| outside(&places, center, (cos, sin), AWAY[0]))
+    let ways = (0..EDGE).map(|i| i as f64 / EDGE as f64 * TAU);
+    ways.map(|angle| outside(buildings, angle, AWAY[0]))
         .collect()
 }
 
 /// Where the bot lands by itself in tiles, the best places first, like `Ground::spots` without a
 /// screen: each with its middle and both sides.
-pub(crate) fn landings(buildings: &[Standing]) -> Vec<Vec<(f64, f64)>> {
-    let place = |one: &Standing| Place {
-        at: one.at,
-        half: one.size / 2.0,
-        name: format!("{OURS}{}", one.name),
-    };
-    let places: Vec<Place> = buildings.iter().map(place).collect();
-    let center = middle(&places);
-    let at = |angle: f64| outside(&places, center, (angle.cos(), angle.sin()), AWAY[0]);
-    let mut ways: Vec<(f64, f64)> = (0..AROUND)
-        .map(|i| i as f64 / AROUND as f64 * TAU)
-        .map(|angle| (cost(&places, at(angle)), angle))
+pub(crate) fn landings(buildings: &[Standing]) -> Vec<[(f64, f64); 3]> {
+    let ways = ways(buildings).into_iter().take(TRIES);
+    ways.map(|angle| sides(buildings, angle, AWAY[0])).collect()
+}
+
+/// The directions to land from, seen from the middle of a base, the calmest first.
+fn ways(buildings: &[Standing]) -> Vec<f64> {
+    let ways = (0..AROUND).map(|i| i as f64 / AROUND as f64 * TAU);
+    let mut ways: Vec<(f64, f64)> = ways
+        .map(|angle| (cost(buildings, outside(buildings, angle, AWAY[0])), angle))
         .collect();
     ways.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let landing = |(_, angle): &(f64, f64)| [0.0, FAN, -FAN].map(|turn| at(angle + turn)).to_vec();
-    ways.iter().take(TRIES).map(landing).collect()
+    ways.into_iter().map(|(_, angle)| angle).collect()
+}
+
+/// The places of one landing: its middle, and one on each side.
+fn sides(buildings: &[Standing], angle: f64, away: f64) -> [(f64, f64); 3] {
+    [0.0, FAN, -FAN].map(|turn| outside(buildings, angle + turn, away))
 }
 
 /// The middle of all buildings.
-fn middle(places: &[Place]) -> (f64, f64) {
-    let n = places.len().max(1) as f64;
-    let sum = places
-        .iter()
-        .fold((0.0, 0.0), |s, p| (s.0 + p.at.0, s.1 + p.at.1));
+fn middle(buildings: &[Standing]) -> (f64, f64) {
+    let n = buildings.len().max(1) as f64;
+    let sum = buildings.iter().fold((0.0, 0.0), |sum: (f64, f64), one| {
+        (sum.0 + one.at.0, sum.1 + one.at.1)
+    });
     (sum.0 / n, sum.1 / n)
 }
 
 /// The same place, but some tiles further away from the middle of a base.
-pub(crate) fn further(from: (f64, f64), (a, b): (f64, f64), tiles: f64) -> (f64, f64) {
+pub(crate) fn further(buildings: &[Standing], (a, b): (f64, f64), tiles: f64) -> (f64, f64) {
+    let from = middle(buildings);
     let (right, down) = (a - from.0, b - from.1);
     let far = right.hypot(down).max(0.1);
     (a + right / far * tiles, b + down / far * tiles)
@@ -251,8 +212,18 @@ fn seen<'a>(found: &[Found], kinds: &'a [Kind]) -> Vec<(&'a Kind, [f64; 4])> {
         .iter()
         .filter(|f| f.score > SURE)
         .filter_map(|f| Some((kinds.get(f.class)?, f.area.map(f64::from))))
-        .filter(|(kind, _)| kind.name.starts_with(OURS))
+        .filter(|(kind, _)| kind.name.starts_with(BUILDER))
         .collect()
+}
+
+/// Their middles in tiles, and their names without what says that they're from here.
+fn standing(seen: &[(&Kind, [f64; 4])], grid: &Grid) -> Vec<Standing> {
+    let standing = |(kind, [x0, y0, x1, y1]): &(&Kind, [f64; 4])| Standing {
+        name: kind.name.trim_start_matches(BUILDER).into(),
+        at: grid.tile(f64::midpoint(*x0, *x1), f64::midpoint(*y0, *y1)),
+        size: f64::from(kind.size),
+    };
+    seen.iter().map(standing).collect()
 }
 
 /// How far a base is from the middle of the part of the screen that's free, to the right
@@ -275,11 +246,12 @@ pub fn off(found: &[Found], kinds: &[Kind], screen: Layout) -> Option<(f64, f64)
 }
 
 /// The first place in a direction that's `away` from every building further in.
-fn outside(places: &[Place], from: (f64, f64), way: (f64, f64), away: f64) -> (f64, f64) {
-    let at = |far: f64| (from.0 + way.0 * far, from.1 + way.1 * far);
+fn outside(buildings: &[Standing], angle: f64, away: f64) -> (f64, f64) {
+    let (from, (sin, cos)) = (middle(buildings), angle.sin_cos());
+    let at = |far: f64| (from.0 + cos * far, from.1 + sin * far);
     // Walked from the outside, so it doesn't end up in a gap.
     let mut far = 40.0;
-    while far > 0.0 && places.iter().all(|p| p.distance(at(far)) > away) {
+    while far > 0.0 && buildings.iter().all(|one| one.distance(at(far)) > away) {
         far -= 0.25;
     }
     at(far + 0.25)
@@ -288,57 +260,26 @@ fn outside(places: &[Place], from: (f64, f64), way: (f64, f64), away: f64) -> (f
 /// What units have to stand there. How far it is to the hall doesn't count: whoever lands where
 /// it's calm is still there when it gets hard. In real battles with the same army that reached the
 /// second village 8 of 8 times, and 3 of 9 before.
-fn cost(places: &[Place], at: (f64, f64)) -> f64 {
-    let hurt = |p: &Place| danger(&p.name) * (1.0 - p.distance(at) / RANGE).max(0.0);
-    places.iter().map(hurt).sum()
+fn cost(buildings: &[Standing], at: (f64, f64)) -> f64 {
+    let hurt = |one: &Standing| danger(&one.name) * (1.0 - one.distance(at) / RANGE).max(0.0);
+    buildings.iter().map(hurt).sum()
 }
 
 fn danger(name: &str) -> f64 {
     match name {
-        "BB Giant Cannon" | "BB Mega Tesla" | "BB X-Bow" | "BB Lava Launcher" | "BB Roaster" => 1.5,
-        "BB Cannon" | "BB Archer Tower" | "BB Double Cannon" | "BB Firecrackers"
-        | "BB Hidden Tesla" | "BB Air Bombs" | "BB Multi Mortar" | "BB Crusher" => 1.0,
-        "BB Guard Post" => 0.5,
+        "Giant Cannon" | "Mega Tesla" | "X-Bow" | "Lava Launcher" | "Roaster" => 1.5,
+        "Cannon" | "Archer Tower" | "Double Cannon" | "Firecrackers" | "Hidden Tesla"
+        | "Air Bombs" | "Multi Mortar" | "Crusher" => 1.0,
+        "Guard Post" => 0.5,
         _ => 0.0,
     }
 }
 
-impl Place {
+impl Standing {
     /// Tiles from its edge.
     fn distance(&self, at: (f64, f64)) -> f64 {
-        let off = |v: f64, middle: f64| ((v - middle).abs() - self.half).max(0.0);
+        let off = |v: f64, middle: f64| ((v - middle).abs() - self.size / 2.0).max(0.0);
         off(at.0, self.at.0).hypot(off(at.1, self.at.1))
-    }
-}
-
-struct Map {
-    /// How many pixels a tile is wide.
-    tile: f64,
-    middle: (f64, f64),
-}
-
-impl Map {
-    fn places(&self, seen: &[(&Kind, [f64; 4])]) -> Vec<Place> {
-        seen.iter()
-            .map(|(kind, [x0, y0, x1, y1])| Place {
-                at: self.tile(f64::midpoint(*x0, *x1), f64::midpoint(*y0, *y1)),
-                half: f64::from(kind.size) / 2.0,
-                name: kind.name.clone(),
-            })
-            .collect()
-    }
-
-    fn tile(&self, x: f64, y: f64) -> (f64, f64) {
-        let right = (x - self.middle.0) / (self.tile / 2.0);
-        let down = (y - self.middle.1) / (self.tile * FLAT / 2.0);
-        (f64::midpoint(down, right), f64::midpoint(down, -right))
-    }
-
-    fn screen(&self, (a, b): (f64, f64)) -> (f64, f64) {
-        (
-            self.middle.0 + (a - b) * self.tile / 2.0,
-            self.middle.1 + (a + b) * self.tile * FLAT / 2.0,
-        )
     }
 }
 
@@ -352,9 +293,10 @@ mod tests {
         inset: 0,
         moved: (0, 0),
     };
-    const MAP: Map = Map {
+    const GRID: Grid = Grid {
+        x: 640.0,
+        y: 360.0,
         tile: 35.5,
-        middle: (640.0, 360.0),
     };
 
     fn kinds() -> Vec<Kind> {
@@ -371,9 +313,10 @@ mod tests {
     }
 
     fn building(class: usize, a: f64, b: f64) -> Found {
-        let (x, y) = MAP.screen((a, b));
-        let half = f64::from(kinds()[class].size) * MAP.tile / 2.0;
-        let area = [x - half, y - half * FLAT, x + half, y + half * FLAT];
+        let (x, y) = GRID.screen(a, b);
+        let half = f64::from(kinds()[class].size) * GRID.tile / 2.0;
+        let high = half * Grid::RATIO;
+        let area = [x - half, y - high, x + half, y + high];
         Found {
             class,
             score: 0.9,
@@ -391,19 +334,13 @@ mod tests {
         }
         let ground = Ground::new(&base, &kinds(), SCREEN).unwrap();
         let spots = ground.spots();
-        let (a, _) = MAP.tile(spots[0][0].0, spots[0][0].1);
+        let (a, _) = GRID.tile(spots[0][0].0, spots[0][0].1);
         assert!(a < -5.0, "{spots:?}");
         for (x, y) in spots.concat() {
             assert!(!ground.covered.has((x, y)));
-            let at = MAP.tile(x, y);
-            for f in &base {
-                let [x0, y0, x1, y1] = f.area.map(f64::from);
-                let place = Place {
-                    at: MAP.tile(f64::midpoint(x0, x1), f64::midpoint(y0, y1)),
-                    half: f64::from(kinds()[f.class].size) / 2.0,
-                    name: String::new(),
-                };
-                assert!(place.distance(at) > AWAY[0] - 0.3, "{at:?}");
+            let at = GRID.tile(x, y);
+            for one in ground.buildings() {
+                assert!(one.distance(at) > AWAY[0] - 0.3, "{at:?}");
             }
         }
     }

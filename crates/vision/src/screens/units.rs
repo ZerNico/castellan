@@ -1,6 +1,6 @@
 //! Which unit is on a card, by comparing it with the game's own pictures.
 
-use coc_game::Frame;
+use coc_game::{BUILDER, Frame};
 
 use crate::screens::cards::{Card, Kind, WIDTH, selected};
 use crate::text::lettering::UNITS;
@@ -33,7 +33,6 @@ const SCALE: f64 = 0.2275;
 const BUILDER_LINE: f64 = 578.4;
 const BUILDER_SCALE: f64 = 0.977;
 /// How those units' names start.
-const BUILDER: &str = "BB ";
 /// The part of a card without its count: from its middle, in units.
 const AREA: (std::ops::Range<i32>, std::ops::Range<i32>) = (-32..33, -20..36);
 /// More than this isn't the unit, but one without a picture.

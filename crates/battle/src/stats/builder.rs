@@ -222,7 +222,7 @@ impl GameData {
     }
 
     /// The highest level of a troop, hero or building that a Builder Hall allows, as the
-    /// game shows it.
+    /// game shows it. An error if it allows none.
     pub fn builder_level(&self, name: &str, builder_hall: u32) -> Result<u32, Error> {
         let (table, needs) = if self.has("heroes", name) {
             ("heroes", "RequiredTownHallLevel")
@@ -234,7 +234,13 @@ impl GameData {
         let first = self.row(table, name, 1)?.num("VisualLevel").max(1.0) as u32;
         let rows = (1..=self.levels(table, name)).filter_map(|n| self.row(table, name, n).ok());
         let allowed = rows.take_while(|row| row.num(needs) <= builder_hall as f32);
-        Ok(first + (allowed.count().max(1) as u32) - 1)
+        match allowed.count() as u32 {
+            0 => Err(Error(format!(
+                "Builder Hall {builder_hall} doesn't have the {} yet",
+                name.trim_start_matches(crate::BUILDER)
+            ))),
+            levels => Ok(first + levels - 1),
+        }
     }
 
     /// Whether a Builder Hall already allows a hero.

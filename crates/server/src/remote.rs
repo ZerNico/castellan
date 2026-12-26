@@ -9,8 +9,7 @@ use tokio::task::JoinHandle;
 
 use crate::alerts::{Alerts, Remote, Service};
 use crate::api::State;
-use crate::fleet::{Fleet, picture};
-use crate::play::second_of_week;
+use crate::fleet::{BUSY, Fleet, picture};
 use crate::store::{Account, Setup, Store};
 use crate::{discord, telegram};
 
@@ -18,8 +17,6 @@ use crate::{discord, telegram};
 const CHECK: Duration = Duration::from_secs(60);
 
 const HELP: &str = "/status\n/picture\n/start\n/pause\n/stop\n/next\n\nWith several devices or accounts add the number from /status, like /stop 2";
-
-const BUSY: &str = "The device is busy, try again in a moment";
 
 /// What someone wants, and the number after it.
 #[derive(Debug, PartialEq, Eq)]
@@ -166,29 +163,15 @@ async fn fulfill(wish: Wish, fleet: &Fleet, store: &Store) -> (String, Option<Ve
         Wish::Next(number) => {
             let all = accounts(&devices);
             match choose(&all, number) {
-                Some((_, account, _)) if !account.on => "This account is off".into(),
-                Some((_, account, _)) if !plays_now(store, account) => {
-                    "It's outside this account's playing times".into()
-                }
-                Some((serial, account, called)) => {
-                    if fleet.play_next(serial, account.id.clone()) {
-                        format!("{called} plays next")
-                    } else {
-                        BUSY.into()
-                    }
-                }
+                Some((serial, account, called)) => match fleet.play_next(serial, account) {
+                    Ok(()) => format!("{called} plays next"),
+                    Err(why) => why.into(),
+                },
                 None => format!("Which account?\n{}", listed(all.iter().map(|one| &*one.2))),
             }
         }
     };
     (text, None)
-}
-
-/// Whether an account may play at this time.
-fn plays_now(store: &Store, account: &Account) -> bool {
-    let settings = store.settings();
-    let config = settings.config(&account.config);
-    config.is_some_and(|config| config.starts_in(second_of_week()) == 0)
 }
 
 /// All accounts, with their devices and what they're called.

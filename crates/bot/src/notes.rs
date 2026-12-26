@@ -32,6 +32,8 @@ pub struct Notes {
     due: HashMap<Chore, Instant>,
     /// How often chores failed in a row.
     failed: HashMap<Chore, u32>,
+    /// Those that failed one after the other, with none that worked in between.
+    pub failing: Vec<Chore>,
     /// What the user wanted then.
     config: Option<Config>,
 }
@@ -51,6 +53,13 @@ impl Notes {
         if !same(&Chore::ClanGames) {
             self.challenge = None;
         }
+    }
+
+    /// The user played, so what was seen in the village may not be true any more.
+    pub fn forget_village(&mut self) {
+        self.upgrades = Memory::default();
+        (self.army, self.army_failed, self.builder_army) = (None, None, None);
+        self.challenge = None;
     }
 
     pub fn is_due(&self, chore: Chore) -> bool {

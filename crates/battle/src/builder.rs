@@ -10,7 +10,7 @@ use crate::battle::{Battle, Crew};
 use crate::{Army, Base, Error, GameData, Outcome, Replay};
 
 /// How everything from there is called in the game's tables.
-pub const BUILDER: &str = "BB ";
+pub use coc_game::BUILDER;
 
 /// The opponent's villages, the second is only there from Builder Hall 6 on.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

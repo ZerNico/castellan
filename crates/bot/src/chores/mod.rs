@@ -254,6 +254,7 @@ impl Player {
         screen.stored().await?;
         for chore in Chore::ALL {
             let Some(config) = live.now() else { break };
+            self.farm.scripts = live.scripts();
             self.screen().notes.follow(&config);
             if visit && chore.takes_battles() {
                 continue;
@@ -261,7 +262,9 @@ impl Player {
             if !chore.is_wanted(&config) || !self.screen().notes.is_due(chore) {
                 continue;
             }
-            let still = || live.is_still(&config);
+            // Other settings can change meanwhile.
+            let part = chore.part(&config);
+            let still = || live.now().is_some_and(|now| chore.part(&now) == part);
             let before = self.screen().taps;
             let span = info_span!("chore", %chore);
             self.run(chore, &config, &still).instrument(span).await?;
@@ -292,7 +295,7 @@ impl Player {
                 self.screen().notes.worked(chore);
                 // One with nothing to do says nothing about the game.
                 if self.screen().taps != taps {
-                    self.failing.clear();
+                    self.screen().notes.failing.clear();
                 }
                 // It may have stopped for that.
                 if still() { wait } else { EVERY_ROUND }
@@ -304,18 +307,18 @@ impl Player {
                 record::keep(&format!("{chore:?}").to_lowercase(), &frame);
                 // If it's more than this chore, there's no way home either.
                 self.screen().home().await?;
-                let hours = failed.as_secs() / 3600;
-                self.failing.push(chore);
-                if self.restarts().await? {
-                    warn!("{chore} failed: {e}");
-                    return Ok(());
-                }
-                warn!("{chore} failed, trying again in {hours} h: {e}");
                 // Once is nothing, but by now an update may have changed something.
                 if self.screen().notes.failed(chore) == TROUBLE {
                     let text = format!("{chore} failed {TROUBLE} times: {e}");
                     self.screen().report(Event::Trouble(text));
                 }
+                self.screen().notes.failing.push(chore);
+                if self.restarts().await? {
+                    warn!("{chore} failed: {e}");
+                    return Ok(());
+                }
+                let hours = failed.as_secs() / 3600;
+                warn!("{chore} failed, trying again in {hours} h: {e}");
                 failed
             }
         };
@@ -327,15 +330,16 @@ impl Player {
     /// and lets them try once more. `false` if there's no reason to, or it was just done.
     async fn restarts(&mut self) -> Result<bool, Error> {
         let just = self.restarted.is_some_and(|at| at.elapsed() < AGAIN);
-        if self.failing.len() < IN_A_ROW || just {
+        if self.screen().notes.failing.len() < IN_A_ROW || just {
             return Ok(false);
         }
         warn!("Starting the game again, {IN_A_ROW} chores failed in a row");
         self.restarted = Some(Instant::now());
         self.screen().restart().await?;
         self.screen().home().await?;
-        for chore in std::mem::take(&mut self.failing) {
-            self.screen().notes.hurry(chore);
+        let notes = &mut self.screen().notes;
+        for chore in std::mem::take(&mut notes.failing) {
+            notes.hurry(chore);
         }
         Ok(true)
     }

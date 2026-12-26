@@ -95,7 +95,7 @@
           // The others go on. One that always goes wrong is only told about once.
           if (!rule.wrong) {
             const { message = String(problem), stack = "" } = problem ?? {};
-            ask(stringify({ mistake: String(message), stack: String(stack) }));
+            call("problem", { text: String(message), stack: String(stack) });
           }
           rule.wrong = true;
         }
@@ -166,6 +166,7 @@
   // This many land before the next look at the rules.
   const PART = 5;
   const MOST = 500;
+  const units = (unit) => call("units").filter(({ name }) => unit === undefined || name === unit);
   const home = {
     swept: (at) =>
       battle.find("Air Sweeper").filter((one) => {
@@ -196,7 +197,9 @@
     },
     ability: (hero) => call("ability", { hero }),
     end: () => call("end"),
-    units: (unit) => call("units").filter(({ name }) => unit === undefined || name === unit),
+    units,
+    // Its name before version 0.4.
+    fighting: units,
     left: (unit) => battle.army.reduce((sum, { name, count }) => sum + (name === unit ? count : 0), 0),
   };
   const away = {

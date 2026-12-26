@@ -139,15 +139,15 @@ impl Bar {
         Ok(true)
     }
 
-    /// Uses the ability of a hero that's fighting.
-    pub async fn use_ability(&mut self, screen: &mut Screen, slot: &Slot) -> Result<(), Error> {
+    /// Uses the ability of a hero that's fighting. `false` if its card didn't come into view.
+    pub async fn use_ability(&mut self, screen: &mut Screen, slot: &Slot) -> Result<bool, Error> {
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(10) {
             if self.tap(screen, slot).await? {
-                break;
+                return Ok(true);
             }
         }
-        Ok(())
+        Ok(false)
     }
 
     /// Taps a unit's card. `false` if it wasn't in view yet, but may be now.

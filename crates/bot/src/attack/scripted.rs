@@ -59,7 +59,7 @@ struct Fight<'a> {
     loot: Loot,
 }
 
-/// A hero that's fighting, as its card shows it.
+/// A hero that was seen fighting, as its card showed it last.
 struct Hero {
     name: String,
     /// In percent.
@@ -70,6 +70,10 @@ struct Hero {
 }
 
 impl Hero {
+    fn fights(&self) -> bool {
+        self.seen.elapsed() < GONE
+    }
+
     fn value(&self) -> Value {
         json!({ "name": self.name, "health": self.health, "ready": self.ready })
     }
@@ -84,7 +88,7 @@ impl Farm {
         base: &Base,
         bar: Bar,
     ) -> Result<(Bar, Option<Seen>), Error> {
-        let calm = self.frames(5).await?;
+        let calm = self.screen.frames(5).await?;
         let loot = calm.last().and_then(|frame| self.loot(frame));
         let known = &self.screen.known;
         let turned = calm.last().map_or_else(Vec::new, |frame| {
@@ -167,7 +171,7 @@ impl Farm {
                 let now = fight.since.elapsed();
                 let standing = fight.standing.iter().map(|one| {
                     let mut value = building(one, facts);
-                    value["busy"] = json!(fight.busy.seconds(middle(one), now));
+                    value["busy"] = json!(fight.busy.seconds(one.middle(), now));
                     let turned = fight.facing.get(&(one.a, one.b));
                     value["facing"] = json!(turned.map(|turned| facts::step(f64::from(*turned))));
                     value
@@ -185,7 +189,10 @@ impl Farm {
                 let ours = units.filter(|unit| unit.ours);
                 Answer::Is(ours.map(fighter).collect())
             }
-            Request::Heroes => Answer::Is(fight.heroes.iter().map(Hero::value).collect()),
+            Request::Heroes => {
+                let heroes = fight.heroes.iter().filter(|one| one.fights());
+                Answer::Is(heroes.map(Hero::value).collect())
+            }
             Request::Edge => {
                 let edge = fight.base.edge().into_iter();
                 let middle = |(a, b)| place(f64::from(a) + 0.5, f64::from(b) + 0.5);
@@ -243,15 +250,12 @@ impl Farm {
                     return Ok(Answer::Is(false.into()));
                 };
                 let slot = slot.clone();
-                // If its health can't be seen right now, a tap can't hurt.
-                if fight
-                    .heroes
-                    .iter()
-                    .any(|one| one.name == hero && !one.ready)
-                {
+                // One that was never seen fighting may only be out of view.
+                let seen = fight.heroes.iter().find(|one| one.name == hero);
+                let can = seen.is_none_or(|one| one.ready && one.fights());
+                if !can || !fight.bar.use_ability(&mut self.screen, &slot).await? {
                     return Ok(Answer::Is(false.into()));
                 }
-                fight.bar.use_ability(&mut self.screen, &slot).await?;
                 self.note("ability", &slot, &[]);
                 // Its card takes a moment to change.
                 for one in fight.heroes.iter_mut().filter(|one| one.name == hero) {
@@ -283,7 +287,7 @@ impl Farm {
                 info!("Script: {text}");
                 done
             }
-            Request::Problem { text } => {
+            Request::Problem { text, .. } => {
                 warn!("The script made a mistake. {text}");
                 done
             }
@@ -308,17 +312,24 @@ impl Farm {
                 "{far} of {wanted} places for {unit} aren't in reach"
             ));
         }
-        let Some(slot) = fight.slot(unit, |kind| kind != Kind::Spell) else {
-            refused(&format!("There's no {unit} left"));
-            return Ok(0);
-        };
-        at.truncate(fight.left[slot] as usize);
-        if at.is_empty() {
-            return Ok(0);
+        let mut landed = 0;
+        // Several cards can have the same unit.
+        while !at.is_empty() {
+            let Some(slot) = fight.slot(unit, |kind| kind != Kind::Spell) else {
+                refused(&format!("There's no {unit} left"));
+                break;
+            };
+            let later = at.split_off(at.len().min(fight.left[slot] as usize));
+            let placed = self.put(fight, slot, &at).await?;
+            landed += placed;
+            if placed == 0 {
+                refused(&format!("{unit} can't land there"));
+                break;
+            }
+            at = later;
         }
-        let landed = self.put(fight, slot, &at).await?;
         if landed == 0 {
-            refused(&format!("{unit} can't land there"));
+            return Ok(0);
         }
         let placed = fight.placed_of(unit);
         if let Some(sight) = &mut self.sight {
@@ -409,7 +420,7 @@ impl Farm {
             let flies = |name: &str| known.walks.get(name).is_some_and(|walk| walk.flies);
             let units = sight.field.units.iter().filter(|unit| unit.ours);
             let units: Vec<_> = units.map(|u| (u.place, flies(&u.name))).collect();
-            let standing = fight.standing.iter().map(|b| (b.name.as_str(), middle(b)));
+            let standing = fight.standing.iter().map(|b| (b.name.as_str(), b.middle()));
             let now = fight.since.elapsed();
             fight.busy.look(standing, &units, &known.facts, now);
         }
@@ -444,7 +455,6 @@ impl Fight<'_> {
                 seen: Instant::now(),
             });
         }
-        self.heroes.retain(|hero| hero.seen.elapsed() < GONE);
     }
 
     /// How many of a unit were placed, as its card tells.
@@ -510,12 +520,7 @@ pub(crate) fn group(group: &Group) -> Value {
     json!({ "x": x, "y": y, "counts": counts })
 }
 
-fn middle(building: &Building) -> (f64, f64) {
-    let half = f64::from(building.size) / 2.0;
-    (f64::from(building.a) + half, f64::from(building.b) + half)
-}
-
 fn building(building: &Building, facts: &AllFacts) -> Value {
-    let (at, size) = (middle(building), f64::from(building.size));
+    let (at, size) = (building.middle(), f64::from(building.size));
     facts::building(&building.name, at, size, facts.get(&building.name))
 }

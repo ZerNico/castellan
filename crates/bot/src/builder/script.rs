@@ -2,12 +2,12 @@
 
 use std::time::{Duration, Instant};
 
-use coc_battle::BUILDER;
 use coc_device::Error;
-use coc_game::Frame;
+use coc_game::{BUILDER, BUILDER_HEROES, Frame};
 use coc_script::{Answer, Request, Village};
 use coc_vision::models::fighters::Finds;
 use coc_vision::screens::builder::{self, State};
+use serde::Serialize;
 use serde_json::{Value, json};
 use tracing::{info, warn};
 
@@ -15,7 +15,7 @@ use crate::attack::farm::{LEAST, SIDE};
 use crate::attack::follow::{Field, Follow, Group, Unit};
 use crate::attack::playing::Playing;
 use crate::attack::scripted::{group, place, refused};
-use crate::builder::battle::{BATTLE, Camp, LASTS};
+use crate::builder::battle::{BATTLE, Camp, LASTS, SAME};
 use crate::builder::landing::{Ground, Standing};
 use crate::known::Ability;
 use crate::known::facts::{self, AllFacts};
@@ -37,7 +37,6 @@ const FOLLOWS: Duration = Duration::from_secs(1);
 const FOUND: Duration = Duration::from_secs(3);
 /// How long a battle lasts from the first camp on, in each village.
 const LENGTH: Duration = Duration::from_secs(120);
-const HEROES: [&str; 2] = ["BB Battle Machine", "BB Battle Copter"];
 /// How many looks in a row without any cards mean that it's over.
 const EMPTY: usize = 8;
 
@@ -76,6 +75,7 @@ struct Fight<'a> {
     follow: Option<Follow>,
     field: Field,
     followed: Instant,
+    recording: &'a mut Option<Recording>,
 }
 
 impl Screen {
@@ -95,7 +95,7 @@ impl Screen {
             village,
             own,
             slots: Vec::new(),
-            standing: ground.buildings(),
+            standing: ground.buildings().to_vec(),
             damage: 0,
             looked: now,
             counted: now,
@@ -104,6 +104,7 @@ impl Screen {
             follow: self.follow_builder(ground).await?,
             field: Field::default(),
             followed: now,
+            recording,
         };
         self.watch_cards(&mut fight).await?;
         let mut playing = Playing::start(script, Village::Builder);
@@ -111,14 +112,7 @@ impl Screen {
             match playing.next().await {
                 Ok(Some(request)) => {
                     fight.over |= fight.since.elapsed() > BATTLE;
-                    let what = noted(&fight, &request);
-                    let answer = self.answer(&mut fight, request).await?;
-                    if let (Some(recording), Some((what, details)), Answer::Is(_)) =
-                        (&mut *recording, what, &answer)
-                    {
-                        recording.note(what, details);
-                    }
-                    playing.answer(answer);
+                    playing.answer(self.answer(&mut fight, request).await?);
                 }
                 Ok(None) => break,
                 Err(problem) => {
@@ -204,6 +198,9 @@ impl Screen {
                 }
                 Some(slot) => {
                     self.tap(slot.tap.0, slot.tap.1, 0.06, 0.06).await?;
+                    if let Some(recording) = &mut fight.recording {
+                        recording.note("ability", json!({ "card": slot.at }));
+                    }
                     (slot.usable, slot.charges) = (false, 0);
                     if let Some(camp) = &mut slot.camp {
                         camp.used = Some(Instant::now());
@@ -229,7 +226,7 @@ impl Screen {
                 info!("Script: {text}");
                 done
             }
-            Request::Problem { text } => {
+            Request::Problem { text, .. } => {
                 warn!("The script made a mistake. {text}");
                 done
             }
@@ -257,6 +254,10 @@ impl Screen {
             let count = self.left_on(middle).await?;
             let (x, y) = fight.ground.on_screen(at);
             self.tap(x, y, 0.012, 0.012).await?;
+            if let Some(recording) = &mut fight.recording {
+                let place = json!({ "card": middle, "at": [x, y], "units": count });
+                recording.note("place", place);
+            }
             let tapped = fight.since.elapsed();
             let camp = Camp {
                 at: fight.slots[card].at,
@@ -271,10 +272,16 @@ impl Screen {
                 }
                 if self.has_landed(middle).await? {
                     let slot = &mut fight.slots[card];
-                    (slot.state, slot.camp) = (State::Fighting, Some(camp));
+                    // A card with several is gray then.
+                    let state = if count > 1 {
+                        State::Gone
+                    } else {
+                        State::Fighting
+                    };
+                    (slot.state, slot.camp) = (state, Some(camp));
                     let names = match &slot.unit {
                         Some(unit) => vec![unit.as_str()],
-                        None if slot.hero => HEROES.to_vec(),
+                        None if slot.hero => BUILDER_HEROES.to_vec(),
                         None => Vec::new(),
                     };
                     if let Some(follow) = &mut fight.follow {
@@ -290,7 +297,7 @@ impl Screen {
     /// Whether nothing on a card can be placed any more.
     async fn has_landed(&mut self, card: f64) -> Result<bool, Error> {
         let cards = builder::cards(&self.device.frame().await?);
-        let near = 0.03 * self.height();
+        let near = SAME * self.height();
         let own = cards.iter().find(|one| (one.at.0 - card).abs() < near);
         Ok(own.is_some_and(|one| one.state != State::Ready))
     }
@@ -303,7 +310,7 @@ impl Screen {
             fight.over = true;
             return Ok(());
         }
-        let near = 0.03 * self.height();
+        let near = SAME * self.height();
         let cards = builder::cards(&look.frame);
         fight.empty = if cards.is_empty() { fight.empty + 1 } else { 0 };
         fight.over |= fight.empty > EMPTY;
@@ -395,21 +402,21 @@ impl Screen {
         let camps = fight.slots.iter().enumerate().map(|(card, slot)| {
             let ability = slot.unit.as_ref();
             let ability = ability.and_then(|unit| self.known.abilities.get(unit));
-            json!({
-                "card": card,
-                "unit": slot.name(),
-                "hero": slot.hero,
-                "state": match slot.state {
+            json!(Shown {
+                card,
+                unit: slot.name(),
+                hero: slot.hero,
+                state: match slot.state {
                     State::Ready => "ready",
                     State::Fighting => "fighting",
                     State::Gone => "gone",
                 },
-                "health": (slot.health * 100.0).round(),
-                "fresh": fight.village > 1 && card >= fight.own,
-                "usable": slot.usable,
-                "spent": slot.spent && ability == Some(&Ability::Once),
-                "charges": slot.charges,
-                "ability": ability.map(|ability| named(*ability)),
+                health: (slot.health * 100.0).round(),
+                fresh: fight.village > 1 && card >= fight.own,
+                usable: slot.usable,
+                spent: slot.spent && ability == Some(&Ability::Once),
+                charges: slot.charges,
+                ability: ability.map(|ability| named(*ability)),
             })
         });
         camps.collect()
@@ -434,11 +441,27 @@ impl Slot {
     /// What scripts call it.
     fn name(&self) -> &str {
         match &self.unit {
-            Some(unit) => unit.trim_start_matches("BB "),
+            Some(unit) => unit.trim_start_matches(BUILDER),
             None if self.hero => "Hero",
             None => "Unknown",
         }
     }
+}
+
+/// A card as scripts get to see it, `Camp` in `builder.d.ts`.
+#[derive(Serialize)]
+pub(crate) struct Shown<'a> {
+    pub card: usize,
+    pub unit: &'a str,
+    pub hero: bool,
+    pub state: &'static str,
+    /// In percent.
+    pub health: f64,
+    pub fresh: bool,
+    pub usable: bool,
+    pub spent: bool,
+    pub charges: usize,
+    pub ability: Option<&'static str>,
 }
 
 /// What scripts call it.
@@ -448,21 +471,6 @@ pub(crate) fn named(ability: Ability) -> &'static str {
         Ability::Again => "again",
         Ability::Switch => "switch",
     }
-}
-
-/// What a request does in the battle, for a recording.
-fn noted(fight: &Fight<'_>, request: &Request) -> Option<(&'static str, Value)> {
-    let card = |card: &usize| Some(fight.slots.get(*card)?.at);
-    Some(match request {
-        Request::Place { card: which, at } => {
-            let (x, y) = fight.ground.on_screen((at.x, at.y));
-            ("place", json!({ "card": card(which)?, "at": [x, y] }))
-        }
-        Request::Tap { card: which } if fight.slots.get(*which)?.usable => {
-            ("ability", json!({ "card": card(which)? }))
-        }
-        _ => return None,
-    })
 }
 
 /// What scripts get to know about a unit.
@@ -483,6 +491,6 @@ pub(crate) fn group_there(one: &Group) -> Value {
 }
 
 pub(crate) fn building(building: &Standing, facts: &AllFacts) -> Value {
-    let known = facts.get(&format!("BB {}", building.name));
+    let known = facts.get(&format!("{BUILDER}{}", building.name));
     facts::building(&building.name, building.at, building.size, known)
 }

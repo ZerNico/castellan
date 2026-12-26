@@ -9,7 +9,13 @@
 
 use std::path::PathBuf;
 
-use coc_bot::{config::Config, known::Folders, live::Live, player::Player, report::Event};
+use coc_bot::{
+    config::Config,
+    known::Folders,
+    live::{Live, Scripts},
+    player::Player,
+    report::Event,
+};
 use coc_device::Server;
 
 #[tokio::main]
@@ -39,12 +45,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let rules = config.farming.rules.iter().map(|rule| &rule.script);
     let named = rules.chain([&config.builder.script]).flatten();
     let scripts = named.map(|file| Ok((file.clone(), std::fs::read_to_string(file)?)));
-    player.set_scripts(scripts.collect::<std::io::Result<_>>()?);
+    let scripts: Scripts = scripts.collect::<std::io::Result<_>>()?;
     if here {
+        player.set_scripts(scripts);
         return player.attack_in_view(&config).await;
     }
     let rest = config.farming.rest;
-    let live = Live::always(config);
+    let live = Live::always(config, scripts);
     for _ in 0..attacks {
         player.chores(&live, false).await?;
         player.attack(&live).await?;

@@ -11,6 +11,11 @@ pub struct Building {
 }
 
 impl Building {
+    pub fn middle(&self) -> (f64, f64) {
+        let half = f64::from(self.size) / 2.0;
+        (f64::from(self.a) + half, f64::from(self.b) + half)
+    }
+
     /// Tiles from a place on the map to the building's edge.
     pub fn distance(&self, a: f64, b: f64) -> f64 {
         let off = |v: f64, from: i32| {

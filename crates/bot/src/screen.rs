@@ -253,6 +253,18 @@ impl Screen {
         tokio::time::sleep(Duration::from_secs_f64(pause)).await;
     }
 
+    /// Some pictures, far enough apart to see what moves.
+    pub(crate) async fn frames(&mut self, count: usize) -> Result<Vec<Frame>, Error> {
+        const APART: Duration = Duration::from_millis(250);
+        let mut out = Vec::new();
+        while out.len() < count {
+            let start = Instant::now();
+            out.push(self.device.frame().await?);
+            tokio::time::sleep(APART.saturating_sub(start.elapsed())).await;
+        }
+        Ok(out)
+    }
+
     /// Any number below `end`, each as likely as the others.
     pub fn random(&mut self, end: usize) -> usize {
         self.human.below(end)

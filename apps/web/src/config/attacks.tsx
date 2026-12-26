@@ -130,7 +130,7 @@ export function Attacks({ config: { farming }, save }: SectionProps) {
             onChange={(only_what_fits) => set({ only_what_fits })}
           />
         </Row>
-        <Row label="Attack any base after (skipped)">
+        <Row label="Ignore loot after (skipped)">
           <OptionalNumberField
             value={farming.any_after}
             min={1}
@@ -287,7 +287,9 @@ function RuleCard({
                 if (!next) return;
                 // Its usual end comes along, unless the user has one of their own.
                 const usual = GOALS.find((goal) => goal.value === rule.goal)?.end;
-                const own = ENDS.some(({ key }) => rule.end[key] !== usual?.[key]);
+                const own =
+                  rule.end.not_before !== null ||
+                  ENDS.some(({ key }) => rule.end[key] !== usual?.[key]);
                 set({ goal: next.value, end: own ? rule.end : next.end });
               }}
             />

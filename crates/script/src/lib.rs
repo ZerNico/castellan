@@ -125,6 +125,9 @@ pub enum Request {
     /// The script made a mistake, and where. What it can do without that part goes on.
     Problem {
         text: String,
+        /// Where a rule went wrong, in JavaScript's words. Nobody gets to see that.
+        #[serde(default)]
+        stack: String,
     },
     // Only in the Builder Base:
     /// Whether it's the first or the second one.
@@ -175,7 +178,12 @@ pub fn run(
     let (requests, asked, code) = (thinking.clone(), field.clone(), script.clone());
     let ended = over.clone();
     let ask = move |request: String| -> String {
-        let answer = match read(&request, &code) {
+        let answer = match serde_json::from_str(&request) {
+            Ok(Request::Problem { text, stack }) => {
+                let text = located(&text, &stack, &code);
+                let stack = String::new();
+                asked.borrow_mut().answer(Request::Problem { text, stack })
+            }
             Ok(request) => asked.borrow_mut().answer(request),
             Err(e) => Answer::Wrong(e.to_string()),
         };
@@ -207,8 +215,10 @@ pub fn run(
             if *over.borrow() || thinking.borrow().elapsed() > THINK {
                 return Err(problem);
             }
-            let told = Request::Problem { text: problem };
-            field.borrow_mut().answer(told);
+            field.borrow_mut().answer(Request::Problem {
+                text: problem,
+                stack: String::new(),
+            });
             *thinking.borrow_mut() = Instant::now();
         }
         finish.call::<_, ()>(()).catch(&ctx).map_err(text)
@@ -220,20 +230,6 @@ pub fn run(
         }
         result => result,
     }
-}
-
-/// What a script asks for. A mistake in a rule comes as the error itself.
-fn read(request: &str, script: &JavaScript) -> Result<Request, serde_json::Error> {
-    #[derive(Deserialize)]
-    struct Mistake {
-        mistake: String,
-        stack: String,
-    }
-    if let Ok(Mistake { mistake, stack }) = serde_json::from_str(request) {
-        let text = located(&mistake, &stack, script);
-        return Ok(Request::Problem { text });
-    }
-    serde_json::from_str(request)
 }
 
 fn message(error: &CaughtError, script: &JavaScript) -> String {

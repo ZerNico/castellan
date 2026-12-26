@@ -173,9 +173,7 @@ impl Screen {
         let mut found = self.clock().await?;
         if found.is_none() {
             away = true;
-            for _ in 0..2 {
-                self.drag_map((0.7, 0.42)).await?;
-            }
+            self.look_around(1.0).await?;
             found = self.clock().await?;
         }
         if let Some((x, y)) = found {
@@ -191,9 +189,7 @@ impl Screen {
             self.builder_home().await?;
         }
         if away {
-            for _ in 0..2 {
-                self.drag_map((-0.7, -0.42)).await?;
-            }
+            self.look_around(-1.0).await?;
         }
         Ok(())
     }
@@ -320,6 +316,14 @@ impl Screen {
         Ok(false)
     }
 
+    /// Moves the view to the second village with 1, and back with -1.
+    async fn look_around(&mut self, way: f64) -> Result<(), Error> {
+        for _ in 0..2 {
+            self.drag_map((0.7 * way, 0.42 * way)).await?;
+        }
+        Ok(())
+    }
+
     /// Drags the map, in parts of the screen's height.
     pub(crate) async fn drag_map(&mut self, (right, down): (f64, f64)) -> Result<(), Error> {
         // Nobody puts the finger down on the same spot each time, or goes exactly as far.
@@ -347,13 +351,9 @@ impl Screen {
         self.drag_map((-0.35, 0.35)).await?;
         let mut count = self.tap_bubbles().await?;
         // The second village, which not everyone has yet.
-        for _ in 0..2 {
-            self.drag_map((0.7, 0.42)).await?;
-        }
+        self.look_around(1.0).await?;
         count += self.tap_bubbles().await?;
-        for _ in 0..2 {
-            self.drag_map((-0.7, -0.42)).await?;
-        }
+        self.look_around(-1.0).await?;
         if count > 0 {
             info!("Collected from {count} in the Builder Base");
         }

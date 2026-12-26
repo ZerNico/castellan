@@ -81,7 +81,7 @@ impl Battlefield for Notes {
             }
             Request::End => Answer::Over,
             Request::Log { text } => note(text),
-            Request::Problem { text } => note(format!("Wrong: {text}")),
+            Request::Problem { text, .. } => note(format!("Wrong: {text}")),
             other => Answer::Wrong(format!("{other:?}")),
         }
     }

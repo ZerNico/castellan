@@ -1,27 +1,40 @@
 //! What the user wants right now. Settings can change and the bot can be paused at any time, so
 //! it looks again wherever it can stop without leaving something half done.
 
+use std::collections::HashMap;
+
 use crate::config::Config;
 
-pub struct Live(Box<dyn Fn() -> Option<Config> + Send + Sync>);
+/// The user's scripts by their ids.
+pub type Scripts = HashMap<String, String>;
+
+pub struct Live {
+    now: Box<dyn Fn() -> Option<Config> + Send + Sync>,
+    scripts: Box<dyn Fn() -> Scripts + Send + Sync>,
+}
 
 impl Live {
     /// `now` gives the settings, or `None` if the bot shouldn't go on.
-    pub fn new(now: impl Fn() -> Option<Config> + Send + Sync + 'static) -> Self {
-        Self(Box::new(now))
+    pub fn new(
+        now: impl Fn() -> Option<Config> + Send + Sync + 'static,
+        scripts: impl Fn() -> Scripts + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            now: Box::new(now),
+            scripts: Box::new(scripts),
+        }
     }
 
     /// Settings that never change.
-    pub fn always(config: Config) -> Self {
-        Self::new(move || Some(config.clone()))
+    pub fn always(config: Config, scripts: Scripts) -> Self {
+        Self::new(move || Some(config.clone()), move || scripts.clone())
     }
 
     pub fn now(&self) -> Option<Config> {
-        (self.0)()
+        (self.now)()
     }
 
-    /// Whether the user still wants just this.
-    pub fn is_still(&self, config: &Config) -> bool {
-        self.now().as_ref() == Some(config)
+    pub fn scripts(&self) -> Scripts {
+        (self.scripts)()
     }
 }

@@ -51,10 +51,6 @@ impl Screen {
     /// for last. That writes to the clan's chat, with a text if there's one.
     pub(super) async fn request_troops(&mut self, text: &str) -> Result<Duration, Error> {
         self.home().await?;
-        // Its sign is gone while it's selected, like after the treasury.
-        if self.is_selected(CASTLE).await? {
-            self.let_go().await?;
-        }
         self.see_all().await?;
         if !signs::shown(&self.device.frame().await?, &self.known.signs, "Request") {
             return Ok(ROOM);

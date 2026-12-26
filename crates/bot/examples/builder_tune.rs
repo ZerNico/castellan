@@ -9,9 +9,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use coc_battle::{Base, BuilderArmy, BuilderBase, Camp, GameData};
-use coc_bot::known;
-use coc_bot::trial::builder::{Tables, play};
+use coc_battle::{Base, BuilderArmy, BuilderBase, Camp};
+use coc_bot::trial::Tables;
+use coc_bot::trial::builder::play;
 use serde_json::Value;
 
 type Failure = Box<dyn std::error::Error + Send + Sync>;
@@ -75,9 +75,7 @@ fn main() -> Result<(), Failure> {
     let plans: Vec<Value> = serde_json::from_slice(&std::fs::read(plans)?)?;
     let data = PathBuf::from(std::env::var("CASTELLAN_DATA").unwrap_or("data".into()));
     let assets = data.join("assets");
-    let game = GameData::load(&assets.join("tables/logic"))?;
-    let (facts, abilities) = (known::building_facts(&assets)?, known::abilities(&assets)?);
-    let walks = known::walks(&assets)?;
+    let tables = Tables::load(&assets)?;
     let [first, second] = bases(Path::new(folder))?;
     println!("{} first and {} second villages", first.len(), second.len());
     for plan in &plans {
@@ -104,12 +102,7 @@ fn main() -> Result<(), Failure> {
                         let mut villages = vec![first[at].clone()];
                         villages.extend(second.get(i % second.len().max(1)).cloned());
                         let base = BuilderBase { villages };
-                        let tables = Tables {
-                            facts: &facts,
-                            walks: &walks,
-                            abilities: &abilities,
-                        };
-                        let trial = play(&game, tables, &script, &base, &army, i as u64 + 1);
+                        let trial = play(&tables, &script, &base, &army, i as u64 + 1);
                         let done = runtime.block_on(trial);
                         results.lock().expect("no panic").push(done);
                     }

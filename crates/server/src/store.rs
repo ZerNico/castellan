@@ -17,6 +17,7 @@ use utoipa::ToSchema;
 
 use crate::api::Event;
 use crate::older;
+use crate::play::second_of_week;
 
 const TURNS: &str = "turns.json";
 const WAITS: &str = "chores.json";
@@ -157,6 +158,13 @@ impl Settings {
         configs
             .find(|named| named.id == id)
             .map(|named| &named.config)
+    }
+
+    /// Whether it's within an account's playing times.
+    pub fn plays_now(&self, id: &str) -> bool {
+        let account = self.accounts().find(|account| account.id == id);
+        let config = account.and_then(|account| self.config(&account.config));
+        config.is_some_and(|config| config.starts_in(second_of_week()) == 0)
     }
 
     pub fn accounts(&self) -> impl Iterator<Item = &Account> {

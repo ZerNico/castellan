@@ -43,7 +43,6 @@ impl Screen {
         let mut wish = Wish::new(wanted);
         wish.others = self.notes.upgrades.others(list, wanted.only_walls);
         wish.heroes = self.known.heroes.clone();
-        wish.resting = self.notes.upgrades.resting;
         // Which page the list shows, while it's open.
         let mut open: Option<i32> = None;
         for _ in 0..STARTS {
@@ -61,12 +60,12 @@ impl Screen {
                             &self.known.lettering,
                             &self.known.buildings,
                         ));
-                        wish.resting = self.notes.upgrades.resting;
                     }
                     0
                 }
                 None => break,
             };
+            wish.resting = self.notes.upgrades.resting;
             let Some(offer) = self.choose(&mut wish, &mut page).await? else {
                 break;
             };
@@ -106,7 +105,6 @@ impl Screen {
             wish.spend(resource, price);
             if self.known.heroes.contains(&offer.name) {
                 self.notes.upgrades.resting += 1;
-                wish.resting += 1;
             }
             started.push(offer);
             if list == List::Equipment {
@@ -312,12 +310,7 @@ impl Screen {
                 if offer.name == WALL {
                     self.extend_wall(yes, no).await?;
                 }
-                // If there can be more of it, the next one follows. It's taken
-                // from the list again, to see what it costs.
-                if let Some((_, (x, y))) = upgrades::place(&self.device.frame().await?) {
-                    self.tap(x, y, 0.02, 0.02).await?;
-                    self.pause(0.4, 0.8).await;
-                }
+                self.decline_next().await?;
                 return Ok(true);
             }
             last = found;

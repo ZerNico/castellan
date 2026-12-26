@@ -54,6 +54,16 @@ impl Screen {
         Ok(())
     }
 
+    /// If there can be more of what was just placed, the game goes on with the next one. That's
+    /// taken from the list again, to see what it costs.
+    pub(super) async fn decline_next(&mut self) -> Result<(), Error> {
+        if let Some((_, (x, y))) = upgrades::place(&self.device.frame().await?) {
+            self.tap(x, y, 0.02, 0.02).await?;
+            self.pause(0.4, 0.8).await;
+        }
+        Ok(())
+    }
+
     /// Places what was just taken out or bought where the game suggests, or drags it to open ground.
     pub(super) async fn place_item(&mut self) -> Result<bool, Error> {
         let covered = Covered::by(HOME, self.layout());
@@ -71,6 +81,7 @@ impl Screen {
                 self.pause(0.3, 0.9).await;
                 self.tap(yes.0, yes.1, 0.02, 0.02).await?;
                 self.pause(1.0, 1.5).await;
+                self.decline_next().await?;
                 return Ok(true);
             }
             let Some((x, y)) = open.next() else {

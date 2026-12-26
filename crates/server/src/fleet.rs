@@ -28,7 +28,7 @@ use crate::log::{self, Lines};
 use crate::play::{Game, keep_playing};
 use crate::resume::Resume;
 use crate::revive::{self, Reviver};
-use crate::store::{Store, png};
+use crate::store::{Account, Store, png};
 use crate::works::{Kept, Works};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -167,6 +167,13 @@ impl Fleet {
     /// Starts a bot, or lets it go on if it's paused. `false` if something else is still going on
     /// there.
     pub fn start(&self, serial: &str) -> bool {
+        // Whoever starts it means the village that's open now.
+        let accounts = self.store.settings().setup(serial).accounts;
+        for account in accounts.iter().filter(|account| account.open) {
+            if let Err(e) = self.store.forget_name(&account.id) {
+                warn!("Can't forget whose village it was: {e}");
+            }
+        }
         self.begin(serial, false)
     }
 
@@ -226,17 +233,22 @@ impl Fleet {
         true
     }
 
-    /// Lets an account play as soon as possible.
-    /// `false` if the device is busy with something else.
-    pub fn play_next(&self, serial: &str, account: String) -> bool {
-        // First, so a bot that starts sees it.
-        self.shared
-            .change(serial, |entry| entry.bot.next = Some(account));
-        let plays = self.start(serial);
-        if !plays {
-            self.shared.change(serial, |entry| entry.bot.next = None);
+    /// Lets an account play as soon as possible, or says why it can't.
+    pub fn play_next(&self, serial: &str, account: &Account) -> Result<(), &'static str> {
+        if !account.on {
+            return Err("Switch this account on first");
         }
-        plays
+        if !self.store.settings().plays_now(&account.id) {
+            return Err("It's outside this account's playing times");
+        }
+        // First, so a bot that starts sees it.
+        let next = Some(account.id.clone());
+        self.shared.change(serial, |entry| entry.bot.next = next);
+        if self.start(serial) {
+            return Ok(());
+        }
+        self.shared.change(serial, |entry| entry.bot.next = None);
+        Err(BUSY)
     }
 
     /// Goes on where the server stopped the last time.
@@ -326,6 +338,9 @@ impl Fleet {
         false
     }
 }
+
+/// Why nothing can be started on a device while something else goes on there.
+pub const BUSY: &str = "The device is busy, try again in a moment";
 
 /// What a device shows, if it answers.
 pub async fn picture(fleet: &Fleet, serial: &str) -> Option<Vec<u8>> {
